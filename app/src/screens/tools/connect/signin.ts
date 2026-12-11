@@ -1,9 +1,9 @@
-// The guarded redirect to a connection's own sign-in page, shared by the connect page and the tool page's "Sign in again".
+// The guarded redirect to a connection's own sign-in page, shared by the connect dialog and the tool page's "Sign in again".
 import { agent } from '../../../agent'
 import type { ConnectionDetail } from '../../../agent/types'
 import { signInHost } from './flow'
 import { leaveFor } from './leave'
-import { rememberPending } from './pending'
+import { forgetDialogReturn, rememberPending } from './pending'
 
 /**
  * Where the browser goes to sign in. It goes only to the host the connection named (its own authorize address) and only over https;
@@ -16,6 +16,8 @@ export async function leaveToSignIn(c: ConnectionDetail, onLeave?: () => void): 
   let ok = false
   try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
   if (!ok) return 'refused'
+  // A mark an earlier sign-in left must not send this one's return to the dialog: only `onLeave` sets it again.
+  forgetDialogReturn()
   onLeave?.()
   rememberPending(c.id)
   leaveFor(s.authorizeUrl)

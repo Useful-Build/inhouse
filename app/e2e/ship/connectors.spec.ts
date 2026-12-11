@@ -21,7 +21,7 @@
 //
 // Sign-in at Slack. The recording never drives a live third-party login. Since open-tools T3b Slack is a tool connected by its
 // address (the brand's Slack connection, `#/tools/mcp:teamslack`): S1 connects it through the product's routes with a code minted
-// for the pre-consented test user (`mintTestCode`), and the browser's walk through the connect ladder is e2e/real/connect-ui.spec.ts's.
+// for the pre-consented test user (`mintTestCode`), and the browser's walk through the connect dialog is e2e/real/connect-ui.spec.ts's.
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
@@ -214,7 +214,7 @@ test('S1: As an Admin, connect Slack with the pre-consented test user and Tools 
   await ensureDisconnected(request)
   // Slack is a tool connected by its address (open-tools T3b): the routes an Admin's connect uses, with the pre-consented
   // test user's code (`mintTestCode`) standing in for Slack's sign-in page. The browser's own walk through the connect
-  // ladder is e2e/real/connect-ui.spec.ts's, for every tool connected by address.
+  // dialog is e2e/real/connect-ui.spec.ts's, for every tool connected by address.
   const c = await connectSlack(request)
   expect(c.location, 'the sign-in came back connected').toBe(CONNECTED_LOCATION)
   await openAs(context, page, 'admin', SLACK_PAGE)

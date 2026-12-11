@@ -31,7 +31,7 @@ export interface ConnectReturn {
   /** The connect worked. */
   ok: boolean
   /**
-   * A failure's code and its reason's code, as they came (the connect page reads them against its fixed lists), and the
+   * A failure's code and its reason's code, as they came (the connect dialog reads them against its fixed lists), and the
    * login server's own bounded error when the callback sent one (for Copy details only); null when it worked.
    */
   error: { code: string; reason: string | null; vendor?: VendorError } | null

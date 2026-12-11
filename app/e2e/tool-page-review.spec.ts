@@ -1,7 +1,7 @@
 // The tool page's Review button in the demo: Larkdesk has a tool nobody has reviewed yet, so an Admin's Permissions tab offers "Review" on it
 // and the button opens the connect page at the review step. The rules are src/screens/tools/page/levels.test.ts (`offersReview`). It would fail if:
 //  - the unreviewed tool's row had no Review button for an Admin, or a Member got one;
-//  - the button led anywhere but the connect ladder's review step.
+//  - the button led anywhere but the connect dialog's review view.
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 

@@ -123,7 +123,7 @@ export function shownRows<R extends Noted>(rows: readonly R[], all: boolean): re
 }
 
 /**
- * The review in the connect ladder (on connect, and again after it for a new or changed tool): an Admin's levels, each
+ * The review in the connect dialog (on connect, and again after it for a new or changed tool): an Admin's levels, each
  * kept with the definition it was picked for. Until a tool is picked it stands where Confirm would leave it untouched
  * (`reviewStart`), and a pick made on another definition counts for nothing.
  */

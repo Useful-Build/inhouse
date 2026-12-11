@@ -39,7 +39,6 @@ const unique = () => `E2e ${crypto.randomUUID().replaceAll('-', '').slice(0, 10)
 const slugOf = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
 const rand = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 
-const main = (page: Page) => page.getByRole('main')
 const stepOf = (page: Page, id: 'address' | 'signin' | 'review' | 'connected') => page.locator(`[data-step="${id}"]`)
 
 test.beforeEach(({ page }) => {
@@ -67,7 +66,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 }
 async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
-  await page.getByRole('button', { name: 'Check address' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 }
 /** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {
@@ -138,7 +137,6 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
       await fix.click()
     }
     await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
-    await expect(stepOf(page, 'signin')).toContainText('No sign-in needed.')
     await expect(page).toHaveURL(/#\/tools\/connect\/[a-z][a-z0-9]+$/)
     const slug = slugOnPage(page)
     const id = `mcp:${slug}`
@@ -185,13 +183,13 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   page.on('request', r => sent.push({ url: r.url(), body: r.postData() }))
   await signedIn(page, context, 'admin', '#/tools/connect')
   await paste(page, HELPDESK)
-  await expect(stepOf(page, 'signin').getByRole('heading', { name: /Add the key/ })).toBeVisible()
+  await expect(stepOf(page, 'signin')).toContainText('connects with an API key.')
   const name = await nameIt(page)
   await stepOf(page, 'signin').getByRole('button', { name: 'Edit where the key goes' }).click()
   await page.getByLabel('Header name', { exact: true }).fill('X-Api-Key')
   await page.getByLabel('Before the key', { exact: true }).fill('')
   await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
-  await page.getByRole('button', { name: 'Check and save key' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
   const slug = slugOf(name)
   const id = `mcp:${slug}`
@@ -232,7 +230,8 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   const name = await nameIt(page)
   const slug = slugOf(name)
   const id = `mcp:${slug}`
-  await body.getByRole('button', { name: `Sign in at ${HOSTS.login}` }).click()
+  await expect(body.locator('[data-signin-host]')).toContainText(`You sign in at ${HOSTS.login}.`)
+  await body.getByRole('button', { name: `Continue to ${name}` }).click()
   // The browser goes to the login server's address the API gave (a stub page stands in for its screen); nothing is read yet.
   await page.waitForURL(u => u.host === HOSTS.login)
   expect(await detailOf(request, id)).toMatchObject({ state: 'waiting_signin' })
@@ -244,13 +243,12 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   expect(approved.json.status).toBeLessThan(400)
   const back = new URL(approved.json.location as string)
   await page.goto(`${originFor('admin')}${back.pathname}${back.search}`)
-  await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
+  // A sign-in the dialog started comes back to the dialog, at the review.
+  await expect.poll(() => new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
+  await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'needs_review' })
   // Signed in, but nothing is read until the team confirms the tools.
   expect(await namesListed(request, slug)).toEqual([])
-  await page.getByRole('button', { name: 'Review the tools' }).click()
-  await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })

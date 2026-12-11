@@ -1,6 +1,6 @@
 // Ship spec for open tools (docs/plans/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
 // connected tool's level on its Permissions tab (Always allow, Needs approval or Blocked) and its Members mark, the
-// connect ladder with Who uses it, and a routine the agent made, on from the start, that the person turns off in one
+// connect dialog with Who uses it, and a routine the agent made, on from the start, that the person turns off in one
 // click. Real people on the TEST BUILD (`build=test`): the product Worker, the test hub, the recorded Shopify and the
 // MCP fixtures (test/upstreams/mcp). Desktop 1440x900. Each test is titled `S<n>: ...` (the card before its clip).
 //
@@ -145,16 +145,16 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
 test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what each tool starts as, and a tool for only you is listed only to you', async ({ page, context }) => {
   await openAs(page, context, 'admin', '#/tools')
   await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
 
-  // Step 1: the address, and who uses it (Everyone by default).
+  // Step 1: the address, and who uses it (Whole team by default).
   await page.getByLabel('Address', { exact: true }).fill(OPEN)
   const who = page.getByRole('group', { name: 'Who uses it' })
-  await expect(who.getByRole('radio', { name: 'Everyone', exact: true })).toBeChecked()
-  await who.getByRole('radio', { name: 'Only me', exact: true }).click()
+  await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
+  await who.getByRole('radio', { name: 'Just me', exact: true }).click()
   await expect(page.locator('[data-step="address"]')).toContainText('Only your tasks and routines can use it.')
   await shot(page, 'S3-address')
-  await page.getByRole('button', { name: 'Check address' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
   // Step 2: it answers with no sign-in. Named before it is saved, so the run never meets a name taken before.
   const signin = page.locator('[data-step="signin"]')
@@ -177,8 +177,9 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
 
   // Step 4: connected, and its page says only you use it.
   await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
-  await page.getByRole('button', { name: `Open ${name}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+  await main(page).getByRole('tab', { name: 'Overview' }).click()
   await expect(main(page)).toContainText('Only you.')
   await shot(page, 'S3-connected-page')
 

@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-// The connect page's "Who uses it", rendered. Ways it could break, written first:
-//  - "Only me" is picked by default, or the hub is asked for a personal connection when Everyone was picked;
-//  - "Only me" is picked but the prepare doesn't say so (the connection would be everyone's);
-//  - the Library note is missing with Only me (the person isn't told the team sees its files), or shows with Everyone;
-//  - the choice shows once the connection exists (it can't change then), or the finished step doesn't say whose it is;
-//  - a catalog tool is quietly made the brand's with Only me picked (a private choice failing open), or a sign-in that
+// The connect dialog's "Who uses it", rendered. Ways it could break, written first:
+//  - "Just me" is picked by default, or the hub is asked for a personal connection when Whole team was picked;
+//  - "Just me" is picked but the prepare doesn't say so (the connection would be everyone's);
+//  - the Library note is missing with Just me (the person isn't told the team sees its files), or shows with Whole team;
+//  - the choice shows once the connection exists (it can't change then);
+//  - a catalog tool is quietly made the brand's with Just me picked (a private choice failing open), or a sign-in that
 //    sees as one warns that the whole brand can use it when only the Admin will.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, DetectAnswer } from '../../../agent/types'
-import { CATALOG, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { LIBRARY_NOTE } from '../page/view'
 
 const fake = vi.hoisted(() => ({ detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), retry: vi.fn(), leave: vi.fn() }))
@@ -27,12 +27,12 @@ vi.mock('../../../agent', () => ({
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
-  const useUi = create<{ connectKey: string; go: (page: string, extra?: { connectKey?: string }) => void }>(set => ({ connectKey: '', go: (_page, extra) => set({ ...extra }) }))
+  type S = { connectKey: string; connectEntry: string; go: (page: string, extra?: { connectKey?: string }) => void; patch: (p: Partial<S>) => void; newChat: () => void; openChat: () => void }
+  const useUi = create<S>(set => ({ connectKey: '', connectEntry: '', go: (_page, extra) => set({ ...extra }), patch: p => set(p), newChat: () => undefined, openChat: () => undefined }))
   return { useUi }
 })
 
 const { ConnectTool } = await import('./index')
-const { CatalogGrid } = await import('./CatalogGrid')
 const { useUi } = await import('../../../state/store')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -51,7 +51,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of Object.values(fake)) f.mockReset()
-  useUi.setState({ connectKey: '' })
+  useUi.setState({ connectKey: '', connectEntry: '' })
   fake.detect.mockResolvedValue({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, connector: null })
   // The sign-in fails at once, so the page stays here to be read (the browser never leaves).
   fake.startSignIn.mockRejectedValue(new Error('no network'))
@@ -61,78 +61,78 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('') || (b.textContent ?? '')
+// The dialog portals to the page's body, outside the host.
+const page = () => document.body
 const press = async (name: string) => {
-  const b = [...host.querySelectorAll('button')].find(x => label(x) === name)
-  if (!b) throw new Error(`no button ${name}: ${[...host.querySelectorAll('button')].map(label).join(' | ')}`)
+  const b = [...page().querySelectorAll('button')].find(x => label(x) === name)
+  if (!b) throw new Error(`no button ${name}: ${[...page().querySelectorAll('button')].map(label).join(' | ')}`)
   await act(async () => { b.click() })
   await flush()
 }
 const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
 const check = async (url = 'https://mcp.kestreldesk.com/mcp') => {
-  const el = host.querySelector<HTMLInputElement>('#connect-address')!
+  const el = page().querySelector<HTMLInputElement>('#connect-address')!
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, url)
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await press('Check address')
+  await press('Continue')
 }
-const picked = () => host.querySelector('[role="radio"][aria-checked="true"], [data-state="on"]')?.textContent
-const addressStep = () => host.querySelector('[data-step="address"]')!
+const picked = () => page().querySelector('[role="radio"][aria-checked="true"], [data-state="on"]')?.textContent
+const text = () => page().textContent ?? ''
 
 describe('who uses it', () => {
-  test('Everyone by default: no Library note, and the hub is asked for the team\'s connection', async () => {
+  test('Whole team by default: no Library note, and the hub is asked for the team\'s connection', async () => {
     fake.prepare.mockResolvedValue(conn())
     await show()
-    expect(picked()).toBe('Everyone')
-    expect(host.textContent).toContain('Every task and routine on the team can use it.')
-    expect(host.textContent).not.toContain(LIBRARY_NOTE)
+    expect(picked()).toBe('Whole team')
+    expect(text()).toContain('Every task and routine on the team can use it.')
+    expect(text()).not.toContain(LIBRARY_NOTE)
     await check()
-    expect(addressStep().textContent).toContain('Everyone')
-    await press('Sign in at auth.kestreldesk.com')
+    // Still open to change on the found tool, until the connection is made.
+    expect(picked()).toBe('Whole team')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).not.toHaveProperty('personal')
   })
 
-  test('Only me says the team sees its files in Library, and the prepare asks for the Admin\'s own connection', async () => {
+  test('Just me says the team sees its files in Library, and the prepare asks for the Admin\'s own connection', async () => {
     fake.prepare.mockResolvedValue(conn({ personal: true }))
     await show()
-    await press('Only me')
-    expect(picked()).toBe('Only me')
-    expect(host.textContent).toContain('Only your tasks and routines can use it.')
-    expect(host.textContent).toContain(LIBRARY_NOTE)
+    await press('Just me')
+    expect(picked()).toBe('Just me')
+    expect(text()).toContain('Only your tasks and routines can use it.')
+    expect(text()).toContain(LIBRARY_NOTE)
     await check()
-    expect(addressStep().textContent).toContain('Only you')
-    await press('Sign in at auth.kestreldesk.com')
+    expect(picked()).toBe('Just me')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'kestreldesk', personal: true })
-    // Made: the choice is gone (it can't change now), and the step still says whose it is.
-    expect(host.textContent).not.toContain('Who uses it')
-    expect(addressStep().textContent).toContain('Only you')
+    // Made: the choice is gone (it can't change now).
+    expect(text()).not.toContain('Who uses it')
   })
 
-  test('a catalog tool with Only me picked is the Admin\'s own, and its brand-wide warning shows only with Everyone', async () => {
+  test('a catalog tool with Just me picked is the Admin\'s own, and its brand-wide warning shows only with Whole team', async () => {
     fake.prepare.mockResolvedValue(conn({ id: 'mcp:notion', slug: 'notion', name: 'Notion', personal: true }))
-    // The grid lists only proven entries, so Notion's card is drawn on its own, as the page draws it for each pick.
-    const card = async (who: 'everyone' | 'me') => {
-      await act(async () => root.render(createElement(CatalogGrid, { entries: CATALOG.filter(e => e.key === 'notion'), busy: false, onConnect: () => undefined, who })))
-      return host.querySelector('[data-catalog="notion"]')!.textContent
-    }
-    expect(await card('everyone')).toContain(SEES_AS_ONE_LINE)
-    expect(await card('me')).not.toContain(SEES_AS_ONE_LINE)
+    fake.detect.mockResolvedValue({ outcome: 'signin', reason: null, era: null, destinations: { ...SIGNIN, mcp: 'https://mcp.notion.com/mcp' }, connector: null })
+    // Notion's row on the Tools list opened the dialog on it.
+    useUi.setState({ connectEntry: 'notion' })
     await show()
-    expect(picked()).toBe('Everyone')
-    await press('Only me')
-    expect(host.textContent).toContain(LIBRARY_NOTE)
-    await check('https://mcp.notion.com/mcp')
-    expect(addressStep().textContent).toContain('Only you')
-    await press('Sign in at auth.kestreldesk.com')
+    expect(fake.detect).toHaveBeenCalledWith('https://mcp.notion.com/mcp')
+    expect(useUi.getState().connectEntry).toBe('')
+    expect(picked()).toBe('Whole team')
+    expect(text()).toContain(SEES_AS_ONE_LINE)
+    await press('Just me')
+    expect(text()).not.toContain(SEES_AS_ONE_LINE)
+    expect(text()).toContain(LIBRARY_NOTE)
+    await press('Continue to Notion')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'notion', personal: true })
   })
 
-  test('back to Everyone takes the note away', async () => {
+  test('back to Whole team takes the note away', async () => {
     await show()
-    await press('Only me')
-    await press('Everyone')
-    expect(host.textContent).not.toContain(LIBRARY_NOTE)
+    await press('Just me')
+    await press('Whole team')
+    expect(text()).not.toContain(LIBRARY_NOTE)
   })
 })

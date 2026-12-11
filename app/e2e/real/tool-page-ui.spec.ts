@@ -1,17 +1,17 @@
 // Stage 1 M4-U2a on the test build (CI's `test-build`, no container): what an Admin and a Member see of a tool
 // connected by address, on desktop and phone, through the real Worker, its access matrix, the test hub's SignIn objects and M4-F's
-// fixtures. An Admin gets the notices with their buttons, each opening the ladder. The
+// fixtures. An Admin gets the notices with their buttons, each opening the connect dialog. The
 // page's states say one thing at a time with the status by the name. Every state is checked with axe in light and dark, scrolls no
 // sideways, and is saved as a named screenshot in the run's artifact. Each test prepares its own `mcp:<unique>` connection through the
 // API (as an Admin) and removes it. A state the hub reaches only after a server's own change (a key it revoked, a login it
 // ended, a tool it changed) is set at the browser, on the real connection's answers, because the fixtures that revoke a key or a
 // login are shared by every other spec.
 // It would fail if:
-//  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong words or no way on (the ladder's button for
+//  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong words or no way on (the connect dialog's button for
 //    an Admin, "Ask an admin" for a Member), or the page says something while all is well;
 //  - a Member gets a credential step, a button or a level's menu, or a Member's page reads the connection (route 162; only its
 //    tools, route 168, for the Permissions tab);
-//  - an Admin isn't sent to the ladder (finish, review, sign in again, a new key, review the change), or can't remove a connect
+//  - an Admin isn't sent to the connect dialog (finish, review, sign in again, a new key, review the change), or can't remove a connect
 //    left unfinished from the Tools list (route 171), or
 //    "Open" after Connected doesn't open the tool's page;
 //  - a sign-in that granted less doesn't come back to the tool's own page saying to sign in again;
@@ -144,7 +144,7 @@ const permissionsTab = (page: Page) => main(page).getByRole('tab', { name: 'Perm
 const notTools = (asked: string[], id: string) => asked.filter(u => new URL(u).pathname !== `/api/tools/connections/${encodeURIComponent(id)}/tools`)
 
 test.describe('a tool that lost its login, its key or a tool', () => {
-  test('"Needs a new key": an Admin gets the team\'s button to the ladder; a Member is told to ask an admin and gets no button', async ({ page, context, request }) => {
+  test('"Needs a new key": an Admin gets the team\'s button to the connect dialog; a Member is told to ask an admin and gets no button', async ({ page, context, request }) => {
     const { id, name, slug } = await prepareKey(request)
     await asState(page, id, { state: 'needs_key' })
     await toolsAre(page, TICKETS)
@@ -160,7 +160,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-needs-key-admin')
     await notice.getByRole('button', { name: 'Add a new key' }).click()
-    await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
     // A Member sees the same words and who to ask, and reads nothing of the connection but its tools.
@@ -177,7 +177,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-needs-key-member')
   })
 
-  test('"Sign in again": an Admin signs in from the team\'s ladder, and a refused sign-in comes back to the connect page\'s sign-in step saying why; a Member is told to ask an admin', async ({ page, context, request }) => {
+  test('"Sign in again": an Admin signs in from the team\'s connect dialog, and a refused sign-in comes back to the dialog\'s sign-in view saying why; a Member is told to ask an admin', async ({ page, context, request }) => {
     const { id, name, slug, loginHost } = await prepareSignIn(request)
     await stubLogin(page, loginHost)
     await asState(page, id, { state: 'sign_in_again' })
@@ -192,16 +192,17 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-sign-in-again-admin')
     await notice.getByRole('button', { name: 'Sign in again' }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
-    await page.locator('[data-step="signin"]').getByRole('button', { name: `Sign in at ${loginHost}` }).click()
+    await expect(page.locator('[data-step="signin"] [data-signin-host]')).toContainText(`You sign in at ${loginHost}.`)
+    await page.locator('[data-step="signin"]').getByRole('button', { name: `Continue to ${name}` }).click()
     await page.waitForURL(u => u.host === loginHost)
     // The callback's error return (the grant didn't match a pinned review): the id left for it is still in the session, and
-    // the connect page says why beside its "Sign in" step, where signing in again is one click.
+    // the connect dialog says why on its sign-in view, where signing in again is one click.
     await page.goto(`${originFor('admin')}/tools/mcp?connect_error=scope_mismatch`)
     await expect.poll(() => new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     const signinStep = page.locator('[data-step="signin"]')
     await expect(signinStep).toContainText(`${name} didn't connect`)
     await expect(signinStep).toContainText(`${name} gave Inhouse different permissions than the ones it needs.`)
-    await expect(signinStep.getByRole('button', { name: `Sign in at ${loginHost}` })).toBeVisible()
+    await expect(signinStep.getByRole('button', { name: `Continue to ${name}` })).toBeVisible()
     await expect(page.locator('[data-toast]')).toHaveCount(0)
 
     await signedIn(page, context, 'dana', `#/tools/${id}`)
@@ -234,7 +235,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
-    // The button opens the ladder at the review, with the changed tool in it.
+    // The button opens the connect dialog at the review, with the changed tool in it.
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
     await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
@@ -248,7 +249,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-permission="send_reply"]').getByRole('button', { name: 'Permission for Reply to a ticket: Always allow' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
-    await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
@@ -305,17 +306,17 @@ test.describe('who sees what', () => {
     await checkBothThemes(page, 'tool-page-waiting-member')
   })
 
-  test('an Admin finishes a prepared tool on the ladder and, once it is connected, opens its page from there', async ({ page, context, request }) => {
+  test('an Admin finishes a prepared tool in the connect dialog and, once it is connected, opens its page from there', async ({ page, context, request }) => {
     const { id, name, slug } = await prepareKey(request)
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
     await checkBothThemes(page, 'tool-page-waiting-admin')
     await page.getByRole('button', { name: 'Continue connecting' }).click()
-    await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
-    // The key is given (here through the API: the ladder's key step is U1's), and the page offers the review.
+    // The key is given (here through the API: the dialog's key view is U1's), and the page offers the review.
     const given = await call(request, actor('admin'), 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
     expect(given.status, given.text).toBe(204)
     await open(page, 'admin', `#/tools/${id}`)
@@ -327,18 +328,18 @@ test.describe('who sees what', () => {
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
-    await page.getByRole('button', { name: `Open ${name}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
     await expect(page.locator('[data-tool-notice], [data-tool-setup]')).toHaveCount(0)
-    // Overview first: the connection, with Pause access and Disconnect; then the tools on Permissions.
-    await expect(main(page).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    // Review each tool opens on Permissions, the tools at their levels; Overview has the connection, with Pause access and Disconnect.
+    await expect(main(page).getByRole('tab', { name: 'Permissions' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-permission]').first()).toBeVisible()
+    await checkBothThemes(page, 'tool-page-connected-admin-permissions')
+    await main(page).getByRole('tab', { name: 'Overview' }).click()
     await expect(main(page).getByRole('button', { name: 'Pause access' })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Disconnect' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-connected-admin')
-    await permissionsTab(page)
-    await expect(page.locator('[data-permission]').first()).toBeVisible()
-    await checkBothThemes(page, 'tool-page-connected-admin-permissions')
 
     // The list files it under Connected.
     await main(page).getByRole('button', { name: 'Tools' }).first().click()

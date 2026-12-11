@@ -171,6 +171,7 @@
   --app-side-offset: 0px;
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
+  --app-window-connect: min(460px, calc(100vw - var(--app-side-offset) - 40px));  /* connecting a tool */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
   --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
@@ -411,6 +412,7 @@
   --container-problem-panel: var(--app-problem-panel);
   --container-activity-panel: var(--app-activity-panel);
   --container-window-sm: var(--app-window-sm);
+  --container-window-connect: var(--app-window-connect);
   --container-window-md: var(--app-window-md);
   --container-window-lg: var(--app-window-lg);
   --container-window-xl: var(--app-window-xl);

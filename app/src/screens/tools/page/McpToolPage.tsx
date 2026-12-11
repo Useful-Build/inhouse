@@ -2,7 +2,7 @@
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
 // A tool that has worked has two tabs: Overview (the connection, with an Admin's Pause and Disconnect, and the trust
 // switch, route 164, that the egress guard's refusals point to) and Permissions (each tool's level, Permissions.tsx: an
-// Admin sets them, a Member reads them). An Admin also gets a way into the connect ladder, where every credential step is
+// Admin sets them, a Member reads them). An Admin also gets a way into the connect dialog, where every credential step is
 // done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -17,7 +17,7 @@ import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, Secti
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { leaveToSignIn } from '../connect/signin'
-import { forgetPending } from '../connect/pending'
+import { forgetDialogReturn, forgetPending } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -57,7 +57,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
+  useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)
@@ -103,7 +104,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
-  // "Sign in again": the connect page's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
   const [signingIn, setSigningIn] = useState(false)
   async function signInAgain(): Promise<void> {
     if (conn === null) return
@@ -111,7 +112,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     try {
       if ((await leaveToSignIn(conn)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
     } catch {
-      forgetPending()
+      forgetPending(); forgetDialogReturn()
       if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
     }
   }
@@ -141,7 +142,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
   }
   // These two need no read of the connection, so a Member's Overview has them too.
-  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
+  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Whole team'])
   if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))

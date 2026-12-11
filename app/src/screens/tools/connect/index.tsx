@@ -1,36 +1,37 @@
-// Connect a tool by address: an Admin pastes a tool's address and the
-// step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
-// `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
-// Admins only: the access matrix refuses a Member, who is told so if they find the page.
-// A chat's connect card for an address Inhouse doesn't know opens it too (pending.ts): the address is checked as a pasted one
-// is, the page says it isn't a tool Inhouse knows, and its Confirm answers the card, which resumes the chat.
+// Connecting a tool, in one dialog over the Tools page: a catalog row's Connect (the tool, then its sign-in), Connect a
+// tool (an address first), or a connection already prepared (`#/tools/connect/<slug>`, which is where a sign-in's return
+// lands, so the dialog opens again where it stands). Lazy-loaded (App.tsx). The route `#/tools/connect` opens it too.
+// Admins only: the access matrix refuses a Member, who is told so if they find it.
+// A task's connect card for an address Inhouse doesn't know opens it too (pending.ts): the address is checked as a pasted one
+// is, the dialog says it isn't a tool Inhouse knows, and its Confirm answers the card, which resumes the task.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { Spinner } from '@/components/ui/spinner'
 import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
-import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
-import { catalogEntryFor, listedCatalog } from '../../../../shared/catalog'
+import { Button, Icon } from '../../../ui'
+import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import type { CatalogEntry } from '../../../../shared/catalog'
+import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
-import { CatalogGrid } from './CatalogGrid'
+import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, Waiting, useStepFocus } from './ConnectDialog'
 import { ConnectedStep } from './ConnectedStep'
 import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, SignInChange } from './FoundStep'
-import { Ladder, Step } from './Ladder'
-import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
 import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, STEP_IDS, countModes, countsLine, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  slugOfName, stepOfState, WHO_SUMMARY,
+  DEFAULT_KEY_PLACE, countModes, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  slugOfName, stepOfState,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, takeReturnRefusal } from './pending'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -67,9 +68,15 @@ function useStopOnRestore(stop: () => void) {
 export function ConnectTool() {
   const connectKey = useUi(s => s.connectKey)
   const go = useUi(s => s.go)
-  const openTool = useUi(s => s.openTool)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const openChat = useUi(s => s.openChat)
+  const newChat = useUi(s => s.newChat)
+  // A catalog row's Connect: the entry the dialog opens on, taken once (a later open of the dialog is a plain one).
+  const [entry] = useState<CatalogEntry | null>(() => {
+    const k = useUi.getState().connectEntry
+    return k === '' ? null : catalogEntry(k)
+  })
+  useEffect(() => { if (useUi.getState().connectEntry !== '') useUi.getState().patch({ connectEntry: '' }) }, [])
   // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
   // card is no longer open, so a card left behind never takes the page over again.
   const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
@@ -117,7 +124,7 @@ export function ConnectTool() {
     return () => { if (!leaving.current && card.current !== null) forgetChatConnect() }
   }, [])
 
-  // The demo has no connect ladder (no address to check, no sign-in to make), so its sample Admin gets a line saying so.
+  // The demo has no connect dialog (no address to check, no sign-in to make), so its sample Admin gets a line saying so.
   const manage = !!me?.can.editTechnical && demo === null
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
@@ -282,10 +289,10 @@ export function ConnectTool() {
   async function beginSignIn(c: ConnectionDetail): Promise<boolean> {
     setBusy('signin')
     try {
-      if ((await leaveToSignIn(c, () => { leaving.current = true })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
+      if ((await leaveToSignIn(c, () => { leaving.current = true; rememberDialogReturn(c.slug) })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
-      forgetPending()
+      forgetPending(); forgetDialogReturn()
       if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
       return false
     }
@@ -382,11 +389,20 @@ export function ConnectTool() {
     if (c !== null) enter(c)
   }
 
-  /** A catalog card's Connect: the ladder starts at the entry's exact address, checked as a pasted one is. */
+  /** A catalog row's Connect: the dialog starts at the entry's exact address, checked as a pasted one is. */
   function connectCatalog(e: CatalogEntry): void {
     setAddress(e.endpoint); setAddressError(null)
     void check(e.endpoint)
   }
+
+  // Opened from a catalog row's Connect: its exact address is checked at once, as the row's click asked.
+  const entryChecked = useRef(false)
+  const checkEntry = useEffectEvent(() => {
+    if (!manage || entryChecked.current || entry === null || fromChat !== null || connectKey !== '') return
+    entryChecked.current = true
+    connectCatalog(entry)
+  })
+  useEffect(() => { checkEntry() }, [manage])
 
   async function continueOpen(): Promise<void> {
     if (checked === null) return
@@ -462,46 +478,44 @@ export function ConnectTool() {
     }
   }
 
-  if (me === null) return null
-  // Opened from a chat's card, the way back is that chat at every step (its card still offers Connect and Not now until
-  // the connect finishes); otherwise Tools.
-  const back = fromChat !== null
-    ? <Button variant="quiet" onClick={() => openChat(fromChat.chatId)} className="gap-1"><Icon name="arrow_back" size={17} />Back to the task</Button>
-    : <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
-  if (!manage) {
-    return (
-      <Page className="pt-4.5">
-        {back}
-        <PageHeader className="mt-4" title="Connect a tool" />
-        <EmptyState className="mt-6" variant="inline">{me.can.editTechnical ? "Connecting a tool isn't part of this demo." : 'Ask an admin to connect tools.'}</EmptyState>
-      </Page>
-    )
-  }
-  // A link to a connection the page can't open (removed, or not found): the link stays, and the page says why.
-  if (connectKey !== '' && conn === null) {
-    return (
-      <Page className="pt-4.5">
-        {back}
-        <PageHeader className="mt-4" title="Connect a tool" />
-        {notice?.at === 'page'
-          ? <><NoticeCard notice={notice.n} host={null} /><Button className="mt-4" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button></>
-          : <EmptyState className="mt-6" variant="inline">Opening the connection.</EmptyState>}
-      </Page>
-    )
-  }
-
-  // ---- what the ladder shows ----
+  // ---- what the dialog shows ----
   const kind: Found | null = conn !== null
     // A built connector takes a key and has its tools reviewed, as a key server does; its choice card is only before it is prepared.
     ? (conn.transport === 'connector' || conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
     : checked !== null ? foundOf(checked.detect) : null
-  // Signing in, saving its key or app, setting it up, or telling why that was refused: the step stays Sign in. A try left half-way by an earlier one is prepared
+  // Signing in, saving its key or app, setting it up, or telling why that was refused: the view stays Sign in. A try left half-way by an earlier one is prepared
   // as the same connection (the hub's old state: signed in, reading its tools), and must not show for a moment before the browser leaves.
   const settingUp = busy === 'signin' || busy === 'credential' || busy === 'prepare' || notice?.at === 'signin'
   const step: StepId = conn !== null ? (settingUp ? 'signin' : rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
-  const at = STEP_IDS.indexOf(step)
-  const stateOf = (id: StepId): StepState => (STEP_IDS.indexOf(id) < at ? 'done' : id === step ? 'now' : 'todo')
-  const shownName = conn?.name ?? (checked !== null ? name : null)
+  const heading = useStepFocus(step, manage && !(connectKey !== '' && conn === null))
+
+  if (me === null) return null
+  // Opened from a chat's card, closing goes back to that chat at every step (its card still offers Connect and Not now until
+  // the connect finishes); otherwise to Tools, which the dialog sits over.
+  const close = () => { if (fromChat !== null) openChat(fromChat.chatId); else go('apps') }
+  if (!manage) {
+    return (
+      <ConnectWindow label="Connect a tool" onClose={close}>
+        <Head mark={<IconMark icon="add_link" />} title="Connect a tool" sub={me.can.editTechnical ? "Connecting a tool isn't part of this demo." : 'Ask an admin to connect tools.'} />
+        <Button variant="outline" size="lg" className="mt-6 w-full" onClick={close}>Close</Button>
+      </ConnectWindow>
+    )
+  }
+  // A link to a connection the dialog can't open (removed, or not found): the link stays, and the dialog says why.
+  if (connectKey !== '' && conn === null) {
+    return (
+      <ConnectWindow label="Connect a tool" onClose={close}>
+        <View step="address">
+          <Head mark={<IconMark icon="add_link" />} title="Connect a tool" />
+          {notice?.at === 'page'
+            ? <><NoticeCard notice={notice.n} host={null} /><Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button></>
+            : <p role="status" className="mt-4 text-sm text-muted-foreground">Opening the connection.</p>}
+        </View>
+      </ConnectWindow>
+    )
+  }
+
+  const shownName = conn?.name ?? (checked !== null ? name : entry?.name ?? null)
   const mcp = conn?.destinations?.mcp ?? checked?.detect.destinations.mcp ?? null
   const mcpHost = mcp !== null ? hostOf(mcp) : null
   // A built connector's key goes to the hosts its own reviewed config lists, which the screen doesn't name: never the address that was pasted.
@@ -513,84 +527,146 @@ export function ConnectTool() {
   // Before the connection exists its name and about line must be savable: the first action saves them.
   const held = working || (conn === null && checked !== null && !detailsOk(name, about))
   const here = (id: StepId) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} /> : null)
-  const stepTwo = kind === 'key' ? 'Add the key' : kind === 'connector' ? 'Built connector' : 'Sign in'
-  const stepTwoDone = kind === 'key' ? `Key saved. It's sent only to ${builtKey ? 'the tool' : mcpHost ?? 'the tool'}.` : kind === 'open' ? 'No sign-in needed.' : loginHost !== null ? `Signed in at ${loginHost}.` : 'Signed in.'
+  // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
+  const known = mcp !== null ? catalogEntryFor(mcp) : entry
+  const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
+  const who_ = conn === null && (
+    <>
+      <WhoUsesIt value={who} onChange={setWho} />
+      {known?.seesAsOne === true && who === 'everyone' && <p className="mt-1.5 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
+    </>
+  )
+  const fromChatLine = fromChat !== null && (
+    <p data-from-chat className="mt-3 text-sm text-pretty text-warning-text">
+      Not a tool Inhouse knows. Your Inhouse agent proposed <span className="font-mono">{hostOf(fromChat.address)}</span> in a task: check it's the tool you meant before you sign in.
+    </p>
+  )
 
-  return (
-    <Page className="pt-4.5">
-      {back}
-      <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
-      {fromChat !== null && (
-        <p data-from-chat className="mt-2 text-sm text-pretty text-warning-text">
-          Not a tool Inhouse knows. Your Inhouse agent proposed <span className="font-mono">{hostOf(fromChat.address)}</span> in a task: check it's the tool you meant before you sign in.
-        </p>
-      )}
-      {conn === null && checked === null && fromChat === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} who={who} />}
-      <Ladder>
-        <Step id="address" n={1} state={stateOf('address')} title="Address"
-          summary={<><span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>{' · '}{conn?.personal || (conn === null && who === 'me') ? WHO_SUMMARY.me : WHO_SUMMARY.everyone}</>}
-          aside={conn === null && checked !== null ? <Button variant="ghost" size="sm" disabled={working} onClick={() => { setChecked(null); setNotice(null) }}>Change</Button> : undefined}>
+  if (step === 'address') {
+    // A catalog row's Connect: the dialog opens on the tool while its address is checked, as a pasted one is.
+    if (entry !== null && fromChat === null) {
+      return (
+        <ConnectWindow label={`Connect ${entry.name}`} onClose={close}>
+          <View step="address">
+            <Head heading={heading} mark={mark} title={`Connect ${entry.name}`} sub={entry.line} />
+            <PromiseBox reads={null} />
+            {who_}
+            <Button size="lg" className={`mt-6 w-full ${LONG_LABEL}`} disabled={working} onClick={() => connectCatalog(entry)}>
+              {busy === 'detect' ? <><Spinner aria-hidden="true" />Checking</> : <>{notice !== null ? 'Try again' : `Continue to ${entry.name}`}<Icon name="arrow_forward" size={17} /></>}
+            </Button>
+            {here('address')}
+          </View>
+        </ConnectWindow>
+      )
+    }
+    return (
+      <ConnectWindow label="Connect a tool by address" onClose={close}>
+        <View step="address">
+          <Head heading={heading} mark={<IconMark icon="add_link" />} title="Connect a tool by address" sub="Paste its MCP server address. Inhouse finds out how it signs in." />
+          {fromChatLine}
           <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} checking={busy === 'detect'}
-            host={asked.ok ? hostOf(asked.url) : null} error={addressError} />
-          {conn === null && <WhoUsesIt value={who} onChange={setWho} />}
+            host={asked.ok ? hostOf(asked.url) : null} error={addressError}>{who_}</AddressStep>
           {here('address')}
-        </Step>
+        </View>
+      </ConnectWindow>
+    )
+  }
 
-        <Step id="signin" n={2} state={stateOf('signin')} title={stepTwo} summary={stepTwoDone}>
+  const nm = shownName ?? name
+  if (step === 'signin') {
+    // On its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands.
+    if (busy === 'signin') {
+      return (
+        <ConnectWindow label={`Waiting for ${nm}`} onClose={close}>
+          <View step="signin">
+            <Head heading={heading} mark={mark} title={`Waiting for ${nm}`} sub={`Sign in at ${nm}. Your password stays with ${nm}.`} />
+            <Waiting name={nm} host={loginHost} />
+          </View>
+        </ConnectWindow>
+      )
+    }
+    const sub = kind === 'key' ? `Found it. ${nm} connects with an API key.`
+      : kind === 'app' ? `Found it. ${nm} needs an app registered at its login server.`
+      : kind === 'open' ? `Found it. ${nm} needs no sign-in.`
+      : kind === 'connector' ? null
+      : known !== null ? known.line : `Found it. ${nm} signs in with your ${nm} account.`
+    // The address line shows for a pasted address (a catalog tool is named by its row), with Change while nothing is prepared.
+    const changeable = conn === null && checked !== null
+    return (
+      <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+        <View step="signin">
+          <Head heading={heading} mark={mark} title={`Connect ${nm}`} sub={sub} />
+          {fromChatLine}
+          {mcp !== null && (entry === null || fromChat !== null) && !builtKey && <AddressLine address={mcp} busy={working} onChange={changeable ? () => { setChecked(null); setNotice(null) } : undefined} />}
           {conn === null && moved !== null && (
             <p data-address-moved className="mt-1 text-sm text-pretty text-muted-foreground">
               That address moved to <span className="font-mono text-foreground">{shortAddress(moved)}</span>, so that's the one Inhouse will use.
             </p>
           )}
-          {kind === 'open' && checked !== null && conn === null && !working && (
-            <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }} />
+          {(kind === 'signin' || kind === 'app') && renewed === null && <PromiseBox reads={null} />}
+          {checked !== null && conn === null && !(kind === 'open' && working) && (
+            <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}
-          {kind === 'signin' && renewed === null && <SignInBody name={shownName ?? name} host={loginHost} busy={held} onSignIn={() => { void signIn() }} />}
+          {kind === 'open' && checked !== null && conn === null && !working && (
+            <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }}>{who_}</OpenBody>
+          )}
+          {kind === 'signin' && renewed === null && <SignInBody name={nm} host={loginHost} busy={held} onSignIn={() => { void signIn() }}>{who_}</SignInBody>}
           {renewed !== null && conn !== null && conn.destinations !== null && (
             <SignInChange changes={signInChanges(conn.destinations, renewed.destinations)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
           )}
           {notice?.at === 'signin' && notice.n.reason === REASON_SIGNIN_CHANGED && renewed === null && conn !== null && conn.transport === 'https' && conn.path === 'signin' && (
-            <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>
+            <Button className="mt-3 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>
           )}
-          {kind === 'app' && renewed === null && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
+          {kind === 'app' && renewed === null && <AppBody name={nm} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }}>{who_}</AppBody>}
           {kind === 'key' && (mcpHost !== null || builtKey) && (
-            <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held}
-              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} />
+            <KeyBody name={nm} host={builtKey ? null : mcpHost} busy={held}
+              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }}>{who_}</KeyBody>
           )}
-          {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }} />}
-          {checked !== null && conn === null && !(kind === 'open' && working) && (
-            <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
-          )}
+          {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }}>{who_}</ConnectorBody>}
           {here('signin')}
-        </Step>
+        </View>
+      </ConnectWindow>
+    )
+  }
 
-        <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
+  if (step === 'review') {
+    return (
+      <ConnectWindow label={`Connect ${nm}`} wide onClose={close}>
+        <View step="review">
+          <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
           {snap !== null && snap.tools.length > 0
-            ? <ToolReview name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
+            ? <ToolReview name={nm} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
                 trust={conn !== null && offersTrust(conn, firstConnect(snap.tools)) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
-            : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
-            : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
+            : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-4 text-sm text-muted-foreground">Reading its tools.</p>
+            : snap !== null ? <p className="mt-4 text-sm text-pretty text-muted-foreground">{nm} offers no tools we can list.</p> : null}
           {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
-          {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
+          {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-4 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}
-        </Step>
+        </View>
+      </ConnectWindow>
+    )
+  }
 
-        <Step id="connected" n={4} state={stateOf('connected')} title="Connected">
-          {done === null && notice?.at === 'connected' && conn !== null && (
-            <>
-              {here('connected')}
-              <div className="mt-3.5 flex flex-wrap gap-2.5">
-                <Button variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn) }}>Read the tools again</Button>
-                <Button variant="ghost" size="lg" onClick={() => go('apps')}>Back to Tools</Button>
-              </div>
-            </>
-          )}
-          {done !== null && shownName !== null
-            ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
-            : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
-          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The task isn't waiting for this any more.</p>}
-        </Step>
-      </Ladder>
-    </Page>
+  return (
+    <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
+      <View step="connected">
+        {done !== null
+          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
+              onTry={() => newChat(`In ${nm}, `)} onDone={close} />
+          : <>
+              <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
+              {notice?.at === 'connected' && conn !== null
+                ? <>
+                    {here('connected')}
+                    <div className="mt-6 flex flex-wrap gap-2.5 *:flex-1">
+                      <Button variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn) }}>Read the tools again</Button>
+                      <Button variant="ghost" size="lg" onClick={close}>Close</Button>
+                    </div>
+                  </>
+                : <p role="status" className="mt-4 text-sm text-muted-foreground">Reading what was confirmed.</p>}
+            </>}
+        {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The task isn't waiting for this any more.</p>}
+      </View>
+    </ConnectWindow>
   )
 }
