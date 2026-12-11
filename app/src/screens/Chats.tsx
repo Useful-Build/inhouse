@@ -547,14 +547,14 @@ function Thread() {
                 const traceId = lastMsg.trace
                 // A stored answer carries its turn's steps summary: its row is drawn from that, and the trace is read
                 // only when the row opens. A turn without one (this view saw it end) reads its trace, as its words do.
-                const summaries = new Map(b.ms.flatMap(m => (m.steps === undefined ? [] : [[m.trace, m.steps] as const])))
-                const summary = summaries.get(traceId)
-                const tr = !endsTurn ? null : summary === undefined ? traceOf(traceId) : peekTrace(traceId)
+                const summaryOf = (id: string) => b.ms.find(m => m.trace === id && m.steps)?.steps
+                const summary = summaryOf(traceId)
+                const tr = !endsTurn ? null : summary ? peekTrace(traceId) : traceOf(traceId)
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
                 const slots = turnSlots(b.ms, layout, folds)
-                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => summaries.get(id) ?? traceOf(id)) : null
+                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => summaryOf(id) ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
                 const px = phone ? 'px-4' : 'px-5'

@@ -20,21 +20,16 @@ const preload = () => { listsChunk.load().catch(() => {}) }
 
 /**
  * A header's open: at once when the lists are here, else once they are (never an empty list that fills in). `traceId`:
- * the trace the list is drawn from, when it isn't read yet (a stored answer's row shows from its summary): read first,
- * and a failed read says so and opens nothing, so the list never shows without its steps.
+ * the trace the list is drawn from, when it isn't read yet (a stored answer's row shows from its summary): read first, so
+ * the list never shows without its steps (a failed read says so and opens nothing, as a failed load does).
  */
 function useListOpen(onToggle: (() => void) | undefined, traceId: string | null) {
   const [open, setOpen] = useState(false)
-  const opened = () => { onToggle?.(); setOpen(true) }
   const change = (o: boolean) => {
-    if (o && traceId !== null) {
-      void loadTrace(traceId).then(ok => {
-        if (ok) return listsChunk.get() === undefined ? openWhenLoaded(listsChunk, opened) : opened()
-        useUi.getState().showToast("Couldn't load these steps. Try again.", { icon: 'error', key: 'steps-load' })
-      })
+    if (o && (listsChunk.get() === undefined || traceId !== null)) {
+      void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true) }, traceId === null ? undefined : loadTrace(traceId))
       return
     }
-    if (o && listsChunk.get() === undefined) { void openWhenLoaded(listsChunk, opened); return }
     onToggle?.()
     setOpen(o)
   }

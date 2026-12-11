@@ -16,9 +16,9 @@ vi.mock('../../state/store', () => {
   return { useUi, useCtx: () => ({ data: { tools: { details: {} } } }) }
 })
 // The lists' chunk, here at once: what is under test is when the row opens, not the chunk's load.
-vi.mock('./lists-chunk', () => {
+vi.mock('./lists-chunk', async orig => {
   const lists = { StepsList: () => createElement('div', { 'data-list': '' }), SourcesList: () => null }
-  return { listsChunk: { get: () => lists, load: () => Promise.resolve(lists) }, openWhenLoaded: async (_c: unknown, open: () => void) => { open() } }
+  return { ...await orig<object>(), listsChunk: { get: () => lists, load: () => Promise.resolve(lists) } }
 })
 const { StepsLine } = await import('./Steps')
 const { workedMsOf } = await import('./bubbles')
@@ -87,7 +87,7 @@ describe('StepsLine from a stored summary', () => {
     await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')
     const trigger = () => host.querySelector<HTMLButtonElement>('[data-steps] button')!
     await act(async () => { trigger().click() })
-    expect(fake.toasts).toEqual(["Couldn't load these steps. Try again."])
+    expect(fake.toasts).toEqual(["Couldn't load this list. Try again."])
     expect(host.querySelector('[data-list]')).toBeNull()
     await act(async () => { trigger().click() })
     await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')

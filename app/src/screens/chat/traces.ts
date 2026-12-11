@@ -47,13 +47,13 @@ export function peekTrace(id: string): Trace | null | undefined {
   return cache.has(key) ? cache.get(key) : failed.has(key) ? null : undefined
 }
 
-/** Reads `id`'s trace if it isn't here yet. False when the read failed (asked again on the next call). */
-export async function loadTrace(id: string): Promise<boolean> {
+/** Reads `id`'s trace if it isn't here yet; rejects when the read failed (asked again on the next call). */
+export async function loadTrace(id: string): Promise<void> {
   const key = keyOf(id)
-  if (id === '' || cache.has(key)) return true
+  if (id === '' || cache.has(key)) return
   retryTrace(id)
   await ask(key, id)
-  return cache.has(key)
+  if (!cache.has(key)) throw new Error('could not read the steps')
 }
 
 /** Whether the read of `id`'s steps failed (the trace window offers Retry). */
