@@ -194,6 +194,29 @@ describe('unzippedBytes', () => {
     expect(unzippedBytes(long)).toBeNull()
   })
 
+  it('finds no zip when the count on this disk differs from the total, as the parser walks the first', () => {
+    const zip = zipOf([{ data: new Uint8Array(4) }, { name: 'xl/b.xml', data: new Uint8Array(5000) }])
+    new DataView(zip.buffer).setUint16(zip.length - 22 + 10, 1, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
+  it('finds no zip when an end signature sits in the last bytes of the comment, where the parser reads it', () => {
+    const real = zipOf([{ data: new Uint8Array(4) }])
+    const zip = new Uint8Array(real.length + 21)
+    zip.set(real)
+    const v = new DataView(zip.buffer)
+    v.setUint16(real.length - 22 + 20, 21, true)
+    v.setUint32(real.length, 0x06054b50, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
+  it('finds no zip when a directory entry says its fields run past the directory', () => {
+    const zip = zipOf([{}])
+    const v = new DataView(zip.buffer)
+    v.setUint16(v.getUint32(zip.length - 22 + 16, true) + 30, 0xffff, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
   it('finds no zip in text or a cut-off directory', () => {
     expect(unzippedBytes(new TextEncoder().encode('PK\u0003\u0004 not really a zip'))).toBeNull()
     expect(unzippedBytes(zipClaiming([5, 5]).subarray(10))).toBeNull()
@@ -284,7 +307,7 @@ describe('readWorkbookBlob', () => {
     expect(sent).toBeDefined()
     const handed = new Uint8Array(sent!.data)
     expect(read(handed, { type: 'array' }).SheetNames).toEqual(['Data'])
-    expect(handed).not.toEqual(book)
+    expect(new DataView(handed.buffer).getUint32(22, true)).toBe(entriesOf(book)[0].usz)
   })
 
   it('fails to load a file that is not a zip, without starting the reader', async () => {

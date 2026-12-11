@@ -63,15 +63,19 @@ function hasZip64Field(v: DataView, from: number, length: number): boolean {
 function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let end = -1
-  // The end record is the last 22 bytes plus a comment of up to 65,535.
-  for (let at = bytes.length - END_BYTES; at >= Math.max(0, bytes.length - END_BYTES - 0xffff); at--) {
+  // The end record is the last 22 bytes plus a comment of up to 65,535. The parser takes the last signature in the file,
+  // even one in the comment's last 21 bytes where no whole record fits, so this finds the same one and calls a cut-off
+  // record no zip.
+  for (let at = bytes.length - 4; at >= Math.max(0, bytes.length - END_BYTES - 0xffff); at--) {
     if (v.getUint32(at, true) === END) { end = at; break }
   }
-  if (end < 0) return null
+  if (end < 0 || end + END_BYTES > bytes.length) return null
   const count = v.getUint16(end + 10, true)
   const size = v.getUint32(end + 12, true)
   const start = v.getUint32(end + 16, true)
   if (count === 0xffff || size === 0xffffffff || start === 0xffffffff) return 'zip64'
+  // The parser walks as many entries as the count on this disk; a total that says otherwise hides some from this check.
+  if (v.getUint16(end + 8, true) !== count) return null
   if (start + size > end) return null
   const entries: ZipEntry[] = []
   let at = start
@@ -81,6 +85,8 @@ function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
     const unzipped = v.getUint32(at + 24, true)
     const nameLength = v.getUint16(at + 28, true)
     const extraLength = v.getUint16(at + 30, true)
+    const next = at + ENTRY_BYTES + nameLength + extraLength + v.getUint16(at + 32, true)
+    if (next > start + size) return null
     const local = v.getUint32(at + 42, true)
     if (local === 0xffffffff) return 'zip64'
     if (local + LOCAL_BYTES > start || v.getUint32(local, true) !== LOCAL) return null
@@ -98,7 +104,7 @@ function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
       (!descriptor && (v.getUint32(local + 18, true) !== compressed || v.getUint32(local + 22, true) !== unzipped)) ||
       (deflated && unzipped === 0 && !emptyStream)
     entries.push({ local, compressed, unzipped, descriptor, unsafe })
-    at += ENTRY_BYTES + nameLength + extraLength + v.getUint16(at + 32, true)
+    at = next
   }
   return entries
 }
