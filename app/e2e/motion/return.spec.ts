@@ -10,21 +10,22 @@
 // Answers the reader had opened (steps, Show more) coming back open: e2e/chat-return.spec.ts.
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import type { Page } from '@playwright/test'
-import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames } from '../support/frames.js'
+import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames, showsNewRows } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
-import { MARKS_JS, budget, ms, px, report } from './budget.js'
+import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
+import type { MissedToday } from './budget.js'
 
 /**
- * The return budgets this flow misses today. The item that fixes one sets it to false. Baseline (5 runs each way,
- * 2026-12-11): the chat came back at its last question, the reader's row 1,200 to 1,224 px from where they left it. The
- * chat now comes back where the reader left it (src/ui/agent/view-memory.ts), so that line is checked.
+ * The return budgets (budget.ts says what a number means). Missed before the chat came back where it was left (5 runs each
+ * way, 2026-12-11): it came back at its last question, the reader's row 1,200 to 1,224 px from where they left it. The
+ * chat now comes back on the reader's row (src/ui/agent/view-memory.ts), so the budget holds.
  */
 export const MISSED_TODAY = {
-  readerRowFirstFrame: false,
-  noBlankFrames: false,
-  noSkeletonFrames: false,
-  rowsHold: false,
-}
+  readerRowFirstFrame: null,
+  noBlankFrames: null,
+  noSkeletonFrames: null,
+  rowsHold: null,
+} satisfies MissedToday
 const ROW_PX = 2
 const TURNS = 20
 const LONG = 'long-thread'
@@ -35,12 +36,12 @@ const AFTER_FRAMES = 60
 const sidebar = (page: Page) => page.getByRole('group', { name: 'Recent tasks' })
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
-/** The reader's row: the first row whose top is in the view, by its message id, and its top from the view's top. */
+/** The reader's row: the first row whose top is in the thread's view, by its message id, and its top from the window's top (as the sampler reads it). */
 const readerRow = (page: Page) => page.evaluate(() => {
   const view = document.querySelector('[data-slot="message-scroller-viewport"]')!.getBoundingClientRect()
   for (const row of document.querySelectorAll('[data-chat-msg]:not([data-stub])')) {
-    const top = row.getBoundingClientRect().top - view.top
-    if (top >= 0 && top < view.height) return { id: row.getAttribute('data-message-id')!, top }
+    const top = row.getBoundingClientRect().top
+    if (top >= view.top && top < view.bottom) return { id: row.getAttribute('data-message-id')!, top }
   }
   throw new Error('no row has its top in the view')
 })
@@ -53,6 +54,7 @@ const AWAY = [
 
 for (const [where, name, leave] of AWAY) {
   test(`back from ${where}: the reader's row where they left it in the first frame, never blank or a skeleton, no row moves`, async ({ page, fx }) => {
+    await settleMarks(page)
     await fx.seed({ scenario: 'Normal', demo: { longChat: TURNS } })
     await page.goto(`/?demo#/chats/${LONG}`)
     await expect(log(page).locator('[data-chat-msg]').first()).toBeVisible()
@@ -83,9 +85,11 @@ for (const [where, name, leave] of AWAY) {
     expect(i0, 'frames after the click').toBeGreaterThan(0)
     const after = run.frames.slice(i0)
     const first = after[0]!
-    const blank = framesWhere(after, f => Object.keys(f.tops).length === 0).length
+    // A frame still showing the chat left (or Today) counts as blank: only the chat come back to counts.
+    const left = run.frames[i0 - 1]
+    const blank = framesWhere(after, f => !showsNewRows(f, left)).length
     const skeleton = framesWhere(after, f => f.threadSkeleton).length
-    const firstRows = after.findIndex(f => Object.keys(f.tops).length > 0)
+    const firstRows = after.findIndex(f => showsNewRows(f, left))
     const shift = firstRows === -1 ? null : maxRowShift(run.frames, i0 + firstRows)
     const readerMoved = first.anchor === null ? null : Math.abs(first.anchor - reader.top)
     const m = await page.evaluate(MARKS_JS)
@@ -99,10 +103,11 @@ for (const [where, name, leave] of AWAY) {
     report(name, measured, MISSED_TODAY)
     saveFrames(test.info(), name, run, measured)
 
-    budget(`the reader's row within ${ROW_PX} px in the first frame`, MISSED_TODAY.readerRowFirstFrame, readerMoved !== null && readerMoved <= ROW_PX,
+    // Lines with no value (the row or the rows never drawn) count as infinitely over.
+    budget('px the reader\'s row is from where they left it, in the first frame', MISSED_TODAY.readerRowFirstFrame, readerMoved ?? Infinity, ROW_PX,
       readerMoved === null ? 'the reader\'s row isn\'t drawn in the first frame' : `${px(readerMoved)} px from where they left it`)
-    budget('no blank frame after the click', MISSED_TODAY.noBlankFrames, blank === 0, `${blank} blank frames`)
-    budget('no skeleton frame after the click', MISSED_TODAY.noSkeletonFrames, skeleton === 0, `${skeleton} skeleton frames`)
-    budget(`no row moves more than ${ROW_PX} px`, MISSED_TODAY.rowsHold, shift !== null && shift.px <= ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
+    budget('blank frames after the click', MISSED_TODAY.noBlankFrames, blank, 0, `${blank} blank frames`)
+    budget('skeleton frames after the click', MISSED_TODAY.noSkeletonFrames, skeleton, 0, `${skeleton} skeleton frames`)
+    budget('px any row moves once it shows', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
   })
 }
