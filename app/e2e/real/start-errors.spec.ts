@@ -53,6 +53,26 @@ test('a link followed while the loading screen shows opens that page, not the fi
   expect(new URL(page.url()).hash).toBe('#/today')
 })
 
+test('a valid link followed while the loading screen shows, after a stale start link, opens that page, not the fallback', async ({ page, context }) => {
+  // The first link names a chat that doesn't exist (its read leaves at once and answers 404): the app's tidying of an
+  // unknown link must judge only that link, never the newer one the person followed while the app was still loading.
+  await signInAs(context, 'admin')
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/me', async route => { await held; await route.continue() })
+  await open(page, 'admin', '#/chats/00000000-0000-4000-8000-000000000000')
+  try {
+    await expect(loadingHeading(page)).toBeAttached()
+    await open(page, 'admin', '#/approvals')
+    await expect(loadingHeading(page)).toBeAttached()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('#/approvals')
+  await expect(page.getByText("That task isn't available.", { exact: false })).toHaveCount(0)
+})
+
 test('a token for another app (wrong audience) shows that the sign-in ended, and Sign in again reloads the page', async ({ page, context }) => {
   // Another Access application's token on the app: the Worker answers 401, as it does when the Access session has expired.
   await context.setExtraHTTPHeaders(await signIn(people.admin.subject, '0f'.repeat(32)))

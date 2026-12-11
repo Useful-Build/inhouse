@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
 import { AgentError } from '../agent/types'
 
+// A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
+vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
+
 beforeEach(() => {
   const storage = new Map<string, string>()
   vi.useFakeTimers()
@@ -157,14 +160,14 @@ describe('history around a chat just started', () => {
     expect(l.ui().runs[id]?.runId).toBe(R1)
   })
 
-  test('one unknown-chat navigation raises one notice: the demo\'s getChat on an unknown id is itself a notice, so the thread must not ask for it', async () => {
+  test('one unknown-chat navigation raises one notice: the demo\'s getChat on an unknown id is itself a notice, so opening it must not ask for it', async () => {
     const l = await load()
     const heard: string[] = []
     l.mock.onNotice(n => heard.push(n.type === 'error' ? n.text : n.type))
-    const { historyWanted } = await import('../screens/chat/notes')
-    // What the thread does when a link names a chat that doesn't exist: it asks only when `historyWanted` says so.
+    // What the app does when a link names a chat that doesn't exist: it opens it, and the open reads nothing for a chat the
+    // demo's agent doesn't hold (notes.ts `chatSource`).
     const id = 'no-such-chat'
-    if (historyWanted(l.mock.read().chat.chats, id)) l.ui().loadHistory(id)
+    l.ui().openChat(id)
     await settle()
     expect(heard).toEqual([])
     // The read itself would have raised the second notice (this is the double the e2e saw).

@@ -144,6 +144,8 @@ export interface ChatHistory {
   messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error'
   /** Read before a gap in the live updates (the socket dropped, the window was away): a turn may have come and gone unseen, so the newest page is read again when the chat shows. */
   stale?: true
+  /** The read answered "not found" for a chat this tab didn't start: a stale or typed link, a deleted chat. The app moves on from it (App.tsx). */
+  gone?: true
 }
 
 export interface UiState {
@@ -327,6 +329,8 @@ export interface UiActions {
   loadHistory(chatId: string, more?: boolean): void
   /** Reads a chat's newest page ahead of its opening (the pointer rests on its row, or the row takes focus), so it paints from memory. At most 3 at a time; a chat already held reads nothing. */
   prefetchChat(chatId: string): void
+  /** Reads these chats' newest pages ahead, in order, through the same 3 at a time as `prefetchChat` (the newest chats once the list is in and the page is idle). */
+  warmChats(chatIds: readonly string[]): void
   /** Drops every chat page this tab holds (sign out, or another person signed in). */
   dropKeptChats(): void
   /** Follows the answers the agent is writing now (an answered question's resume starts one the open chat didn't ask for). */

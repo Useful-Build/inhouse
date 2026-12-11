@@ -7,7 +7,7 @@ import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
-import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
+import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
@@ -202,12 +202,15 @@ function Thread() {
   }
   const queueStatus = queue.length === 0 ? '' : `${queue.length} ${queue.length === 1 ? 'message' : 'messages'} ${queue.every(q => q.paused) ? 'paused' : 'queued'}`
   const history = useUi(s => (openId === null ? undefined : s.history[openId]))
-  const noSeed = historyWanted(ctx.data.chat.chats, openId)
+  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
+  // Stored, or named by the address and not in the list: a stored chat until the server says otherwise (notes.ts).
+  const source = chatSource(openId, { chats: ctx.data.chat.chats, status: demo ? null : ctx.data.resources.chat.status })
   const loadHistory = useUi(s => s.loadHistory)
-  // A chat the agent keeps (no sample turns) reads its past when it opens.
-  // And again when it was read before a gap in the live updates (`stale`): a turn may have come and gone unseen.
+  // Opening a chat reads its page in the open's own change (store.ts `openChat`); this reads one the app opened another
+  // way (the newest chat, a list that came in), and again when it was read before a gap in the live updates (`stale`):
+  // a turn may have come and gone unseen.
   const stale = history?.stale === true
-  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory, stale])
+  useEffect(() => { if (openId !== null && source !== 'fresh') loadHistory(openId) }, [openId, source, loadHistory, stale])
   const msgs = useOpenChatMessages()
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
@@ -215,12 +218,14 @@ function Thread() {
   // is first seen after the chat's history is in (or the chat was started here): on a reload the replayed run shows up while
   // the history is still loading, and that turn never counts (`skip`). Adjusted during render (React redraws at once), so a
   // turn is in before its first part draws.
-  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
-  const historyIn = !noSeed || startedHere || history?.state === 'ready'
-  // Opening a stored chat: a quiet loading state until its history is in, and a plain line if nothing could be read.
-  const firstRead = noSeed && !startedHere && msgs.length === 0
-  const historyLoading = firstRead && history?.state === 'loading'
-  const historyFailed = firstRead && history?.state === 'error'
+  const historyIn = source === 'fresh' || startedHere || history?.state === 'ready'
+  // Opening a stored chat: a quiet loading state until its history is in (from the first frame, before the read's own
+  // state lands), and a plain line if nothing could be read. A chat that is gone keeps the loading state while the app
+  // moves on from its link (App.tsx, once the chat list is in; with the list failed too, nothing moves on).
+  const firstRead = source !== 'fresh' && msgs.length === 0
+  const movingOn = history?.gone === true && ctx.data.resources.chat.status !== 'error'
+  const historyFailed = firstRead && history?.state === 'error' && !movingOn
+  const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
@@ -418,7 +423,8 @@ function Thread() {
     )
   }
 
-  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && historyIn
+  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
+  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
   const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
@@ -468,11 +474,17 @@ function Thread() {
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
+              {/* The thread's own rhythm, so the swap to rows moves little: a question, its answer's steps line, three lines of text. */}
               {historyLoading && (
-                <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
+                <div role="status" data-chat-loading className="mt-4 flex flex-col">
                   <span className="sr-only">Loading this task</span>
                   <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-                  <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
+                  <Skeleton aria-hidden="true" className="mt-5.5 h-4 w-28 animate-none rounded-md" />
+                  <div aria-hidden="true" className="mt-3.5 flex flex-col gap-2.5 rounded-3xl bg-card px-5 py-4">
+                    <Skeleton className="h-4 w-full animate-none rounded-md" />
+                    <Skeleton className="h-4 w-11/12 animate-none rounded-md" />
+                    <Skeleton className="h-4 w-3/5 animate-none rounded-md" />
+                  </div>
                 </div>
               )}
               {history && (history.next !== null || history.state === 'error') && (

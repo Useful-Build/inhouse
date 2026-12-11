@@ -18,7 +18,7 @@ import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
-import { historyActions } from './store-history'
+import { chatSourceOf, historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
@@ -453,14 +453,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null, toolOff: without(s.toolOff, '') }))
     },
     openChat: id => {
-      const s = get()
-      // The chat that is already open (a sidebar row, a Library source link): just show it. Its draft, reply, files
-      // and a running answer stay as they are.
-      if (openChatKey(s, agent.read()) === id) {
-        // By its id from now on (it may have been "the newest chat"), so a scenario switch can't move it.
-        set({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, chatId: id })
-        return
-      }
+      // Its stored page is read (or found kept) in this same change, so the first frame is the rows or the skeleton, never empty.
+      if (chatSourceOf(id) !== 'fresh') get().loadHistory(id)
+      // The chat that is already open (a sidebar row, a Library source link): just show it, by its id from now on (it may
+      // have been "the newest chat", and a scenario switch can't move it). Its draft, reply, files and a running answer stay.
+      if (openChatKey(get(), agent.read()) === id) { set({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, chatId: id }); return }
       set(u => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, ...withOpen(u, id), replyTo: null, chatDraft: '' }))
     },
     openChatList: () => set({ page: 'chats', chatList: true, openId: null, pop: null, sideOpen: false }),
