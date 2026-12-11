@@ -173,3 +173,16 @@ describe("a skill's page has its own entry", () => {
     expect(b.entries).toEqual(['#/skills/payout-check'])
   })
 })
+
+describe('a hash waiting to be read is pending (the loading-time link)', () => {
+  it('is pending from the person setting a hash until the listener adopts it, and not for the app\'s own writes', () => {
+    const b = bar('#/chats/gone')
+    expect(b.hashBar.pending()).toBe(false)
+    b.setHash('#/usage')
+    expect(b.hashBar.pending()).toBe(true)
+    b.hashchange()
+    expect(b.hashBar.pending()).toBe(false)
+    b.hashBar.replace('#/today')
+    expect(b.hashBar.pending()).toBe(false)
+  })
+})
