@@ -608,7 +608,8 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Who uses it" ("Whole team" on a team
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
-            (from its row's Connect, or its address pasted) too, and the hub keeps the connecting Admin as the record's
+            (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
+            (`notionk3x9`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), and the hub keeps the connecting Admin as the record's
             `owner` (never in the `mcp:<slug>` id, never changed). The hub checks the acting member against `owner` on
             every list, read, script read, write listing, write, confirm, refresh, status, pause and disconnect (routes
             71 and 72 send the Admin as the acting member); another person (an Admin too) or no one (a system routine)
