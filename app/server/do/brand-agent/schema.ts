@@ -34,7 +34,8 @@
 //   `cancelled` with this reason, and no later checkpoint parks it again); `chat_state.waiting_json` now holds
 //   `{ questionId, turnId, toolUseId, toolName, input }` (no older shape exists on a deployed object: pre-launch).
 // - A9 (the platform stop): `turns.held_json`, an un-asked `failed stopped|session_crashed` that came before anything
-//   ran, held without a `turn.finished` until `released` says whether the turn is placed once more (core.ts `terminal`).
+//   ran (or a task turn's un-asked `failed stopped` after it ran: jobs/rules.ts `rerunsAfterStop`), held without a
+//   `turn.finished` until `released` says whether the turn is placed once more (core.ts `terminal`).
 // - P8a S (the Watch switches): `turns.web_search`, `'on'` when the turn may search the web (the brand's
 //   `t:websearch`, a brand setting an Admin flips since M1-F, seeded on for new brands in S-42), else NULL (off; every turn stored before it is off).
 // - P5 (#337 review): `turns.prompt_version`, the system prompt version the turn's start sent (the current version

@@ -121,6 +121,10 @@ export function admitAction(
 export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? AND used = 1 LIMIT 1', turnId).toArray().length > 0
 
+/** Whether this turn made any call that can propose a write, admitted or not (a re-run of it could write twice). */
+export const turnCalledWrite = (sql: SqlStorage, turnId: string): boolean =>
+  sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? LIMIT 1', turnId).toArray().length > 0
+
 /** Drops invocations older than `INVOCATION_KEEP_MS`, and the scripts' stored sets with them. */
 export const pruneInvocations = (sql: SqlStorage, nowMs: number): void => {
   sql.exec('DELETE FROM tool_invocations WHERE at_ms < ?', nowMs - INVOCATION_KEEP_MS)

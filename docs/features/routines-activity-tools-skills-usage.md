@@ -17,7 +17,9 @@ Routines: details and actions
             one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
-            purpose reads as skipped, not failed; Run now lands at the top of Last runs ("Run now · <result>", or "Run
+            purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
+            rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
+            damaged, unless it already made a call that can write (then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run
             now" while it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
@@ -27,7 +29,8 @@ Routines: details and actions
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
             src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
-            server/routines/store.test.ts, e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
+            server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
+            more), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
