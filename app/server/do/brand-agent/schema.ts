@@ -15,6 +15,7 @@
 // - `turn_trace`: audit and step records for the trace (route 33), never parts; `outcome` ('ok' | 'error') and
 //   `error_text` (capped to 2 KiB) are paired onto a `tool_use` step row from its `tool_result` (`NULL` on older rows);
 // - `authority`: the object's removed-member set (4.3, 4.10);
+// - `live_recent`: the lists the object told in the last 30 seconds, so a socket that opens after a page's first reads hears of them (sockets.ts);
 // - `turn_rows`: a final turn's D1 rows, fixed at its end (4.8, projection.ts), so a retry replays the same ones;
 // - `chat_deletion`: each chat route 27 deleted or route 28 restored, with a D1 rev the chat had while deleted (the
 //   delete's own, or the one the restore read; a newer delete or a restore at least as new replaces it): `submitTurn`
@@ -63,6 +64,7 @@
 //   the same request its logs and spans do. NULL: a turn stored before it.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
+import { LIVE_RECENT_TABLE } from './sockets.ts'
 import { createPrestartTables } from './prestart-hold.ts'
 
 export function createAgentTables(sql: SqlStorage): void {
@@ -185,6 +187,7 @@ export function createAgentTables(sql: SqlStorage): void {
     state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'answered')), answer_json TEXT, PRIMARY KEY (turn_id, n))`)
   sql.exec("CREATE INDEX IF NOT EXISTS ledger_queue_open ON ledger_queue(state) WHERE state != 'answered'")
   sql.exec(TURN_ROWS_TABLE)
+  sql.exec(LIVE_RECENT_TABLE)
   sql.exec(`CREATE TABLE IF NOT EXISTS chat_deletion (chat_id TEXT PRIMARY KEY, deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
     rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)`)
   createPrestartTables(sql)
