@@ -33,9 +33,9 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); docum
 beforeEach(() => { store.clear(); demo!.reset() })
 
 /** The bar on chat `id`, with the chat list as `chats` (its status) and `listed` (whether it names the chat), and `started` the chats started in this browser. */
-async function barOn(id: string, chats: ResourceStatus['status'], listed: boolean, started: ChatEntry[] = []) {
+async function barOn(id: string, chats: ResourceStatus['status'], listed: boolean, started: ChatEntry[] = [], meta: ResourceStatus['status'] = 'ready') {
   const data = agent.read()
-  const seen: AgentData = { ...data, chat: { ...data.chat, chats: listed ? data.chat.chats : [] }, resources: { ...data.resources, chat: { status: chats } } }
+  const seen: AgentData = { ...data, chat: { ...data.chat, chats: listed ? data.chat.chats : [] }, resources: { ...data.resources, chat: { status: chats }, meta: { status: meta } } }
   vi.spyOn(agent, 'read').mockReturnValue(seen)
   act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: id, phone: false, started }))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -68,4 +68,17 @@ test("a chat started in this browser shows the bar, never its first message, unt
   const title = await barOn(mine.id, 'loading', false, [mine])
   expect(title.hasAttribute('data-naming')).toBe(true)
   expect(title.textContent).not.toContain('Look, can you')
+})
+
+test("while the app doesn't know who is signed in (the shell's frame), no chat's title or menu shows, even with the list in", async () => {
+  const chat = agent.read().chat.chats[0]!
+  const mine: ChatEntry = { id: 'chat-new-mine-0123456789ab', title: 'Words another member typed', at: { iso: new Date(5000).toISOString(), ms: 5000 } }
+  for (const [id, started] of [[chat.id, []], [mine.id, [mine]]] as const) {
+    const title = await barOn(id, 'ready', true, [...started], 'loading')
+    expect(title.hasAttribute('data-naming'), id).toBe(true)
+    expect(host.textContent, id).not.toContain(chat.title)
+    expect(host.textContent, id).not.toContain(mine.title)
+    expect(host.querySelector('[aria-haspopup="menu"]'), id).toBeNull()
+    act(() => root?.unmount()); host.remove(); vi.restoreAllMocks()
+  }
 })

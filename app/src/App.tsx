@@ -18,7 +18,7 @@ import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
 import { SignedOut } from './shell/SignedOut'
 import { StartError } from './shell/StartError'
-import { startScreen } from './shell/start-screen'
+import { noteStartScreen, startScreen, wasSignedIn } from './shell/start-screen'
 import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
@@ -34,6 +34,7 @@ import { GooDefs, Page as PageBox, SkyspaceBackground } from './ui'
 import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
+import { ChatLoadingPage } from './screens/chat/ThreadLoading'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
@@ -389,7 +390,12 @@ function useHashRoute() {
   }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
-function Shell() {
+/**
+ * The app's frame and pages. `frame`: the first read (`meta`) is still loading in a browser that was signed in, so the
+ * frame shows (the sidebar and top bar with their skeletons, the chat's skeleton or a page's) in place of the page, inert,
+ * until the app knows who is signed in. Then the same Shell carries on with the page: nothing in the frame remounts.
+ */
+function Shell({ frame = false }: { frame?: boolean }) {
   useShortcuts()
   useEffect(() => {
     const go = () => { for (const load of PREFETCH) load().catch(() => {}) }
@@ -406,12 +412,14 @@ function Shell() {
   const startPage = useRef(page)
   const moved = useRef(false)
   useEffect(() => {
+    // A link followed while the frame shows is still the page the app starts on: the first reads cover it.
+    if (frame) { startPage.current = page; return }
     if (!moved.current && page === startPage.current) return
     moved.current = true
     const list = PAGE_LIST[page]
     if (list) void agent.refresh(list)
     void agent.refresh('notifications')
-  }, [page])
+  }, [page, frame])
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
@@ -502,7 +510,8 @@ function Shell() {
   return (
     <PanelSlot value={panelSlot}>
     {/* `isolation` here (not on main) keeps the Skyspace layer (zIndex -1) above the page colour and behind the sidebar and cards, while modals inside main still stack above the Sidebar. */}
-    <div className="relative isolate flex h-dvh overflow-hidden bg-background">
+    {/* The frame is inert: nothing in it acts before the app knows who is signed in (a wrong hint ends on the signed-out screen). */}
+    <div inert={frame || undefined} aria-busy={frame || undefined} className="relative isolate flex h-dvh overflow-hidden bg-background">
       {skyspace && <SkyspaceBackground mode={skyspace} offset={skyspaceOffset} />}
       {/* First in the tab order: past the sidebar to the page (L18). An anchor's own jump would change the hash route. */}
       <a href="#main" onClick={e => { e.preventDefault(); mainRef.current?.focus() }}
@@ -520,21 +529,22 @@ function Shell() {
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
-                It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's. */}
-            <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
+                It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
+                The frame shows no page: an open chat's skeleton where its rows will be, any other page the page skeleton. */}
+            {frame ? (page === 'chats' && !chatList && !fresh ? <ChatLoadingPage /> : <PageFallback />) : <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
               <Suspense fallback={<PageFallback />}>
                 <Screen />
                 <RouteFocus slug={focusKey} />
               </Suspense>
-            </RouteBoundary>
+            </RouteBoundary>}
           </div>
         </main>
       </div>
       } />
-      {problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
-      {traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
-      {paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
+      {!frame && problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
+      {!frame && traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
+      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
       <DevSwitcher />
       <GooDefs />
@@ -543,10 +553,14 @@ function Shell() {
   )
 }
 
+// Read once, as the page loads: whether this browser was signed in (start-screen.ts), so the shell's frame stands in for
+// the loading screen while the first read is in flight.
+const shellFirst = demo === null && wasSignedIn()
+
 /**
- * The product build shows one screen in place of the pages until its first read (`meta`) is in (start-screen.ts): a neutral
- * loading screen while it loads, "You're not on this team", the signed-out screen, or the load error with Retry. The
- * demo has `demo` set and never shows them.
+ * The product build shows one screen in place of the pages until its first read (`meta`) is in (start-screen.ts): while
+ * it loads, the shell's frame in a browser that was signed in, else a neutral loading screen; then "You're not on this
+ * team", the signed-out screen, or the load error with Retry. The demo has `demo` set and never shows them.
  */
 export default function App() {
   const data = useAgentData()
@@ -559,9 +573,11 @@ export default function App() {
   const shown = retrying ? 'load-error' : screen
   const error = retrying ? last.error : data.resources.meta.error
   if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
+  useEffect(() => { if (demo === null) noteStartScreen(shown) }, [shown])
   if (shown === 'not-on-team') return <Suspense fallback={null}><NotOnTeam /></Suspense>
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />
-  if (shown === 'not-connected') return <NotConnected />
+  // The frame and the app are one Shell in one place, so the app takes over the frame without remounting it.
+  if (shown === 'not-connected') return shellFirst ? <Shell frame /> : <NotConnected />
   return <Shell />
 }
