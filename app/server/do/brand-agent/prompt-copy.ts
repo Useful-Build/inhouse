@@ -76,6 +76,8 @@ export class PromptCopy {
   readonly #members = new Set<string>()
   /** The refresh the last change asked for, until it settles: a turn reads after it. */
   #changed: Promise<void> | null = null
+  /** A change came that no refresh has started on yet: the next one re-reads every kept member, whatever it was asked for. */
+  #changeDue = false
 
   /** `lists`: the members' tool lists; without it the copy keeps no stamp, and every start reads its lists. */
   constructor(d: { sql: SqlStorage; now: () => number; hub: PromptHubReads; lists?: MemberListsRead }) {
@@ -121,6 +123,7 @@ export class PromptCopy {
    */
   refresh(why: RefreshWhy, member?: string | null): Promise<void> {
     if (member !== undefined) this.#members.add(member ?? BRAND)
+    if (why === 'changed') this.#changeDue = true
     if (this.#queued !== null) return this.#queued
     if (this.#running === null) {
       this.#running = this.#refreshNow(why).finally(() => { this.#running = null })
@@ -173,7 +176,10 @@ export class PromptCopy {
 
   async #refreshNow(why: RefreshWhy): Promise<void> {
     // A change may touch anyone's writes; otherwise only the members read since the last refresh (each is a hub read).
-    const kept = why === 'changed' ? this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id) : []
+    // The change may have come while another refresh was queued, and joined it: the flag, not `why`, says it's due.
+    const changed = this.#changeDue
+    this.#changeDue = false
+    const kept = changed ? this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id) : []
     const members = new Set([...kept, ...this.#members])
     this.#members.clear()
     const gateway = this.#hub.gateway

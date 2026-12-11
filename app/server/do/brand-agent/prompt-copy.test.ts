@@ -22,7 +22,7 @@ import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hubMemberLists, PromptCopy } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | 'throws' | 'never'; writes: boolean | 'throws'; calls: number }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | 'throws'; calls: number }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -43,7 +43,7 @@ function fakeHub(h: Hub) {
       h.calls++
       if (h.accounts === 'throws') throw new Error('hub down')
       if (h.accounts === 'never') return new Promise(() => {})
-      return h.accounts
+      return await h.accounts
     },
     listWriteTools: async () => {
       h.calls++
@@ -147,6 +147,26 @@ describe('a change to the tools', () => {
       // Not awaited: the turn comes right after the notice.
       copy.listsChanged(['tools', 'notifications'])
       expect(await build('t_after')).toEqual(await fromHub(hub, 't_today'))
+    })
+  })
+
+  it('that comes while a refresh runs and another waits is still read: the waiting one re-reads every kept member', async () => {
+    const hub: Hub = { accounts: { ok: true, value: [SHOPIFY] }, writes: false, calls: 0 }
+    await inCopy(hub, async (copy, build, sql) => {
+      await build('t_fill')
+      let release!: () => void
+      hub.accounts = new Promise(resolve => { release = () => resolve({ ok: true, value: [SHOPIFY] }) })
+      // A socket's refresh runs (its accounts read held), and a turn's start queues the next one.
+      const running = copy.refresh('socket', null)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      void copy.refresh('run_start')
+      // Then the tools change: it joins the queued refresh.
+      hub.writes = true
+      copy.listsChanged(['tools'])
+      release()
+      await running
+      await build('t_after')
+      expect(sql.exec<{ value_json: string }>("SELECT value_json FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => JSON.parse(r.value_json))).toEqual([true])
     })
   })
 
