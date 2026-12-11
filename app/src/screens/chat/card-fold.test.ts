@@ -156,4 +156,32 @@ describe('cardFoldOf', () => {
     noteQuestion(question('answered'))
     expect(lastQuestion(Q)).toEqual(question('answered'))
   })
+
+  it("reads an action once per thread mount: its read out is the card's to take, and once landed it is current until the next mount or a newer rev", async () => {
+    const { agent, cardFoldOf, recheckOpenCards, lastAction, actionRead } = await load()
+    let heard: (u: { actionId: string; rev: number }) => void = () => {}
+    vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
+    let land!: (c: ActionCard) => void
+    vi.spyOn(agent, 'action').mockReturnValueOnce(new Promise(r => { land = r })).mockResolvedValue(card('waiting', 1))
+    const part = { type: 'ask', actionId: A } as const
+    cardFoldOf(part)
+    const out = actionRead(A)
+    expect(out).toBeDefined()
+    land(card('waiting', 1))
+    await expect(out).resolves.toMatchObject({ rev: 1 })
+    await flush()
+    expect(actionRead(A)).toBeUndefined()
+    expect(lastAction(A)?.current).toBe(true)
+    // The next thread mount: not current until it is read again.
+    recheckOpenCards()
+    expect(lastAction(A)?.current).toBe(false)
+    cardFoldOf(part)
+    await flush()
+    expect(lastAction(A)?.current).toBe(true)
+    // A newer rev named while no card listens: read again when next shown.
+    heard({ actionId: A, rev: 1 })
+    expect(lastAction(A)?.current).toBe(true)
+    heard({ actionId: A, rev: 2 })
+    expect(lastAction(A)?.current).toBe(false)
+  })
 })

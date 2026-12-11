@@ -3,7 +3,6 @@
 // language it knows; JSON is laid out first). A Markdown file is read to MARKDOWN_BYTES_READ, the others to
 // TEXT_BYTES_READ and TEXT_LINES_SHOWN lines (text-cut.ts), each with a note when it was cut.
 import { useMemo } from 'react'
-import { agent } from '../../../agent'
 import { parseHostlist } from '../../../../shared/contract/settings-table'
 import { useCtx } from '../../../state/store'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block'
@@ -15,12 +14,13 @@ import { Markdown } from '../markdown'
 import { prettyJson } from './json'
 import { Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
+import { panelDownload } from './early-read'
 import { LINES_NOTE, bytesNote, firstLines, readCapped } from './text-cut'
 import { MARKDOWN_BYTES_READ, TEXT_BYTES_READ } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
-const readText = async (fileId: string) => readCapped((await agent.downloadFile(fileId)).blob, TEXT_BYTES_READ)
-const readMarkdown = async (fileId: string) => readCapped((await agent.downloadFile(fileId)).blob, MARKDOWN_BYTES_READ)
+const readText = async (fileId: string) => readCapped((await panelDownload(fileId)).blob, TEXT_BYTES_READ)
+const readMarkdown = async (fileId: string) => readCapped((await panelDownload(fileId)).blob, MARKDOWN_BYTES_READ)
 
 export function MarkdownView({ fileId, name }: { fileId: string; name: string }) {
   const file = useRead(fileId, readMarkdown)

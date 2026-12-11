@@ -12,6 +12,7 @@ import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { AttachmentChip, Icon, IconButton } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
+import { startPanel } from './panel/early-read'
 
 const downloadFailedText = (name: string, e: unknown) =>
   e instanceof AgentError && e.code === NOT_FOUND ? `${name} isn't there any more.` : `Couldn't download ${name}. Try again.`
@@ -57,6 +58,8 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
     setBusy(what)
     try { await (what === 'preview' ? downloadSaved(fileId, pdfName(name), { preview: true }) : downloadSaved(fileId, name)) } finally { setBusy(null) }
   }
+  // The press that opens the panel starts its file's read and chunks (panel/early-read.ts); not again for the file it shows.
+  const warm = () => { if (!open) startPanel({ fileId, name, contentType, bytes, previewPages: deck?.previewPages }) }
   // A deck is a PowerPoint download, plus its PDF once the preview is ready.
   const isDeck = deck !== undefined && contentType === PPTX_TYPE
   const hasPdf = isDeck && (deck.previewPages ?? 0) > 0
@@ -71,7 +74,7 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
         <AttachmentDescription data-file-line>{fileLine(name, contentType, bytes, deck)}</AttachmentDescription>
       </AttachmentContent>
       {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
-      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onClick={onOpen} className="cursor-pointer" />}
+      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onPointerDown={warm} onClick={() => { warm(); onOpen() }} className="cursor-pointer" />}
       <AttachmentActions>
         <IconButton icon="download" label={isDeck ? 'Download PowerPoint' : `Download ${name}`} size={18} box="icon-sm" disabled={busy !== null} aria-busy={busy === 'file' || undefined}
           onClick={() => { void download('file') }} className={cn(tap && TAP)} />

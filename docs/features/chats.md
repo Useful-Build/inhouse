@@ -158,8 +158,10 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again) draws as it was last read from its first frame and reads itself again behind it, so "Loading the
-            action." and "Loading the question." show only for a card never read in this tab, and a question's two reads
-            (the open list and its settled read) go out together; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            action." and "Loading the question." show only for a card never read in this tab (and the action's loading
+            card holds a usual card's height, 320 px), an action is read once per thread mount (its card takes the
+            thread's read, out or landed, instead of reading it again), and a question's two reads (the open list and
+            its settled read) go out together; a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
@@ -292,7 +294,9 @@ Chat: side panel (desktop)
             `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
             page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
-            missing); the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
+            missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
+            at once, and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
+            the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
             the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
             with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
             address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
@@ -310,7 +314,8 @@ Chat: side panel (desktop)
             picture, then a reload: the chips and the picture are back, the panel stays shut, the chips open it),
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
-            Download),
+            Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
+            view takes it once, another file's view never does),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
@@ -528,7 +533,7 @@ Chat: answer actions
             figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
             fence is open or the frame draws, in a box the size of the drawn card when this tab drew that figure before
             (its natural width and height kept by source and theme in the tab's session storage under a hash, never the
-            source, so a reload knows it too) and 240 px tall for one never drawn, so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            source, so a reload knows it too) and 150 px tall for one never drawn (a usual drawn card), so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
             words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
@@ -712,7 +717,7 @@ Chat: answer actions
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
             oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
             reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
-            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 240 px
+            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 150 px
             for one never drawn), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
             and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation

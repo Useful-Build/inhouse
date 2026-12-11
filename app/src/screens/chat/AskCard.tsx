@@ -38,7 +38,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { lastAction, noteAction } from './card-fold'
+import { actionRead, lastAction, noteAction } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -163,23 +163,28 @@ const ICON: Record<ActionCard['state'], string> = {
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
   // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts). A card
-  // read before in this tab (the chat opened again) draws as it was at once, and reads itself again behind it.
-  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} seen={lastAction(actionId)} />
+  // read before in this tab (the chat opened again) draws as it was at once. The thread reads each card once per mount:
+  // the card takes that read (out now, or landed) instead of making its own.
+  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} seen={lastAction(actionId)} reading={actionRead(actionId)} />
 }
 
 /**
  * `actionId` names the card; `initial` is the card when the caller has already read it (Approvals' list). `seen` is the
- * card as last read in this tab, and when: drawn at once, and read again (a failed read again leaves it up). `onChange`
+ * card as last read in this tab, and when: drawn at once, and read again unless `current` (read since the thread mounted;
+ * a failed read again leaves it up). `reading` is a read of the card already out, taken as its first read. `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
  * `from` is where the card is shown, sent with its answers: an approval from its chat holds a shorter time.
  */
-export function AskCard({ actionId, initial, seen, onChange, onOpenChat, whose = null, className, from }: {
-  actionId: string; initial?: ActionCard; seen?: Read; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
+export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose = null, className, from }: {
+  actionId: string; initial?: ActionCard; seen?: Read & { current?: boolean }; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
 }) {
-  const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ?? null))
+  const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
   // The card it starts from (the caller's, or the one this tab read last).
   const first = initial ?? seen?.card
+  // Its first read, decided at mount: none for a card the caller read or the thread read this mount; the thread's read
+  // while it is out; else its own.
+  const firstRead = useRef<Promise<ActionCard> | 'own' | null>(initial !== undefined || seen?.current === true ? null : reading ?? 'own')
   const [failed, setFailed] = useState<string | null>(null)
   // The card is gone on the server (a read answered not found): no button is offered any more.
   const [gone, setGone] = useState(false)
@@ -226,14 +231,19 @@ export function AskCard({ actionId, initial, seen, onChange, onOpenChat, whose =
     onChangeRef.current?.(card)
   }, [])
 
-  const load = useCallback((): Promise<void> => agent.action(actionId).then(take, (e: unknown) => {
+  const settle = useCallback((out: Promise<ActionCard>): Promise<void> => out.then(take, (e: unknown) => {
     // A first read that failed says so (with Try again). A card already on screen stays; gone, it offers nothing more.
     if (rev.current === 0) setFailed(refusalOf(e).text)
     else if (e instanceof AgentError && e.code === NOT_FOUND) setGone(true)
     else console.warn('Inhouse: could not read the action again.', e)
-  }), [actionId, take])
+  }), [take])
+  const load = useCallback((): Promise<void> => settle(agent.action(actionId)), [actionId, settle])
 
-  useEffect(() => { if (!initial) void load() }, [initial, load])
+  useEffect(() => {
+    const out = firstRead.current
+    if (out === null) return
+    void (out === 'own' ? load() : settle(out))
+  }, [load, settle])
   // An `action.updated` for this card, newer than what is on screen: read it again.
   useEffect(() => agent.onActionUpdated(u => { if (u.actionId === actionId && u.rev > rev.current) load() }), [actionId, load])
   // A live notice that Approvals changed (answered in another tab or by an Admin, no run of it followed here): a card that

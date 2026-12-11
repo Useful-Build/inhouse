@@ -2,7 +2,8 @@
 // The chat's action card drawn again (a chat opened again in this tab). Ways it could break, written first:
 //  - it shows "Loading the action." again instead of the card as last read, or isn't read again behind it;
 //  - a newer read doesn't replace the card as last read;
-//  - a failed read again takes the card away (or offers Try again over a card that's there).
+//  - a failed read again takes the card away (or offers Try again over a card that's there);
+//  - the card reads itself when the thread has just read it, or has its read out (two reads of one action per mount).
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { createElement } from 'react'
 import { act } from 'react'
@@ -11,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ action: vi.fn(), last: vi.fn() }))
+const fake = vi.hoisted(() => ({ action: vi.fn(), last: vi.fn(), out: vi.fn() }))
 vi.mock('../../agent', () => ({
   agent: {
     action: fake.action,
@@ -22,7 +23,7 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('./card-fold', () => ({ noteAction: () => undefined, lastAction: fake.last }))
+vi.mock('./card-fold', () => ({ noteAction: () => undefined, lastAction: fake.last, actionRead: fake.out }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
 const { AskPart } = await import('./AskCard')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -41,7 +42,7 @@ const card = (o: Partial<ActionCard> = {}): ActionCard => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.action.mockReset(); fake.last.mockReset()
+  fake.action.mockReset(); fake.last.mockReset(); fake.out.mockReset()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks() })
@@ -81,5 +82,24 @@ describe("the chat's action card drawn again", () => {
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(() => undefined))
     act(() => { root.render(part()) })
     expect(host.textContent).toContain('Loading the action.')
+  })
+
+  test('a card the thread read since it mounted draws from that read and reads nothing itself', async () => {
+    fake.last.mockReturnValue({ card: card(), at: Date.now(), current: true })
+    act(() => { root.render(part()) })
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    await flush()
+    expect(fake.action).not.toHaveBeenCalled()
+  })
+
+  test("a card whose read the thread has out takes that read: one read of the action, not two", async () => {
+    let land: (c: ActionCard) => void = () => {}
+    fake.out.mockReturnValue(new Promise<ActionCard>(r => { land = r }))
+    act(() => { root.render(part()) })
+    expect(host.textContent).toContain('Loading the action.')
+    await act(async () => { land(card()) })
+    await flush()
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(fake.action).not.toHaveBeenCalled()
   })
 })

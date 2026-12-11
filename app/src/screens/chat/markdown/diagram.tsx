@@ -1,7 +1,7 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
 // States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line in a box the size
-// of the figure when this tab has drawn it before (its size is kept by source and theme, figure-cache.ts), else of
-// DRAWING_BOX_PX, so the rows under it hardly move when it lands; once drawn, a
+// of the figure when this tab has drawn it before (its size is kept by source and theme, figure-cache.ts), else
+// DRAWING_BOX_PX tall, so the rows under it hardly move when it lands; once drawn, a
 // bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
 // sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
 // error is logged.
@@ -92,8 +92,11 @@ const SOURCE_COPIED = 'Diagram source copied'
 /** A wide figure shrinks to fit the card only down to this share of its natural width; any smaller and its text turns unreadable, so the card scrolls instead. */
 export const MIN_FIGURE_SCALE = 0.7
 
-/** The box a never-drawn figure is given while it draws (px): about a usual figure's height, so its arrival moves little. */
-export const DRAWING_BOX_PX = 240
+/**
+ * The box a never-drawn figure is given while it draws (px), border to border: about a usual drawn card's height, so its
+ * arrival moves little. On the house, cards grew 47 to 110 px from the 47 px line, so 94 to 157 px drawn.
+ */
+export const DRAWING_BOX_PX = 150
 
 /** The figure box's widths, from the figure's natural width W: as wide as W but never wider than the card, and never under MIN_FIGURE_SCALE of W (the card's region scrolls past that). */
 export function figureBoxStyle(svg: string): { width: string; minWidth: string } | undefined {
