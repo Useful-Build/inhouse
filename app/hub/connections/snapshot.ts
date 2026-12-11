@@ -11,10 +11,9 @@
 //   (defaults.ts `manifestStart`: a read On, others Needs approval, as on connect, so a sign-in again that asks more
 //   scopes brings their tools as connect would). Any other takes Needs approval at once (`ask`, marked `added`): it is
 //   listed to the agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it.
-//   A confirmed
-//   tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable with the new
-//   definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval follows the
-//   tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
+//   A confirmed tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable
+//   with the new definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval
+//   follows the tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
 //   becomes Ask each time, never hidden. A confirm made before a binding change is `changed` until an Admin confirms again;
 //   one the list no longer names is `gone` (kept only when an Admin reviewed it: a `new` or an added tool that leaves is
 //   dropped); one outside the admission bounds, or that the SDK left out, is `rejected`: its text isn't stored, only why
@@ -680,8 +679,8 @@ const ConfirmOpSchema = z.strictObject({
 export type ConfirmOp = z.infer<typeof ConfirmOpSchema>
 
 /**
- * Whether a tool may be confirmed a read: on a built connector only one its code marks `read` (the mark rides as the
- * read-only hint), and under a manifest that classes tools only one it classes `read`.
+ * Whether an update may keep a read a read (`readStepsDown`): on a built connector only one its code marks `read` (the
+ * mark rides as the read-only hint), and under a manifest that classes tools only one it classes `read`.
  */
 const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
   !(r.binding.transport === 'connector' && t.readOnlyHint !== true) && !(classedBy(manifest) !== null && classOf(manifest, t) !== 'read')
@@ -719,11 +718,12 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
-    // The floor (`mayBeRead`): a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
+    // The floor: a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
     // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
-    // The same floor from a manifest that classes tools: a tool it classes otherwise, or doesn't name, is never a read.
-    if (t.mode === 'read' && !mayBeRead(r, manifest, held)) return { ok: false, code: 'invalid_args', detail: 'class' }
+    // The same floor from the tool's class (defaults.ts `classOf`: a reviewed manifest's word, else the server's own
+    // read-only hint), whatever the transport: a tool classed anything but `read` is never confirmed a read.
+    if (t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)

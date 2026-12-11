@@ -60,6 +60,11 @@ export type CredentialForContext = {
   keyPlace?: { header: string; prefix: string }
   /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
   renewal: RenewalTracker
+  /**
+   * The sign-in's token the server just refused (a 401 on this call): renewed whatever its expiry says, unless the record
+   * holds another one by now (oauth/flow.ts `signInCredential`). Absent on a call's first ask.
+   */
+  rejected?: Envelope
 }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
 export type AfterCallContext = {

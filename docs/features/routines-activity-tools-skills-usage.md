@@ -732,7 +732,7 @@ only)
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
             `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
-            mode, so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
+            mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
@@ -882,7 +882,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
             sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
             held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
-            ("isn't answering"); a read
+            ("isn't answering"); a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
+            its expiry says (calls refused together renew once), and a list or handshake is sent again with the new
+            token (a `tools/call` that may have left is never sent twice: the next call uses the new token); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
             confirm, trust, settings, the generation, a pause or a state change), so a confirm of another tool lets it
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
