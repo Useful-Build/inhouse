@@ -1,7 +1,8 @@
 // What a tool's answer becomes (connectors/mcp/sdk.ts `textOf`, `sdkCallTool`), against the fixture servers in plain
 // Node: a tool's own error (`isError: true`) with text is its answer, marked, never a refusal (MCP 2025-11-25
 // server/tools "Error Handling": clients SHOULD give it to the model); an embedded text resource and a resource link are
-// kept as text; an image, audio and a binary resource are dropped and counted. Every call count is the fixture's own.
+// kept as text; an image, audio, a binary resource and a part the SDK's schema refuses are dropped and counted. Every
+// call count is the fixture's own.
 // Ways it can fail (each turns a test here red): an error's text thrown away for a bare code; an error with nothing to
 // say passed on as an empty answer; a write that answered an error sent again; a kept part out of order.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,13 +95,40 @@ describe("a tool's own answer: its error and its parts", () => {
     expect(out).toMatchObject({ kind: 'ok', dropped: text === null ? 1 : 0, result: { content: text === null ? [] : [{ type: 'text', text }] } })
   })
 
-  it("a part the SDK's own schema refuses (an unknown kind, a link with no name, a text that isn't one) makes the whole answer malformed, error or not", async () => {
-    const url = `${MODERN}/open/mcp`
-    for (const part of [{ type: 'video', data: 'AAAA' }, { type: 'resource_link', uri: 'https://notes.example/n2' }, { type: 'resource' }, { type: 'text', text: 7 }, 'text']) {
+  // Parts the SDK's own result schema refuses: the hub keeps what it reads as text and counts the rest, as it does for a
+  // valid image, so one off-spec or newer part never fails the read. [part, its text, or null when it is dropped]
+  const OFF_SPEC: [unknown, string | null][] = [
+    [{ type: 'image', data: 'x' }, null],
+    [{ type: 'image', data: 'AAAA' }, null],
+    [{ type: 'image', data: 'A-_A', mimeType: 'image/png' }, null],
+    [{ type: 'image', data: 'AA\nAA', mimeType: 'image/png' }, null],
+    [{ type: 'future_thing' }, null],
+    [{ type: 'video', data: 'AAAA' }, null],
+    [{ type: 'resource' }, null],
+    [{ type: 'text', text: 7 }, null],
+    [null, null],
+    ['text', null],
+    [{ type: 'resource_link', uri: 'https://notes.example/n2' }, 'Link: https://notes.example/n2'],
+    [{ type: 'resource', resource: { text: 'no uri' } }, 'no uri'],
+    [{ type: 'text', text: 'for someone', annotations: { audience: ['robot'] } }, 'for someone'],
+  ]
+  it.each(ERAS)('%s: a part the SDK\'s own schema refuses is dropped and counted (or kept as text), never the whole answer; the cached era stays', async (_era, url) => {
+    for (const [part, text] of OFF_SPEC) {
       for (const isError of [false, true]) {
-        expect(await read(answering({ content: [{ type: 'text', text: 'kept?' }, part], isError }), url), JSON.stringify(part)).toMatchObject({ kind: 'error', reason: 'malformed' })
+        const out = await read(answering({ content: [{ type: 'text', text: 'kept' }, part], isError }), url)
+        expect(out, JSON.stringify(part)).toMatchObject({ kind: 'ok', dropped: text === null ? 1 : 0, result: { content: [{ type: 'text', text: 'kept' }, ...(text === null ? [] : [{ type: 'text', text }])] } })
+        expect(out.kind === 'ok' && out.isError === true, JSON.stringify(part)).toBe(isError)
+        expect(deps.eras.get(new URL(url).href, 1, deps.now()), JSON.stringify(part)).not.toBeNull()
       }
     }
+    // A `structuredContent` that isn't an object, or an `isError` that isn't a boolean, isn't kept: the text is.
+    for (const odd of [{ structuredContent: [1, 2] }, { structuredContent: 'rows' }, { isError: 'yes' }]) {
+      const out = await read(answering({ content: [{ type: 'text', text: 'kept' }], ...odd }), url)
+      expect(out, JSON.stringify(odd)).toMatchObject({ kind: 'ok', dropped: 0, result: { content: [{ type: 'text', text: 'kept' }] } })
+      expect(out.kind === 'ok' && ('structured' in out || 'isError' in out), JSON.stringify(odd)).toBe(false)
+    }
+    // The control: an answer whose `content` isn't a list is still no answer.
+    expect(await read(answering({ content: 'kept' }), url)).toMatchObject({ kind: 'error', reason: 'malformed' })
   })
 
   it('a mixed answer keeps its order: every kept part as text, the rest counted', async () => {

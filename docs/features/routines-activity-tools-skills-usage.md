@@ -428,7 +428,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
-            handshake, as the spec and the SDK read it.
+            handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
+            only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("the catalog grid": hidden with nothing proven, proven
@@ -448,7 +450,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             server/egress/mcp-writes.test.ts and server/egress/hub-reads.test.ts (the refusal's words),
             scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts,
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
-            odd tool never fails a list), hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
+            odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
+            probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
+            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the grid; tools are
             classed at that proof, from the signed-in list; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
@@ -846,7 +850,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             server/db/tool-connection-tools.test.ts (one `updated` line, no notice); each rejection reason, a bad name
             kept under a cleaned one, a name twice, a list past the tool or byte cap stored up to it),
             hub/connectors/mcp/sdk.test.ts (a server with no `tools` capability is still asked; a tool's own error with
-            text is its answer, each part kind kept as text or counted), hub/connections/read.test.ts (a tool's own
+            text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
+            refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
             server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's),
             hub/codemode/list-cap.test.ts, shared/contract/tool-text.test.ts (the product's cap and reasons equal the
