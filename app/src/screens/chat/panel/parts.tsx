@@ -1,10 +1,21 @@
 // What the side panel's views share: the table a sheet shows, the line under a view, and the message when a file can't
 // be shown. Reading a file is use-read.ts.
 import type { ReactNode } from 'react'
+import { Button } from '../../../ui'
 import type { SheetView } from './csv'
 
-export function Failed({ what }: { what: 'page' | 'sheet' | 'PDF' | 'file' | 'slides' }) {
-  return <Centered>Couldn&apos;t load the {what}. Download {what === 'slides' ? 'the deck' : 'it'} instead.</Centered>
+/** A file the panel couldn't show. `onRetry`, for a read that failed: Try again reads it again (a file that can't be opened has none). */
+export function Failed({ what, onRetry }: { what: 'page' | 'sheet' | 'PDF' | 'file' | 'slides'; onRetry?: () => void }) {
+  const download = what === 'slides' ? 'the deck' : 'it'
+  if (!onRetry) return <Centered>Couldn&apos;t load the {what}. Download {download} instead.</Centered>
+  return (
+    <Centered>
+      <span className="flex flex-col items-center gap-3">
+        <span>Couldn&apos;t load the {what}. Try again, or download {download} instead.</span>
+        <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
+      </span>
+    </Centered>
+  )
 }
 
 /** A short message in the middle of the panel (a file that can't be shown, an empty sheet). */

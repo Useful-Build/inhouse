@@ -101,7 +101,7 @@ describe('cardFoldOf', () => {
     expect(f2(part)).toBeNull()
   })
 
-  it('a card open when last read is read again on the next thread mount, hidden until that read lands', async () => {
+  it('a card open when last read is read again on the next thread mount, drawn as last read until that read lands', async () => {
     const { agent, cardFoldOf, recheckOpenCards } = await load()
     let land!: (c: ActionCard) => void
     const read = vi.spyOn(agent, 'action').mockResolvedValueOnce(card('waiting', 1)).mockReturnValueOnce(new Promise(r => { land = r }))
@@ -112,8 +112,9 @@ describe('cardFoldOf', () => {
     // Without a new mount the cached state stands: no read again.
     expect(read).toHaveBeenCalledTimes(1)
     recheckOpenCards()
-    expect(cardFoldOf(part)).toBeUndefined()
-    expect(cardFoldOf(part)).toBeUndefined()
+    // The thread drawn again looks as it did (the card stays) while the card is read again, once.
+    expect(cardFoldOf(part)).toBeNull()
+    expect(cardFoldOf(part)).toBeNull()
     expect(read).toHaveBeenCalledTimes(2)
     land(card('denied', 2))
     await flush()
@@ -136,5 +137,23 @@ describe('cardFoldOf', () => {
     expect(cardFoldOf({ type: 'question', questionId: '' as never })).toBeNull()
     expect(cardFoldOf({ type: 'text', text: 'x' })).toBeNull()
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it('keeps each card as last read for the tab, so a card drawn again starts from it; an older card never replaces a newer one', async () => {
+    const { agent, cardFoldOf, noteAction, noteQuestion, noteNoQuestion, lastAction, lastQuestion } = await load()
+    expect(lastAction(A)).toBeUndefined()
+    expect(lastQuestion(Q)).toBeUndefined()
+    vi.spyOn(agent, 'action').mockResolvedValue(card('waiting', 2))
+    cardFoldOf({ type: 'ask', actionId: A })
+    await flush()
+    expect(lastAction(A)?.card).toMatchObject({ state: 'waiting', rev: 2 })
+    noteAction(card('approved', 3))
+    noteAction(card('waiting', 1))
+    expect(lastAction(A)?.card).toMatchObject({ state: 'approved', rev: 3 })
+    expect(lastAction(A)?.at).toBeTypeOf('number')
+    noteNoQuestion(Q)
+    expect(lastQuestion(Q)).toBeNull()
+    noteQuestion(question('answered'))
+    expect(lastQuestion(Q)).toEqual(question('answered'))
   })
 })

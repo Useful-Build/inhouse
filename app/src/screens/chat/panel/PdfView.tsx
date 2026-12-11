@@ -80,7 +80,7 @@ export default function PdfView({ fileId, name, preview = false }: { fileId: str
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
-  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} />
+  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
   if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
   const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   return (

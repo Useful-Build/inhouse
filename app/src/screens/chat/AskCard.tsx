@@ -38,7 +38,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { noteAction } from './card-fold'
+import { lastAction, noteAction } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -162,20 +162,24 @@ const ICON: Record<ActionCard['state'], string> = {
  */
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
-  // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts).
-  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} />
+  // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts). A card
+  // read before in this tab (the chat opened again) draws as it was at once, and reads itself again behind it.
+  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} seen={lastAction(actionId)} />
 }
 
 /**
- * `actionId` names the card; `initial` is the card when the caller has already read it (Approvals' list). `onChange`
+ * `actionId` names the card; `initial` is the card when the caller has already read it (Approvals' list). `seen` is the
+ * card as last read in this tab, and when: drawn at once, and read again (a failed read again leaves it up). `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
  * `from` is where the card is shown, sent with its answers: an approval from its chat holds a shorter time.
  */
-export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null, className, from }: {
-  actionId: string; initial?: ActionCard; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
+export function AskCard({ actionId, initial, seen, onChange, onOpenChat, whose = null, className, from }: {
+  actionId: string; initial?: ActionCard; seen?: Read; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
 }) {
-  const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : null))
+  const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ?? null))
+  // The card it starts from (the caller's, or the one this tab read last).
+  const first = initial ?? seen?.card
   const [failed, setFailed] = useState<string | null>(null)
   // The card is gone on the server (a read answered not found): no button is offered any more.
   const [gone, setGone] = useState(false)
@@ -196,19 +200,19 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const [sheet, setSheet] = useState<ActionCard | null>(null)
   // The most items seen on this batch while it waited (its reads, the full list's pages), and how many the answer left
   // for their own card.
-  const tipSeen = useRef(initial?.batch?.itemCount ?? 0)
+  const tipSeen = useRef(first?.batch?.itemCount ?? 0)
   const [leftOver, setLeftOver] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
   const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
-  const rev = useRef(initial?.rev ?? 0)
+  const rev = useRef(first?.rev ?? 0)
   const tries = useRef(0)
   const onChangeRef = useRef(onChange)
   useEffect(() => { onChangeRef.current = onChange })
 
-  const state = useRef<ActionCard['state'] | null>(initial?.state ?? null)
+  const state = useRef<ActionCard['state'] | null>(first?.state ?? null)
   const take = useCallback((card: ActionCard) => {
     if (card.rev < rev.current) return
     rev.current = card.rev

@@ -3,7 +3,10 @@
 // read, which has none while it is open), and the cards the thread shows tell this what they read after that (AskCard's every
 // newer card, QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload. A
 // question settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time
-// a thread mounts (it may have settled while no thread was listening). Like traces.ts, readers render through `useCardFolds()`.
+// a thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
+// read, so a thread drawn again looks as it did. Like traces.ts, readers render through `useCardFolds()`. Each card's last
+// read is also kept whole for the tab (`lastAction`, `lastQuestion`): a card drawn again (a chat opened again) starts from
+// it and reads itself again behind it, so it never shows its loading line twice.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
@@ -25,12 +28,12 @@ const STAYS = new Set<ActionCard['state']>(['waiting', 'approved', 'sending', NE
 const known = new Map<string, Known>()
 /** The newest read of each card: an older one that lands late is dropped. */
 const reads = new Map<string, number>()
-/** The newest rev seen of each action, so an older card never replaces a newer one. */
-const revs = new Map<string, number>()
-/** Cards open when a thread mounted, to read again before they are trusted (hidden in an ended turn until then). */
+/** Cards open when a thread mounted, to read again when next shown. */
 const stale = new Set<string>()
-/** Stale cards whose read again is out. */
-const rechecking = new Set<string>()
+/** Each action's newest card read in this tab, and when (the browser's clock: its hold counts down from then). */
+const actions = new Map<string, { card: ActionCard; at: number }>()
+/** Each question as last read in this tab; null for one its card couldn't find (not open, no settled read). */
+const questions = new Map<string, Question | null>()
 const listeners = new Set<() => void>()
 let version = 0
 let n = 0
@@ -41,7 +44,6 @@ const keyOf = (kind: 'a' | 'q', id: string) => `${useUi.getState().scenario}|${k
 function set(key: string, k: Known): void {
   known.set(key, k)
   stale.delete(key)
-  rechecking.delete(key)
   version++
   listeners.forEach(l => l())
 }
@@ -67,7 +69,20 @@ function read(key: string, load: () => Promise<Known>): void {
   )
 }
 
-const readAction = (id: string) => read(keyOf('a', id), async () => actionKnown(await agent.action(id)))
+/** Keeps `card` as its action's last read, unless a newer one is kept. */
+function keep(key: string, card: ActionCard): boolean {
+  if (card.rev < (actions.get(key)?.card.rev ?? 0)) return false
+  actions.set(key, { card, at: Date.now() })
+  return true
+}
+
+const readAction = (id: string) => read(keyOf('a', id), async () => {
+  const key = keyOf('a', id)
+  const card = await agent.action(id)
+  keep(key, card)
+  // A newer card kept meanwhile is the one that counts.
+  return actionKnown(actions.get(key)?.card ?? card)
+})
 // A question that isn't open is read by its id; none back means it is open (or can't be read), and its card stays.
 const readQuestion = (id: string) => read(keyOf('q', id), async () => {
   const settled = await agent.settledQuestion(id)
@@ -84,7 +99,7 @@ function hear(): void {
 
 /**
  * A card part's fold: the settled card, null when it stays (open, unreadable, or no card at all), undefined while its first
- * read is out (asked on the first call).
+ * read is out (asked on the first call). A card read again on a new thread mount stays as last read until that read lands.
  */
 export function cardFoldOf(part: MessagePart): CardFold | null | undefined {
   const card = part.type === 'ask' ? { kind: 'a' as const, id: part.actionId } : part.type === 'question' ? { kind: 'q' as const, id: part.questionId } : null
@@ -100,18 +115,15 @@ export function cardFoldOf(part: MessagePart): CardFold | null | undefined {
   }
   if (stale.has(key)) {
     stale.delete(key)
-    rechecking.add(key)
     readIt()
   }
-  if (rechecking.has(key)) return undefined
   return k.at === 'settled' ? k.fold : null
 }
 
 /** An action's card as its card in the thread read it (AskCard's every newer card). */
 export function noteAction(card: ActionCard): void {
   const key = keyOf('a', card.id)
-  if (card.rev < (revs.get(key) ?? 0)) return
-  revs.set(key, card.rev)
+  if (!keep(key, card)) return
   reads.set(key, ++n)
   set(key, actionKnown(card))
 }
@@ -119,11 +131,23 @@ export function noteAction(card: ActionCard): void {
 /** A question as its card in the thread read it, or as the answer there returned it. */
 export function noteQuestion(q: Question): void {
   const key = keyOf('q', q.id)
+  questions.set(key, q)
   reads.set(key, ++n)
   set(key, questionKnown(q))
 }
 
-/** Every card open when last read is read again when next shown, and not trusted open until then. */
+/** A question its card couldn't find (not open, no settled read): drawn again, the card says it isn't waiting. */
+export function noteNoQuestion(id: string): void {
+  questions.set(keyOf('q', id), null)
+}
+
+/** The action's newest card read in this tab, and when; undefined for one never read here. */
+export const lastAction = (id: string): { card: ActionCard; at: number } | undefined => actions.get(keyOf('a', id))
+
+/** The question as its card last read it in this tab (null: it couldn't find it); undefined for one never read here. */
+export const lastQuestion = (id: string): Question | null | undefined => questions.get(keyOf('q', id))
+
+/** Every card open when last read is read again when next shown (drawn as last read until that read lands). */
 export function recheckOpenCards(): void {
   for (const [key, k] of known) if (k.at === 'open') stale.add(key)
 }

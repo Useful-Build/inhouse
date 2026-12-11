@@ -24,7 +24,7 @@ export default function Workbook({ fileId }: { fileId: string }) {
   const book = useRead(fileId, readWorkbookFile)
   const [picked, setPicked] = useState(0)
   if (book.state === 'loading') return <PreviewLoading />
-  if (book.state === 'failed') return <Failed what="sheet" />
+  if (book.state === 'failed') return <Failed what="sheet" onRetry={book.retry} />
   if (book.value === 'too-large') return <Centered>This workbook is too large to show here. Download it to open it.</Centered>
   const sheets = book.value
   if (sheets.length === 0) return <Centered>This workbook has no sheets to show.</Centered>

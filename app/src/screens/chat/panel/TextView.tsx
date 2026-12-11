@@ -27,7 +27,7 @@ export function MarkdownView({ fileId, name }: { fileId: string; name: string })
   // The chat's link rules: a link goes only to a host the brand lists for web fetches.
   const webFetchHosts = useCtx().agent.settings['t:webfetch']
   if (file.state === 'loading') return <PreviewLoading />
-  if (file.state === 'failed') return <Failed what="file" />
+  if (file.state === 'failed') return <Failed what="file" onRetry={file.retry} />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <article aria-label={name} data-panel-markdown className="min-h-0 flex-1 overflow-auto px-6 py-5">
@@ -41,7 +41,7 @@ export function MarkdownView({ fileId, name }: { fileId: string; name: string })
 export function CodeView({ fileId, name, json }: { fileId: string; name: string; json: boolean }) {
   const file = useRead(fileId, readText)
   if (file.state === 'loading') return <PreviewLoading />
-  if (file.state === 'failed') return <Failed what="file" />
+  if (file.state === 'failed') return <Failed what="file" onRetry={file.retry} />
   const { text, cut } = file.value
   return <Code text={json && !cut ? prettyJson(text) : text} lang={json ? 'json' : langOf(name)} name={name} cut={cut} />
 }

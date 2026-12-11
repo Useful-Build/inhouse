@@ -155,12 +155,19 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
             shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
-            and then pulled), as is a card open when last read on returning to a chat, until it is read again; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
+            read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
+            again) draws as it was last read from its first frame and reads itself again behind it, so "Loading the
+            action." and "Loading the question." show only for a card never read in this tab, and a question's two reads
+            (the open list and its settled read) go out together; a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
-            keeps the card, an open card read again per thread mount),
+            keeps the card, an open card read again per thread mount and drawn as last read meanwhile, each card's last
+            read kept for the tab), src/screens/chat/AskCard.test.ts and ChatQuestion.test.ts (a card read before draws
+            from its first render and reads again; a failed read again keeps it up; the two question reads together),
+            e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
@@ -285,8 +292,10 @@ Chat: side panel (desktop)
             `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
             page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
-            missing); the panel has Full screen, Download and Close; a read that fails says "Couldn't load the page
-            (sheet, PDF or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
+            missing); the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
+            the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
+            with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
+            address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
             pane keeps its least, the panel gives way first; `fitWidths`: no fit with the rail, a closed or forced panel or a
             window under the split's least, a narrowed panel widening back, and a fit that asks for no other), src/state/side-panel.test.ts (the opening rule as a
@@ -299,7 +308,9 @@ Chat: side panel (desktop)
             page's turns' saved files, oldest first: a superseded one stays its turn's; a pending one, an attachment or
             another chat's never shows), e2e/real/chat-files-reload.spec.ts (test build: a live answer's page, sheet and
             picture, then a reload: the chips and the picture are back, the panel stays shut, the chips open it),
-            src/screens/chat/panel/outside.test.ts (what counts as an outside load),
+            src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
+            (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
+            Download),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
@@ -470,7 +481,9 @@ Chat: answer actions
             is there the text shows as plain lines): `#` is an h2 (no h1), a single newline is a line break, `>100`
             stays text, raw HTML shows as text, a fenced block is the base Code Block (a keyboard-scrollable region
             named `Code block N, lang` with its own Copy button, `data-md-code`), coloured by the app's highlighter
-            (Shiki, `src/lib/highlight.ts`, loaded with the first such block, `data-highlighted` once coloured) when its
+            (Shiki, `src/lib/highlight.ts`, loaded with the first such block, `data-highlighted` once coloured; code
+            coloured before in this tab, up to 200 blocks, the least recently shown out first, is coloured from its
+            first frame, `src/ui/use-highlight.ts`) when its
             language is one it knows (TypeScript, JavaScript, JSON, Python, HTML, CSS, SQL, shell, Markdown, YAML, TOML,
             INI) and the block is finished, plain text while it's still being written and for any other language, the
             text exactly the same either way; code, monospaced text and a diagram's text show `-->` or `=>` as typed
@@ -513,7 +526,9 @@ Chat: answer actions
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
             and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
             figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
-            fence is open or the frame draws, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            fence is open or the frame draws, in a box the size of the drawn card when this tab drew that figure before
+            (its natural width and height kept by source and theme in the tab's session storage under a hash, never the
+            source, so a reload knows it too) and 240 px tall for one never drawn, so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
             words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
@@ -695,7 +710,11 @@ Chat: answer actions
             a time, through the frame), `diagram-frame.test.ts` (the frame's sandbox attribute, the port, the size
             checks, and which messages end it), `src/diagram-frame/main.test.ts` (the frame's script: it locks its page
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
-            oversized figure answered as a failure), `figure-cache.test.ts`, `e2e/support/csp-probes.test.ts` (the CSP
+            oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
+            reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
+            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 240 px
+            for one never drawn), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
+            and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
             takes the frame's script and its wrapper page once each at their exact addresses: a query on either, a

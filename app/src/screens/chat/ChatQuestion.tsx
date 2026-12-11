@@ -3,7 +3,8 @@
 // read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
 // Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
-// the thread mounts at the same time.
+// the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
+// (card-fold.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -14,25 +15,32 @@ import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
 import { isSkipped, useWaitingQuestions } from './waiting-questions'
-import { noteQuestion } from './card-fold'
+import { lastQuestion, noteNoQuestion, noteQuestion } from './card-fold'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
+/** The card as last read in this tab, or loading for one never read here. */
+function lastRead(questionId: string): Read {
+  const q = lastQuestion(questionId)
+  return q === undefined ? { state: 'loading' } : q === null ? { state: 'settled' } : { state: 'card', question: q }
+}
+
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)
-  const [read, setRead] = useState<Read>({ state: 'loading' })
-  // Each read is two requests (the open list, then the settled one): only the newest read's answer is drawn, so an older
-  // one that lands late (a question asked again meanwhile) never draws it as settled.
+  const [read, setRead] = useState<Read>(() => lastRead(questionId))
+  // Each read is two requests (the open list and the settled one, sent together): only the newest read's answer is drawn,
+  // so an older one that lands late (a question asked again meanwhile) never draws it as settled.
   const latest = useRef(0)
   const load = useCallback(() => {
     const n = ++latest.current
-    openQuestions()
-      .then(async list => list.find(q => q.id === questionId) ?? await agent.settledQuestion(questionId))
+    Promise.all([openQuestions(), agent.settledQuestion(questionId)])
+      .then(([list, settled]) => list.find(q => q.id === questionId) ?? settled)
       .then(
         question => {
           if (n !== latest.current) return
           // What it read tells the thread too: one settled elsewhere (on Approvals) folds into its turn's steps.
           if (question) noteQuestion(question)
+          else noteNoQuestion(questionId)
           setRead(question ? { state: 'card', question } : { state: 'settled' })
         },
         (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },

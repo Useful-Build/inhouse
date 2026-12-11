@@ -66,7 +66,7 @@ function Page({ file }: { file: PanelFile }) {
 function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
   if (table.state === 'loading') return <PreviewLoading />
-  if (table.state === 'failed') return <Failed what="sheet" />
+  if (table.state === 'failed') return <Failed what="sheet" onRetry={table.retry} />
   return <div className="flex min-h-0 flex-1 flex-col"><SheetTable view={table.value} /></div>
 }
 
