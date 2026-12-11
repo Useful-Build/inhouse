@@ -60,14 +60,18 @@ Chat: status line while it works (U-01, U-13, U-18)
             a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
-            first words come. Those words then take the line's place, growing as the model writes them, set as an answer
-            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn, and the block is `inert`:
-            a code fence's scroll box and Copy take no focus and are no tab stop) until their stored part,
-            checked by the server, takes their place without a second reveal; any later stored event of the turn, its
+            first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
+            stored answer), set as an answer but inert (no link of any kind, `#/` included, no picture loaded, and the
+            block is `inert`: a code fence's scroll box and Copy take no focus and are no tab stop; a ` ```mermaid `
+            fence is the diagram's box, "Drawing diagram…", never its source as code) until their stored part, checked by
+            the server, takes over in the same element: each block is one note from its first live word to its stored
+            form (keyed as the live block, `liveKeyOf`), so its text, its code block's colours and its diagram box stay
+            put, the reveal carries on where it was, and links and the diagram come in place. The last note stepping up
+            into the answer card at the turn's end keeps its element too. Any later stored event of the turn, its
             end (done or cancelled) or the person's Stop drops them at once (in the demo too: Stop while the words come
             ends the turn there, with "You stopped" and none of the rest of the answer). Each batch of words redraws only
-            the live notes (`LiveText` reads the chat's live words itself; the thread follows the line's kind alone, words,
-            Writing or Thinking), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
+            the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
+            blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
@@ -93,8 +97,11 @@ Chat: status line while it works (U-01, U-13, U-18)
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
-            words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
-            inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
+            words, a lost frame, a stored event dropping them, the block a part takes over), src/screens/chat/markdown-links.test.ts (live words
+            inert, a mermaid fence as the waiting box), src/screens/chat/live-to-stored.test.ts (a block's note, first
+            text node and code block are the same nodes from live to stored and into the answer card),
+            e2e/real/stream-words.spec.ts (at the swap frame the same first text node, height within 4 px),
+            src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
             to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
             socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
@@ -176,8 +183,11 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
             this tab (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
             holds its answers until its read lands; an approval drawn that way
-            keeps its buttons in place but they send nothing until that read lands (it may have been decided anywhere
-            since), and a read that fails says so where its buttons were, with Try again; the card takes the thread's
+            keeps its buttons in place but they send nothing until a read sent after the last change heard (an
+            `action.updated` for it, Approvals changed) lands (it may have been decided anywhere since), and a read that
+            fails says so where its buttons were, with Try again, in a row of the same height (what Always allow covers
+            stays in place, unseen); a card with nothing to press (failed, expired, a sent batch) holds nothing and keeps
+            its words through a failed read again; the card takes the thread's
             read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
             newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
             one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
@@ -189,7 +199,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
             the tab, an older card never replacing a newer one, 500 of each kind),
             src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
-            render and reads again, its buttons held until then; a failed read again says so with Try again; an open
+            render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
+            read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
             e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
@@ -340,6 +351,8 @@ Chat: side panel (desktop)
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
             view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
+            src/screens/chat/FileCard.test.ts (a touch going down on a file card starts no read, its tap does; a mouse's
+            main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
@@ -457,7 +470,9 @@ Chat: composer files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside
             one `role="alert"`)
   Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
-            and isn't added (10 files per message); each chat keeps its own draft and files. The composer is an
+            and isn't added (10 files per message); each chat keeps its own draft and files. In the product a reload
+            keeps a draft's words only, never its files, so a draft that holds only files isn't kept across a reload
+            (the saved session holds no file details). The composer is an
             `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
             the field has focus, and the dashed border shows while files are dragged over it
   Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
@@ -607,7 +622,8 @@ Chat: answer actions
             too; a diagram the frame's own style rewrite changes, `shared/style-addresses.ts` decoding a style statement
             that names a loader before Mermaid reads it, is removed: fail closed), as frontmatter and a directive draw
             (Mermaid takes them out before its codes: references and escapes only, so a title's `h&#116;tps:` draws
-            `https:`), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
+            `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
+            as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
             directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style

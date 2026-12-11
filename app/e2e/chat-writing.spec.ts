@@ -1,6 +1,7 @@
 // A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the agent
 // mark and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
-// model writes them (its live frames), with no fade, and their stored part takes their place whole,
+// model writes them (its live frames), with no fade, and their stored part takes over in the same element (the same text
+// node and code block, its colours kept, its height within 4 px),
 // the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
@@ -161,4 +162,40 @@ test('the words as they are written take no focus: a code block in them has no t
   })
   expect(reached.candidates, 'the block has a code box to try').toBeGreaterThan(0)
   expect(reached.taken, 'nothing in the words takes the focus').toEqual([])
+})
+
+test('the words written live and their stored part are one element: the same text node, code block and colours, the height within 4 px', async ({ page }) => {
+  const live = await askAndAdvanceToWords(page, "Give me the query for last week's orders by SKU")
+  await advanceUntil(page, async () => (await live.locator('[data-md-code]').count()) > 0, 10, 'the code block shows in the words')
+  // Read at every change of the block: the state just before the stored part took over, then the state it took over with.
+  // A second copy in another element never changes this block again, so `after` stays empty.
+  await live.first().evaluate(block => {
+    type State = { height: number; text: Node | null; code: Element | null; coloured: boolean }
+    const read = (): State => {
+      const code = block.querySelector('[data-md-code]')
+      return {
+        height: block.firstElementChild?.getBoundingClientRect().height ?? 0,
+        text: document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }).nextNode(),
+        code,
+        coloured: code?.hasAttribute('data-highlighted') ?? false,
+      }
+    }
+    const w = window as unknown as { __swap: { after: null | { connected: boolean; heights: [number, number]; sameText: boolean; sameCode: boolean; colours: [boolean, boolean] } } }
+    w.__swap = { after: null }
+    let before = read()
+    new MutationObserver(() => {
+      if (w.__swap.after !== null) return
+      const now = read()
+      if (block.hasAttribute('data-live-words')) { before = now; return }
+      w.__swap.after = { connected: block.isConnected, heights: [before.height, now.height], sameText: now.text !== null && now.text === before.text, sameCode: now.code !== null && now.code === before.code, colours: [before.coloured, now.coloured] }
+    }).observe(block, { subtree: true, childList: true, characterData: true, attributes: true })
+  })
+  await advanceUntil(page, async () => (await live.count()) === 0 && (await log(page).locator('[data-answer-card]').count()) > 0, 50, 'the stored answer takes over')
+  const swap = await page.evaluate(() => (window as unknown as { __swap: { after: null | { connected: boolean; heights: [number, number]; sameText: boolean; sameCode: boolean; colours: [boolean, boolean] } } }).__swap.after)
+  expect(swap, 'the stored part took over in the live block\'s element').not.toBeNull()
+  expect(swap!.connected).toBe(true)
+  expect(swap!.sameText, 'the first text node is the same node').toBe(true)
+  expect(swap!.sameCode, 'the code block is the same node').toBe(true)
+  expect(swap!.colours[1] || !swap!.colours[0], `a coloured code block kept its colours: ${JSON.stringify(swap!.colours)}`).toBe(true)
+  expect(Math.abs(swap!.heights[1] - swap!.heights[0]), `the block's height at the swap: ${JSON.stringify(swap!.heights)}`).toBeLessThanOrEqual(4)
 })

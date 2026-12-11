@@ -237,6 +237,18 @@ const escapeText = (_: string, x?: string, u?: string, U?: string) => {
   const hex = x ?? u ?? U
   return hex === undefined ? '' : numericReference(Number.parseInt(hex, 16))
 }
+/** A named escape as YAML decodes it (js-yaml's `simpleEscapeSequence`, which Mermaid bundles); JSON's are among them. */
+const NAMED_ESCAPES: Readonly<Record<string, string>> = {
+  '0': '\0', a: '\x07', b: '\b', t: '\t', '\t': '\t', n: '\n', v: '\v', f: '\f', r: '\r', e: '\x1B', ' ': ' ', '"': '"', '/': '/', '\\': '\\',
+  N: '\x85', _: '\xA0', L: '\u2028', P: '\u2029',
+}
+/**
+ * The escapes `DIAGRAM_ESCAPE` reads, with a named one decoded rather than its backslash dropped: frontmatter's YAML and a
+ * directive's JSON draw `\n` as a line break, not `n` (`buyer@shop.test\n` would read as `shop.testn`). Their text is
+ * read both ways.
+ */
+const NAMED_ESCAPE = /\\(?:([0abtnvfreN_LP"/\\ \t])|x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|[ \t]*(?:\r\n?|\n)?[ \t]*)/g
+const decodedEscape = (whole: string, named?: string, x?: string, u?: string, U?: string) => (named === undefined ? escapeText(whole, x, u, U) : NAMED_ESCAPES[named]!)
 /** A directive, which Mermaid takes out of the source wherever it stands (its own `directiveRegex`, mermaid 12.3.0). */
 const DIAGRAM_DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
 /**
@@ -475,9 +487,10 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // only references, escapes and the markers it reads back on the figure (a title's `h&#116;tps:` draws `https:`; read
   // with its codes, it is `h&ttps:`). Only their own text is read so (`outsideOf`), so a chart pays for it by its length.
   const outsideText = outsideOf(text)
+  // Their escapes are read both ways: the backslash dropped, and a named one decoded (`NAMED_ESCAPE`).
   const outside = outsideText === ''
     ? []
-    : [...new Set([outsideText.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText), outsideText.replace(DIAGRAM_ESCAPE, escapeText).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)])]
+    : [...new Set([outsideText, outsideText.replace(DIAGRAM_ESCAPE, escapeText), outsideText.replace(NAMED_ESCAPE, decodedEscape)].map(view => view.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)))]
   plain.push(...outside)
   broken.push(...outside.map(untagged))
   const hard = unreadable(text, plain)
