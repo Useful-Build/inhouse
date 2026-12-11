@@ -578,6 +578,8 @@ function Thread() {
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
+                // And one it saw end `done` has its row from that moment, with or without steps it saw (StepsLine `ended`).
+                const ended = live !== undefined && view?.turns[traceId]?.state === 'done'
                 const px = phone ? 'px-4' : 'px-5'
                 const space = (i: number) => {
                   if (i === 0) return ''
@@ -588,7 +590,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
                     {[...slots.map((x, i) => {
