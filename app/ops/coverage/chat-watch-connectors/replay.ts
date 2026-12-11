@@ -4,6 +4,7 @@
 // `brandAgentRunner`). Both apply rules, never logged row ids, so each is idempotent and safe to repeat.
 import type { KeyedBucket } from '../../../server/db/r2-keys.ts'
 import { runBatch, stmt } from '../../../server/db/sql.ts'
+import { questionStatements } from '../../delete/questions.ts'
 import { RestoreRefusal } from '../../backup/errors.ts'
 import type { PersonRunner } from '../../backup/reconcile/replay.ts'
 import { deleteChatRows, quietChats } from './brand-agent-storage.ts'
@@ -56,7 +57,8 @@ export function replayChatRows(sql: SqlStorage, ids: readonly string[]): boolean
 /**
  * C1's custom person-deletion parts as R's runners, by store: `chats` runs the chat cascade over the person's own chats
  * (objects first, then one batch, children first); the stores the cascade serves answer nothing done; `notices` deletes
- * the person's member notices after all their reads. `ok` counts rows and objects removed.
+ * the person's member notices after all their reads; `questions` deletes the questions asked of them and replaces their
+ * own-words answers on those asked of every admin. `ok` counts rows and objects removed.
  */
 export function personRunners(deps: { db: D1Database; bucket: KeyedBucket }): Readonly<Record<string, PersonRunner>> {
   const served: PersonRunner = { async deletePerson() { return { ok: 0 } } }
@@ -80,6 +82,12 @@ export function personRunners(deps: { db: D1Database; bucket: KeyedBucket }): Re
           stmt(`DELETE FROM notice_reads WHERE notice_id IN (${theirs}) RETURNING 1 AS gone`, memberId),
           stmt('DELETE FROM notices WHERE audience_member_id = ? RETURNING 1 AS gone', memberId),
         ])
+        return { ok: results.reduce((n, r) => n + r.results.length, 0) }
+      },
+    },
+    questions: {
+      async deletePerson(memberId) {
+        const results = await runBatch(deps.db, questionStatements(memberId).run.map(s => ({ ...s, sql: `${s.sql} RETURNING 1 AS gone` })))
         return { ok: results.reduce((n, r) => n + r.results.length, 0) }
       },
     },
