@@ -84,6 +84,10 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
   const { go, openSettings, openChat, newChat, showToast, resetDemo } = useUi.getState()
   const [filter, setFilter] = useState<PaletteFilter>('all')
   const [search, setSearch] = useState('')
+  // The selected row, held here so a new tab starts with none: its rows then mount afresh and cmdk selects the first one,
+  // as it does on opening. Left to cmdk alone, a tab change could leave no row selected, so Enter did nothing.
+  const [selected, setSelected] = useState('')
+  const showFilter = (next: PaletteFilter) => { if (next !== filter) { setFilter(next); setSelected('') } }
   const now = nowOf(), d = display()
 
   const groups = paletteGroups(filter, search, chatEntries(ctx.data, started, ctx.agent))
@@ -146,11 +150,11 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
   return (
     // Escape closes the palette itself: a tooltip still opening on the button that opened it can otherwise take that
     // Escape. Tab and Shift+Tab move between the filter tabs and keep focus in the field, so typing goes on.
-    <Command label="Search pages, tasks and settings" loop filter={match} onKeyDown={e => {
+    <Command label="Search pages, tasks and settings" loop filter={match} value={selected} onValueChange={setSelected} onKeyDown={e => {
       // A key that ends an IME composition (picking a candidate) is the composition's, never the palette's.
       if (e.nativeEvent.isComposing || e.keyCode === 229) return
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
-      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); setFilter(f => stepFilter(f, e.shiftKey ? -1 : 1)) }
+      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); showFilter(stepFilter(filter, e.shiftKey ? -1 : 1)) }
     }}>
       <div className="flex h-13 items-center gap-2 border-b border-divider pr-4 **:data-[slot=command-input-wrapper]:h-full **:data-[slot=command-input-wrapper]:flex-1 **:data-[slot=command-input-wrapper]:border-0 **:data-[slot=command-input-wrapper]:px-4">
         <CommandInput placeholder="Search pages, tasks and settings" value={search} onValueChange={setSearch} className="h-full text-md" />
@@ -160,7 +164,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
       <div role="tablist" aria-label="Filter" onMouseDown={e => e.preventDefault()} className="flex gap-1 border-b border-divider px-3 py-2">
         {FILTERS.map(f => (
           <button key={f} type="button" role="tab" id={`palette-tab-${f}`} aria-controls="palette-panel" aria-selected={f === filter} tabIndex={-1} data-filter={f}
-            onMouseDown={e => e.preventDefault()} onClick={() => setFilter(f)}
+            onMouseDown={e => e.preventDefault()} onClick={() => showFilter(f)}
             className={`rounded-md px-2.5 py-1 text-sm ${f === filter ? 'bg-fill-hover font-medium text-foreground' : 'text-foreground-3 hover:text-foreground'}`}>
             {FILTER_LABEL[f]}
           </button>

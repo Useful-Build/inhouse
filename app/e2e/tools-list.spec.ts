@@ -31,14 +31,14 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await expect(headings(page)).toHaveText([/^Connected/, /^Not connected/])
   // The channel sits with the tools, and its line says what it's for.
   const slack = main(page).locator('[data-channel-row]')
-  await expect(slack).toContainText('Chat with your agent and get notices')
+  await expect(slack).toContainText('Talk to your agent and get notices')
   // The count is the tools only (the composer's), not the channel row.
   await expect(headings(page).first()).toHaveText('Connected · 7')
   await expect(slack).toContainText('Connected Nov 2')
   // Unfinished first (by name), then what's offered: the tool that didn't connect, the connect left unfinished, then the catalog.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
   expect(keys).toEqual(['klaviyo', 'mcp:ledgerline', 'google-analytics', 'quickbooks', 'shipstation', 'zendesk'])
-  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect")
+  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect · The tool's login server refused the sign-in.")
   await expect(main(page)).not.toContainText('Being connected')
 
   // Continue opens the connect dialog at the connection (the demo's skips the sign-in).
@@ -76,7 +76,8 @@ test('the search filters both sections, and a section with nothing left has no h
 test('a Member reads where each tool stands, with nothing to press', async ({ page }) => {
   await start(page)
   await asMember(page)
-  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText('Waiting on an admin')
+  // A Member reads the same status and reason, with no Try again.
+  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect · The tool's login server refused the sign-in.")
   await expect(page.locator('[data-not-connected] button').filter({ hasText: /Continue|Remove|Review|Connect|Try again/ })).toHaveCount(0)
   await row(page, 'mcp:ledgerline').click()
   await expect(page).toHaveURL(/#\/tools\/mcp:ledgerline$/)
@@ -93,10 +94,10 @@ for (const width of [1440, 1100]) {
       .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
       .map(el => (el.textContent ?? '').slice(0, 40)))
     expect(clipped).toEqual([])
-    // Continue and Remove sit on the name's line, not wrapped under it (which would leave a band beside the next cell).
+    // Try again and Remove sit on the name's line, not wrapped under it (which would leave a band beside the next cell).
     const ledgerline = row(page, 'mcp:ledgerline')
     const name = (await ledgerline.locator('[data-row-main]').boundingBox())!
-    for (const label of ['Continue, Ledgerline', 'Remove, Ledgerline']) {
+    for (const label of ['Try again, Ledgerline', 'Remove, Ledgerline']) {
       const b = (await ledgerline.getByRole('button', { name: label }).boundingBox())!
       expect(b.y + b.height / 2, label).toBeGreaterThan(name.y)
       expect(b.y + b.height / 2, label).toBeLessThan(name.y + name.height)

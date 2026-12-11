@@ -11,7 +11,8 @@
 //    an Admin, "Ask an admin" for a Member), or the page says something while all is well;
 //  - a Member gets a credential step, a button or a level's menu, or a Member's page reads the connection (route 162; only its
 //    tools, route 168, for the Permissions tab);
-//  - an Admin isn't sent to the connect dialog (finish, review, sign in again, a new key, review the change), or can't remove a connect
+//  - an Admin isn't sent to the connect dialog (finish, review, sign in again, a new key, review the change, a Permissions row's
+//    Review on a tool nobody has reviewed), or can't remove a connect
 //    left unfinished from the Tools list (route 171), or
 //    "Open" after Connected doesn't open the tool's page;
 //  - a sign-in that granted less doesn't come back to the tool's own page saying to sign in again;
@@ -253,6 +254,26 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
+  })
+
+  test('"Waiting for review": an Admin\'s Permissions row offers Review, which opens the connect dialog at the review with that tool in it', async ({ page, context, request }) => {
+    const { id, name } = await prepareKey(request)
+    await asState(page, id, { state: 'live' })
+    await readAs(page, 'live')
+    // A tool the server added that nobody has confirmed yet: its stored mode is `new`.
+    await toolsAre(page, [...TICKETS, tool('tag_ticket', { title: 'Tag a ticket', mode: 'new', confirmedHash: null, defHash: hex(98) })])
+    await signedIn(page, context, 'admin', `#/tools/${id}`)
+    await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+    await permissionsTab(page)
+    const row = page.locator('[data-permission="tag_ticket"]')
+    await expect(row).toContainText('Waiting for review')
+    // Only the unreviewed tool offers Review.
+    await expect(page.locator('[data-review-tool]')).toHaveCount(1)
+    await row.locator('[data-review-tool]').click()
+    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
+    expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
+    await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
+    await expect(page.locator('[data-step="review"] [data-permission="tag_ticket"]')).toBeVisible()
   })
 
   test('a tool that works and has nothing changed says nothing', async ({ page, context, request }) => {

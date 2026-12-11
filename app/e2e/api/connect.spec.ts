@@ -206,6 +206,8 @@ const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastEr
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
 /** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
 const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
+/** The view's keys the hub sends only when it has something to say: its last failure, the scopes a sign-in must ask, its last read. */
+const OPTIONAL_VIEW_KEYS = ['lastError', 'stepUp', 'lastReadAtMs']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
@@ -221,11 +223,20 @@ const sameKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 
 const onlyKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && Object.keys(o).every(k => keys.includes(k))
 const nullOr = (o: unknown, keys: readonly string[]): boolean => o === null || sameKeys(o, keys)
 
-/** A `ConnectionView` with exactly its keys, its destinations and its list freshness included. */
+/** Every one of a view's keys (and `extra`), and nothing beyond them and its optional keys. */
+const viewKeys = (o: unknown, extra: readonly string[] = []): boolean => {
+  if (typeof o !== 'object' || o === null) return false
+  const keys = Object.keys(o), all = [...VIEW_KEYS, ...extra]
+  return all.every(k => keys.includes(k)) && keys.every(k => all.includes(k) || OPTIONAL_VIEW_KEYS.includes(k))
+}
+
+/** A `ConnectionView` with exactly its keys (its optional ones only as the contract shapes them), its destinations and list freshness included. */
 const strictView = (v: unknown): boolean => {
-  if (!sameKeys(v, VIEW_KEYS)) return false
-  const view = v as { destinations: unknown; list: unknown }
-  return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS)
+  if (!viewKeys(v)) return false
+  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown }
+  return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS) && (view.lastError === undefined || nullOr(view.lastError, ['code', 'atMs']))
+    && (view.stepUp === undefined || (Array.isArray(view.stepUp) && view.stepUp.every(s => typeof s === 'string')))
+    && (view.lastReadAtMs === undefined || view.lastReadAtMs === null || typeof view.lastReadAtMs === 'number')
 }
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */
@@ -238,7 +249,7 @@ function strictRow(row: unknown): string | null {
     return onlyKeys(r.status, STATUS_KEYS) ? null : 'an account status with fields beyond the contract'
   }
   if (sameKeys(row, ['accountId', 'unreadable'])) return null
-  if (sameKeys(row, [...VIEW_KEYS, 'tools'])) {
+  if (viewKeys(row, ['tools'])) {
     const { tools, ...view } = row as { tools: unknown[] }
     if (!strictView(view)) return 'a connection summary with fields beyond the contract'
     // `added` is there only on a tool the server added after connect (`added: true`).
@@ -261,7 +272,7 @@ function strictHubResult(body: unknown): string | null {
       }
       return null
     }
-    if (sameKeys(v, VIEW_KEYS)) return strictView(v) ? null : 'a connection with fields beyond the contract'
+    if (viewKeys(v)) return strictView(v) ? null : 'a connection with fields beyond the contract'
     if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools', 'notStored'])) {
       const t = v as { list: unknown; tools: unknown[] }
       return nullOr(t.list, LIST_KEYS) && t.tools.every(x => sameKeys(x, TOOL_KEYS)) ? null : 'a tool list with fields beyond the contract'

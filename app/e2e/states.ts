@@ -37,6 +37,13 @@ async function sidebar(page: Page) {
 const page_ = (name: string, scenario: string, hash: string, ready: string, a11y = false): UiState =>
   ({ name, scenario, hash, ready, a11y })
 
+/** A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. */
+const openFolded = (title: string) => async (page: Page) => {
+  const row = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps][data-folded]').last()
+  await row.getByRole('button', { name: /^Worked for/ }).click()
+  await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
+}
+
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
@@ -336,8 +343,9 @@ export const STATES: UiState[] = [
     },
   },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
-  page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
-  page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
+  // Both cards were sent, so they are steps of their turns now: each state opens the row to show its card there.
+  { ...page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'nothing is sent or charged', true), act: openFolded('Create a draft order of 12 items') },
+  { ...page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'it needs your exact approval', true), act: openFolded('Remove 40 units of stock from item 8012') },
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),
   // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), one being set up, the card for a
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't

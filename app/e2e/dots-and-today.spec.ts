@@ -136,10 +136,12 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
   await expect(chip.getByText('L', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // Chat and a tool page use the same row.
+  // A task uses the same row with its own switches: Today's are for the next task, so the one open here still reads all 7.
   await page.goto('/?demo#/chats')
   const chatChip = page.getByRole('button', { name: /Tools read in this task/ })
-  await expect(chatChip.locator('img')).toHaveCount(2)
+  await expect(chatChip).toHaveAccessibleName(/7 tools connected$/)
+  await expect(chatChip.locator('img')).toHaveCount(3)
+  await expect(chatChip.getByTestId('tools-more')).toHaveText('+4')
 })
 
 test('Composer tools menu: the list scrolls under a fixed label and Manage tools', async ({ page }) => {

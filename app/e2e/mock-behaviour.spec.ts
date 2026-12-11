@@ -96,7 +96,9 @@ test("Mock: a routine card's Open shows that routine's panel on Routines", async
   const openIt = log(page).getByRole('button', { name: /^Open routine: / })
   const name = (await openIt.getAttribute('aria-label'))!.replace(/^Open routine: /, '')
   await openIt.click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/routines$/)
+  // The panel is modal, so the page under it is hidden from the accessibility tree while it shows on screen.
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines', includeHidden: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name })).toBeVisible()
   // Taken once: coming back to Routines opens no panel.
   await page.keyboard.press('Escape')

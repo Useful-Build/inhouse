@@ -166,8 +166,9 @@ Chat: the agent's question and the routine it made (product build)
             asked of the reader, not open, in a chat not in the trash): "You answered: Blue" for the reader's own answer
             (`answeredBy` is them), "Someone answered first: Green", expired or withdrawn; one that can't be read that
             way says it isn't waiting, and a failed read offers Try again. The demo keeps the questions its agent asked in
-            a chat, open and answered, across a reload, asks the order-tags chat's sample question in its composer and
-            takes own words the way the server does; a routine's question (the system's chat) stays on Approvals. A created or
+            a chat, open and answered, across a reload, asks the order-tags chat's sample question in its composer (its part
+            sits in the heads-up post's turn, so once answered it folds into that turn's steps) and takes own words the
+            way the server does; a routine's question (the system's chat) stays on Approvals. A created or
             changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
             on/off switch and Open, and the routine's instruction (at most 3 lines); a routine the agent created in the
             person's own chat reads on with its next run, and one click on the switch turns it off (Wasim's decision of

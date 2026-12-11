@@ -760,7 +760,8 @@ only)
             168, can't confirm), server/api/tool-connections/tools.test.ts, e2e/real/tool-page-ui.spec.ts (desktop and
             phone, light and dark, axe and a screenshot of each state: "Needs a new key" and "Sign in again" for an
             Admin (to the connect dialog, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
-            Admin, a quiet connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
+            Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a quiet
+            connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
@@ -808,7 +809,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
-            tool: an Admin's Review button opens its review, a Member gets none), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
+            tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
+            the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
             scenarios have them)

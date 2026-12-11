@@ -163,7 +163,9 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             keeps the card, an open card read again per thread mount),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
-            hold, a question answered: each leaves live and the row holds it, the same after a reload; 1440, 1100)
+            hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
+            the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
+            composer or on Approvals folds into its turn's steps)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
             whose state is sent but some of whose items failed folds like any sent card
 

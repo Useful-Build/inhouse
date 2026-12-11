@@ -271,9 +271,10 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
-  // Gorgias is disconnected, so the new task's sentence leaves it out; Larkdesk, connected by address, is named too.
+  // Gorgias is disconnected, so the new task's sentence leaves it out. This scenario's hub couldn't read the tools connected
+  // by address, so Larkdesk isn't listed either: the sentence names what the composer lists.
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New task' }).click()
-  await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero, Meta Ads and Larkdesk.')).toBeVisible()
+  await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero and Meta Ads.')).toBeVisible()
 })
 
 test('Conversation: the steps line expands and collapses and opens the trace, sources are one pill, a draft is its own card, the column is 880px', async ({ page }) => {

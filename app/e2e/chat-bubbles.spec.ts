@@ -153,7 +153,8 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   const id = await log(page).locator('[data-answer-card]').last().getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
   expect(Math.max(...tops) - Math.min(...tops), `answer card top moved: ${Math.min(...tops)} to ${Math.max(...tops)}\n${moves(p.frames, id)}`).toBeLessThanOrEqual(0.5)
-  await expect(log(page).locator('[data-steps-label]')).toHaveText('Worked for 9s')
+  // The asked turn's steps row (the chat's earlier answers have theirs).
+  await expect(log(page).locator('[data-steps]').last().locator('[data-steps-label]')).toHaveText('Worked for 9s')
 })
 
 // The first question of a new chat: the view can't scroll above the top, so at the fold the card slides into place. It
