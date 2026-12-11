@@ -18,7 +18,7 @@ import { resetPermissions } from '../../permissions/test-support.ts'
 import type { BrandAgent } from './index.ts'
 import { PromptCopy } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | 'throws'; calls: number }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -44,7 +44,7 @@ function fakeHub(h: Hub) {
     listWriteTools: async () => {
       h.calls++
       if (h.writes === 'throws') throw new Error('hub down')
-      return { ok: true, value: h.writes ? [DESK_REPLY] : [] }
+      return { ok: true, value: (await h.writes) ? [DESK_REPLY] : [] }
     },
     listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') },
   }
@@ -208,6 +208,32 @@ describe("a person's data delete", () => {
       const answer = await instance.personData({ personId: 'm_gone', mode: 'delete' })
       expect(answer).toMatchObject({ counts: { prompt_copy: 1 } })
       expect(state.storage.sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id)).toEqual(['m_kept'])
+    })
+  })
+
+  it('is never written back: not by a refresh after it, nor by one whose read was in flight', async () => {
+    const hub: Hub = { accounts: { ok: true, value: [SHOPIFY] }, writes: true, calls: 0 }
+    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
+    await runInDurableObject(agent, async (instance: BrandAgent, state) => {
+      const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads({ DB: env.DB, HUB_CONNECT: fakeHub(hub) }) })
+      ;(instance as unknown as { promptCopy: PromptCopy }).promptCopy = copy
+      const rows = (member: string) => state.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM prompt_copy WHERE member_id = ?', member).one().n
+      // Read by a turn (so the next refresh reads them again), then deleted; then a refresh runs.
+      await copy.reads().writes('m_gone')
+      expect(rows('m_gone')).toBe(1)
+      await instance.personData({ personId: 'm_gone', mode: 'delete' })
+      await copy.refresh('run_start')
+      expect(rows('m_gone')).toBe(0)
+      // A refresh whose read for them is in flight when they're deleted.
+      await copy.reads().writes('m_late')
+      let release!: () => void
+      hub.writes = new Promise(resolve => { release = () => resolve(true) })
+      const late = copy.refresh('socket', 'm_late')
+      await new Promise(resolve => setTimeout(resolve, 0))
+      await instance.personData({ personId: 'm_late', mode: 'delete' })
+      release()
+      await late
+      expect(rows('m_late')).toBe(0)
     })
   })
 })

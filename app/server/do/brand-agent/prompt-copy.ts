@@ -39,6 +39,8 @@ export class PromptCopy {
   #queued: Promise<void> | null = null
   /** Members whose answer the next refresh reads: those a turn read since the last one, and a socket's person. */
   readonly #members = new Set<string>()
+  /** Members whose person data was deleted: nothing of theirs is kept again, by a refresh in flight or a later one. */
+  readonly #gone = new Set<string>()
   /** The refresh the last change asked for, until it settles: a turn reads after it. */
   #changed: Promise<void> | null = null
   /** A change came that no refresh has started on yet: the next one re-reads every kept member, whatever it was asked for. */
@@ -156,8 +158,18 @@ export class PromptCopy {
     return row === undefined ? undefined : JSON.parse(row.value_json) as Values[K]
   }
 
+  /**
+   * A person's data delete (BrandAgent's `personData`), called before their rows go: they leave the next refresh, and no
+   * answer read for them, even one already in flight, is kept again.
+   */
+  forget(member: string): void {
+    this.#gone.add(member)
+    this.#members.delete(member)
+  }
+
   /** A refresh's answer, newer than any kept. */
   #put<K extends Kind>(kind: K, member: string, value: Values[K]): void {
+    if (this.#gone.has(member)) return
     this.#sql.exec(
       'INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO UPDATE SET value_json = excluded.value_json, at_ms = excluded.at_ms',
       kind, member, JSON.stringify(value), this.#now())
@@ -165,6 +177,7 @@ export class PromptCopy {
 
   /** A turn's own read with nothing kept: kept only while still nothing is (a refresh that answered meanwhile is newer). */
   #fill<K extends Kind>(kind: K, member: string, value: Values[K]): void {
+    if (this.#gone.has(member)) return
     this.#sql.exec('INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO NOTHING', kind, member, JSON.stringify(value), this.#now())
   }
 }
