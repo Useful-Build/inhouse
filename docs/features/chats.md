@@ -612,7 +612,8 @@ Chat: answer actions
             too; a diagram the frame's own style rewrite changes, `shared/style-addresses.ts` decoding a style statement
             that names a loader before Mermaid reads it, is removed: fail closed), as frontmatter and a directive draw
             (Mermaid takes them out before its codes: references and escapes only, so a title's `h&#116;tps:` draws
-            `https:`), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
+            `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
+            as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
             directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
