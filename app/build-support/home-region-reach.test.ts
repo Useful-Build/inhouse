@@ -23,10 +23,11 @@ describe('every Durable Object reach goes through homeObject', () => {
     const bypasses = [
       // Any namespace, under any name: the seam is the one caller of getByName.
       /\.getByName\(/,
-      // A binding's own `get`, and `get` on any namespace with an id made in place.
+      // A binding's own `get`.
       new RegExp(`\\b(?:${bindings.join('|')})\\??\\.get\\(`),
-      /\.get\(\s*[\w.]+\.idFromName\(/,
-      // Ids that don't come from a name have no place in the seam.
+      // Any id made outside the seam, wherever it is later used (an alias, another line, a jurisdiction's namespace):
+      // without an id there is nothing to `get`. The one use left is an object checking its own id by name.
+      /^(?!.*\.id\.equals\().*\.idFromName\(/,
       /\.idFromString\(|\.newUniqueId\(/,
     ]
     const files = ['server', 'hub', 'ops'].flatMap(dir =>
