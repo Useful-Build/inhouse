@@ -1,9 +1,14 @@
 // A stored chat of dana's for the test-build motion scenarios (cold open, reload): made through the API, and its route 24
-// read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. The
-// page, the client, the store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
+// read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. Each
+// answer carries its steps' summary, as route 24 sends it for a turn with steps, and each turn's steps (route 33) are
+// answered too, held until the test releases them after the rows painted: so whatever changes when the steps land (a
+// "Worked for" row popping in) lands after the rows on every run, and shows in the frames. The page, the client, the
+// store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
 import type { APIRequestContext, Page } from '@playwright/test'
 import { createChat } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
+import type { Trace } from '../../shared/contract/trace.ts'
+import { stepsSummaryOf } from '../../shared/steps-summary.ts'
 import { expect } from '../support/test-build/index.js'
 
 const dana = actor('memberA')
@@ -17,6 +22,17 @@ const ANSWERS = [
   '| Product | Refunds | Share |\n| --- | --- | --- |\n| Ridge 30L | 41 | 52% |\n| Kestrel | 12 | 15% |\n| Other | 26 | 33% |',
 ]
 
+/** A turn's steps as route 33 sends them: two tool calls and the answer, so its "Worked for" row has steps to list. */
+const trace = (turn: string): Trace => ({
+  id: turn, title: 'Refunds this week', durationMs: 12_400, cost: { minor: 3, currency: 'USD' }, tokens: '4.1k',
+  steps: [
+    { label: 'Turn', kind: 'root', startMs: 0, endMs: 12_400, depth: 0, detail: '' },
+    { label: 'Read orders', kind: 'tool', startMs: 400, endMs: 5_200, depth: 1, detail: 'Orders this week' },
+    { label: 'Read refunds', kind: 'tool', startMs: 5_300, endMs: 9_800, depth: 1, detail: 'Refunds this week' },
+    { label: 'Answer', kind: 'answer', startMs: 9_900, endMs: 12_400, depth: 1, detail: '' },
+  ],
+})
+
 /** `turns` questions and answers, newest first, as route 24 sends them. */
 function messages(turns: number) {
   const out: unknown[] = []
@@ -24,7 +40,10 @@ function messages(turns: number) {
   for (let n = 0; n < turns; n++) {
     const turn = id22('t', n)
     out.push({ id: `${turn}.u`, role: 'user', text: `Question ${n + 1}: what changed in refunds this week?`, turnId: turn, runId: run, pos: 2 * n, at: AT })
-    out.push({ id: `${turn}.0`, role: 'agent', part: { type: 'text', text: ANSWERS[n % ANSWERS.length] }, trace: turn, model: 'sonnet', turnId: turn, runId: run, pos: 2 * n + 1, at: AT })
+    out.push({
+      id: `${turn}.0`, role: 'agent', part: { type: 'text', text: ANSWERS[n % ANSWERS.length] }, trace: turn, model: 'sonnet', turnId: turn, runId: run,
+      pos: 2 * n + 1, at: AT, steps: stepsSummaryOf(trace(turn)),
+    })
   }
   return out.reverse()
 }
@@ -38,6 +57,10 @@ export interface HeldChat {
   hold(): void
   /** How many reads of the chat the page asked for. */
   reads(): number
+  /** How many reads of its turns' steps (route 33) the page asked for. */
+  traceReads(): number
+  /** Lets the turns' steps reads through (they start held, and stay through once released). */
+  releaseSteps(): void
 }
 
 /** Makes the chat, and answers every read of it in `page` with `turns` turns once released. */
@@ -58,5 +81,12 @@ export async function heldChat(page: Page, request: APIRequestContext, turns: nu
     await held
     return route.fulfill({ json: body })
   })
-  return { id, title, release: () => release(), hold, reads: () => reads }
+  let traceReads = 0
+  let releaseSteps!: () => void
+  const stepsHeld = new Promise<void>(r => { releaseSteps = r })
+  for (let n = 0; n < turns; n++) {
+    const turn = id22('t', n)
+    await page.route(`**/api/traces/${turn}`, async route => { traceReads++; await stepsHeld; return route.fulfill({ json: trace(turn) }) })
+  }
+  return { id, title, release: () => release(), hold, reads: () => reads, traceReads: () => traceReads, releaseSteps }
 }

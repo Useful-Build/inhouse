@@ -32,7 +32,10 @@ export const SEL = {
   newestQuestion: '[data-scroll-anchor="true"]',
 } as const
 
-/** One frame as the person saw it. Tops are in px from the top of the thread's scroller (its view), so a scroll moves them. */
+/**
+ * One frame as the person saw it. Tops are in px from the top of the window, so anything that moves a row on screen moves
+ * them: a scroll, or the whole thread pushed down by a banner above it.
+ */
 export interface FrameSample {
   /** `performance.now()` when the frame was read: just after it painted. */
   t: number
@@ -46,12 +49,14 @@ export interface FrameSample {
   rawMarkdown: number
   /** Message rows drawn (in the DOM, not stubs), in view or not. */
   rows: number
-  /** The top of each row in the scroller's view, by its message id. Empty: no row shows. */
+  /** The top of each row in the thread's view (its scroller), from the window's top, by its message id. Empty: no row shows. */
   tops: Record<string, number>
   /** The anchor row's top, or null when it isn't drawn. */
   anchor: number | null
   /** The thread's scrollTop, or null without a thread. */
   scrollTop: number | null
+  /** The scenario's own markers (`SamplerOptions.count`): how many of each are in view. Absent when it names none. */
+  counts?: Record<string, number>
 }
 
 export interface LayoutShift { t: number; value: number; hadRecentInput: boolean }
@@ -62,12 +67,14 @@ export interface FrameRun { frames: FrameSample[]; clicks: number[]; shifts: Lay
 export interface SamplerOptions {
   /** The anchor row: a CSS selector (default the newest question). */
   anchor?: string
+  /** Markers of the scenario's own, by name: each frame counts the elements in view that match the selector. */
+  count?: Record<string, string>
 }
 
 interface Win { __frames?: FrameRun & { phase: string; stop: boolean } }
 
 /** The in-page sampler. Self-contained: Playwright sends its source to the page. */
-function install(args: { sel: typeof SEL; anchor: string }): void {
+function install(args: { sel: typeof SEL; anchor: string; count: Record<string, string> | null }): void {
   // An init script runs in every frame of the page; only the app's own document is sampled.
   if (window !== window.top) return
   const w = window as unknown as Win
@@ -94,7 +101,7 @@ function install(args: { sel: typeof SEL; anchor: string }): void {
       for (const row of rows) {
         const r = row.getBoundingClientRect()
         const id = row.getAttribute('data-message-id')
-        if (id !== null && r.bottom > view.top && r.top < view.bottom && shown(row)) tops[id] = r.top - view.top
+        if (id !== null && r.bottom > view.top && r.top < view.bottom && shown(row)) tops[id] = r.top
       }
     }
     const anchor = document.querySelector(args.anchor)
@@ -103,8 +110,9 @@ function install(args: { sel: typeof SEL; anchor: string }): void {
       shell: any(sel.shell), hero: any(sel.hero), threadSkeleton: any(sel.threadSkeleton),
       rawMarkdown: [...document.querySelectorAll(sel.rawMarkdown)].filter(inView).length,
       rows: rows.length, tops,
-      anchor: anchor && view ? anchor.getBoundingClientRect().top - view.top : null,
+      anchor: anchor ? anchor.getBoundingClientRect().top : null,
       scrollTop: scroller ? scroller.scrollTop : null,
+      ...(args.count ? { counts: Object.fromEntries(Object.entries(args.count).map(([k, q]) => [k, [...document.querySelectorAll(q)].filter(inView).length])) } : {}),
     })
   }
   // A frame, then the task after it: the frame as painted.
@@ -140,7 +148,7 @@ function samplerOf(page: Page): Sampler {
   }
 }
 
-const argsOf = (o: SamplerOptions) => ({ sel: SEL, anchor: o.anchor ?? SEL.newestQuestion })
+const argsOf = (o: SamplerOptions) => ({ sel: SEL, anchor: o.anchor ?? SEL.newestQuestion, count: o.count ?? null })
 
 /** Starts sampling the page as it is now (a switch, a return). */
 export async function sampleFrames(page: Page, options: SamplerOptions = {}): Promise<Sampler> {
@@ -206,6 +214,14 @@ export function framesWhere(frames: readonly FrameSample[], test: (f: FrameSampl
 /** The index of the first frame read after `t` (a click's time), or -1. */
 export function firstFrameAfter(frames: readonly FrameSample[], t: number): number {
   return frames.findIndex(f => f.t > t)
+}
+
+/**
+ * Whether a frame shows a row `before` didn't (`before`: the last frame before a click): the chat opened, not the one left.
+ * A frame still showing only the old chat's rows counts as not showing yet, as a blank one does.
+ */
+export function showsNewRows(f: FrameSample, before: FrameSample | undefined): boolean {
+  return Object.keys(f.tops).some(id => before === undefined || !(id in before.tops))
 }
 
 /** The index of the first frame from `from` on with rows in view, or -1. */

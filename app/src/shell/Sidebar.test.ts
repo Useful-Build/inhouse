@@ -111,6 +111,19 @@ describe('while the chat list is read', () => {
   })
 })
 
+describe("while the app doesn't know who is signed in (the shell's frame)", () => {
+  test('Recent tasks holds its quiet rows even with the list in, and no chat started in this browser shows', async () => {
+    const data = agent.read()
+    const frame: AgentData = { ...data, resources: { ...data.resources, chat: { status: 'ready' }, meta: { status: 'loading' } } }
+    vi.spyOn(agent, 'read').mockReturnValue(frame)
+    act(() => useUi.setState({ started: [{ id: 'chat-new-mine-0123456789ab', title: 'Words another member typed', at: at(5000) }] }))
+    await mount()
+    expect(host.querySelectorAll('[data-chat-row]')).toHaveLength(0)
+    expect(host.querySelectorAll('[data-chat-skeleton]')).toHaveLength(6)
+    expect(host.textContent).not.toContain('Words another member typed')
+  })
+})
+
 describe('page chunks on intent', () => {
   test("a nav item's press or focus loads its page's chunk, and the account row loads Settings'", async () => {
     const loads: string[] = []

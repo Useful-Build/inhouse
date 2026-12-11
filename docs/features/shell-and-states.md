@@ -6,13 +6,33 @@ Product build: startup and initial loading screen
   Path:     `npm run build:product`, any URL (`?demo` and `?demo=<anything>` included)
   Selector: neutral loading status (`Loading…`) while the initial account read runs; alert "Couldn't load Inhouse." and
             button "Retry" on failure, the product project (`E2E_PRODUCT=1`)
-  Expected: one neutral loading screen in place of every page during the initial account read. With Access unconfigured,
+  Expected: one neutral loading screen in place of every page during the initial account read (a first visit, or the first
+            load after Sign out; a browser that was signed in shows the shell's frame instead, next entry). With Access unconfigured,
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
+
+Product build: shell first on a reload
+  Path:     any URL, reloaded (or opened again) in a browser where the app last showed for a signed-in member
+  Selector: the sidebar (`#sidebar`) with six skeleton rows under Recent tasks (`[data-chat-skeleton]`), the top bar's
+            title skeleton on a chat (`[data-topbar-title][data-naming]`), the thread's skeleton (`[data-chat-loading]`)
+            for a chat's address or the page skeleton (`[data-page-loading]`) for any other page; the frame is inert and
+            `aria-busy` while the account read runs
+  Expected: the shell's frame paints at once in place of the full-screen loading screen, which shows in no frame. It holds
+            no task title, rows, draft or name until the member is known (the saved session may be another member's).
+            The same shell then takes over without remounting: the account row's name, the rows and the page. The browser
+            keeps one flag for it (`inhouse.ui.signedIn`, no content), set when the app shows, removed by Sign out and by
+            the signed-out and not-on-team screens, kept through a load error. A wrong flag (the Access session ended, the
+            person removed) shows the frame for a moment and then that screen, and the next load shows the plain loading
+            screen. A link followed while the frame shows opens its page
+  Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
+            frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
+            (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
+            src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
+            removes it)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
@@ -23,8 +43,8 @@ Product build: first load reads everything at once
             last one is (the chat list does not wait for the bell or the tools). A failed `me` is the only state shown
             (signed out, not on the team, or the load error): the other reads go out with it, and their own failures
             are dropped. A list that fails while `me` succeeds shows its own error with Retry once `me` is in. Retry on
-            the load error reads everything at once again. Nothing is saved in the browser for the next load: a repeat
-            load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
+            the load error reads everything at once again. Nothing read is saved in the browser for the next load (only the
+            signed-in flag, previous entry): a repeat load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
   Covered:  src/agent/http/client.test.ts (all reads start before any answer; the app and the chat list show before the
             slowest list; a list failure that comes before `me` shows after it, and a refused `me` shows only its state),
             src/agent/http/chat-client.test.ts (a refused first read asks no run replay), e2e/real/start-errors.spec.ts

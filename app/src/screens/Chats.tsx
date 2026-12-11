@@ -18,7 +18,6 @@ import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
-import { Skeleton } from '@/components/ui/skeleton'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -36,6 +35,7 @@ import { liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
+import { ThreadLoading } from './chat/ThreadLoading'
 import { copyText } from './chat/copy'
 import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
@@ -488,13 +488,7 @@ function Thread() {
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
-              {historyLoading && (
-                <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
-                  <span className="sr-only">Loading this task</span>
-                  <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-                  <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
-                </div>
-              )}
+              {historyLoading && <ThreadLoading />}
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
