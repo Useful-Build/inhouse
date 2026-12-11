@@ -117,6 +117,7 @@ export function failureReason(code: string): NonNullable<ToolConnectionDetail['l
     case 'upstream_rejected': return 'server_refused'
     case 'credentials_rejected': case 'needs_key': return 'credential_rejected'
     case 'client_fault': return 'client_not_accepted'
+    case 'connect_refused': return 'signin_refused'
     case 'result_too_large': return 'answer_too_large'
     default: return 'other'
   }

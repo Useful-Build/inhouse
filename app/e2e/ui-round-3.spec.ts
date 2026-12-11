@@ -102,12 +102,12 @@ test("A skill's page: Try in a chat starts a chat holding the skill; one of ours
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
   await expect(rail.getByRole('heading', { name: 'Versions' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await page.getByRole('button', { name: 'More for Reorder check' }).click()
   await expect(page.getByRole('menuitem', { name: 'Delete skill' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Try in a chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Try in a task', exact: true }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Reorder check" skill: ')
 })
@@ -128,9 +128,9 @@ test('Brand skills: Create a skill starts a chat; a brand skill shows its maker,
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Who can change itSam Mercer and admins')
 
   // A team skill isn't edited in a chat (the agent refuses one); your own private skill is.
-  await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await page.goto('/?demo#/skills/wholesale-order-summary')
-  await page.getByRole('button', { name: 'Edit in a chat' }).click()
+  await page.getByRole('button', { name: 'Edit in a task' }).click()
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Change the "Wholesale order summary" skill: ')
   await page.goto('/?demo#/skills/stuck-order-nudge')
 

@@ -52,7 +52,7 @@ describe('libraryScript', () => {
   // The demo's steps go through the same step labels as the product's (shared/step-label.ts): the Library tools' own ids.
   it('a found file shows searching the Library, bringing the file in and reading it', () => {
     const found = chatScript.scripted.find(x => x.match === 'price list|uploaded|library')
-    expect(found?.thinking?.map(stepLabel)).toEqual(['Searching the Library', 'Bringing a file into the chat', 'Reading a file'])
+    expect(found?.thinking?.map(stepLabel)).toEqual(['Searching the Library', 'Bringing a file into the task', 'Reading a file'])
   })
 
   it('a missing file shows searching the Library', () => {

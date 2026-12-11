@@ -125,7 +125,7 @@ const LAPSED: Record<string, string> = {
   asker_removed: 'the person who asked left the team', approver_not_allowed: 'the approver can no longer approve it',
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
-  chat_deleted: 'the chat it was asked in was deleted',
+  chat_deleted: 'the task it was asked in was deleted',
   over_limit: 'it’s over the limit set in Settings',
 }
 const NEEDS_CHECK: Record<string, string> = {
@@ -158,7 +158,7 @@ function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
     ...(applies.batch ? [`an exact approval past ${v.bulkThreshold} at once`, `up to ${thousands(v.batchMax)} in one batch`] : []),
   ].join(', ')
 }
-const QUESTION_ASKED = { owner: 'Asked the person in the chat', creator: 'Asked the routine’s creator', admins: 'Asked the admins' } as const
+const QUESTION_ASKED = { owner: 'Asked the person in the task', creator: 'Asked the routine’s creator', admins: 'Asked the admins' } as const
 const ANSWERED = { once: 'allowed an action once', always: 'allowed an action and said always allow', approve: 'approved an action', deny: 'declined an action' } as const
 
 /**
@@ -235,8 +235,8 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
     // Never the skill's name, description or instructions.
-    case 'brand_skill.created': return { what: 'made a skill in a chat', detail: '' }
-    case 'brand_skill.changed': return { what: 'changed a skill in a chat', detail: '' }
+    case 'brand_skill.created': return { what: 'made a skill in a task', detail: '' }
+    case 'brand_skill.changed': return { what: 'changed a skill in a task', detail: '' }
     case 'brand_skill.deleted': return { what: 'deleted a skill', detail: '' }
     case 'brand_skill.shared': return { what: 'shared a skill with the whole team', detail: '' }
     case 'brand_skill.unshared': return { what: 'stopped sharing a skill with the team', detail: '' }
@@ -282,6 +282,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
       const w = TOOL_CHANGE[args.change]
       return { what: `a connected tool ${w.verb} a ${w.noun}${w.after}`, detail: `${connectorName(args.accountId)}: ${args.tool}` }
     }
+    case 'connection.tools_updated': return { what: `a connected tool updated ${plural(args.count, 'tool')}`, detail: connectorName(args.accountId) }
     case 'connection.removed':
       return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
   }

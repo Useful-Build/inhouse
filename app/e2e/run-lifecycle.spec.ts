@@ -119,13 +119,13 @@ test('Runs: deleting a chat that answers in the background stops it, and Undo br
   // The clock holds, so the delete lands while the answer is still being written behind the list.
   await hold(page)
   await side(page).getByRole('button', { name: 'See all' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   const row = page.locator('main [data-chat-row]').filter({ has: page.getByRole('button', { name: new RegExp(REFUNDS.replace('?', '\\?')) }) })
   await row.hover()
-  await row.getByRole('button', { name: 'Chat actions' }).click()
-  await page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(toast(page, 'Deleted 1 chat')).toBeVisible()
-  await toast(page, 'Deleted 1 chat').getByRole('button', { name: 'Undo', exact: true }).click()
+  await row.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(toast(page, 'Deleted 1 task')).toBeVisible()
+  await toast(page, 'Deleted 1 task').getByRole('button', { name: 'Undo', exact: true }).click()
   await page.clock.resume()
   await page.clock.runFor(5000)
 

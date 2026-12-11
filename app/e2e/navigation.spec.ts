@@ -65,7 +65,7 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await expect(palette(page).getByRole('option', { name: /New task/ }).locator('kbd')).toHaveText([/⇧|Ctrl/, /⌘|Shift/, 'O'])
   await page.keyboard.press('Enter')
   await expect.poll(() => hash(page)).toBe('#/chats/new')
-  await expect(header(page)).toContainText('New chat')
+  await expect(header(page)).toContainText('New task')
 
   // The visible entry (U-11): Search in the sidebar's head, where New chat was. Escape closes the palette and focus goes back to it.
   const search = side(page).getByRole('button', { name: 'Search', exact: true })
@@ -102,8 +102,8 @@ test('Sidebar (U-11): New chat is the first row, above Today, and selected on a 
     newChat: els.findIndex(e => e.hasAttribute('data-new-chat')),
     today: els.findIndex(e => (e.textContent ?? '').includes('Today')),
   }))
-  expect(order.newChat, 'New chat is a sidebar row').toBeGreaterThanOrEqual(0)
-  expect(order.search, 'Search comes before New chat (the head)').toBeLessThan(order.newChat)
+  expect(order.newChat, 'New task is a sidebar row').toBeGreaterThanOrEqual(0)
+  expect(order.search, 'Search comes before New task (the head)').toBeLessThan(order.newChat)
   expect(order.newChat).toBeLessThan(order.today)
   const row = side(page).locator('[data-new-chat]')
   await expect(row).toContainText(/⌘\s*⇧\s*O|Ctrl\+Shift\+O/)
@@ -201,7 +201,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   // The column narrows over a quarter of a second (the split's data-side-moving in index.css), so this waits for the rail's width.
   await expect.poll(async () => (await side(page).boundingBox())!.width).toBeLessThan(80)
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'false')
-  await expect(side(page).getByText('Recent chats')).toHaveCount(0)
+  await expect(side(page).getByText('Recent tasks')).toHaveCount(0)
   await shot(page, 'sidebar-rail')
 
   // Each rail item is named in a tooltip; the waiting count stays in Approvals' name and shows as a dot.
@@ -216,7 +216,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(approvals).toHaveAttribute('aria-current', 'page')
   // Usage left the rail for the account menu; Tools, in the "Inhouse agent" group, takes its place in this check.
-  const tools = side(page).getByRole('group', { name: 'Inhouse agent' }).getByRole('button', { name: 'Tools' })
+  const tools = side(page).getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Tools' })
   // Radix can skip the first move onto a trigger right after another tooltip closed; move again until it opens.
   await expect(async () => {
     await away()
@@ -238,7 +238,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await page.locator('main').focus()
   await page.keyboard.press('ControlOrMeta+\\')
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
-  await expect(side(page).getByText('Recent chats')).toBeVisible()
+  await expect(side(page).getByText('Recent tasks')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })
@@ -307,7 +307,7 @@ test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps i
 
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {
   await start(page, fx)
-  const bell = header(page).getByRole('button', { name: /^Notifications/ })
+  const bell = side(page).getByRole('button', { name: /^Notifications/ })
   // Unread: Klaviyo, the drafts line, two approval notices (the demo catch-up's PR 1) and a question that waits.
   await expect(bell).toHaveAccessibleName('Notifications, 5 unread')
   await expect(bell.locator('[data-count-badge]')).toHaveText('5')
@@ -330,7 +330,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await shot(page, 'notifications-caught-up')
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(header(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
+  await expect(side(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
 test('Sidebar sections: Today, Approvals and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
@@ -343,7 +343,7 @@ test('Sidebar sections: Today, Approvals and Library first, then the "Your agent
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
   // The label names the group for a screen reader.
-  const agentGroup = nav.getByRole('group', { name: 'Inhouse agent' })
+  const agentGroup = nav.getByRole('group', { name: 'Your agent' })
   await expect(agentGroup).toBeVisible()
   expect(await names(agentGroup)).toEqual(['Routines', 'Tools', 'Skills', 'Activity'])
   expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Tools', 'Skills', 'Activity'])

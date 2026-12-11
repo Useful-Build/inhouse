@@ -98,8 +98,9 @@ test('the fixture\'s changing tool keeps its mode end to end: the Tools page sho
       .toEqual([{ name: 'notes_read', def_hash: after.defHash, mode: 'read', hidden: null }])
     // Again: nothing more. One `updated` line for the change, whoever synced, and no notice: nothing stopped.
     await call(request, member, 'GET', '/api/tools')
-    const changes = auditAfter(mark).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json))
-    expect(changes.filter(c => c.change !== 'new')).toEqual([{ accountId: id, tool: `${slug}_notes_read`, defHash: after.defHash, change: 'updated' }])
+    const lines = auditAfter(mark).filter(l => l.target_id === id)
+    expect(lines.filter(l => l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json)).filter(c => c.change !== 'new')).toEqual([])
+    expect(lines.filter(l => l.action === 'connection.tools_updated').map(l => JSON.parse(l.args_json))).toEqual([{ accountId: id, count: 1 }])
     for (const change of ['updated', 'changed']) {
       expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, change, updatedAt))).toEqual([])
     }

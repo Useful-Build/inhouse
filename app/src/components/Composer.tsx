@@ -34,7 +34,7 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 }
 
 type Pop = null | 'attach' | 'tools' | 'model'
-const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 const MAX_LOGOS = 3
 
 const MENU = 'box-border max-w-screen-gutter border-input'
@@ -235,7 +235,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data, tools.connected) : null
   const claimNone = emptyTools?.kind === 'none'
   const toolsLabel = tools.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
-    : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this chat`
+    : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this task`
       : tools.reading < tools.connected ? `${tools.reading} of ${tools.connected} tools connected` : `${tools.reading} tools connected`
   // The logos and their +N already say how many tools are read, so the plain "6 tools connected" isn't shown; the label
   // shows only when it says what the logos can't: none connected, some turned off in this chat, or some not read yet.
@@ -253,7 +253,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   // The tools switches for this chat and Manage tools: the tools menu, or "+" on a phone.
   const toolItems = (
     <>
-      <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this chat</DropdownMenuLabel>
+      <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this task</DropdownMenuLabel>
       {/* The list scrolls under the fixed label and Manage tools, so every switch stays in reach however many tools. */}
       <DropdownMenuGroup aria-labelledby={toolsHead} data-tools-scroll className="max-h-list-cap min-h-0 overflow-y-auto overscroll-contain scrollbar-soft">
       {emptyTools && (
@@ -407,9 +407,9 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           </DropdownMenuContent>
         </DropdownMenu>
         {!slim && <DropdownMenu modal={false} open={pop === 'tools'} onOpenChange={onOpen('tools')}>
-          <Tip label="Tools read in this chat">
+          <Tip label="Tools read in this task">
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={toolsName ? `Tools read in this chat: ${toolsName}` : 'Tools read in this chat'}
+              <button type="button" aria-label={toolsName ? `Tools read in this task: ${toolsName}` : 'Tools read in this task'}
                 className={cn('flex h-8.5 min-w-0 items-center gap-2.5 rounded-full pr-2.5 pl-1.5 hover:bg-accent', pop === 'tools' && 'bg-accent')}>
                 <span className="flex flex-none">
                   {logosOn.map(k => (

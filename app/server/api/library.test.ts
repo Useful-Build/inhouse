@@ -370,17 +370,17 @@ describe('the chat-title rule (test 5, OC 2)', () => {
     const chat = await newChat(A, 'Refunds for Ann only')
     const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')
     const find = async (p: Principal) => (await listAll(p)).find(f => f.id === x)!
-    expect(await find(personPrincipal(A, 'member'))).toMatchObject({ from: 'Chat: Refunds for Ann only', link: { to: 'chat', id: chat }, by: 'Inhouse agent', madeByAgent: true, place: 'chats' })
+    expect(await find(personPrincipal(A, 'member'))).toMatchObject({ from: 'Task: Refunds for Ann only', link: { to: 'chat', id: chat }, by: 'Inhouse agent', madeByAgent: true, place: 'chats' })
     for (const p of [personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const f = await find(p)
-      expect(f.from).toBe('From a chat by Ann Lee')
+      expect(f.from).toBe('From a task by Ann Lee')
       expect(f.link).toBeUndefined()
       expect(JSON.stringify(f)).not.toContain('Refunds for Ann only')
     }
     // The chat deleted: the output stays, and the owner has no link to open.
     await db.prepare('UPDATE chats SET deleted_at_ms = 9 WHERE id = ?').bind(chat).run()
     const own = await find(personPrincipal(A, 'member'))
-    expect(own.from).toBe('Chat: Refunds for Ann only')
+    expect(own.from).toBe('Task: Refunds for Ann only')
     expect(own.link).toBeUndefined()
     expect((await download(personPrincipal(C, 'member'), x)).status).toBe(200)
   })

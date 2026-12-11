@@ -422,7 +422,7 @@ async function fixture(request: APIRequestContext, name: string, turns: number, 
 
 /** Clicks the chat's row in the sidebar and waits for its history to be on screen (the `chat-painted` mark). */
 async function openFromSidebar(page: Page, title: string): Promise<void> {
-  const row = page.getByRole('group', { name: 'Recent chats' }).getByText(title, { exact: true })
+  const row = page.getByRole('group', { name: 'Recent tasks' }).getByText(title, { exact: true })
   await row.click()
   await hasMark(page, 'chat-painted', MINUTE)
   await expect(page.locator('[data-chat-msg]').last()).toBeVisible()
@@ -776,7 +776,7 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
         const routines = await step('to_routines', 'nav-start', 'nav-painted', () => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Routines' }).click())
         // Settings by its address, as a link or Back would reach it: the account menu adds only its own click.
         const settings = await step('to_settings', 'nav-start', 'nav-painted', () => page.evaluate(() => { location.hash = '#/settings/you-general' }))
-        const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => page.getByRole('group', { name: 'Recent chats' }).getByText(chat.title, { exact: true }).click())
+        const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => page.getByRole('group', { name: 'Recent tasks' }).getByText(chat.title, { exact: true }).click())
         runs.push({ ...routines, ...settings, ...back })
         colos.push(await coloOf(page))
       })

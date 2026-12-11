@@ -410,7 +410,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   chats.push(await createChat(request, dana, undefined, earlier))
   await open(page, 'dana', '#/library')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
-  const recent = page.getByRole('group', { name: 'Recent chats' })
+  const recent = page.getByRole('group', { name: 'Recent tasks' })
   await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
   await listening(page)
   await mark(page)

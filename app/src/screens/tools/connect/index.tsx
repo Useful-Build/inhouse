@@ -453,7 +453,7 @@ export function ConnectTool() {
   // Opened from a chat's card, the way back is that chat at every step (its card still offers Connect and Not now until
   // the connect finishes); otherwise Tools.
   const back = fromChat !== null
-    ? <Button variant="quiet" onClick={() => openChat(fromChat.chatId)} className="gap-1"><Icon name="arrow_back" size={17} />Back to the chat</Button>
+    ? <Button variant="quiet" onClick={() => openChat(fromChat.chatId)} className="gap-1"><Icon name="arrow_back" size={17} />Back to the task</Button>
     : <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
   if (!manage) {
     return (
@@ -509,7 +509,7 @@ export function ConnectTool() {
       <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
       {fromChat !== null && (
         <p data-from-chat className="mt-2 text-sm text-pretty text-warning-text">
-          Not a tool Inhouse knows. Your Inhouse agent proposed <span className="font-mono">{hostOf(fromChat.address)}</span> in a chat: check it's the tool you meant before you sign in.
+          Not a tool Inhouse knows. Your Inhouse agent proposed <span className="font-mono">{hostOf(fromChat.address)}</span> in a task: check it's the tool you meant before you sign in.
         </p>
       )}
       {conn === null && checked === null && fromChat === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} who={who} />}
@@ -575,7 +575,7 @@ export function ConnectTool() {
           {done !== null && shownName !== null
             ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
-          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The chat isn't waiting for this any more.</p>}
+          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The task isn't waiting for this any more.</p>}
         </Step>
       </Ladder>
     </Page>

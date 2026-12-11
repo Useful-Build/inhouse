@@ -16,8 +16,8 @@ export function WhoUsesIt({ value, onChange }: { value: WhoUses; onChange: (v: W
       <Segmented label="Who uses it" value={value} options={[['everyone', 'Everyone'], ['me', 'Only me']]} onChange={onChange} />
       <p className="mt-2 text-sm text-pretty text-muted-foreground">
         {value === 'me'
-          ? 'Only your chats and routines can use it.'
-          : 'Every chat and routine on the team can use it.'}
+          ? 'Only your tasks and routines can use it.'
+          : 'Every task and routine on the team can use it.'}
       </p>
       {value === 'me' && <p className="mt-1.5 text-sm text-pretty text-foreground">{LIBRARY_NOTE}</p>}
     </div>

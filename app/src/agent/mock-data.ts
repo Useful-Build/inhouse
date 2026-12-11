@@ -183,7 +183,7 @@ function routineDefs(): RoutineDef[] {
   const { name, freq, day, time, next, need, by } = seedRoutine
   if (![0, 1, 2].includes(need)) throw new Error(`Sample data: the routine "${name}" has an unknown stage "${String(need)}".`)
   // `by` stays: the routine's details say who made it ("Made by You" for the signed-in person).
-  const fromChat: Omit<RoutineDef, 'id'> = { name, freq, day, time, next, need: need as RoutineDef['need'], what: `Created in a chat: "${asked.user}"`, inChat: true, rev: 1, ...(by ? { by } : {}) }
+  const fromChat: Omit<RoutineDef, 'id'> = { name, freq, day, time, next, need: need as RoutineDef['need'], what: `Created in a task: "${asked.user}"`, inChat: true, rev: 1, ...(by ? { by } : {}) }
   const out = [...routines, fromChat].map(r => ({ ...r, id: routineIdOf(r.name) }))
   const ids = new Set(out.map(r => r.id))
   if (ids.size !== out.length) throw new Error('Sample data: two routines have the same id.')

@@ -393,7 +393,7 @@ describe('staged, then saved (N40)', () => {
     w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : base(req))
     const before = raw(w, id)
     expect(refusedWith(await complete(w, id, cb))).toBe('credential_rejected')
-    expect(raw(w, id)).toEqual(before)
+    expect(raw(w, id)).toEqual({ ...before, lastError: { code: 'connect_refused', atMs: expect.any(Number) } }) // nothing saved but the refusal
     expect(fx.as.revoked).toHaveLength(2)
   })
 
