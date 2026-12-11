@@ -13,13 +13,14 @@ test('A lazy chunk that fails to load reloads the tab once and keeps the compose
   const composer = page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })
   await composer.fill('A question I had half typed')
 
-  // From now on the first script request fails, like a chunk the new deploy deleted.
+  // From now on Usage's chunk fails once, like a chunk the new deploy deleted. Only Usage's: the account row's press
+  // reads the Settings chunk ahead (shell/page-chunks.ts), and a failure there would reload the tab before Usage opens.
   let failed = 0
-  await page.route(/\/assets\/.*\.js(\?.*)?$/, route => {
+  await page.route(/\/assets\/Usage-[^/]*\.js(\?.*)?$/, route => {
     if (failed === 0) { failed++; return route.abort() }
     return route.continue()
   })
-  // Usage opens from the account menu (it left the sidebar); the menu is in the app's bundle, so the first chunk asked for is still Usage's.
+  // Usage opens from the account menu (it left the sidebar).
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
   await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Usage', exact: true }).click()
 

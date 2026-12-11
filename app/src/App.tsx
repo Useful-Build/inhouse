@@ -8,7 +8,7 @@ import type { AgentErrorCode, RefreshList } from './agent/types'
 import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
 import { PAGE_SLUG } from './shell/page-slug'
-import { setPageChunks } from './shell/page-chunks'
+import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { AppSplit } from './shell/split'
@@ -143,6 +143,9 @@ const RELOAD_KEY = 'inhouse.preload-reload'
 let reloading = false
 window.addEventListener('vite:preloadError', e => {
   if (reloading) { e.preventDefault(); return }
+  // A nav item read ahead under a resting pointer or focus isn't worth a reload (and the person's unsaved edits): left
+  // unprevented, the failure is forgotten, and going to that page loads it again and reloads here.
+  if (onlyReadAhead(useUi.getState().page)) return
   // Offline, a reload would only show the browser's error page: let the failure reach the screen's error boundary (its Reload waits for the person, who can see they're offline).
   if (!navigator.onLine) return
   let last = 0
