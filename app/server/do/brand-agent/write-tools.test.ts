@@ -1,8 +1,10 @@
-// The hub's write tools as the `actions` route reads them (write-tools.ts): the answer's bound.
+// The hub's write tools as the `actions` route reads them (write-tools.ts): the answer's bound, and a connection the hub
+// listed cut (past the room one answer keeps for every connection) read with its pins and the hub's words.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { CONNECTION_CAPS } from '../../../hub/index/contract.ts'
+import { CONNECTION_CAPS, LIST_CUT_DESCRIPTION } from '../../../hub/index/contract.ts'
 import { copiedConnection } from '../../outbox/test-support.ts'
+import { listedWrites } from '../../egress/actions.ts'
 import { WRITE_TOOLS_ANSWER_MAX, hubWriteTools } from './write-tools.ts'
 
 const tool = (c: number, i: number) => ({
@@ -24,5 +26,17 @@ describe("the hub's write tools, read whole", () => {
     const logs: Record<string, unknown>[] = []
     expect(await read([...full, tool(0, CONNECTION_CAPS.snapshotTools)], logs)).toEqual([])
     expect(logs).toEqual([{ event: 'actions_write_tools_unreadable', why: 'malformed' }])
+  })
+
+  it('a connection the hub listed cut is read with every tool and its pins, and listed to the model with the hub\'s words', async () => {
+    await copiedConnection(env.DB, null)
+    const whole = tool(0, 0)
+    const cut = { ...tool(1, 0), description: LIST_CUT_DESCRIPTION, inputSchema: { type: 'object' } }
+    const answer = await read([whole, cut])
+    expect(answer.map(c => c.accountId)).toEqual(['mcp:c0', 'mcp:c1'])
+    expect(answer[1]!.writeTools).toEqual([{ name: 't0', mode: 'ask', hubName: 'c1_t0', defHash: 'b'.repeat(64), description: LIST_CUT_DESCRIPTION, inputSchema: { type: 'object' } }])
+    const listed = listedWrites(answer).tools.find(t => t.name === 'c1_t0')!
+    expect(listed.description).toContain(JSON.stringify(LIST_CUT_DESCRIPTION))
+    expect(listed.inputSchema).toEqual({ type: 'object' })
   })
 })
