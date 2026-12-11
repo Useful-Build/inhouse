@@ -1,12 +1,12 @@
 // The demo agent's chat engine: runs, turns, frames, the queue and the chat list and history reads (the server's side of chat reads and
 // runs in memory). It loads with the first send, not with the page (Today's JS budget, scripts/check-bundle.mjs): `MockAgent`
 // holds what the snapshot, saved state and chat list need, and hands this class the rest through `Host`.
+import { stepsSummaryOf } from '../../shared/steps-summary'
 import { models } from './data'
 import type { ChatEvent, LiveFrame } from './types'
 import type {
   ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, MessagePart, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
 } from './types'
-import type { ErrorReason } from '../../shared/contract/common'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
@@ -19,48 +19,12 @@ import { dollarsIn } from '../state/derive'
 import { buildScript } from './mock-script'
 import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
-import type { MockJobs } from './mock-jobs'
-import type { MockActions } from './mock-actions'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
 import { stepOf } from '../../shared/step-label'
+import type { Host } from './mock-chat-host'
 
 export type { ScriptedTurn }
-
-/** What the engine takes from the mock: its state, the sample this.h.k.chats and the pieces it shares (scripts, saved run info, rejections). */
-export interface Host {
-  state: import('./types').AgentState
-  demo: import('./types').DemoContext
-  startedAt: number
-  seen: Record<string, number>
-  created: Set<string>
-  createdInfo: Map<string, { title: string; at: Instant }>
-  mockRuns: Map<string, MockRun>
-  history: Map<string, StoredMessage[]>
-  runInfo: Map<string, RunInfo>
-  scripted: ScriptedTurn | null
-  k: { chats: import('./types').ChatThread[]; ME_ID: string; SESSION: string; FINISHED: string; THINKING_STEP_MS: number; tools: import('./types').ToolsData; traceKey(t: string): import('./data').TraceKey; meName(): string }
-  commit(next: Partial<import('./types').AgentState>): boolean
-  read(): import('./types').AgentData
-  rev(rec: string, base: number): number
-  rejected(code: AgentErrorCode, text: string, tell: boolean, extra?: { reason?: ErrorReason; current?: Record<string, unknown> }): Promise<never>
-  notify(n: import('./types').AgentNotice): void
-  knownChat(id: string): boolean
-  chatBase(id: string): { id: string; title: string; at: Instant } | undefined
-  chatUniverse(): { id: string; title: string; at: Instant }[]
-  summary(c: { id: string; title: string; at: Instant }): import('./types').ChatSummary
-  lastAt(id: string, began: Instant): Instant
-  cursorOf(key: string): string
-  keyOf(cursor: string): string | null
-  saveRunInfo(id: string, info: RunInfo): void
-  saveRoutine(part: Extract<MessagePart, { type: 'routine' }>, replaces: string | undefined, info: RunInfo): MessagePart
-  takeBack(replaced: string, info: RunInfo): void
-  traceOf(id: string): import('./types').Trace | null
-  loadJobs(): Promise<MockJobs>
-  loadedJobs(): MockJobs | null
-  loadActions(): Promise<MockActions>
-  questionAsked(): void
-  loadedActions(): MockActions | null
-}
+export type { Host }
 
 /** A script's `question` part before it is asked: no id yet, as a routine part has none before it is saved. */
 const isPendingQuestion = (p: MessagePart): boolean => p.type === 'question' && p.questionId === ''
@@ -191,7 +155,13 @@ export class ChatEngine {
     this.h.seen[`chat:${id}`] = chat.rev
     const turns = new Set(page.map(m => m.turnId))
     const files = (this.savedFiles.get(id) ?? []).filter(f => turns.has(f.turnId))
-    return { chat, messages: page, files, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
+    // As route 24: each stored answer carries its turn's steps summary, from the trace its steps row opens to (the
+    // engine loads with the traces, mock-core.ts `loadEngine`).
+    const messages = page.map(m => {
+      const trace = m.role === 'agent' ? this.h.traceOf(m.trace) : null
+      return trace === null ? m : { ...m, steps: stepsSummaryOf(trace) }
+    })
+    return { chat, messages, files, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
   }
 
   resetSession(chatId: string): Promise<void> {

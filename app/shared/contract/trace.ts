@@ -60,3 +60,12 @@ export const TraceSchema = z.object({
   usage: TraceUsageSchema.optional(),
 })
 export type Trace = z.infer<typeof TraceSchema>
+
+/**
+ * A turn's steps at a glance, on each of its stored answers (route 24), so the steps row shows its final words in the
+ * chat's first frame and the full trace is read only when the row opens. `count`: the steps the trace lists, its root left
+ * out (what the opened row lists); `durationMs`: the trace's. Read from the trace itself (shared/steps-summary.ts), on the
+ * server and in the demo alike, so the two never disagree.
+ */
+export const StepsSummarySchema = z.object({ count: z.number().int().nonnegative(), durationMs: DurationMsSchema })
+export type StepsSummary = z.infer<typeof StepsSummarySchema>

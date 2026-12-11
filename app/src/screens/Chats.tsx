@@ -545,12 +545,15 @@ function Thread() {
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
-                const tr = endsTurn ? traceOf(traceId) : null
+                // A stored answer carries its turn's steps summary: its row is drawn from that, and the trace is read
+                // only when the row opens. A turn without one (this view saw it end) reads its trace, as its words do.
+                const summary = lastMsg.steps
+                const tr = endsTurn ? traceOf(traceId, !summary) : null
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
                 const slots = turnSlots(b.ms, layout, folds)
-                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), traceOf) : null
+                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
                 const px = phone ? 'px-4' : 'px-5'
@@ -563,7 +566,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from live to the end, a card its state. */}
                     {slots.map((x, i) => {
                       if (x.kind === 'answer') {
@@ -573,7 +576,7 @@ function Thread() {
                           <div key={x.key} data-part-id={x.key} data-answer-card="" className={cn(CARD, STEP_UP, px, space(i))}>
                             {x.ms.map(y => <AgentPart key={y.id} id={y.id} chat={openId ?? undefined} part={y.part} trace={y.trace} animate={seenNow.ids.has(y.trace)} streaming={false} onBusy={onBusy} />)}
                             {/* Every source the turn cites, a table above the card's included. */}
-                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} onToggle={onToggleLong} />
+                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} traceId={traceId} onToggle={onToggleLong} />
                           </div>
                         )
                       }

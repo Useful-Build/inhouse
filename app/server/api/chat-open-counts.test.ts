@@ -1,14 +1,15 @@
 // Count guard: what opening a chat costs the Worker (route 24, a chat's newest page), and what each earlier page costs it
 // ("Show earlier messages", the same route with a cursor), over a D1 and a BrandAgent that count. No clock. It pins the D1
-// reads, the BrandAgent calls, and the reads in a row (the chat and the runs together, then the history, then the files
-// beside the question cards). The order of those reads is also pinned, by what each waits for, in chats.test.ts ("reads
-// the chat beside the runs, ...").
+// reads, the BrandAgent calls, and the reads in a row: the BrandAgent's runs and steps summaries, then the chat, its page,
+// the page's files and its question cards in one D1 batch. With sign-in's one D1 read (auth/authenticate.ts) a request
+// makes two D1 rounds. The order of the two calls is also pinned, by what each waits for, in chats.test.ts ("reads the
+// runs, then the page in one D1 batch").
 // Every read in a row costs one round trip from the Worker to the database, so on a deployment whose Worker is far from
 // its database (the sandbox's data centre can move mid-run) each one adds that distance to every open and every page.
 // Ways it can go wrong, written first:
 //  - opening a chat, or reading an earlier page, reads D1 or calls the BrandAgent one more time;
-//  - two reads that ran together (the chat and the runs; the files and the cards) now wait on each other, or the history
-//    is read before the runs again, so the open is slower by a round trip each.
+//  - the page's files or cards are read apart from the page again, so the open is slower by a round trip each;
+//  - another person's chat reads more than the one batch that finds it isn't theirs, or calls the BrandAgent again.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { countGuard } from '../../shared/testing/count-guard.ts'
@@ -48,30 +49,32 @@ async function chatOf(id: string, turns: number): Promise<void> {
   await env.DB.batch(rows.flat())
 }
 
-/** Route 24 for `owner`'s chat `id` at `path`, over a D1 and a BrandAgent that count. */
-async function readPage(id: string, path: string) {
+/** Route 24 for `owner`'s chat `id` at `path`, read by `as`, over a D1 and a BrandAgent that count. */
+async function readPage(id: string, path: string, as = owner) {
   const d1 = countingD1(env.DB)
   const real = brandAgent(env)
   const agentCalls: string[] = []
-  const e = { ...env, BRAND_AGENT: { getByName: () => ({ chatRuns: (ids: string[]) => (agentCalls.push('chatRuns'), real.chatRuns(ids)) }) } } as unknown as Env
-  const { c } = ctx(openStores({ DB: d1.db, FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY }), personPrincipal(owner, 'member'), { path, params: { id } })
+  const e = { ...env, BRAND_AGENT: { getByName: () => ({
+    chatOpen: (...a: Parameters<typeof real.chatOpen>) => (agentCalls.push('chatOpen'), real.chatOpen(...a)),
+  }) } } as unknown as Env
+  const { c } = ctx(openStores({ DB: d1.db, FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY }), personPrincipal(as, 'member'), { path, params: { id } })
   const res = await getChat({ ...c, env: e, ctx: {} as ExecutionContext } as HandlerContext)
-  expect(res.status).toBe(200)
-  return { d1, agentCalls, body: await res.json() as { messages: unknown[]; nextCursor: string | null } }
+  return { d1, agentCalls, status: res.status, body: await res.json() as { messages: unknown[]; nextCursor: string | null } }
 }
 
 describe('opening a chat', () => {
-  it('reads D1 4 times in 3 steps in a row and calls the BrandAgent once', async () => {
+  it('reads D1 once (one batch) after one BrandAgent call', async () => {
     const id = 'c-open-counts'
     await chatOf(id, 1)
-    const { d1, agentCalls } = await readPage(id, `/api/chats/${id}`)
+    const { d1, agentCalls, status } = await readPage(id, `/api/chats/${id}`)
 
-    expect(d1.n.reads, countGuard(PATH, 'D1 reads', FILE)).toBe(4)
-    expect(d1.n.inARow, countGuard(PATH, 'D1 reads that wait on another', FILE)).toBe(3)
-    expect(agentCalls, countGuard(PATH, 'BrandAgent calls', FILE)).toEqual(['chatRuns'])
+    expect(status).toBe(200)
+    expect(d1.n.reads, countGuard(PATH, 'D1 reads', FILE)).toBe(1)
+    expect(d1.n.inARow, countGuard(PATH, 'D1 reads that wait on another', FILE)).toBe(1)
+    expect(agentCalls, countGuard(PATH, 'BrandAgent calls', FILE)).toEqual(['chatOpen'])
   })
 
-  it('reads each earlier page with the same 4 D1 reads in 3 steps and one BrandAgent call, however long the chat', async () => {
+  it('reads each earlier page with the same one D1 batch and one BrandAgent call, however long the chat', async () => {
     const id = 'c-earlier-counts'
     // 250 turns: 500 stored messages, the speed bench's long chat, so a read that grew with the chat would show here.
     await chatOf(id, 250)
@@ -80,12 +83,25 @@ describe('opening a chat', () => {
     while (cursor !== null) {
       const { d1, agentCalls, body } = await readPage(id, `/api/chats/${id}?cursor=${encodeURIComponent(cursor)}`)
       expect(body.messages.length).toBeGreaterThan(0)
-      expect(d1.n.reads, countGuard(EARLIER, 'D1 reads', FILE)).toBe(4)
-      expect(d1.n.inARow, countGuard(EARLIER, 'D1 reads that wait on another', FILE)).toBe(3)
-      expect(agentCalls, countGuard(EARLIER, 'BrandAgent calls', FILE)).toEqual(['chatRuns'])
+      expect(d1.n.reads, countGuard(EARLIER, 'D1 reads', FILE)).toBe(1)
+      expect(d1.n.inARow, countGuard(EARLIER, 'D1 reads that wait on another', FILE)).toBe(1)
+      expect(agentCalls, countGuard(EARLIER, 'BrandAgent calls', FILE)).toEqual(['chatOpen'])
       cursor = body.nextCursor
       pages++
     }
     expect(pages, 'every earlier page of a 500-message chat was read').toBe(9)
+  })
+
+  it("answers another person's chat 404 from the same one batch, with nothing of it in the answer", async () => {
+    const id = 'c-not-yours-counts'
+    await chatOf(id, 3)
+    people++
+    const other = await person(openStores(env), { email: `open-counts-${people}@example.test`, subject: `open-counts-${people}`, role: 'member' })
+    const { d1, agentCalls, status, body } = await readPage(id, `/api/chats/${id}`, other)
+
+    expect(status).toBe(404)
+    expect(body).toEqual({ error: { code: 'not_found' } })
+    expect(d1.n.reads, countGuard(PATH, 'D1 reads', FILE)).toBe(1)
+    expect(agentCalls, countGuard(PATH, 'BrandAgent calls', FILE)).toEqual(['chatOpen'])
   })
 })

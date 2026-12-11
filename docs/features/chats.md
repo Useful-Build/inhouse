@@ -120,8 +120,11 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
-            which says how long the turn worked ("Worked for 1m 28s"; every finished turn's row, from its runs' traces,
-            "Worked" until they are all read, or for good when one can't be, so live and a reload say the same; the opened list's foot says the mode) (the
+            which says how long the turn worked ("Worked for 1m 28s"; a stored turn's row from the steps summary its
+            page carries (route 24's `steps`: how many steps, how long), final in the chat's first frame with no trace
+            read, its trace read only when the row or the Sources open (a failed read says so and opens nothing); a
+            turn this tab saw end from its runs' traces, "Worked" until they are all read, or for good when one can't
+            be, so live and a reload say the same; the opened list's foot says the mode) (the
             row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
             no step live takes its row from the trace, so Details stay reachable), which opens to each note with the
             steps it led to, then Details; a draft or action
@@ -133,6 +136,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             note joins the log once
   Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+            src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open),
+            src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
+            (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
             handed to the reader right after its move), src/screens/chat/view.test.ts (`turnSteps`),
             src/state/chat-run.test.ts (the demo's table between notes), e2e/chat-bubbles.spec.ts (per-frame sampler:
@@ -1082,7 +1088,8 @@ Chat: the product's chat (real client)
             carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
             and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
             rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing)). Opening a chat reads
-            the chat beside its runs, the runs before the history, then the files beside the question cards (route 24);
+            its runs and its answers' steps summaries in one BrandAgent call, then the chat, the history page, its files
+            and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the runs before the history);
             the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
             focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
             started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
@@ -1094,7 +1101,7 @@ Chat: the product's chat (real client)
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
             e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
             e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
-            runner/test/run/timing.test.ts; the read order: server/api/chats.test.ts; the read ahead, the keep of 10 and its
+            runner/test/run/timing.test.ts; the read order: server/api/chats.test.ts, server/api/chat-open-counts.test.ts; the read ahead, the keep of 10 and its
             limits, coalescing and sign-out: src/state/history-ahead.test.ts, src/state/history-keep.property.test.ts,
             src/state/chat-open.test.ts, src/state/history-gap.test.ts; the heartbeat after sleep:
             src/agent/http/stream/heartbeat.test.ts; e2e/real/chat-open-ahead.spec.ts (a chat opened after the pointer
