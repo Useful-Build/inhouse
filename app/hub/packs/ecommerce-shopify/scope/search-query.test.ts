@@ -12,7 +12,7 @@ import type { Clause, EqClause, EqField } from '../documents'
 import { parseQuery } from '../../../../test/upstreams/shopify/query'
 
 const KEYS: Record<SearchRoot, EqField[]> = {
-  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name'],
+  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
   products: ['status', 'sku'],
   productVariants: ['sku'],
 }
@@ -70,7 +70,7 @@ describe('parseSearchQuery: refusals', () => {
       ['orders', 'sku:abc'],
       ['orders', 'sku:"a"*'],
       ['orders', 'sku:"a" OR email:"b"'],
-      ['orders', 'status:"active"'],
+      ['orders', 'vendor:"acme"'],
       ['orders', 'inventory_total:<5'],
       ['orders', "processed_at:>'2026-11-01'"],
       ['orders', 'sku:"a"  sku:"b"'],

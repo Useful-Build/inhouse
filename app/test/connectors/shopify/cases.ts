@@ -155,16 +155,18 @@ const sortedMs = (dates: readonly string[]) => [...new Set(dates.map(d => Date.p
 const second = (x: number) => Math.floor(x / 1000) * 1000
 const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-// From 4 Dec the live store left out the recorded order 9 s under `windowOf`'s bound (the median, itself an order), so
-// `orders in a processed window` differs at its first item. The two cases below tell the causes apart, and the one that
-// decides is the mid-gap case, whose bound sits as far from any record as the data allows. Both keep that order (the
-// date just under the median) inside the orders they compare:
-//  1. the store reads the bound coarsely (to the minute, the hour or the day): the mid-gap case passes, and only the
-//     median case fails. The minute-up case passes for a minute-coarse read and fails for an hour- or day-coarse one,
-//     which looks like cause 2, so read it only after the mid-gap case;
-//  2. that one order left the search (its index entry dropped, or it was edited or re-dated): the mid-gap case fails at
-//     that order, whatever the store's rounding;
-//  3. the store drifted more widely: the mid-gap case fails at other orders too, and so do the other cases.
+// Shopify reads a processed_at or updated_at search bound to the minute. From 4 Dec the
+// live store left out the recorded order 9 s under `windowOf`'s bound (01:52:32Z under 01:52:41Z, read as 01:52:00Z),
+// and the nightly settled it: the median case failed while both cases below passed, so neither a dropped order
+// nor store drift. The hub now sends whole-minute bounds that never narrow the search (floor `>=`, ceil `<`) and keeps
+// the exact window itself (hub/packs/ecommerce-shopify/search.ts `rangeClause`), and the recorded upstream reads bounds
+// to the minute too, so all three window cases match the recording again. The two below stay and pin the precision.
+// Both keep the date just under the median inside the orders they compare:
+//  - a minute up: the bound is a whole minute, read exactly at minute precision; it fails if the store reads coarser
+//    (to the hour or day, it drops 01:52:41 and 01:52:32 with it);
+//  - mid-gap: the bound is hours from any order, so it splits the orders where the recording does at any precision up
+//    to the hour; it fails at that order if the order left the search, and at other orders too if the store drifted.
+// A third, `from a whole minute` (below), pins the lower bound: it starts at an order processed at exactly :00.
 
 /**
  * [the earliest date, the median rounded up to the next whole minute): the same orders as `windowOf` plus the median,
@@ -196,6 +198,22 @@ export function gapWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDE
   return { from: iso(second(ms[0]!)), to: iso(to) }
 }
 
+/**
+ * [the newest order processed on a whole minute among those the compared pages hold, the median rounded up to the next
+ * whole minute): both bounds whole minutes, so the store reads them exactly, and the lower one is that order's own
+ * instant, so the window lists it (as its oldest order) only if a `>=` bound keeps an order at exactly :00. Null when no
+ * order among the `reach` newest under the bound sits on a whole minute.
+ */
+export function wholeMinuteFromWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDER_PAGES): { from: string; to: string } | null {
+  const ms = dates.map(d => Date.parse(d)).filter(Number.isFinite).sort((a, b) => a - b)
+  if (ms.length < 2) return null
+  const to = (Math.floor(ms[Math.floor(ms.length / 2)]! / 60_000) + 1) * 60_000
+  let top = ms.length - 1
+  while (top >= 0 && ms[top]! >= to) top--
+  for (let j = top; j >= 0 && j > top - reach; j--) if (ms[j]! % 60_000 === 0) return { from: iso(ms[j]!), to: iso(to) }
+  return null
+}
+
 /** The window cases, derived from the recorded dates (the recorder from its passes, the live check from the recording). */
 export function windowCases(src: WindowSource): LiveCase[] {
   const out: LiveCase[] = []
@@ -205,6 +223,7 @@ export function windowCases(src: WindowSource): LiveCase[] {
   window('orders in a processed window', windowOf(src.processedAt))
   window('orders in a processed window, bound a minute up', minuteWindowOf(src.processedAt))
   window('orders in a processed window, bound mid-gap', gapWindowOf(src.processedAt))
+  window('orders in a processed window, from a whole minute', wholeMinuteFromWindowOf(src.processedAt))
   const refunds = windowOf(src.refundCreatedAt)
   if (refunds) out.push({ name: 'refunds in a closed window', tool: 'refunds_search', input: { createdFrom: refunds.from, createdTo: refunds.to, first: 10 }, pages: 2 })
   return out

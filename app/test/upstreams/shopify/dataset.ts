@@ -23,6 +23,8 @@ export type OrderNode = {
   processedAt: string
   updatedAt: string
   cancelledAt: string | null
+  /** When the order was archived (closed). Optional: the live recording predates it, and a missing one reads as open. */
+  closedAt?: string | null
   displayFinancialStatus: string | null
   displayFulfillmentStatus: string
   returnStatus: string
@@ -120,6 +122,7 @@ const order = obj({
   processedAt: instant,
   updatedAt: instant,
   cancelledAt: nullable(instant),
+  closedAt: nullable(instant),
   displayFinancialStatus: nullable(str),
   displayFulfillmentStatus: str,
   returnStatus: str,
@@ -152,7 +155,7 @@ const order = obj({
       ),
     }),
   ),
-}, ['totalPriceSet', 'test'])
+}, ['totalPriceSet', 'test', 'closedAt'])
 const product = obj({
   id: gid,
   title: str,
