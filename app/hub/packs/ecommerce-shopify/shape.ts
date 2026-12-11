@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { HubResult, Instant } from '../../index/contract'
 import { err, ok } from '../../index/errors'
 import type { ToolContext } from '../../registry/registry'
+import { currencyDigits } from '../../../shared/currency-digits.ts'
 
 export class MapError extends Error {}
 
@@ -51,17 +52,10 @@ export function money(amount: string, currency: string): Money {
   return { minor: minor === 0 ? 0 : minor, currency }
 }
 
-const exponents = new Map<string, number>()
+/** ISO 4217's minor digits (`shared/currency-digits.ts`, as the write side converts); a code it doesn't have fails. */
 export function currencyExponent(currency: string): number {
-  let e = exponents.get(currency)
-  if (e === undefined) {
-    try {
-      e = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
-    } catch {
-      fail('currency')
-    }
-    exponents.set(currency, e)
-  }
+  const e = currencyDigits(currency)
+  if (e === undefined) fail('currency')
   return e
 }
 

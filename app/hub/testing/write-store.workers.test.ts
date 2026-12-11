@@ -334,7 +334,7 @@ describe('kept state from other code (#687)', () => {
   })
 
   test('the version is stamped on every snapshot and is the same for every fake of this code', () => {
-    expect(writeStateVersion()).toMatch(/^1-[0-9a-f]{8}$/)
+    expect(writeStateVersion()).toMatch(/^2-[0-9a-f]{8}$/)
     expect(new FakeShopifyWriteUpstream().snapshot().version).toBe(writeStateVersion())
     expect(FakeShopifyWriteUpstream.versionSource()).toBe(FakeShopifyWriteUpstream.versionSource())
   })

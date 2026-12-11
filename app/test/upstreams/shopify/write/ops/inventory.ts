@@ -4,7 +4,7 @@
 // compare-and-swap; a number must equal the level), a known item at a known location. The idempotency key is the
 // server's (../server.ts): the same key twice changes stock once.
 import type { FakeShopifyWriteUpstream } from '../server.js'
-import { obj, userError, type FakeWriteOp } from './types.js'
+import { IDEMPOTENCY_ERRORS, obj, userError, type FakeWriteOp } from './types.js'
 
 /** Shopify's documented reasons (quantities-states, read 2026-11-27). */
 const SHOPIFY_REASONS = new Set([
@@ -28,12 +28,13 @@ function stockOp<K extends string>(key: K, name: 'InventoryRestock' | 'Inventory
     document: () => `mutation ${name}($input: InventoryAdjustQuantitiesInput!, $idempotencyKey: String!) {
       inventoryAdjustQuantities(input: $input) @idempotent(key: $idempotencyKey) {
         inventoryAdjustmentGroup { id changes { name delta } }
-        userErrors { field message }
+        userErrors { field message code }
       }
     }`,
     root: 'inventoryAdjustQuantities',
     cost: () => 10,
-    idempotent: true,
+    // Its errors are `InventoryAdjustQuantitiesUserError`s, which carry a code.
+    idempotent: { refused: code => ({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ field: null, message: IDEMPOTENCY_ERRORS[code], code }] } }) },
     run(fake: FakeShopifyWriteUpstream, variables, refuse) {
       const refused = (field: string[], message: string) => ({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [userError(field, message)] } })
       if (refuse) return refused(['input'], 'Refused by fake write upstream (inventoryAdjustQuantities)')
