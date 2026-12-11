@@ -48,7 +48,7 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 /** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
 const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
-  trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)),
+  trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)), keep: `steps:${id}`,
 })))
 const label = () => host.querySelector('[data-steps-label]')?.textContent
 
@@ -126,7 +126,7 @@ describe('StepsLine from a stored summary', () => {
 describe('StepsLine for a turn this view saw end with no live steps', () => {
   /** The row as the thread draws it at the turn's end: no summary, no live steps, its trace asked for (traceOf). */
   const ended = (id: string, on = true) => act(async () => root.render(createElement(StepsLine, {
-    trace: traceOf(id), traceId: id, live: [], ended: on, workedMs: workedMsOf([id], x => traceOf(x)),
+    trace: traceOf(id), traceId: id, live: [], ended: on, workedMs: workedMsOf([id], x => traceOf(x)), keep: `steps:${id}`,
   })))
 
   test('shows "Worked" at once, and its trace arriving fills in the time in the same row', async () => {

@@ -45,6 +45,7 @@ import { display, nowOf } from '../state/display'
 import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
+import { ViewChat } from '../ui/agent/view-memory'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
@@ -490,8 +491,10 @@ function Thread() {
         </div>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
-        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts).
+        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts). A chat the reader had scrolled away in comes back
+        // where they left it, with what they had open (ViewChat, view-memory.ts).
         <DiagramScopeContext value={threadKey}>
+        <ViewChat value={openId}>
         <ThreadScroller key={threadKey} hold={thinking || revealing.size > 0} viewport={viewport} className="min-h-0 flex-1">
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
@@ -530,7 +533,7 @@ function Thread() {
                             <span className="overflow-hidden text-ellipsis">{m.quote}</span>
                           </div>
                         )}
-                        <LongText text={m.text} onToggle={onToggleLong} />
+                        <LongText text={m.text} keep={`long:${m.id}`} onToggle={onToggleLong} />
                       </UserTurn>
                       {m.atts && m.atts.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap justify-end gap-1.5 self-end">
@@ -590,7 +593,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
                     {[...slots.map((x, i) => {
@@ -603,7 +606,7 @@ function Thread() {
                             {/* Every source the turn cites, a table above the card's included. A note and a part
                                 slot have the same two children (their one-part list, then null here), so the part that
                                 opens the card is the element it was. */}
-                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} traceId={traceId} onToggle={onToggleLong} />
+                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} traceId={traceId} keep={`sources:${x.key}`} onToggle={onToggleLong} />
                           </div>
                         )
                       }
@@ -671,6 +674,7 @@ function Thread() {
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
           <Suspense fallback={null}><FoldHold target={foldTarget} viewport={viewport} /></Suspense>
         </ThreadScroller>
+        </ViewChat>
         </DiagramScopeContext>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree

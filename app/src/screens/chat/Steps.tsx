@@ -14,6 +14,7 @@ import { sourcesOf, stepsShown } from './step-data'
 import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
+import { useKeptOpen } from '../../ui/agent/view-memory'
 import type { TurnStep } from './view'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
@@ -27,17 +28,21 @@ const preload = (traceId: string) => () => {
  * A header's open: at once when the lists are here, else once they are (never an empty list that fills in). `traceId`:
  * the trace the list is drawn from when it isn't read yet ('' when there's none to read; a stored answer's row shows from
  * its summary): read first, so the list never shows without its steps (a failed read says so and opens nothing, as a
- * failed load does: in `failed` when given, else a toast).
+ * failed load does: in `failed` when given, else a toast). `keep` names it in its chat: open as the chat comes back when
+ * the reader left it open and what it lists is here, since opening it later would move the rows under the reader's place
+ * (view-memory.ts).
  */
-function useListOpen(onToggle: (() => void) | undefined, traceId: string, failed?: () => void) {
-  const [open, setOpen] = useState(false)
+function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: string, failed?: () => void) {
+  const kept = useKeptOpen(keep)
+  const [open, setOpen] = useState(() => kept.was && listsChunk.get() !== undefined && !traceId)
   const change = (o: boolean) => {
     if (o && (listsChunk.get() === undefined || traceId)) {
-      void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true) }, traceId ? loadTrace(traceId) : undefined, failed)
+      void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true); kept.keep(true) }, traceId ? loadTrace(traceId) : undefined, failed)
       return
     }
     onToggle?.()
     setOpen(o)
+    kept.keep(o)
   }
   return [open, change] as const
 }
@@ -57,16 +62,19 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, failed
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
  * of its own there, with how it ended.
  */
-export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], workedMs, model, onToggle }: {
+export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], workedMs, model, keep, onToggle }: {
   trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
-  workedMs: number | null | undefined; model?: string; onToggle?: () => void
+  workedMs: number | null | undefined; model?: string
+  /** Its name in its chat, for coming back to it open (useListOpen). */
+  keep: string
+  onToggle?: () => void
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)
-  const [open, openList] = useListOpen(onToggle, unread ? traceId : '', () => setFailed(true))
+  const [open, openList] = useListOpen(onToggle, unread ? traceId : '', keep, () => setFailed(true))
   const setOpen = (o: boolean) => { setFailed(false); openList(o) }
   const retry = () => setOpen(true)
   const warm = preload(unread ? traceId : '')
@@ -105,11 +113,11 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
  * chevron, opening a plain list of internal tool records (no links). No row when there are none. The trigger is drawn
  * from the answer's tables alone, so it is final before the trace is read.
  */
-export function SourcesRow({ parts, trace, traceId, onToggle }: { parts: readonly MessagePart[]; trace: TraceData | null | undefined; traceId: string; onToggle?: () => void }) {
+export function SourcesRow({ parts, trace, traceId, keep, onToggle }: { parts: readonly MessagePart[]; trace: TraceData | null | undefined; traceId: string; keep: string; onToggle?: () => void }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   // Each source's read and its time come from the trace: read before the list opens.
-  const [open, setOpen] = useListOpen(onToggle, trace === undefined ? traceId : '')
+  const [open, setOpen] = useListOpen(onToggle, trace === undefined ? traceId : '', keep)
   const warm = preload(trace === undefined ? traceId : '')
   const sources = sourcesOf(ctx.data, parts, trace)
   if (sources.length === 0) return null

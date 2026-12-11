@@ -890,7 +890,11 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
   Selector: role "log" "Conversation" (`aria-busy` while an answer's words still come), its scroll box
             (`closest('.overflow-auto')`, role "region" "Messages"), `[data-scroll-anchor="true"]` (the newest
             question), button "Jump to latest"
-  Expected: a chat opens at its last question (at the end when the rest fits); a new question (an ask, Regenerate,
+  Expected: a chat opens at its last question (at the end when the rest fits), except that within a tab a chat the
+            reader had scrolled away in comes back with the row they were reading where they left it, in the first frame,
+            and the steps, sources and Show more they had open still open (by row, so rows above that changed height don't
+            move it; for a chat whose rows are still kept; a reload, a sign-out or another person signing in forgets it;
+            a chat left at its end or where it opened opens as it opens); a new question (an ask, Regenerate,
             Retry, a queued one starting) settles near the top with a peek of the turn before, and its answer grows
             under it without moving it, and while the answer is live, or its words are still coming, the view never
             follows its end (U-02, option A: following goes off as the answer goes live, ending any following left from
@@ -931,6 +935,10 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             and doesn't snap to the end when it ends; the view is checked sample against sample, so a drop at the fold
             followed by a snap back counts as a move down; the first message of a new chat, a diagram drawn after its
             words, at desktop and phone width: nothing moves the view after the turn ends),
+            e2e/chat-return.spec.ts (scrolled up with an answer's steps open, away to another chat and back: the
+            reader's row within 2 px and the steps open; a chat left where it opened opens there again),
+            src/ui/agent/view-memory.test.ts (a place and open controls per chat, cleared at the end, as many chats as
+            are kept, forgotten together), src/state/history-ahead.test.ts (the place goes with the kept chats),
             src/ui/agent/follow-end.test.ts (at rest it follows as before; the pin's peek is passed to Message Scroller;
             after a wheel the room under the question shrinks by what the answer fills and the end turns following back
             on; a script's move off the pin is told to Message Scroller as the reader's and gives back the room it left;
@@ -1191,8 +1199,7 @@ Chat: frame checks for switching, opening, reloading and coming back
             worst value as its ceiling (each spec's `MISSED_TODAY`) until the item that fixes it sets the budget back
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
-            MOTION=1; not in CI's normal run)
-  Gaps:     answers the reader opened (steps, Show more) still open on coming back isn't checked yet
+            MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write

@@ -13,6 +13,7 @@ import type { ChatMessage } from '../agent/types'
 import { chatSource, eachFileOnce } from '../screens/chat/notes'
 import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
+import { forgetViews } from '../ui/agent/view-memory'
 import { logFailure, newestPageInto } from './store-helpers'
 import { openChatKey, own, without } from './store-types'
 import type { GetUi, SetUi, UiActions } from './store-types'
@@ -141,6 +142,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
   const dropKeptChats = () => {
     epoch++
     warming = []
+    forgetViews()
     keep.clear()
     rereads.clear()
     set({ history: {} })

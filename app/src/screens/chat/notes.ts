@@ -71,7 +71,7 @@ export function mergeHistory(history: readonly ChatMessage[] | undefined, seed: 
  * Where chat `id`'s messages come from, which decides whether opening it reads its stored history and what shows until then:
  *  - `fresh`: the tab holds all it has (a new chat, a sample chat's turns, an unlisted chat in the demo). Nothing to read;
  *    with no messages it is the new-task screen.
- *  - `stored`: the list holds it and it has no sample turns (a chat started here joins the list as its save leaves). Its
+ *  - `stored`: the list holds it and it has no sample turns (a chat started here joins the list when it is started). Its
  *    history is read; until it is in, the thread's skeleton.
  *  - `stored-pending`: named by the address and not in the list: the list hasn't answered yet, the chat is older than the
  *    list's first page, it was started before a reload and its save wasn't confirmed, or it is gone. A stored chat until
