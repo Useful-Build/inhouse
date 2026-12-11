@@ -39,6 +39,8 @@ const listClass = (page: boolean, ordered: boolean) => cn(
  * answer, and React would remount the whole answer (a drawn diagram would draw again, focus and scroll inside it lost).
  */
 export const LinkHostsContext = createContext<readonly string[]>([])
+/** Inside a link: a picture in it is only its words (a link can't hold another). */
+const InLinkContext = createContext(false)
 
 /** An answer's code block; the last one stays plain while its fence is still open (the answer is still writing it). */
 function Code({ text, lang, name, last }: { text: string; lang: string; name: string; last: boolean }) {
@@ -51,13 +53,18 @@ function build(look: Look): Components {
   function Link({ href, children, node }: Props<'a'>) {
     const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node), useContext(UncheckedContext))
     if (!to) return <>{children}</>
-    return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}>{children}</a>
+    return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}><InLinkContext value>{children}</InLinkContext></a>
   }
+  // A picture on another site never loads (the page's CSP allows only its own: it would be a broken box): a listed host's
+  // is its words as a link to it, opened in a new tab; any other is its words. With no words it is its address, which
+  // the stored drawn text holds (shared/markdown-pieces.ts `image`).
   function Image({ src, alt }: Props<'img'>) {
     const hosts = useContext(LinkHostsContext)
     const unchecked = useContext(UncheckedContext)
+    const inLink = useContext(InLinkContext)
     const url = typeof src === 'string' ? imageSrc(src, look, hosts, unchecked) : null
-    return url ? <img src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" /> : <>{alt || (typeof src === 'string' ? src : '')}</>
+    const words = alt || (typeof src === 'string' ? src : '')
+    return url && !inLink ? <a href={url} target="_blank" rel="noreferrer" data-md-picture className={ANCHOR}>{words}</a> : <>{words}</>
   }
   // On a page, text keeps a readable measure while tables and code blocks use the full width.
   const measure = page && 'max-w-reading-measure'

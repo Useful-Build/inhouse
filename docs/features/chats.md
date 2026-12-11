@@ -703,10 +703,13 @@ Chat: answer actions
             and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
             and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
             one on a site the list doesn't hold shows its address as text. External links and images wait for the
-            complete answer. Unlisted images display text and listed images remain subject to the site’s CSP; Jump to
+            complete answer. No picture in an answer ever loads (the page's CSP allows only its own): a listed host's
+            is its words (its address with none) as a link to it in a new tab (`[data-md-picture]`; inside a link, only
+            its words), an unlisted one its words; Jump to
             latest appears when scrolled up mid-stream (see "Chat: scrolling")
   Covered:  e2e/conversation.spec.ts (including unlisted links in the completed answer),
-            e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
+            src/screens/chat/markdown-links.test.ts and markdown-links.property.test.ts (a listed picture is a link with
+            its words, never an `<img>`), e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an

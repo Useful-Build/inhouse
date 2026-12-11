@@ -22,12 +22,16 @@ test.prop([host, path])('unlisted hosts never produce browser destinations, even
   expect(out).toContain('Chart')
 })
 
-test.prop([host, path])('a listed host can render links and images in each supported form', (name, suffix) => {
+test.prop([host, path])('a listed host links in each supported form, and its picture is its words as a link, never loaded', (name, suffix) => {
   const listed = `${name}.example.test`
   const url = `https://${listed}/${suffix}?date=2026-11-23`
   const out = html(markup(url), [listed])
-  expect(out.match(/<a\b/g)).toHaveLength(3)
-  expect(out.match(/href="/g)).toHaveLength(3)
-  expect(out).toContain(`<img src="${url}" alt="Chart"`)
-  expect(out).toMatch(/referrerpolicy="no-referrer"/i)
+  expect(out.match(/<a\b/g)).toHaveLength(4)
+  expect(out.match(/href="/g)).toHaveLength(4)
+  expect(out).not.toContain('<img')
+  const picture = /<a ([^>]*data-md-picture[^>]*)>Chart<\/a>/.exec(out)
+  expect(picture, out).not.toBeNull()
+  expect(picture![1]).toContain(`href="${url.replaceAll('&', '&amp;')}"`)
+  expect(picture![1]).toMatch(/target="_blank"/)
+  expect(picture![1]).toMatch(/rel="noreferrer"/)
 })
