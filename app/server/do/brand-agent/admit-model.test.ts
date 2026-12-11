@@ -13,7 +13,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
 import { createAgentTables } from './schema.ts'
 import type { ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst, Refusal } from './ports.ts'
-import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { SEC, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
@@ -191,13 +191,70 @@ describe('the loose byte bound (failures 2 and 3)', () => {
     const orig = console.error
     console.error = (e: unknown) => void errors.push(e)
     try {
-      const r = ask(h, t, 'c1', { kind: 'bytes', worst: W(100_000) })
+      // Over the $0.25 start hold, so the room is read (one under it never reads the room: below).
+      const r = ask(h, t, 'c1', { kind: 'bytes', worst: W(300_000) })
       await settle()
       expect(r.v).toMatchObject({ count: true })
     } finally {
       console.error = orig
     }
     expect(errors).toContainEqual(expect.objectContaining({ event: 'model_loose_room_failed', turnId: t }))
+  }))
+
+  it('inside the start hold: granted from what the turn holds, no ledger call at all, even with D1 down', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const down = async (): Promise<never> => { throw new Error('D1 down') }
+    h.usage.headroom = down
+    h.usage.extend = down
+    const loose = ask(h, t, 'c1', { kind: 'bytes', worst: W(150_000) })
+    await settle()
+    expect(loose.v).toMatchObject({ granted: true, worst: W(150_000) })
+    expect(row(h, t, 'c1')).toMatchObject({ state: 'inflight', loose: 1 })
+    // A counted call the hold still covers ($0.15 + $0.10 of $0.25) takes the same path.
+    const counted = ask(h, t, 'c2', { kind: 'counted', worst: W(100_000), clamp: null })
+    await settle()
+    expect(counted.v).toMatchObject({ granted: true })
+    expect(ledgerOps(h)).toEqual([])
+  }))
+
+  it('a start hold no longer free (spoken for, a ledger write out, the turn over): the room is read as before', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const first = ask(h, t, 'c1', { kind: 'bytes', worst: W(200_000) })
+    await settle()
+    expect(first.v).toMatchObject({ granted: true })
+    expect(ledgerOps(h)).toEqual([])
+    // $0.05 of the hold is left: a $0.10 call reads the room and extends.
+    const second = ask(h, t, 'c2', { kind: 'bytes', worst: W(100_000) })
+    await settle()
+    expect(second.v).toMatchObject({ granted: true })
+    expect(ledgerOps(h)).toEqual(['headroom', 'extend'])
+    // Both close; while those closes are out, even a call the hold would cover reads the room (a close may lower it).
+    let out!: () => void
+    const held = new Promise<void>(r => { out = r })
+    const close = h.usage.close.bind(h.usage)
+    h.usage.close = async (...a) => { await held; return close(...a) }
+    for (const id of ['c1', 'c2']) expect(await h.core.releaseModelCall(t, id, { usage: U(0), cut: false })).toEqual({ ok: true })
+    await settle()
+    h.usage.calls = []
+    const third = ask(h, t, 'c3', { kind: 'bytes', worst: W(50_000) })
+    await settle()
+    expect(ledgerOps(h)[0]).toBe('headroom')
+    out()
+    await settle()
+    expect(third.v).toMatchObject({ granted: true })
+    expect(await h.core.releaseModelCall(t, 'c3', { usage: U(0), cut: false })).toEqual({ ok: true })
+    await settle()
+    // The turn over and its hold settled: its token closed, as today, with no ledger call.
+    h.push(t, ...fullAnswer('done', 2))
+    await settle()
+    expect(h.usage.final.has(t)).toBe(true)
+    h.usage.calls = []
+    const late = ask(h, t, 'c4', { kind: 'bytes', worst: W(50_000) })
+    await settle()
+    expect(late.v).toEqual({ token: 'closed' })
+    expect(ledgerOps(h)).toEqual([])
   }))
 
   it('a loose call is never clamped, even alone at a tight cap', () => inAgent(async h => {

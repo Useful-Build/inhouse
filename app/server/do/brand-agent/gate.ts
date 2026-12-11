@@ -28,7 +28,8 @@
 //   above the real count, so nothing bad may happen on it. It joins the same queue and order, but a refused extend never
 //   sends it to wait, refuses it or fences the turn: it is freed and answered `count` (the egress counts it and asks
 //   again with the counted worst case, which may do all of these). The same answer when its worst case is over a quarter
-//   of the turn's room, so loose holds can't starve other turns near the cap. It is never clamped.
+//   of the turn's room, so loose holds can't starve other turns near the cap. It is never clamped. One that fits what
+//   the turn already holds (its start hold, on its first call) skips that room read: it takes nothing from the month.
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
@@ -159,10 +160,16 @@ export class ModelGate {
 
   /**
    * A call's admission on its loose byte bound: `count` when its worst case is over a quarter of the turn's room (or the
-   * room can't be read), else queued as a loose call (granted, `busy`, or `count` when its extend is refused).
+   * room can't be read), else queued as a loose call (granted, `busy`, or `count` when its extend is refused). One that
+   * fits what the turn holds and hasn't spoken for, with no ledger write out, is queued without reading the room.
    */
   async admitBytes(turnId: string, callId: string, worst: ModelCallWorst): Promise<LooseAdmitAnswer> {
     if (!this.d.admits(turnId)) return { busy: true }
+    // Held already, so it asks the month for nothing and can't starve another turn: no D1 read. With no ledger write out,
+    // nothing lowers that hold before the queue decides it (on `need <= 0`, as any call that fits); a hold lowered after
+    // all (a sibling's close while it waits for a slot) sends it to the extend like any loose call.
+    const ledgerOut = this.sql.exec("SELECT 1 FROM ledger_queue WHERE turn_id = ? AND state != 'answered' LIMIT 1", turnId).toArray().length > 0
+    if (!ledgerOut && worst.micro <= this.freeRoom(turnId, 0)) return this.enter(turnId, callId, worst, true)
     let headroom: number
     try {
       headroom = await this.d.usage.headroom(turnId)
@@ -194,8 +201,8 @@ export class ModelGate {
   /**
    * What the turn could still hold now beyond what it holds: the ledger's `headroom` (one read) plus its own hold less
    * its tally, the worst cases of its calls holding money and those of its calls still waiting (so a burst that arrives
-   * while a ledger write is out can't each take a quarter of the same room). Advisory, as `room` is: only the quarter
-   * rule reads it. A turn with no row has none.
+   * while a ledger write is out can't each take a quarter of the same room). At a headroom of 0, what its own hold has
+   * left. Advisory, as `room` is: only `admitBytes` reads it. A turn with no row has none.
    */
   private freeRoom(turnId: string, headroom: number): number {
     const t = this.money(turnId)
