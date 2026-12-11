@@ -19,7 +19,7 @@ export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot,
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -32,9 +32,10 @@ export const PROTOCOL_VERSION = 10
  * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
  * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
  * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
- * reads v9 and v10, and v8 is no longer spoken.
+ * reads v9 and v10, and v8 is no longer spoken. v11 adds `RunStart.toolStamp`, optional, which a Worker sends only to a
+ * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 9]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 10]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -79,6 +80,11 @@ export const TITLES_VERSION = 9
  * below it (`timingForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
  */
 export const SPEED_VERSION = 10
+/**
+ * The first version whose `RunStart` may carry `toolStamp`. The Worker drops it for a runner below it (`startForPeer`),
+ * and a runner refuses a start below it that carries one; a runner that gets none reads its kept process's lists as before.
+ */
+export const TOOL_STAMP_VERSION = 11
 /**
  * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
  * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
@@ -141,6 +147,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
   if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
+  if (version < TOOL_STAMP_VERSION) drop('toolStamp')
   return { start: out as T, dropped }
 }
 
@@ -385,6 +392,12 @@ export const RunStartFields = z.strictObject({
    * runner's own switch on too). Absent: no live frames are made. Read per start, like `keepSession`.
    */
   live: z.literal(true).optional(),
+  /**
+   * Optional (`TOOL_STAMP_VERSION`): a hash of what the turn's tool servers list (BrandAgent's copy of the hub's
+   * answers, the brand's operations, the switched-off connections and this Worker's version). A kept process whose last
+   * turn had the same stamp takes the turn without reading its lists again; absent or different, they are read.
+   */
+  toolStamp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 })
 
 /**

@@ -6,7 +6,7 @@ import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
 import { CATALOG } from '../../model/catalog.ts'
-import { buildStart, connectionsOffOf, newId, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { buildStart, connectionsOffFrom, connectionsOffOf, newId, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
 import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
@@ -285,6 +285,7 @@ export class AgentCoreStart extends AgentCoreState {
     const atts = this.attachments(t)
     const { chat_id: chatId, owner_id: ownerId, picker_id: pickerId } = t
     const web = { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }
+    const run = { ownerId, chatId, ...connectionsOffFrom(t.connections_off_json) }
     const builder = this.d.systemPrompt
     const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
     const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
@@ -297,7 +298,7 @@ export class AgentCoreStart extends AgentCoreState {
       model: this.startRead(turnId, 'model_check', () => Promise.all([this.d.modelUsable(asked), this.admitOneCall ? this.d.webSearchOn?.() : undefined]), 'model'),
       prompt: typeof builder === 'string'
         ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
-        : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, { ownerId, chatId }), 'prompt'),
+        : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, run), 'prompt'),
       facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)),
@@ -356,12 +357,14 @@ export class AgentCoreStart extends AgentCoreState {
     let promptApps: string | null = null
     // The prompt's own word on acting. A builder that failed sent the static v2, which names no operation: false.
     let promptActions: boolean | undefined
+    let toolStamp: string | undefined
     const prompt = await reads.prompt()
     if (prompt.ok) {
       systemPrompt = prompt.value.text
       promptVersion = prompt.value.version
       promptApps = prompt.value.apps === undefined || prompt.value.apps === null ? null : JSON.stringify(prompt.value.apps)
       promptActions = prompt.value.actions
+      toolStamp = prompt.value.toolStamp
     } else {
       // The error's name only: a builder's message could carry hub or D1 text (P8a's log guard, A10).
       console.error({ event: 'turn_prompt_failed', turnId, error: safeError(prompt.error) })
@@ -446,7 +449,7 @@ export class AgentCoreStart extends AgentCoreState {
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
-        actions, context, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK, keepSession: SPEED_SWITCHES.SESSION_KEEP, live: SPEED_SWITCHES.STREAM_LIVE,
+        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK, keepSession: SPEED_SWITCHES.SESSION_KEEP, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id), untitled: untitledFrom(this.sql, t.chat_id, t.turn_id),
