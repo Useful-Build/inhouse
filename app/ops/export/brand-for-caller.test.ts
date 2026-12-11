@@ -134,14 +134,16 @@ describe('every exported store declares how (failure 1)', () => {
 
   // A connection's copy goes to the caller with its facts and text, never the internal request id.
   it('exports the tools connected by address without the request id', async () => {
-    await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
-      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker')`).bind(BASE).run()
+    await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker', ?, 1)`).bind(BASE, seeded.members.dana).run()
     const { rows, text } = await exportFor({ kind: 'person', memberId: seeded.members.admin })
     expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).toEqual({
       account_id: 'mcp:exportdesk', slug: 'exportdesk', name: 'Desk', about: 'Tickets', transport: 'https', path: 'key', connector: null, state: 'live',
       trusted: 0, admin_may_sign_in: 1, paused: 0, generation: 2, policy_rev: 3, removed: null, removed_at_ms: null,
     })
     expect(text).not.toContain('request-marker')
+    // The owner is the hub's member id for a personal connection: its row goes out without it in an Admin's export.
+    expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).not.toHaveProperty('owner')
   })
 
   it('refuses to plan an exported store that has no policy, by name', async () => {

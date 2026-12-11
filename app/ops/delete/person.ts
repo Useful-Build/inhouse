@@ -21,6 +21,7 @@ import type { PersonDataAnswer } from '../../server/do/brand-agent/ports.ts'
 import { CASCADE_R2, cascadeRowStatements, chatIds, countCascade, deleteCascadeObjects, outsideOwnChats, ownedBy } from '../coverage/chat-watch-connectors/chat-cascade.ts'
 import type { TableEntry } from '../tables/types.ts'
 import { runLog } from './log.ts'
+import { questionStatements } from './questions.ts'
 import type { DeletionLogEntry } from './log.ts'
 import { deleteKeys, ident, isMemberId, listAll, personPrefix, registryOf } from './r2.ts'
 import type { JobDeps } from './r2.ts'
@@ -50,8 +51,9 @@ const CUSTOM_PARTS: Readonly<Record<string, CustomPart>> = {
   chats: 'chat', chat_messages: 'chat', tool_calls: 'chat', chat_files: 'chat', 'files/': 'chat', 'sessions/': 'chat',
   BrandAgent: 'agent',
   notices: 'notices',
+  questions: 'questions',
 }
-type CustomPart = 'chat' | 'agent' | 'notices'
+type CustomPart = 'chat' | 'agent' | 'notices' | 'questions'
 /** The BrandAgent's counts go under `BrandAgent.<table>` in a plan's counts. */
 const AGENT = 'BrandAgent.'
 
@@ -161,6 +163,13 @@ async function countAll(deps: DeletionDeps, steps: readonly Step[], parts: reado
     const n = await first<{ n: number }>(deps.db, notices)
     if (!r || !n) throw new Error('person deletion: no count from notices')
     counts.notices = r.n + n.n
+  }
+  if (parts.includes('questions')) {
+    const [asked, own] = questionStatements(memberId).count
+    const a = await first<{ n: number }>(deps.db, asked)
+    const o = await first<{ n: number }>(deps.db, own)
+    if (!a || !o) throw new Error('person deletion: no count from questions')
+    counts.questions = a.n + o.n
   }
   if (parts.includes('agent')) Object.assign(counts, await agentCounts(deps, memberId))
   return { counts }
@@ -286,6 +295,7 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
     store: e.name, stmt: stmt(`DELETE FROM ${ident(e.name)} WHERE ${ident((rule as { column: string }).column)} = ?`, memberId),
   }))
   if (parts.includes('notices')) for (const st of noticeStatements(memberId, readsStepIn(steps)).run) batch.push({ store: 'notices', stmt: st })
+  if (parts.includes('questions')) for (const st of questionStatements(memberId).run) batch.push({ store: 'questions', stmt: st })
   if (parts.includes('chat')) batch.push(...cascadeRowStatements(ownedBy(memberId)))
   if (batch.length > 0) {
     // Each statement returns a row per row it deleted: D1's `meta.changes` counts rows its triggers changed too (the

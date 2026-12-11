@@ -16,12 +16,13 @@ import { RestoreRefusal } from '../../backup/errors.ts'
 import { groupRuns } from '../../backup/reconcile/replay.ts'
 import type { PersonRunner } from '../../backup/reconcile/replay.ts'
 import { listDeletionLog } from '../../delete/log.ts'
+import { ANSWER_REMOVED } from '../../delete/questions.ts'
 import { addPerson, token } from '../../delete/test-support.ts'
 import { planRetention, runRetention } from '../../retention/retention.ts'
 import { DEFAULT_DAYS, periodsFor } from '../../retention/rules.ts'
 import { tables } from '../../tables/index.ts'
 import { personRunners, replayRetention } from './replay.ts'
-import { addChat, addMemory, addNotice, addRead } from './test-support.ts'
+import { addChat, addMemory, addNotice, addQuestion, addRead } from './test-support.ts'
 
 const db = env.DB
 const bucket = env.FILES as R2Bucket
@@ -171,7 +172,7 @@ describe('person runners (failure 3)', () => {
     await addNotice(db, { id: pNotice, audience: 'member', member: p, atMs: NOW })
     await addRead(db, p, pNotice, NOW)
     const runners: Readonly<Record<string, PersonRunner>> = personRunners({ db, bucket })
-    expect(Object.keys(runners).sort()).toEqual(['chat_files', 'chat_messages', 'chats', 'files/', 'notices', 'sessions/', 'tool_calls'])
+    expect(Object.keys(runners).sort()).toEqual(['chat_files', 'chat_messages', 'chats', 'files/', 'notices', 'questions', 'sessions/', 'tool_calls'])
     for (const served of ['chat_messages', 'tool_calls', 'chat_files', 'files/', 'sessions/']) expect(await runners[served].deletePerson(p), served).toEqual({ ok: 0 })
     expect(await has('chats', 'id = ?', pChat)).toBe(1)
     expect(await runners.chats.deletePerson(p)).toEqual({ ok: 8 })
@@ -182,5 +183,18 @@ describe('person runners (failure 3)', () => {
     expect(await has('notices', 'id = ?', pNotice)).toBe(0)
     // Idempotent: a second replay finds nothing.
     expect(await runners.chats.deletePerson(p)).toEqual({ ok: 0 })
+  })
+
+  it('the questions runner deletes the questions asked of the person and replaces their own-words answers on those asked of every admin, once', async () => {
+    const p = (await addPerson(db, { role: 'admin', status: 'active' }, seeded.members.admin, NOW)).id
+    const asked = await addQuestion(db, { askedOf: p, atMs: NOW })
+    const own = await addQuestion(db, { askedOf: 'admins', answeredBy: p, answer: 'my own words', atMs: NOW })
+    const option = await addQuestion(db, { askedOf: 'admins', answeredBy: p, answer: 'A', atMs: NOW })
+    const runners = personRunners({ db, bucket })
+    expect(await runners.questions.deletePerson(p)).toEqual({ ok: 2 })
+    expect(await has('questions', 'id = ?', asked)).toBe(0)
+    expect(await db.prepare('SELECT answer FROM questions WHERE id = ?').bind(own).first()).toEqual({ answer: ANSWER_REMOVED })
+    expect(await db.prepare('SELECT answer FROM questions WHERE id = ?').bind(option).first()).toEqual({ answer: 'A' })
+    expect(await runners.questions.deletePerson(p)).toEqual({ ok: 0 })
   })
 })
