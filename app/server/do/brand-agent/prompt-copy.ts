@@ -151,11 +151,14 @@ export class PromptCopy {
    * the brand's operations, the turn's switched-off connections and this Worker's version (its own servers' words). Every
    * change to any of them changes it. Undefined, so the runner reads the lists as before: a run that isn't a person's (a
    * routine's acting member isn't its owner), a copy without them yet, a change whose refresh hasn't answered, or a read
-   * that failed (logged).
+   * that failed (logged). A change the hub made with no notice reaches the stamp one turn late; the hub still checks every call.
    */
   async toolStamp(run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, operations: () => Promise<readonly string[]>): Promise<string | undefined> {
     try {
-      if (run.ownerId === SYSTEM_MEMBER_ID || !(await this.#afterChange())) return undefined
+      if (run.ownerId === SYSTEM_MEMBER_ID) return undefined
+      // The start's refresh reads this member again, so a change the hub made with no notice (a deploy) is in the next stamp.
+      this.#members.add(run.ownerId)
+      if (!(await this.#afterChange())) return undefined
       const accounts = this.#get('accounts', BRAND)
       const lists = this.#get('lists', run.ownerId)
       if (accounts === undefined || lists === undefined) return undefined

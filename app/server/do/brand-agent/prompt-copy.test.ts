@@ -331,6 +331,19 @@ describe("the tool lists' stamp", () => {
     }, BASE)
   })
 
+  it("a change the hub made with no notice is in the stamp after the next start's refresh, even with no writes read", async () => {
+    await inStamps(async (stamp, copy, current) => {
+      const before = await stamp(BASE)
+      // A hub deploy drops a tool and sends no notice; the turn after it stamps, and its start's refresh runs.
+      current.lists = { ...BASE, tools: BASE.tools.slice(0, 1) }
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBe(before)
+      await copy.refresh('run_start')
+      const after = await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)
+      expect(after).toMatch(/^[0-9a-f]{64}$/)
+      expect(after).not.toBe(before)
+    }, BASE)
+  })
+
   it("none for a system run, or for a member whose lists the copy hasn't read", async () => {
     await inStamps(async (stamp, copy) => {
       expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()
