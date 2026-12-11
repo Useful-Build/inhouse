@@ -344,6 +344,20 @@ describe("the tool lists' stamp", () => {
     }, BASE)
   })
 
+  it("a change whose refresh can't read the lists leaves no stamp; a plain refresh that fails keeps it", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await inStamps(async (stamp, copy, _current, hub) => {
+      const before = await stamp(BASE)
+      // A start's refresh that fails keeps the last good answers, and so the stamp.
+      hub.writes = 'throws'
+      await copy.refresh('run_start', OWNER)
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBe(before)
+      // A tools change while the hub can't answer: the old lists can't vouch for the turn, so the runner reads them.
+      copy.listsChanged(['tools'])
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
   it("none for a system run, or for a member whose lists the copy hasn't read", async () => {
     await inStamps(async (stamp, copy) => {
       expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()

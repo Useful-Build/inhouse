@@ -188,13 +188,18 @@ export class PromptCopy {
     const members = new Set([...kept, ...this.#members])
     this.#members.clear()
     const gateway = this.#hub.gateway
+    // A change whose read fails leaves no stamp on the old answers: the runner then reads its lists, as with no stamp.
+    const unstamp = (member?: string) => changed ? () => {
+      if (member === undefined) this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
+      else this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists' AND member_id = ?", member)
+    } : undefined
     await Promise.all([
-      gateway === null ? null : this.#refreshOne('accounts', why, async () => {
+      gateway === null ? null : this.#refreshOne('accounts', why, unstamp(), async () => {
         const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
         return r.ok ? { rows: [['accounts', BRAND, r.value]] } : { code: r.error.code }
       }),
       // One read of a member's write tools gives the prompt's word and, with their read tools, the lists' hash.
-      ...[...members].map(m => this.#refreshOne('writes', why, async () => {
+      ...[...members].map(m => this.#refreshOne('writes', why, unstamp(m), async () => {
         const acting = m === BRAND ? null : m
         if (this.#lists === undefined) {
           const w = await this.#hub.writes(acting)
@@ -206,15 +211,20 @@ export class PromptCopy {
     ])
   }
 
-  async #refreshOne(kind: Kind, why: RefreshWhy, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
+  /** `failed`: what a failed read also does (a change's drops the stamp the old answers would give). */
+  async #refreshOne(kind: Kind, why: RefreshWhy, failed: (() => void) | undefined, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const timeout = new Promise<{ code: string }>(resolve => { timer = setTimeout(() => resolve({ code: 'timeout' }), REFRESH_READ_TIMEOUT_MS) })
       const r = await Promise.race([read(), timeout])
       if ('rows' in r) for (const [k, member, value] of r.rows) this.#put(k, member, value)
-      else console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
+      else {
+        console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
+        failed?.()
+      }
     } catch (err) {
       console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'threw', error: safeError(err) })
+      failed?.()
     } finally {
       clearTimeout(timer)
     }
