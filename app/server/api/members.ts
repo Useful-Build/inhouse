@@ -8,6 +8,8 @@ import { apiError, apiJson } from '../http.ts'
 import { encodeCursor, readBody, readPage, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { removeOwnedConnections } from './tool-connections/registry.ts'
+import { safeError } from '../safe-error.ts'
 
 /** `GET /api/members?cursor&limit`: every person row with its status (removed ones too, for history), by id. */
 export async function listMembers(c: ApiCtx): Promise<Response> {
@@ -57,7 +59,7 @@ export async function changeMemberRole(c: ApiCtx): Promise<Response> {
  * BrandAgent hears of it (`onMemberRemoved`): their sockets close and their turns are fenced. A lost
  * call doesn't undo the removal: the object's authority sweep finds it in D1 within 5 minutes.
  */
-export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }): Promise<Response> {
+export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT' | 'HUB_CONNECT'> }): Promise<Response> {
   const id = memberIdParam(c)
   if (id === null) return apiError('not_found')
   const query = readQuery(c.request, MemberRemoveQuerySchema)
@@ -71,6 +73,12 @@ export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }
       await brandAgent(c.env).onMemberRemoved(id)
     } catch (err) {
       console.error({ event: 'authority_call_lost', call: 'onMemberRemoved', requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
+    }
+    // Their personal tool connections go with them. The removal has committed, so a failure here can't fail it.
+    try {
+      await removeOwnedConnections(c, id)
+    } catch (err) {
+      console.error({ event: 'owned_connections_left', memberId: id, requestId: c.requestId, error: safeError(err) })
     }
     return apiJson(done.ok)
   }
