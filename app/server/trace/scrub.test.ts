@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
-import { DEEP, doublingRatioAsync } from '../../shared/testing/wall-clock.ts'
-import { CREDENTIAL_WORDS, OAUTH_NAMES, scrubDeep, scrubSecrets } from './scrub.ts'
+import { DEEP, doublingRatioTurned } from '../../shared/testing/wall-clock.ts'
+import { CREDENTIAL_WORDS, OAUTH_NAMES, scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
 
 const scrub = (text: string, known: readonly string[] = []): string => scrubSecrets(text, known)
 
@@ -639,6 +639,16 @@ describe('scrubDeep', () => {
     expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toEqual({ polluted: '[secret:anthropic]' })
   })
 
+  it('fails loud on a text or known values outside its types; scrubDeep never throws and writes a bigint as its digits', () => {
+    expect(() => scrubSecrets(undefined as never, [])).toThrow(new TypeError('the scrubber takes a string, not undefined'))
+    expect(() => scrubSecrets('abc', null as never)).toThrow(new TypeError('the scrubber takes its known values as an array'))
+    expect(() => secretSpans(42 as never, [])).toThrow(TypeError)
+    expect(scrubDeep({ a: 'x' }, null as never)).toBe('[unreadable]')
+    const out = scrubDeep({ n: 10n, id: 123456789012n, list: [7n] }, ['123456789012'])
+    expect(out).toEqual({ n: '10', id: '[secret:known]', list: ['7'] })
+    expect(JSON.stringify(out)).toBe('{"n":"10","id":"[secret:known]","list":["7"]}')
+  })
+
   it('does not throw on a getter or a toJSON that throws, or on a known value with a lone surrogate', () => {
     const boom = (): never => {
       throw new Error('nope')
@@ -693,6 +703,9 @@ const HOSTILE_UNITS = [
   // Known values glued into one long word, each taking the rest of it; a JWT whose last segment ends in an auth word.
   'known-value-123x',
   'eyJhbGciOi.eyJzdWIi.sigbearer ',
+  // Known values in encoded text, found before decoding, each glued to a token in front of it.
+  'known-value-123%20',
+  'Bearer aknown-value-123%20',
 ]
 const KNOWN = ['known-value-123', 'another known value']
 const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
@@ -767,23 +780,15 @@ describe('scrubSecrets: linear time on hostile text', () => {
     CEILING_MS,
   )
 
-  // The time budget, in the deep tier (the clock is read nowhere else): twice the text takes about twice as long. Each
-  // timed run scrubs 4 million characters (a short text many times), because workerd's clock moves in whole
-  // milliseconds and only across I/O (so each run ends on a timer turn); at 2 million, one of several hundred inputs
-  // read a noisy 3.6 on linear code. The old patterns took about 4 times as long on
-  // twice the backslashes at this size.
+  // The time budget, in the deep tier (the clock is read nowhere else): twice the hostile text takes about twice as
+  // long. Each input is timed in samples sized to it (`doublingRatioTurned`): a fixed 4 million characters a sample spent
+  // seconds on each slow input and ran this list past 10 minutes. The old patterns took about 4 times as long on twice
+  // the backslashes at this size.
   test.runIf(DEEP)('twice the hostile text takes about twice as long', async () => {
-    const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
     const n = 2_000
-    const repeats = 4_000_000 / n
     for (const [label, make] of HOSTILE) {
       const texts = new Map([n, 2 * n].map((size) => [size, make(size)]))
-      const ratio = await doublingRatioAsync(async (size) => {
-        const text = texts.get(size)!
-        for (let r = 0; r < repeats; r++) scrubSecrets(text, KNOWN)
-        await turn()
-      }, n)
-      expect(ratio, label).toBeLessThan(3)
+      expect(await doublingRatioTurned((size) => { scrubSecrets(texts.get(size)!, KNOWN) }, n, 10), label).toBeLessThan(3)
     }
   }, 600_000)
 })

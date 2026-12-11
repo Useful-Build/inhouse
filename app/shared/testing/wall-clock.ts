@@ -93,3 +93,40 @@ export async function doublingRatioAsync(run: (n: number) => Promise<unknown>, n
   const took = await fastestOf3Async(() => run(2 * n), () => run(n), 3)
   return took.guarded / took.calibration
 }
+
+/** A sample of `doublingRatioTurned`: long enough that a timer turn and a scavenge are a small part of it. */
+const TURNED_SAMPLE_MS = 2 * MIN_SAMPLE_MS
+
+/**
+ * `doublingRatio` for synchronous work in workerd, whose clock moves only across I/O and where a timer turn costs 1 to
+ * 3 ms. Each sample is a batch of runs between two turns, sized from a probe to take `TURNED_SAMPLE_MS`: a turn per run
+ * is most of a fast run's sample, and a batch fixed for the fastest work spends seconds on the slowest. The guarded
+ * sample is half as many runs of the doubled input, the same work for linear code, so a pause that comes every so
+ * often falls on both alike (a guarded sample twice as long as its calibration read 3 to 10 on linear code). The
+ * fastest of up to `rounds` rounds, the calibration timed once more than the guarded task, as in `fastestOf3`: a pause
+ * has to fall on every guarded sample to read as slow work, and on every calibration to let slow work through. Deep
+ * tier only.
+ */
+export async function doublingRatioTurned(run: (n: number) => void, n: number, rounds: number): Promise<number> {
+  deepOnly('doublingRatioTurned')
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+  // Per run, from a turn to a turn: the clock read at the start is the time of the last I/O, which may be long past.
+  const sample = async (size: number, runs: number) => {
+    await turn()
+    const started = performance.now()
+    for (let r = 0; r < runs; r++) run(size)
+    await turn()
+    return (performance.now() - started) / runs
+  }
+  let runs = 2
+  let probe = await sample(n, runs)
+  while (probe * runs < TURNED_SAMPLE_MS / 4) probe = await sample(n, (runs *= 2))
+  runs = 2 * Math.ceil(TURNED_SAMPLE_MS / probe / 2)
+  let c = await sample(n, runs)
+  let g = Infinity
+  for (let i = 0; i < rounds && !(g / c < 3); i++) {
+    c = Math.min(c, await sample(n, runs))
+    g = Math.min(g, await sample(2 * n, runs / 2))
+  }
+  return g / c
+}

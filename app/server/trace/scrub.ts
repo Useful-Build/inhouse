@@ -29,9 +29,9 @@
 // or can only start where the character before it can't continue its body, the value readers read each character
 // once, and a hit is reread from at most `OVERRUN_REACH` characters back and `TAIL` on.
 
-import { cutKnownStart, failureTable, knownNeedles, knownWordSpans, levelAt, MARKER_START, MAX_DECODES, needleIndex, needleReach, percentDecoded } from './scrub-known.ts'
+import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, MARKER_START, needleIndex, needleReach } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
-import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, stringEnd, truncatedPemEnd } from './scrub-read.ts'
+import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 type Kind = 'known' | 'private_key' | 'jwt' | 'anthropic' | 'api_key' | 'oauth' | 'bearer' | 'cookie' | 'credential'
 
@@ -113,28 +113,6 @@ const jsonHasOAuth = (region: string): boolean => oauthContext([...region.matchA
 
 const QUERY_BOUNDARY = ' \t\r\n\f\v"\'<>{}[]\\`|^'
 const JSON_BOUNDARY = '{}[]'
-
-/**
- * Whether the region around `i` passes `test`. A region ends at a boundary character encoded no deeper than `level` (an
- * encoded brace inside a value is data, not the end of its object). The last region of each level is kept, so a
- * left-to-right scan reads each region once.
- */
-function regionReader(text: string, levels: Levels, boundary: string, test: (region: string) => boolean): (i: number, level: number) => boolean {
-  const last = new Map<number, { start: number; end: number; ok: boolean }>()
-  const ends = (j: number, level: number): boolean => boundary.includes(text[j]!) && levelAt(levels, j) <= level
-  return (i, level) => {
-    let region = last.get(level)
-    if (region === undefined || i < region.start || i >= region.end) {
-      let start = i
-      while (start > 0 && !ends(start - 1, level)) start--
-      let end = i
-      while (end < text.length && !ends(end, level)) end++
-      region = { start, end, ok: test(text.slice(start, end)) }
-      last.set(level, region)
-    }
-    return region.ok
-  }
-}
 
 // ---------- patterns ----------
 
@@ -254,6 +232,8 @@ interface Scanner {
 let cached: { key: string; scanner: Scanner } | undefined
 
 function scannerFor(known: readonly string[]): Scanner {
+  // Outside its types a call fails loud, never scrubbing without the values it was meant to catch.
+  if (!Array.isArray(known)) throw new TypeError('the scrubber takes its known values as an array')
   const key = known.join('\u0000')
   if (cached?.key !== key) {
     const needles = knownNeedles(known)
@@ -454,13 +434,14 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
 }
 
 /** The hits in `text` from `from`, of matches that start before `until` (a value may run on past it). */
-function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity): Hit[] {
+function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false): Hit[] {
   const hits: Hit[] = []
   const longest = scanner.cutNeedles[0]?.needle.length ?? 0
   const contexts: Contexts = {
     query: regionReader(text, levels, QUERY_BOUNDARY, queryHasOAuth),
     json: regionReader(text, levels, JSON_BOUNDARY, jsonHasOAuth),
     hitAt: (i) => {
+      if (markedAt(i)) return true
       // A known value cut short at the end of the text is a hit too (`spansOf` takes it after the scan).
       if (text.length - i <= longest + 2 && cutKnownStart(text.slice(i), scanner.cutNeedles) === 0) return true
       scanner.afterHit.lastIndex = i
@@ -538,7 +519,7 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
       const ctx = Math.max(0, at - 6)
       const to = Math.min(text.length, passed + tail)
       if (at >= passed) return
-      for (const h of scanHits(text.slice(ctx, to), levels?.subarray(ctx, to) ?? null, scanner, at - ctx, edgeAtStart, tail === 0 ? Infinity : passed - ctx)) {
+      for (const h of scanHits(text.slice(ctx, to), levels?.subarray(ctx, to) ?? null, scanner, at - ctx, edgeAtStart, tail === 0 ? Infinity : passed - ctx, (i) => markedAt(ctx + i))) {
         hits.push({ start: ctx + h.start, end: ctx + h.end, kind: h.kind })
       }
     }
@@ -568,7 +549,7 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
     if (m.groups!.pem !== undefined && m.groups!.pemEnd === undefined && found.hit !== undefined && until === Infinity) {
       const body = text.indexOf('-----', m.index + 10) + 5
       const to = Math.min(text.length, found.hit.end + TAIL)
-      for (const h of scanHits(text.slice(body, to), levels?.subarray(body, to) ?? null, scanner, 0, false, found.hit.end - body)) {
+      for (const h of scanHits(text.slice(body, to), levels?.subarray(body, to) ?? null, scanner, 0, false, found.hit.end - body, (i) => markedAt(body + i))) {
         hits.push({ start: body + h.start, end: body + h.end, kind: h.kind })
       }
     }
@@ -592,6 +573,30 @@ function knownWords(text: string, scanner: Scanner): Hit[] {
   return knownWordSpans(text, needleReach(text, scanner.index)).map((s) => ({ ...s, kind: 'known' }))
 }
 
+/**
+ * The hits in `text`, read in its decoded view and mapped back, a known value cut short at its end included. `marked`:
+ * where a marker will stand that the scan doesn't see, read as a marker by every rule that asks what follows a word.
+ */
+function textHits(text: string, scanner: Scanner, marked: readonly number[]): Hit[] {
+  const { views, layers, levels } = decodedLayers(text)
+  const view = views.at(-1)!
+  const markedInView = new Set(marked.map((p) => inLastLayer(layers, 0, p)))
+  let hits = [...scanHits(view, levels, scanner, 0, false, Infinity, (i) => markedInView.has(i)), ...knownWords(view, scanner)]
+  // A value cut short is looked for in every layer: one holding `%XX` reads shorter once decoded with the text around
+  // it (`Ab%41%42` is `AbAB`), so 8 of its own characters can read as fewer in the last.
+  let cut = -1
+  views.forEach((v, l) => {
+    const at = cutKnownStart(v, scanner.cutNeedles)
+    if (at !== -1) cut = Math.min(cut === -1 ? Infinity : cut, inLastLayer(layers, l, at))
+  })
+  if (cut !== -1) hits = withCutHit(hits, cut, view.length)
+  for (let l = layers.length - 1; l >= 0; l--) {
+    const from = layers[l]!
+    hits = hits.map((h) => ({ start: from[h.start]!, end: from[h.end]!, kind: h.kind }))
+  }
+  return hits
+}
+
 function spansOf(written: string, scanner: Scanner): Hit[] {
   // Decoding can eat a known value's first characters (`%0c` then `cGst...` decodes to a form feed then `Gst...`), so
   // known values go from the text as written first, one cut short at the end too (or a shorter value matching its start
@@ -606,25 +611,33 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
     const cut = cutKnownStart(written, scanner.cutNeedles)
     if (cut !== -1 && pre.some((h) => h.end > cut)) pre = withCutHit(pre, cut, written.length)
   }
-  const text = render(written, pre)
-  const layers: Int32Array[] = []
-  let view = text
-  let levels: Levels = null
-  for (let i = 0; i < MAX_DECODES; i++) {
-    const decoded = percentDecoded(view, levels)
-    if (decoded === null) break
-    layers.push(decoded.from)
-    view = decoded.text
-    levels = decoded.levels
+  if (pre.length === 0) return inWritten(pre, textHits(written, scanner, []))
+  // The scan reads a marker where each of those values stood, so a secret glued in front of one reads short of the
+  // length or digit its pattern asks for (`Bearer PREFIXhunter2hunter2` reads as a bearer token whole). What a hit takes
+  // in front of a value, in its line read as written, goes too, and the scan reads a marker where that hit starts.
+  const raw: Hit[] = []
+  for (let k = 0, end = 0; k < pre.length; k++) {
+    if (pre[k]!.start < end) continue
+    const start = pre[k]!.start === 0 ? 0 : written.lastIndexOf('\n', pre[k]!.start - 1) + 1
+    end = written.indexOf('\n', pre[k]!.end) + 1 || written.length
+    for (const h of textHits(written.slice(start, end), scanner, [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
   }
-  let hits = [...scanHits(view, levels, scanner), ...knownWords(view, scanner)]
-  const cut = cutKnownStart(view, scanner.cutNeedles)
-  if (cut !== -1) hits = withCutHit(hits, cut, view.length)
-  for (let l = layers.length - 1; l >= 0; l--) {
-    const from = layers[l]!
-    hits = hits.map((h) => ({ start: from[h.start]!, end: from[h.end]!, kind: h.kind }))
+  // Both in order, each value found once: `pre` is in order and apart.
+  const heads: Hit[] = []
+  const marked: number[] = []
+  let j = 0
+  let saved = 0
+  for (const h of raw.sort((a, b) => a.start - b.start)) {
+    for (; j < pre.length && pre[j]!.end <= h.start; j++) saved += pre[j]!.end - pre[j]!.start - marker(pre[j]!.kind).length
+    // The first value starting inside the hit, past the one the hit starts in, if any.
+    const p = pre[pre[j] !== undefined && pre[j]!.start <= h.start ? j + 1 : j]
+    if (p === undefined || p.start >= h.end) continue
+    // Into the value by one character, so the two join as one marker.
+    heads.push({ start: h.start, end: p.start + 1, kind: h.kind })
+    // Where the head starts in the text the scan reads: inside a marker, at that marker.
+    marked.push(pre[j] !== undefined && pre[j]!.start <= h.start ? pre[j]!.start - saved : h.start - saved)
   }
-  return inWritten(pre, hits)
+  return merged([...inWritten(pre, textHits(render(written, pre), scanner, marked)), ...heads])
 }
 
 /**
@@ -655,11 +668,14 @@ function inWritten(pre: readonly Hit[], hits: readonly Hit[]): Hit[] {
     if (t < markerEnd) return isEnd && t > starts[i]! ? p.end : p.start
     return p.end + (t - markerEnd)
   }
-  const all = [...hits.map((h) => ({ start: at(h.start, false), end: at(h.end, true), kind: h.kind })), ...pre]
-  // By start, a hit before the marker it covers; overlapping spans join under the hit's kind.
-  all.sort((a, b) => a.start - b.start || (a.kind === 'known' ? 1 : 0) - (b.kind === 'known' ? 1 : 0) || b.end - a.end)
+  return merged([...hits.map((h) => ({ start: at(h.start, false), end: at(h.end, true), kind: h.kind })), ...pre])
+}
+
+/** `spans` in order and apart: by start, a hit before a known value it covers; overlapping spans join under the hit's kind. */
+function merged(spans: Hit[]): Hit[] {
+  spans.sort((a, b) => a.start - b.start || (a.kind === 'known' ? 1 : 0) - (b.kind === 'known' ? 1 : 0) || b.end - a.end)
   const out: Hit[] = []
-  for (const h of all) {
+  for (const h of spans) {
     const last = out.at(-1)
     if (last !== undefined && h.start < last.end) last.end = Math.max(last.end, h.end)
     else out.push({ ...h })
@@ -671,14 +687,22 @@ function inWritten(pre: readonly Hit[], hits: readonly Hit[]): Hit[] {
 const render = (text: string, hits: readonly Hit[]): string =>
   hits.map((h, i) => text.slice(i === 0 ? 0 : hits[i - 1]!.end, h.start) + marker(h.kind)).join('') + text.slice(hits.at(-1)?.end ?? 0)
 
-/** `text` with every credential replaced by `[secret:<kind>]`; `known` is the exact secret values the Worker holds. */
+const textOnly = (text: string): string => {
+  if (typeof text !== 'string') throw new TypeError(`the scrubber takes a string, not ${typeof text}`)
+  return text
+}
+
+/**
+ * `text` with every credential replaced by `[secret:<kind>]`; `known` is the exact secret values the Worker holds. A
+ * text that is not a string, or known values that are not an array, throw: `scrubDeep` takes any value.
+ */
 export function scrubSecrets(text: string, known: readonly string[]): string {
-  return render(text, spansOf(text, scannerFor(known)))
+  return render(textOnly(text), spansOf(text, scannerFor(known)))
 }
 
 /** Where `scrubSecrets` puts each marker: the spans of `text` it replaces, in order and apart. */
 export function secretSpans(text: string, known: readonly string[]): readonly { start: number; end: number; kind: string }[] {
-  return spansOf(text, scannerFor(known))
+  return spansOf(textOnly(text), scannerFor(known))
 }
 
 // ---------- values ----------
@@ -703,6 +727,8 @@ class Walker {
 
   walk(value: unknown, depth: number): unknown {
     if (typeof value === 'string') return ++this.nodes > MAX_NODES ? '[too large]' : render(value, spansOf(value, this.scanner))
+    // JSON.stringify throws on a bigint: it goes as its digits, scrubbed like any text (a known value may be all digits).
+    if (typeof value === 'bigint') return this.walk(String(value), depth)
     if (typeof value !== 'object' || value === null) return value
     if (this.open.has(value)) return '[circular]'
     // A value reached twice (a shared object, not a cycle) is walked once.
@@ -759,7 +785,8 @@ class Walker {
 
 /**
  * `value` as JSON.stringify would see it, with every string scrubbed (see `scrubSecrets`) and every field named like a
- * credential replaced whole; keys are kept. A cycle, a nesting past the depth limit or a value past the size limit
+ * credential replaced whole; keys are kept. A bigint, which JSON.stringify can't write, goes as its digits, scrubbed as
+ * text. A cycle, a nesting past the depth limit or a value past the size limit
  * becomes a marker string, and a value that throws when read (a getter, a proxy, a `toJSON`) becomes `[unreadable]`
  * whole: a trace never fails the request it describes.
  */

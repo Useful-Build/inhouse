@@ -37,6 +37,11 @@ it.each([
   ['a known value that is a marker word', 'password=hunter2 credential x', ['credential'], 'password=[secret:credential] [secret:known] x'],
   ['a known value that is a marker word, in encoded text', 'password=hunter2 credential x%20', ['credential'], 'password=[secret:credential] [secret:known] x%20'],
   ['a known value decoding to a marker word', 'password=hunter2 known %6B%6E%6F%77%6E', ['%6B%6E%6F%77%6E'], 'password=[secret:credential] [secret:known] [secret:known]'],
+  // A known value found before decoding still counts as the token it is glued into: as it does in text without a `%`.
+  ['a token glued in front of a known value, in encoded text', 'Bearer PREFIXhunter2hunter2 %20', ['hunter2hunter2'], '[secret:bearer] %20'],
+  ['a token glued in front of a known value, in JSON with a `%`', '{"a":"Bearer PREFIXhunter2hunter2","b":"%20"}', ['hunter2hunter2'], '{"a":"[secret:bearer]","b":"%20"}'],
+  // A known value holding `%XX`, shown JSON-escaped: the text is decoded before the scan, so it is found escaped, then decoded.
+  ['a known value holding `%XX`, JSON-escaped', 'K#%00 \\\\.0 ^', ['K#%00 \\.0 ^'], '[secret:known]'],
 ])('%s', (_label, text, known, expected) => {
   const once = scrubSecrets(text, known)
   expect(once).toBe(expected)
@@ -59,6 +64,39 @@ it('replaces a known value that holds a literal `%XX`, JSON-escaped and URL-enco
     expect(out, value).toBe(expected)
     expect(scrub(out, [value]), value).toBe(out)
   }
+})
+
+it('replaces a known value that holds `%XX`, cut at any of its characters from the eighth, written or encoded', () => {
+  // Decoded with the text around it, the value's own `%XX` reads as one character (`K#Ab%41%42` is `K#AbAB`), so the
+  // cut is looked for before each decoding too, and one inside a `%XX` the value holds counts its characters up to the cut.
+  for (const value of ['K#Ab%41%42%43%44', 'K#abcd%41xyz12']) {
+    for (let cut = 8; cut <= value.length; cut++) {
+      const piece = value.slice(0, cut)
+      for (const [text, expected] of [[`said%20${piece}`, 'said%20[secret:known]'], [`/go?next=said%20${encodeURIComponent(piece)}`, '/go?next=said%20[secret:known]']]) {
+        const out = scrub(text!, [value])
+        expect(out, text).toBe(expected)
+        expect(scrub(out, [value]), text).toBe(out)
+      }
+    }
+  }
+})
+
+it('replaces a known value with a character past ASCII, percent-encoded in either case, once or twice', () => {
+  // Decoding undoes only ASCII escapes: the value's UTF-8 bytes stay `%XX` in the text the scan reads.
+  const value = 'pässwörd-secret'
+  const encoded = encodeURIComponent(value)
+  const cases: [text: string, out: string][] = [
+    [`x=${encoded}&y=1`, 'x=[secret:known]&y=1'],
+    [`x=${encoded.toLowerCase()}&y=1`, 'x=[secret:known]&y=1'],
+    [`/go?next=${encodeURIComponent(`/in?x=${encoded}`)}`, '/go?next=%2Fin%3Fx%3D[secret:known]'],
+    [`said ${value} twice`, 'said [secret:known] twice'],
+  ]
+  for (const [text, expected] of cases) {
+    const out = scrub(text, [value])
+    expect(out, text).toBe(expected)
+    expect(scrub(out, [value]), text).toBe(out)
+  }
+  expect(scrub(`x=${encodeURIComponent('K#😀secret')}&y`, ['K#😀secret'])).toBe('x=[secret:known]&y')
 })
 
 it('replaces a known value\'s decoded text at any length, and its `%XX` read with the text around it from the minimum', () => {

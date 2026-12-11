@@ -207,6 +207,13 @@ const PINNED: [text: string, known: string[], once: string][] = [
   [`${AKIA}ZPJQT0H133NW779O${AKIA}HNSN01AGFVEUWXWM${AKIA}NFFGHZZT2X5LEINCookie:=`, [], '[secret:api_key][secret:api_key][secret:api_key]ookie:[secret:cookie]'],
   [`Usi0Bm1%5Cf${EYJ}abcd.${EYJ}abcd.done.`, ['/15bvMlsY', 'Usi0Bm1\\f'], '[secret:known]'],
   ['Authorization%3AA%2B%5CXzIqtAa', ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'], 'Authorization%3A[secret:bearer]'],
+  // A token glued in front of a known value found before decoding; a known value holding `%XX` cut short; one past
+  // ASCII, percent-encoded; a JWT start glued to a percent-encoded Authorization header.
+  ['Bearer PREFIXhunter2hunter2 %20', ['hunter2hunter2'], '[secret:bearer] %20'],
+  ['said%20K#Ab%41%42%4', ['K#Ab%41%42%43%44'], 'said%20[secret:known]'],
+  ['/go?next=said%20K%23abcd%254', ['K#abcd%41xyz12'], '/go?next=said%20[secret:known]'],
+  ['x=p%C3%A4ssw%C3%B6rd-secret&y=1', ['pässwörd-secret'], 'x=[secret:known]&y=1'],
+  ['a=1&b=eyJabcd.eyJabcd.authorization%3A%22Basic+connect+https%3A%2F%2Fu%3A!*0*a~~.%40db.example.com%2Fx+now', [], 'a=1&b=[secret:jwt]%3A%22[secret:bearer]'],
   // A `-u` or cookie line that starts more than 128 characters before the end of a `state` value it runs past.
   [
     `a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D4%2F0AXabc%26state%3Dxyz-----END+PRIVATE+KEY-----curl+-u+The+request+failed+with+status+401.+${XOXB}7owrSpdYoseUZ7iRggLed9rKlXYbCXSlEk3y%3Apassword%3Dhunter2rPHuN47TKFFuBfqBVFaRetrying+in+5s.%0A`,

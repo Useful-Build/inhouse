@@ -35,13 +35,32 @@ function decodings(text: string): string[] {
   return out
 }
 
-/** `known` as the strings to find in the decoded text: each value raw, JSON-escaped one to three times, and with `+` for spaces (a form body). */
+/**
+ * `value` percent-encoded as the decoded text reads it: decoding undoes only ASCII escapes, so each character past ASCII
+ * stays as its UTF-8 bytes (`é` is `%C3%A9`), in upper and in lower case. None for an ASCII value. A lone surrogate,
+ * which no encoder writes, stays as it is.
+ */
+function utf8Escaped(value: string): string[] {
+  let upper = ''
+  let lower = ''
+  for (const ch of value) {
+    const escaped = ch.length === 1 && (ch < '\u0080' || /[\ud800-\udfff]/.test(ch)) ? ch : encodeURIComponent(ch)
+    upper += escaped
+    lower += escaped === ch ? ch : escaped.toLowerCase()
+  }
+  return upper === value ? [] : [upper, lower]
+}
+
+/**
+ * `known` as the strings to find in the decoded text: each value raw, its UTF-8 escapes as decoding leaves them,
+ * JSON-escaped one to three times, and with `+` for spaces (a form body).
+ */
 export function knownNeedles(known: readonly string[]): string[] {
   const needles = new Set<string>()
   for (const value of known) {
     if (typeof value !== 'string' || value.length < MIN_KNOWN_LENGTH) continue
     const decoded = percentDecoded(value)
-    for (const form of decoded === null ? [value] : [value, decoded.text]) {
+    for (const form of [...(decoded === null ? [value] : [value, decoded.text]), ...utf8Escaped(value)]) {
       const forms = [form]
       // JSON in JSON in JSON is common in agent traces (a tool result quoting a request body), so three levels deep.
       let escaped = form
@@ -171,16 +190,19 @@ const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
  * and the exact-match scan can't see it. KMP over the last needle-length characters keeps it linear in the needles.
  */
 export function cutKnownStart(text: string, needles: readonly CutNeedle[]): number {
-  // A cut inside a `%XX` leaves it undecoded: match up to it, and the hit takes it too.
-  const end = text.length - (PARTIAL_ESCAPE.exec(text)?.[0].length ?? 0)
+  // A cut inside a `%XX` of the encoding leaves it undecoded: match up to it, and the hit takes it too. A cut inside a
+  // `%XX` the value holds itself (`Abcdef%4`) ends in the value's own characters: matched to the end too.
+  const ends = [text.length - (PARTIAL_ESCAPE.exec(text)?.[0].length ?? 0), text.length]
   let start = -1
   for (const { needle, fail } of needles) {
-    let k = 0
-    for (let i = Math.max(0, end - needle.length); i < end; i++) {
-      while (k > 0 && (k === needle.length || text[i] !== needle[k])) k = fail[k - 1]!
-      if (text[i] === needle[k]) k++
+    for (const end of ends) {
+      let k = 0
+      for (let i = Math.max(0, end - needle.length); i < end; i++) {
+        while (k > 0 && (k === needle.length || text[i] !== needle[k])) k = fail[k - 1]!
+        if (text[i] === needle[k]) k++
+      }
+      if (k >= MIN_KNOWN_LENGTH && (start === -1 || end - k < start)) start = end - k
     }
-    if (k >= MIN_KNOWN_LENGTH && (start === -1 || end - k < start)) start = end - k
   }
   if (start === -1) return -1
   // A start inside the marker a previous scrub left at the end would cut that marker up on every later scrub.
@@ -228,3 +250,32 @@ export function percentDecoded(text: string, levels: Levels = null): { text: str
   return { text: parts.join(''), from: from.subarray(0, o + 1), levels: decodedLevels.subarray(0, o) }
 }
 
+/** `text` decoded up to `MAX_DECODES` times: each layer (the text itself first) and where each decoded character came from. */
+export function decodedLayers(text: string): { views: string[]; layers: Int32Array[]; levels: Levels } {
+  const views = [text]
+  const layers: Int32Array[] = []
+  let levels: Levels = null
+  for (let i = 0; i < MAX_DECODES; i++) {
+    const decoded = percentDecoded(views.at(-1)!, levels)
+    if (decoded === null) break
+    layers.push(decoded.from)
+    views.push(decoded.text)
+    levels = decoded.levels
+  }
+  return { views, layers, levels }
+}
+
+/** Where position `p` of decoded layer `l` (0: the text itself) is in the last: the decoded character that holds it. */
+export function inLastLayer(layers: readonly Int32Array[], l: number, p: number): number {
+  for (const from of layers.slice(l)) {
+    let lo = 0
+    let hi = from.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (from[mid]! <= p) lo = mid
+      else hi = mid - 1
+    }
+    p = lo
+  }
+  return p
+}
