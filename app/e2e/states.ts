@@ -335,7 +335,7 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
-  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),
+  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
   page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
   page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),

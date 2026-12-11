@@ -18,6 +18,7 @@ type Known = { at: 'open' } | { at: 'settled'; fold: CardFold } | { at: 'failed'
 /**
  * The states whose card stays in the thread: still waiting on a person, in its hold (Undo), going out or needing a check
  * (ask-card.ts `OPEN_STATES`), or ended without going out (failed, expired), which the person must see where it was asked.
+ * A sent batch with failed items stays too (`staysOf`).
  */
 const STAYS = new Set<ActionCard['state']>(['waiting', 'approved', 'sending', NEEDS_CHECK, 'failed', 'expired'])
 
@@ -45,8 +46,11 @@ function set(key: string, k: Known): void {
   listeners.forEach(l => l())
 }
 
+/** A card that stays: its state says so, or it is a sent batch some of whose items didn't go out (seen where it was asked). */
+const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && (card.batch?.failedCount ?? 0) > 0)
+
 function actionKnown(card: ActionCard): Known {
-  return STAYS.has(card.state) ? { at: 'open' } : { at: 'settled', fold: { kind: 'action', card } }
+  return staysOf(card) ? { at: 'open' } : { at: 'settled', fold: { kind: 'action', card } }
 }
 
 function questionKnown(q: Question): Known {

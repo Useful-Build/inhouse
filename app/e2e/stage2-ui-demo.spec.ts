@@ -1,6 +1,6 @@
 // Stage 2 UI in the demo (desktop; the phone is stage2-ui-demo-phone.spec.ts): skill sharing (A1, mockup 1B) and the spend bar with the
 // ceiling refusal (A3, mockup 3A + 3C). It would fail if a skill read "Just me" on someone else's, if sharing didn't ask first
-// and name the saved version, if a team skill still offered "Edit in a chat", or if a cap over the ceiling saved or only said
+// and name the saved version, if a team skill still offered "Edit in a task", or if a cap over the ceiling saved or only said
 // so in a toast. The websites list is src/screens/settings/website-list.test.ts and website-list-undo.test.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -26,7 +26,7 @@ test('Skills: a tag on each skill names who uses it, and never says "Just me" on
   await expect(page.locator('[data-sharing-tag]')).toHaveCount(4)
 })
 
-test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a chat"', async ({ fx, page }) => {
+test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a task"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/return-reason-summary')
   const share = main(page).getByRole('switch', { name: 'Share Return reason summary with the whole team', exact: true })
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only Priya')
@@ -53,7 +53,7 @@ test('Skills: sharing asks first and names the saved version; turning it off nee
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only Priya')
 })
 
-test('Skills: your own team skill has no "Edit in a chat" until you take sharing back, and then it reads "Only you"', async ({ fx, page }) => {
+test('Skills: your own team skill has no "Edit in a task" until you take sharing back, and then it reads "Only you"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/stuck-order-nudge')
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
@@ -62,7 +62,7 @@ test('Skills: your own team skill has no "Edit in a chat" until you take sharing
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toBeVisible()
 })
 
-test('Skills: your own private skill reads "Only you", keeps "Edit in a chat", and sharing names the version saved today', async ({ fx, page }) => {
+test('Skills: your own private skill reads "Only you", keeps "Edit in a task", and sharing names the version saved today', async ({ fx, page }) => {
   await start(page, fx, '#/skills/wholesale-order-summary')
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
   await expect(main(page)).toContainText('Only your tasks use it.')

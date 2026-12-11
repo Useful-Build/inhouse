@@ -32,7 +32,7 @@ test('Team memory: the lines, rule switch and Teach are available', async ({ fx,
   await expect(main(page).getByRole('button', { name: 'Add in a task', exact: true })).toBeEnabled()
 })
 
-test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Teach in a chat opens a chat', async ({ fx, page }) => {
+test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Add in a task opens a task', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-memory')
   const first = 'Kestrel Supply ships in 14 days.'
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })

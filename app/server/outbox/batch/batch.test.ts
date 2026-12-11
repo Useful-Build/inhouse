@@ -281,6 +281,7 @@ describe('sending (failure 3)', () => {
     expect(await rowOf(db, b.id)).toMatchObject({ state: 'sent', result_json: JSON.stringify({ ref: '25 of 25 went out' }) })
     const sent = await db.prepare("SELECT args_json FROM audit_log WHERE action = 'action.sent' AND target_id = ?").bind(b.id).first<{ args_json: string }>()
     expect(JSON.parse(sent!.args_json)).toEqual({ actionId: b.id, attempt: 1, items: { sent: 25, failed: 0 } })
+    expect((await cardsOf(db, [(await rowOf(db, b.id))!], ME, now))[0]!.batch).not.toHaveProperty('failedCount')
     // A finished batch's items take its end (retention's age).
     expect((await itemsOf(db, b.id)).every(i => i.final_at_ms !== null && i.state === 'sent')).toBe(true)
   })
@@ -307,6 +308,9 @@ describe('sending (failure 3)', () => {
     expect(items.map(i => [i.state, i.throttles])).toEqual([['sent', 2], ['failed', 5]])
     expect(hub.calls.filter(c => c.req.item!.n === 2)).toHaveLength(5)
     expect(await rowOf(db, b.id)).toMatchObject({ state: 'sent', result_json: JSON.stringify({ ref: '1 of 2 went out' }) })
+    // The card says some didn't go out, so a client keeps it in view; a batch whose items all went out says nothing.
+    const [card] = await cardsOf(db, [(await rowOf(db, b.id))!], ME, now)
+    expect(card).toMatchObject({ state: 'sent', batch: { itemCount: 2, failedCount: 1 } })
   })
 
   it('a ceiling lowered mid-batch stops it: later items move to a new card with the reason, nothing more goes out', async () => {

@@ -213,14 +213,14 @@ Settings: Slack notifications
 
 Settings: Team memory
   Path:     Settings -> Team memory
-  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in chat"
+  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in a task"
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
             Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off
             (when off, rules without contact details from an active admin's chat count at once while rules from members'
-            chats and routines still wait); both survive a reload and Reset demo clears them; Teach in a chat opens a
-            new chat holding "Remember that "
+            chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
+            new task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
             server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
@@ -343,7 +343,7 @@ Settings: Spending limits
 
 Settings: Data and privacy
   Path:     Settings -> Data and privacy
-  Selector: dropdowns "Chats" and "Activity history", row "Next cleanup", button "Export data" (row "Export workspace
+  Selector: dropdowns "Tasks" and "Activity history", row "Next cleanup", button "Export data" (row "Export workspace
             data"), the delete row (value "Inhouse support · the support address (`shared/support-contact.ts`)", plain
             text)
   Expected: Team sign-in shows "1 member" for a one-person team; retention picks and the switches save, survive a reload

@@ -51,6 +51,24 @@ describe('cardFoldOf', () => {
     }
   })
 
+  it('a sent batch with failed items stays where it was asked, live and after a reload; a clean one folds', async () => {
+    const batch = (failedCount?: number) => ({ ...card('sent', 3), batch: { itemCount: 12, ...(failedCount ? { failedCount } : {}) } }) as ActionCard
+    const part = { type: 'ask', actionId: A } as const
+    const { agent, cardFoldOf, noteAction } = await load()
+    vi.spyOn(agent, 'action').mockResolvedValue(batch(3))
+    cardFoldOf(part)
+    await flush()
+    expect(cardFoldOf(part)).toBeNull()
+    // The live card, as the thread tells it: still in view.
+    noteAction({ ...batch(3), rev: 4 })
+    expect(cardFoldOf(part)).toBeNull()
+    const { agent: clean, cardFoldOf: foldClean } = await load()
+    vi.spyOn(clean, 'action').mockResolvedValue(batch())
+    foldClean(part)
+    await flush()
+    expect(foldClean(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+  })
+
   it('a newer card from the thread folds it at once; an older read landing late changes nothing', async () => {
     const { agent, cardFoldOf, noteAction } = await load()
     let land!: (c: ActionCard) => void

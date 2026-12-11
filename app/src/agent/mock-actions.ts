@@ -230,7 +230,7 @@ function batchRow(h: MockActionsHost, b: RawBatch): Row {
       batch: {
         itemCount: items.length, firstLines, firstRows: first.map(i => i.row), ...(heads ? { heads } : {}),
         ...(first.some(i => i.detail) ? { firstDetails: first.map(i => i.detail ?? null) } : {}),
-        totals: { records: sum(items, 'records'), units: sum(items, 'units'), unitsLabel: b.unitsLabel },
+        totals: { records: sum(items, 'records'), units: sum(items, 'units'), unitsLabel: b.unitsLabel }, ...(failed.size > 0 ? { failedCount: failed.size } : {}),
       },
     },
   }
