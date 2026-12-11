@@ -160,11 +160,11 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   const signin = page.locator('[data-step="signin"]')
   await expect(signin).toContainText('answers with no sign-in')
   const name = `My notes ${uid()}`
-  const id = `mcp:${slugOf(name)}`
+  // A personal connection's slug is the name's letters (20 at most) and 4 random characters, so its row is found by that start.
+  const row = `[data-mcp-row^="mcp:${slugOf(name).slice(0, 20)}"]`
   await signin.getByRole('button', { name: 'Edit name' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByRole('button', { name: 'Continue to the tools' }).click()
-  made.push(id)
 
   // Step 3: a first connect takes the defaults with no review: Connected says what each kind of tool is set to.
   const connected = page.locator('[data-step="connected"]')
@@ -183,11 +183,15 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
 
   // The Tools list marks it "Only you"; Dana's list doesn't have it at all.
   await main(page).getByRole('button', { name: 'Tools' }).first().click()
+  await expect(page.locator(row)).toHaveCount(1)
+  const id = (await page.locator(row).getAttribute('data-mcp-row'))!
+  expect(id).toMatch(new RegExp(`^mcp:${slugOf(name).slice(0, 20)}[a-z0-9]{4}$`))
+  made.push(id)
   await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
   await shot(page, 'S3-tools-list-admin')
   await openAs(page, context, 'dana', '#/tools')
   await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
-  await expect(page.locator(`[data-mcp-row="${id}"]`)).toHaveCount(0)
+  await expect(page.locator(row)).toHaveCount(0)
 })
 
 test.describe('a routine the agent made', () => {
