@@ -7,10 +7,9 @@
 /**
  * `page`: a document read on its own page (a skill's instructions), in larger type with room between sections. `file`: a
  * Markdown file the agent saved, shown in the side panel: a page's type with the chat's link rules, and no picture.
- * `live`: an answer's words as the model writes them, before the server has checked its links: set as chat, and inert
- * (no link of any kind, `#/` included, no picture loaded, no diagram drawn).
+ * An answer's words as the model writes them are the chat look, `unchecked` (renderer.tsx).
  */
-export type Look = 'chat' | 'page' | 'file' | 'live'
+export type Look = 'chat' | 'page' | 'file'
 
 /** Whether the look sets text as a page (larger type, its headings from h2, frontmatter left out). */
 export const pageType = (look: Look): boolean => look === 'page' || look === 'file'
@@ -33,10 +32,10 @@ export function chatUrl(href: string, linkHosts: readonly string[]): string | nu
 
 /**
  * Where a link goes, or null when it stays text. `label` is the link's text: a bare `www.` address is read as https
- * (GFM's autolink writes http for it).
+ * (GFM's autolink writes http for it). `unchecked`: words the server hasn't checked yet link nowhere, `#/` included.
  */
-export function linkTarget(href: string | undefined, look: Look, linkHosts: readonly string[], label: string): { href: string; external: boolean } | null {
-  if (!href || look === 'live') return null
+export function linkTarget(href: string | undefined, look: Look, linkHosts: readonly string[], label: string, unchecked = false): { href: string; external: boolean } | null {
+  if (!href || unchecked) return null
   if (look === 'page') {
     if (/^https?:/i.test(href)) return { href, external: true }
     return PAGE_HREF.test(href) ? { href, external: false } : null
@@ -47,9 +46,9 @@ export function linkTarget(href: string | undefined, look: Look, linkHosts: read
   return HASH_ROUTE.test(href) ? { href, external: false } : null
 }
 
-/** The address of an image to load, or null when only its text shows. A page or a file loads none (neither is a place for a remote picture). */
-export function imageSrc(src: string | undefined, look: Look, linkHosts: readonly string[]): string | null {
-  return src && look === 'chat' ? chatUrl(src, linkHosts) : null
+/** The address of an image to load, or null when only its text shows. A page or a file loads none (neither is a place for a remote picture), nor do unchecked words. */
+export function imageSrc(src: string | undefined, look: Look, linkHosts: readonly string[], unchecked = false): string | null {
+  return src && look === 'chat' && !unchecked ? chatUrl(src, linkHosts) : null
 }
 
 /** The prefixes the sanitizer step lets through: each listed host over https (and http, for the `www.` rewrite above, which `linkTarget` upgrades). */

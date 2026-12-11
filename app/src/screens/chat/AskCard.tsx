@@ -158,6 +158,16 @@ const ICON: Record<ActionCard['state'], string> = {
   undone: 'undo', denied: 'block', withdrawn: 'block', expired: 'hourglass_empty',
 }
 
+/**
+ * The row of a card's buttons, and the failure that stands in their place (a row of one line and one button of the same
+ * size, at least a button high), so the card keeps its height when one gives way to the other.
+ */
+export const CARD_ACTIONS_ROW = 'flex min-h-11.5 flex-wrap gap-2 px-4.5 pt-3.5'
+/** A batch whose unclear items are settled one at a time, in its full list ("Check each change"). */
+const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CHECK && card.can.resolve
+/** A card with something to press: its buttons, or Check each change. */
+const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card)
+
 // Every card the chat's card reads: kept for the tab, and told to the thread.
 const keepAndNote = (card: ActionCard) => { keepAction(card); noteAction(card) }
 
@@ -198,8 +208,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   // Its first read, decided at mount: none for a card the caller read; the thread's read while it is out; else its own.
   const firstRead = useRef<Promise<ActionCard> | 'own' | null>(initial !== undefined ? null : reading ?? 'own')
   // Drawn from `seen` and not read since: its buttons are drawn (the card keeps its size) but send nothing until a read
-  // says what the card is now, so a press can't act on a card decided while this one wasn't shown.
-  const [unread, setUnread] = useState(initial === undefined && seen !== undefined)
+  // says what the card is now, so a press can't act on a card decided while this one wasn't shown. Only a card with
+  // something to press waits: one with nothing (failed, expired, a sent batch) has nothing a stale picture could send.
+  const [unread, setUnread] = useState(initial === undefined && seen !== undefined && pressable(seen.card))
   const unreadRef = useRef(unread)
   // A first read that failed: said in place of the loading line, or of the buttons of a card drawn from `seen`.
   const [failed, setFailed] = useState<string | null>(null)
@@ -231,11 +242,16 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
   const rev = useRef(first?.rev ?? 0)
   const tries = useRef(0)
+  // Bumped by every notice that this card may have changed (an `action.updated` for it, Approvals changed): a read that
+  // left before the newest one may answer the card from before that change.
+  const heard = useRef(0)
   const onChangeRef = useRef(onChange)
   useEffect(() => { onChangeRef.current = onChange })
 
   const state = useRef<ActionCard['state'] | null>(first?.state ?? null)
-  const take = useCallback((card: ActionCard) => {
+  // `fresh` is false for a read that left before a change was heard: drawn (it is still newer than what shows), but it
+  // doesn't let held buttons send or clear a failure.
+  const take = useCallback((card: ActionCard, fresh = true) => {
     if (card.rev < rev.current) return
     rev.current = card.rev
     // A card that moved by itself (to "Needs a check", back to waiting, settled) changes what waits on this person.
@@ -244,19 +260,29 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (card.state === 'waiting' && card.batch) tipSeen.current = Math.max(tipSeen.current, card.batch.itemCount)
     setRead({ card, at: Date.now() })
     setNow(Date.now())
-    setFailed(null)
-    unreadRef.current = false
-    setUnread(false)
+    if (fresh) {
+      setFailed(null)
+      unreadRef.current = false
+      setUnread(false)
+    }
     onChangeRef.current?.(card)
   }, [])
 
-  const settle = useCallback((out: Promise<ActionCard>): Promise<void> => out.then(take, (e: unknown) => {
-    // A first read that failed says so (with Try again), a card drawn from `seen` too: its buttons stay held, as it may
-    // be decided already. A card read here stays; gone, it offers nothing more.
-    if (e instanceof AgentError && e.code === NOT_FOUND && rev.current !== 0) setGone(true)
-    else if (rev.current === 0 || unreadRef.current) setFailed(refusalOf(e).text)
-    else console.warn('Inhouse: could not read the action again.', e)
-  }), [take])
+  const settle = useCallback(function settleRead(out: Promise<ActionCard>): Promise<void> {
+    const at = heard.current
+    return out.then(card => {
+      const fresh = heard.current === at
+      take(card, fresh)
+      // A change was heard while this read was out, so it may be the card from before it: held buttons read again.
+      if (!fresh && unreadRef.current) return settleRead(agent.action(actionId))
+    }, (e: unknown) => {
+      // A first read that failed says so (with Try again), a card drawn from `seen` too: its buttons stay held, as it may
+      // be decided already. A card read here stays; gone, it offers nothing more.
+      if (e instanceof AgentError && e.code === NOT_FOUND && rev.current !== 0) setGone(true)
+      else if (rev.current === 0 || unreadRef.current) setFailed(refusalOf(e).text)
+      else console.warn('Inhouse: could not read the action again.', e)
+    })
+  }, [actionId, take])
   const load = useCallback((): Promise<void> => settle(agent.action(actionId)), [actionId, settle])
 
   useEffect(() => {
@@ -265,11 +291,16 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     void (out === 'own' ? load() : settle(out))
   }, [load, settle])
   // An `action.updated` for this card, newer than what is on screen: read it again.
-  useEffect(() => agent.onActionUpdated(u => { if (u.actionId === actionId && u.rev > rev.current) load() }), [actionId, load])
+  useEffect(() => agent.onActionUpdated(u => {
+    if (u.actionId !== actionId || u.rev <= rev.current) return
+    heard.current++
+    void load()
+  }), [actionId, load])
   // A live notice that Approvals changed (answered in another tab or by an Admin, no run of it followed here): a card that
   // can still move checks the open cards' shared read (one for every card on the page) and reads itself again only when
   // its revision there moved, or it left that list; a settled one can't change, so it reads nothing.
   useEffect(() => agent.onApprovalsChanged(() => {
+    heard.current++
     if (state.current === null || !OPEN_STATES.includes(state.current)) return
     openActions().then(list => {
       const seen = list.find(a => a.id === actionId)
@@ -516,19 +547,20 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         </p>
       )}
       {always && (
-        <p id={alwaysId} className="m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
+        // Kept in place while the failure stands where the buttons were (its height stays), but unseen: no button it explains.
+        <p id={alwaysId} className={cn('m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere', failed !== null && 'invisible')} data-card-always>
           <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
         </p>
       )}
       {/* Read again and failed: said where its buttons were, with Try again (they'd act on a card it couldn't check). */}
       {failed !== null && (
-        <div data-card-actions="failed" className="flex flex-wrap items-center gap-2 px-4.5 pt-3.5" role="alert">
+        <div data-card-actions="failed" className={cn(CARD_ACTIONS_ROW, 'items-center')} role="alert">
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{failed}</span>
           <Button variant="outline" onClick={() => { setFailed(null); void load() }}>Try again</Button>
         </div>
       )}
       {failed === null && buttons.length > 0 && (
-        <div data-card-actions className="flex flex-wrap gap-2 px-4.5 pt-3.5">
+        <div data-card-actions className={CARD_ACTIONS_ROW}>
           {buttons.map(b => (
             <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={held} {...pressStart(b.key)} onClick={() => press(b)}
               aria-label={b.kind === 'answer' ? undefined
@@ -539,8 +571,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         </div>
       )}
       {/* A batch's unclear items are settled one at a time, in its full list. */}
-      {failed === null && buttons.length === 0 && batch && card.state === NEEDS_CHECK && card.can.resolve && !gone && (
-        <div data-card-actions className="flex flex-wrap gap-2 px-4.5 pt-3.5">
+      {failed === null && buttons.length === 0 && checksEach(card) && !gone && (
+        <div data-card-actions className={CARD_ACTIONS_ROW}>
           <Button variant="primary" onClick={e => { rememberTrigger(e.currentTarget); setSheet(card) }} aria-haspopup="dialog">Check each change</Button>
         </div>
       )}

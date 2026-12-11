@@ -54,15 +54,22 @@ export function withFrames(cur: LiveTurn | undefined, frames: readonly LiveFrame
 }
 
 /**
- * The turn after a stored event. `shown`: the message id of a text part that replaced live words already on screen (its
- * reveal is skipped: the words are there).
+ * The key a live block's note is drawn under (Chats.tsx), and that its stored part keeps (`liveKeyOf`), so the block is
+ * one element from its first live word to its stored form. Never a message id (those are `<turnId>.<n>`).
  */
-export function withStored(cur: LiveTurn | undefined, ev: RunFrame['event']): { turn: LiveTurn | undefined; shown: string | null } {
+export const liveKey = (turnId: string, block: number): string => `live:${turnId}.${block}`
+
+/**
+ * The turn after a stored event. `shown`: a text part that took the place of live words already on screen, by its message
+ * id, and the key of the block it took over (the first with words: the server stores a block's part when the block ends,
+ * in block order).
+ */
+export function withStored(cur: LiveTurn | undefined, ev: RunFrame['event']): { turn: LiveTurn | undefined; shown: { id: string; key: string } | null } {
   if (cur === undefined) return { turn: cur, shown: null }
   if (ev.type === 'run.finished') return { turn: undefined, shown: null }
   if (!('turnId' in ev) || ev.turnId !== cur.turnId) return { turn: cur, shown: null }
-  const hadWords = cur.blocks.some(b => b.text.length > 0)
-  const shown = ev.type === 'part' && ev.part.type === 'text' && hadWords ? ev.messageId : null
+  const first = cur.blocks.find(b => b.text.length > 0)
+  const shown = ev.type === 'part' && ev.part.type === 'text' && first !== undefined ? { id: ev.messageId, key: liveKey(cur.turnId, first.block) } : null
   if (ev.type === 'turn.finished' || ev.type === 'turn.cancelled') return { turn: ended(cur), shown }
   if (cur.blocks.length === 0 && cur.state === null) return { turn: cur, shown }
   const from = Math.max(cur.from, ...cur.blocks.map(b => b.block + 1))
@@ -72,8 +79,8 @@ export function withStored(cur: LiveTurn | undefined, ev: RunFrame['event']): { 
 // ---------- the live words of each chat this tab follows ----------
 
 const chats = new Map<string, LiveTurn>()
-/** Text parts whose words showed live, by chat: their reveal is skipped (reveal.ts). A few chats at most. */
-const shownParts = new Map<string, Set<string>>()
+/** Text parts whose words showed live, by chat: each part's message id and the key of the live block it took over. A few chats at most. */
+const shownParts = new Map<string, Map<string, string>>()
 const SHOWN_CHATS = 20
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach(l => l())
@@ -94,9 +101,9 @@ export const liveWords = {
   stored(chat: string, ev: RunFrame['event']): void {
     const r = withStored(chats.get(chat), ev)
     if (r.shown !== null) {
-      const set = shownParts.get(chat) ?? new Set<string>()
+      const keys = shownParts.get(chat) ?? new Map<string, string>()
       shownParts.delete(chat)
-      shownParts.set(chat, set.add(r.shown))
+      shownParts.set(chat, keys.set(r.shown.id, r.shown.key))
       if (shownParts.size > SHOWN_CHATS) shownParts.delete(shownParts.keys().next().value as string)
     }
     put(chat, r.turn)
@@ -120,8 +127,11 @@ export const liveWords = {
   },
 }
 
-/** Whether part `id` of `chat` showed its words live (its reveal is skipped). */
+/** Whether part `id` of `chat` showed its words live. */
 export const shownLive = (chat: string, id: string): boolean => shownParts.get(chat)?.has(id) ?? false
+
+/** The key of the live block part `id` of `chat` took over (undefined: it showed no live words): the key it is drawn under. */
+export const liveKeyOf = (chat: string, id: string): string | undefined => shownParts.get(chat)?.get(id)
 
 const subscribe = (l: () => void) => {
   listeners.add(l)
@@ -137,7 +147,15 @@ export function useLiveSelect<T extends string | null>(chat: string | null | und
   return useSyncExternalStore(subscribe, () => select(chat == null ? undefined : liveWords.of(chat)))
 }
 
-/** The live words of `chat` (undefined: none). */
-export function useLiveTurn(chat: string | null | undefined): LiveTurn | undefined {
-  return useSyncExternalStore(subscribe, () => (chat == null ? undefined : liveWords.of(chat)))
+/**
+ * The words of one live block of `chat`'s turn `turnId` (undefined: none, or not live), redrawing the caller only when they
+ * change: a note reads its own block, so a batch of words redraws that note and nothing else of the thread.
+ */
+export function useLiveBlock(chat: string | undefined, turnId: string | undefined, block: number | undefined): string | undefined {
+  const words = () => {
+    const t = chat === undefined ? undefined : liveWords.of(chat)
+    return t === undefined || t.over || t.turnId !== turnId ? undefined : t.blocks.find(b => b.block === block)?.text
+  }
+  // The same read when a stored text is drawn to a string (a test, an export): every text part calls this.
+  return useSyncExternalStore(subscribe, words, words)
 }
