@@ -494,13 +494,18 @@ Memory across reloads
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
-  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts and the person's own paused
-            queue, the model pick, thumbs, the Library view and which messages they deleted. Never a chat's messages, a
-            started chat's title or a run (the server has them, and its runs go on through a reload), so a reload
-            creates no chat. It belongs to the member signed in: another member signing in on the browser removes it and
-            its drafts never show. A session saved by a build before this rule is removed once (its drafts with it)
+  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts, the words of the person's
+            paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
+            they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
+            chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
+            hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
+            is read without it; a chat the server lists is never created again and leaves `started`. It belongs to the
+            member signed in: another member signing in on the browser removes it and its drafts never show. Sign out
+            removes it and leaves a signed-out time, so no tab loaded before it saves again. A session saved by a build
+            before this rule is removed once (its drafts with it)
   Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs); product:
-            src/state/session-product.test.ts (property: no message text for any store state), src/state/started-chat.test.ts,
+            src/state/session-product.test.ts (property: no message text for any store state; another tab's Sign out; a
+            restored started chat), src/state/started-chat.test.ts (a reload with the create held, a confirmed chat),
             e2e/real/saved-session.spec.ts (no chat text saved, no create on a reload, the draft kept, another member)
   Gaps:     product: a message deleted in the newest chat while no chat is open by its id (a reload onto Today) can be
             forgotten by the next save; drafts of a chat that was deleted stay saved until Sign out

@@ -15,10 +15,12 @@ import { demoTime, initialUi, msgId } from './store-helpers'
 // The demo keeps it until Reset demo: the chats they started, what they added to every chat, the composer drafts, the
 // model pick, their thumbs and the Library view. Its agent holds chats in memory only, so they live here. Runs aren't
 // saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
-// The product keeps ids, drafts and view choices only: the composer drafts and the person's own paused queue, the model
-// pick, their thumbs, the Library view and which messages they deleted. Never a chat's messages, a started chat's title or
-// a run: the server has them and the page reads them again (its runs go on through a reload). The saved session is the
-// signed-in member's: Sign out removes it, and so does another member signing in.
+// The product keeps ids, drafts and view choices only: the composer drafts, the words of the person's paused queue, the
+// model pick, their thumbs, the Library view and which messages they deleted. A chat started here stays (id, title, time)
+// only until the server confirms its create, and a question whose send hasn't answered is kept as its chat's draft, so a
+// reload in that moment loses neither. Never a chat's messages or a run: the server has them and the page reads them
+// again (its runs go on through a reload). The saved session is the signed-in member's: Sign out removes it (and stops
+// every tab loaded before it from saving), and so does another member signing in.
 
 export const SESSION_KEY = 'inhouse.ui.session.v1'
 interface SavedSession {
@@ -107,8 +109,12 @@ const LIBRARY_VIEWS: LibraryView[] = ['masonry', 'grid', 'list']
 let base: SavedSession | null = null
 /** The product's: the member this tab's session belongs to, the saved one's and then whoever signs in. Null until known. */
 let owner: string | null = null
-/** Signed out here, or the session was removed in another tab: this tab saves nothing more. */
+/** Signed out here, or in another tab after this page loaded: this tab saves nothing more. */
 let ended = false
+/** The product: when this browser last signed out (epoch ms). A tab loaded before then saves nothing more. */
+const SIGNED_OUT_KEY = 'inhouse.ui.signedOut'
+/** When this page read its session: a sign-out after it ends this tab's saves. */
+let loadedAt = 0
 const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'masonry', answering: [], queued: {} }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -150,24 +156,36 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 }
 
 /**
- * The product's session as saved: no chat content, whatever the stored one it was merged over held. A chat keeps only
- * which messages the person deleted.
+ * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
+ * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
+ * (`made`); a queued message only the person's words and model (no quoted answer, no file details).
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const chats = Object.entries(isRec(v.chats) ? v.chats : {}).flatMap(([id, c]) => {
     const hidden = Object.fromEntries(Object.entries(isRec(c) && isRec(c.hidden) ? c.hidden : {}).filter(([, x]) => x === true))
     return Object.keys(hidden).length ? [[id, { extras: [], hidden }]] : []
   })
-  return { ...v, started: [], answering: [], chats: Object.fromEntries(chats) }
+  const started = (Array.isArray(v.started) ? v.started : []).flatMap(c => (isRec(c) && c.made !== true ? [{ id: c.id, title: c.title, at: c.at }] : []))
+  const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
+    [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
+  return { ...v, started, answering: [], chats: Object.fromEntries(chats), queued: Object.fromEntries(queued) }
 }
+/** The member a stored session (unread JSON) belongs to. */
+const memberOf = (stored: unknown) => (isRec(stored) ? stored.member : undefined)
 
 /** Saves `mine` merged over what another tab saved meanwhile (`mergeSession`). Throws when storage refuses. */
 export function writeSession(mine: SavedSession): void {
   if (ended) return
-  // The product saves for a known member only: until one is, no page shows, so nothing the person did needs keeping.
-  if (demo === null && owner === null) return
+  if (demo === null) {
+    // Saved for a known member only: until one is, no page shows, so nothing the person did needs keeping.
+    if (owner === null) return
+    // Signed out in another tab after this page loaded: this tab's copy is that person's, and it is never saved again.
+    if (Number(localStorage.getItem(SIGNED_OUT_KEY)) > loadedAt) { ended = true; return }
+  }
   let stored: unknown = null
   try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') } catch { stored = null }
+  // The product merges only over its own member's session: one with no member is an older build's, and its content stays out.
+  if (demo === null && memberOf(stored) !== owner) stored = null
   const out = base === null ? mine : mergeSession(base, mine, stored) as Rec
   localStorage.setItem(SESSION_KEY, JSON.stringify(demo === null ? { ...withoutContent(out), member: owner } : out))
   base = mine
@@ -179,42 +197,58 @@ export function forgetSession(): void {
   localStorage.removeItem(SESSION_KEY)
 }
 
-/** The session was removed in another tab (Sign out, another member): this tab's copy goes with it, so it saves nothing more. */
-export function stopSaving(): void {
-  ended = true
-}
-
-/** Sign out: the saved session goes, and this tab saves nothing more (a copy of the page the browser restores is signed out too). */
+/**
+ * Sign out: the saved session goes, and this tab saves nothing more (a copy of the page the browser restores is signed
+ * out too). The time it signed out ends the saves of every other tab loaded before it, at their next save.
+ */
 export function endSession(): void {
-  stopSaving()
+  ended = true
   forgetSession()
+  localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
 }
 
 /**
  * The product: the member signed in, once known. True when the session in memory was another member's: the saved one is
- * removed, and the caller empties the person's fields. The first member known owns a session that had none.
+ * removed (unless another tab already saved the new member's), and the caller empties the person's fields. The first
+ * member known owns a session that had none.
  */
 export function claimSession(member: string): boolean {
   const other = owner !== null && owner !== member
-  if (other) forgetSession()
+  if (other) {
+    let stored: unknown = null
+    try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') } catch { stored = null }
+    if (memberOf(stored) !== member) localStorage.removeItem(SESSION_KEY)
+    base = NOTHING
+  }
   owner = member
   return other
 }
 
 /**
  * The product: the session follows who is signed in. Once the agent knows the member, a session that was another
- * member's is removed and `onOther` empties what it put in this tab (no page shows before then, so none of it was
- * seen). A session removed in another tab (Sign out, another member) stops this tab's saves: its copy is that person's too.
+ * member's is removed and `onOther` empties what it put in this tab (no page shows before then, so none of it was seen).
  */
 export function followMember(onOther: () => void): void {
   agent.subscribe(() => {
     const member = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId : undefined
     if (member !== undefined && claimSession(member)) onOther()
   })
-  window.addEventListener('storage', e => { if ((e.key === SESSION_KEY || e.key === null) && e.newValue === null) stopSaving() })
 }
 
-const OWN_FIELDS = ['drafts', 'todayDraft', 'chatDraft', 'atts', 'replyTo', 'modelSel', 'feedback', 'libraryView', 'queued', 'stash', 'extras', 'hidden'] as const
+/** The product: runs `then` once, when the first chat list is read (or failed), with the chat ids the agent holds then. */
+export function afterChatsRead(then: (listed: Set<string>) => void): void {
+  let done = false
+  const check = () => {
+    if (done || agent.read().resources.chat.status === 'loading') return
+    done = true
+    off()
+    then(new Set(agent.allChatIds()))
+  }
+  const off = agent.subscribe(check)
+  check()
+}
+
+const OWN_FIELDS = ['started', 'drafts', 'todayDraft', 'chatDraft', 'atts', 'replyTo', 'modelSel', 'feedback', 'libraryView', 'queued', 'stash', 'extras', 'hidden'] as const
 /** The person's own fields as a store starts with none saved: what another member's session put there goes. */
 export function ownFieldsEmpty(): Partial<UiState> {
   const fresh = initialUi()
@@ -230,6 +264,7 @@ export function loadSession(): SavedSession | null {
     loaded = null
   }
   owner = loaded?.member ?? null
+  loadedAt = Date.now()
   base = loaded ?? NOTHING
   return loaded
 }
@@ -311,11 +346,16 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
 const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued'] as const
 /** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
-/** The product saves no message or started chat: the open chat's live parts and a new chat's entry schedule no save. */
-const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'started' && k !== 'extras')
+/** A question shown before its send answered has a local id (store.ts `runAsk`): the stable one replaces it then. */
+const UNSENT = 'local-'
+/** The questions of these messages still waiting for their send's answer, as one key. */
+const unsentKey = (extras: ChatMessage[]) => extras.filter(m => m.role === 'user' && m.id.startsWith(UNSENT)).map(m => m.id).join()
+/** The product saves no message: the open chat's live parts schedule no save, only a question's send answering does. */
+const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'extras')
 /** Whether a store change changes what is saved, so a save is scheduled. */
-export const sessionChanged = (s: UiState, prev: UiState): boolean =>
-  (demo === null ? PRODUCT_FIELDS : SESSION_FIELDS).some(k => s[k] !== prev[k]) || answeringKey(s) !== answeringKey(prev)
+export const sessionChanged = (s: UiState, prev: UiState): boolean => (demo === null
+  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || (s.extras !== prev.extras && unsentKey(s.extras) !== unsentKey(prev.extras))
+  : SESSION_FIELDS.some(k => s[k] !== prev[k])) || answeringKey(s) !== answeringKey(prev)
 
 /** What to save: every chat's additions (the open one's from `extras`) and the open composer's draft filed under its key. */
 export function sessionOf(s: UiState): SavedSession {
@@ -327,9 +367,14 @@ export function sessionOf(s: UiState): SavedSession {
   const key = composerKey(s)
   if (key === 'today') { if (s.atts.length) drafts.today = { text: '', atts: s.atts } }
   else if (key !== null && (s.chatDraft || s.atts.length)) drafts[key] = { text: s.chatDraft, atts: s.atts }
+  const product = demo === null
+  // The product: a question whose send hasn't answered is its chat's draft (unless the composer holds one), so a reload then loses nothing.
+  if (product) for (const [id, c] of Object.entries(chats)) {
+    const q = c.extras.find(m => m.role === 'user' && m.id.startsWith(UNSENT))
+    if (q?.role === 'user' && !own(drafts, id)?.text) drafts[id] = { text: q.text, atts: [] }
+  }
   // The demo: a message sent into a run waits in the run until its turn starts, saved at the front of its chat's queue.
   // The product's server holds those (its runs go on through a reload): only the person's own paused queue is saved.
-  const product = demo === null
   const queued: Record<string, QueuedMsg[]> = {}
   for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued)])) {
     const list = [...(product ? [] : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]

@@ -25,7 +25,7 @@ import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-t
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
 import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
-import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, afterChatsRead } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
@@ -199,14 +199,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   let keySeq = 0
   /** What a send that didn't come back was sent with, by the id of its failed line: Try again sends the same thing under the same key, so a send that did reach the agent is never asked twice. */
   const failedSends = new Map<string, { key: string; q: string; o: SendOpts }>()
-  /** Tells the agent about a chat the person started. A failure shows the agent's notice; the chat stays on screen. */
-  const createChat = (c: ChatEntry) => {
-    // The agent's error notice already told the person.
-    agent.createChat({ id: c.id, title: c.title }).catch(logFailure('the agent could not make the chat'))
-  }
-  // The demo's agent keeps chats in memory only: the chats started before a reload, it learns again before anything reads
-  // the chat list. The product saves no started chat (its server has each from the create on), so it creates nothing here.
-  if (demoControls) session.started?.forEach(createChat)
+  /** The product's server has a started chat: one started here is marked `made` (saved no more), one from before a reload leaves the list. */
+  const made = (id: string, before: boolean) => set(s => ({ started: before ? s.started.filter(x => x.id !== id) : s.started.map(x => (x.id === id ? { ...x, made: true as const } : x)) }))
+  /** Tells the agent about a chat the person started. A failure shows the agent's notice (it told the person); the chat stays on screen. */
+  const createChat = (c: ChatEntry, before = false) => { agent.createChat({ id: c.id, title: c.title }).then(() => { if (!demoControls) made(c.id, before) }, logFailure('the agent could not make the chat')) }
+  // Chats started before a reload: the demo's agent (chats in memory only) learns them again at once. The product saved only
+  // those whose create wasn't confirmed: each is created once the chat list is read, unless the list holds it already.
+  if (demoControls) session.started?.forEach(c => createChat(c))
+  else afterChatsRead(listed => { for (const c of session.started ?? []) if (get().started.some(x => x.id === c.id)) { if (listed.has(c.id)) made(c.id, true); else createChat(c, true) } })
 
   /** The run reducer and the words about a turn's end load with the first send, not with the page (Today's JS budget). */
   let chat: typeof import('../screens/chat/run') | null = null
