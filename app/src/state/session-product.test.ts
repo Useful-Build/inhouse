@@ -147,22 +147,26 @@ describe('the product saves no chat content', () => {
     expect(page.ui().todayDraft).toBe('')
   })
 
-  test('a live part or a message seen schedules no save; a deleted message does', async () => {
+  test('a live part in the open chat schedules no save; a deleted message does', async () => {
     const page = await load()
     page.store.useUi.setState({ todayDraft: 'first' })
     page.leave()
     const after = writes
-    listeners.pagehide.length = 0
     const again = await load()
     expect(writes, 'the reload loaded and wrote nothing').toBe(after)
     const m: ChatMessage = { id: 't_x.0', role: 'agent', trace: 't_x', part: { type: 'text', text: MARK } }
-    again.store.useUi.setState(u => ({ stash: { ...u.stash, [CHAT]: { extras: [m], hidden: {} } }, extras: [m] }))
+    again.store.useUi.setState({ page: 'chats', chatId: CHAT })
     again.leave()
-    expect(writes, 'a part seen is not saved').toBe(after)
+    const opened = writes
+    // The newest chat is the open one after a reload: its live parts land in `extras`.
+    const live = await load()
+    live.store.useUi.setState(u => ({ extras: [...u.extras, m] }))
+    live.leave()
+    expect(writes, 'a part seen is not saved').toBe(opened)
     const back = await load()
     back.store.useUi.setState(u => ({ stash: { ...u.stash, c_Older: { extras: [], hidden: { 't_x.0': true } } } }))
     back.leave()
-    expect(writes).toBe(after + 1)
+    expect(writes).toBe(opened + 1)
     expect((saved()!.chats as Record<string, unknown>).c_Older).toEqual({ extras: [], hidden: { 't_x.0': true } })
   })
 })

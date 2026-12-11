@@ -11,8 +11,6 @@ import { open, signInAs, storedSession } from '../support/clients/real.js'
 const RUN = 'r_Savedsessionaaaaaaaaaa'
 const TURN = 't_Savedsessionaaaaaaaaaa'
 const AT = { iso: '2026-12-03T10:00:00.000Z', ms: Date.UTC(2026, 11, 3, 10, 0, 0) }
-// Six words: the chat's title is the question as typed.
-const QUESTION = 'Count winter parkas sold this week'
 const ANSWER = 'Forty two parkas went out.'
 const DRAFT = 'and by colour next'
 
@@ -20,6 +18,8 @@ const savedSession = async (page: Page) => JSON.parse(await storedSession(page) 
 
 test('the saved session keeps no chat text, a reload creates nothing and keeps the draft, another member starts clean', async ({ page, context }, info) => {
   test.skip(info.project.name === 'real-phone', 'The sidebar is a drawer on a phone; the saved session is the same.')
+  // Six words, so the chat's title is the question as typed; its own tag, as every run adds a chat on the same server.
+  const QUESTION = `Count winter parkas sold, tag ${crypto.randomUUID().slice(0, 8)}`
   await page.route('**/api/chats/*/turns', route => (route.request().method() === 'POST'
     ? route.fulfill({ json: { runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' } })
     : route.fallback()))

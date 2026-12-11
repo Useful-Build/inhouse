@@ -27,7 +27,10 @@ test('Sign out goes to the Access logout path', async ({ page, context }) => {
 
 test('Sign out removes the saved session from this browser, a draft typed just before included', async ({ page, context }) => {
   // The logout page is the test's own (same origin, so its storage can be read there); Access's own is the candidate's.
-  await page.route(`**${LOGOUT}`, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><title>Signed out</title><p>Signed out</p>' }))
+  await page.route(`**${LOGOUT}`, route => route.fulfill({
+    status: 200, contentType: 'text/html', headers: { 'Content-Security-Policy': "default-src 'none'" },
+    body: '<!DOCTYPE html><title>Signed out</title><p>Signed out</p>',
+  }))
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/today')
   const field = page.locator('[data-composer]').getByRole('textbox')
