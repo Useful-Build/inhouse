@@ -107,6 +107,9 @@ describe('the text rules (failure 1)', () => {
   })
 })
 
+// An action's id is random (`ac_g642mOZdIQI8Ss2WjwiMTg` failed a deep run): a `642` in it is not the amount.
+const withoutActionIds = (text: string): string => text.replace(/\bac_[A-Za-z0-9_-]+/g, 'ac_<id>')
+
 describe('a single card (failures 2, 3, 6)', () => {
   it('carries "#1042 · Alex Moore · $642.10" for people, and the agent reads none of it', async () => {
     const w = setup()
@@ -122,14 +125,14 @@ describe('a single card (failures 2, 3, 6)', () => {
     expect(card.detail).toEqual({ rows: [{ ref: 'Order 1042', order: '#1042', customer: `Alex Moore ${HOSTILE}`, amount: '$642.10', currency: 'USD' }] })
     // Failure 2: not in the tool's answer, not in the stored words the agent reads back.
     expect(JSON.stringify(r)).not.toContain('Alex Moore')
-    expect(JSON.stringify(r)).not.toContain('642')
+    expect(withoutActionIds(JSON.stringify(r))).not.toContain('642')
     expect(row.card_json).not.toContain('Alex Moore')
     expect(card.title).not.toContain('Alex')
     expect(card.lines.join(' ')).not.toContain('Alex')
     // Failure 6: the audit lines name ids only.
     const lines = await linesSince(db, mark)
     expect(lines.map(l => l.action)).toContain('action.requested')
-    for (const l of lines) expect(l.args_json).not.toMatch(/Alex|Moore|642/)
+    for (const l of lines) expect(withoutActionIds(l.args_json)).not.toMatch(/Alex|Moore|642/)
   })
 
   it('approval_request makes a card with the rows, and its answer to the agent has none of them', async () => {
