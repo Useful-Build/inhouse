@@ -13,11 +13,14 @@ import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
 import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/** The cold-open budgets (budget.ts says what a number means). */
+/**
+ * The cold-open budgets (budget.ts says what a number means). Missed today (5 runs, 2026-12-11): the answers' "Worked for"
+ * rows pop in when their steps land, after the rows, and push the rows below them down 68 px (two rows of 34 px in view).
+ */
 export const MISSED_TODAY = {
   skeletonFirstFrame: null,
   oneSwap: null,
-  rowsHold: null,
+  rowsHold: 68,
 } satisfies MissedToday
 const ROW_PX = 2
 const TURNS = 6

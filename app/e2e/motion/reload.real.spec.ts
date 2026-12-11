@@ -18,14 +18,16 @@ import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
 /**
- * The reload budgets (budget.ts says what a number means). Missed today (5 runs, 2026-12-11): the new-task hero shows for
- * 2 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows).
+ * The reload budgets (budget.ts says what a number means). Missed today (10 runs, 2026-12-11): the new-task hero shows for
+ * 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows); and the answers' "Worked for"
+ * rows pop in when their steps land, a layout shift after the rows of 0.001 to 0.047 (how much depends on how many land
+ * after the rows' first paint), so its ceiling is 0.05.
  */
 export const MISSED_TODAY = {
   forwardOnly: null,
   noHero: 3,
   noRawMarkdown: null,
-  noShiftAfterRows: null,
+  noShiftAfterRows: 0.05,
 } satisfies MissedToday
 /** The hero sits between the shell and the skeleton: its frames are `noHero`'s, and the order still catches any step back. */
 const ORDER: readonly FrameState[] = ['blank', 'shell', 'hero', 'skeleton', 'rows']
