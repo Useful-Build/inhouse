@@ -62,6 +62,9 @@
 // - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`), a resume's parked turn's, or
 //   the turn's own id when no request sent it. The run grant carries it, so the turn's hub calls and outbox writes name
 //   the same request its logs and spans do. NULL: a turn stored before it.
+// - `turns.titled`: 0 when the turn's start asked for the chat's short title (`titleFrom`), 1 once a usable one came.
+//   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
+//   stored before it (never asked again).
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 import { LIVE_RECENT_TABLE } from './sockets.ts'
@@ -92,7 +95,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -122,6 +125,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('connections_off_json')) sql.exec('ALTER TABLE turns ADD COLUMN connections_off_json TEXT')
   // The request id, the same way (NULL on an older turn).
   if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
+  // The title's mark, the same way (NULL on an older turn: never asked again).
+  if (!have.has('titled')) sql.exec('ALTER TABLE turns ADD COLUMN titled INTEGER')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
