@@ -26,14 +26,15 @@ Chat: its title in the top bar
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
             the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
             the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
-            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a later message
-            never names the chat again; a failed or unusable answer keeps the first question (logged:
-            `chat_title_failed`, `chat_title_unusable`)
+            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a failed or
+            unusable answer keeps the first question (logged: `chat_title_failed`, `chat_title_unusable`), and the
+            chat's second turn asks once more with the first question (an answer cut after `TITLE_GRACE_MS` included;
+            `turns.titled` marks a title asked and come); after that no message names the chat again
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
-            chat-title.test.ts (only a chat's first turn asks; a rename is never replaced; an unusable answer or an
+            chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
             runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
@@ -1008,13 +1009,17 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
-            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer;
+            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
+            where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
+            chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
+            a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
+            src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
             100 and 101 answered by the spec; axe in light and dark, desktop and phone), e2e/api/jobs.spec.ts (sandbox
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;

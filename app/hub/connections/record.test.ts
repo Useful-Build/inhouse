@@ -28,8 +28,9 @@ describe('a record is whole and checked', () => {
     expect(checkRecord(r)).toEqual({ ok: true })
     // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), a personal
     // connection's `owner` (this one is everyone's), `notStored` (only a list past the snapshot's caps sets it) and
-    // `stepUp`, which only a call a server refused for a scope sets, and `lastReadAtMs`, which only an answered read sets.
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'stepUpGen', 'lastReadAtMs'].includes(k)).sort())
+    // `stepUp`, which only a call a server refused for a scope sets, `lastReadAtMs`, which only an answered read sets, and
+    // `sharedRev`, which the core's put stamps (`withRevs`).
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'stepUpGen', 'lastReadAtMs', 'sharedRev'].includes(k)).sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 

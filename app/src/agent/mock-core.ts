@@ -342,6 +342,10 @@ export class MockAgentCore {
   /** DemoControls (demo-controls.ts), not AgentClient: the real client has neither. */
   setDemo(ctx: DemoContext) {
     const changed = ctx.scenario !== this.demo.scenario || ctx.viewAs !== this.demo.viewAs
+    // A job that runs when the scenario stops showing jobs ends cancelled, while it can still be ended (the way Pause ends one).
+    if (isNoData(ctx.scenario) && !isNoData(this.demo.scenario)) {
+      for (const ended of this.jobsInstance?.endLive('cancelled') ?? []) this.engine?.cancelJobRun(ended)
+    }
     this.demo = ctx
     // What `read`, `listFiles` and `listNotifications` return follows the scenario.
     if (changed) this.listeners.forEach(l => l())
@@ -546,11 +550,11 @@ export class MockAgentCore {
         at: sampleTime => sampleAt('a job', sampleTime),
         endedRecords: () => this.endedJobs,
         chatEnded: chatId => this.deferChatEnded === 0 && (this.state.paused !== null || Boolean(this.state.chatDeleted[chatId])),
-        onJobEnded: job => {
+        onJobEnded: (job, noticeId) => {
           if (!job.outcome || !job.endedAt) return
           this.endedJobs = {
             ...this.endedJobs,
-            [job.jobId]: { outcome: job.outcome, endedAt: job.endedAt, cost: job.cost ?? { minor: 0, currency: 'USD' } },
+            [job.jobId]: { outcome: job.outcome, endedAt: job.endedAt, cost: job.cost ?? { minor: 0, currency: 'USD' }, ...(noticeId ? { noticeId } : {}) },
           }
           try { localStorage.setItem(STORAGE_KEY, this.saved()) }
           catch (e) { console.warn('Inhouse demo: could not save state.', e); this.notify({ type: 'save.failed', text: SAVE_FAILED }) }

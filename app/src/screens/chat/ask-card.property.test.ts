@@ -108,6 +108,11 @@ describe('words (4)', () => {
     expect(refusalOf(new AgentError('conflict', 'x', { reason: OVER_LIMIT })).text).toBe('This is over the limit one approval can cover.')
     expect(refusalOf(new Error('boom')).text).toBe('Something went wrong. Try again.')
   })
+  test('a count card says it is past an auto-approval limit, which covers a permission and the connected-tools cap', () => {
+    const base = fc.sample(cardArb, 1)[0]!
+    expect(GUARDRAIL_TEXT.count).toBe('Past an auto-approval limit')
+    expect(factsOf({ ...base, records: 1, reachesCustomer: false, reversible: true, guardrail: 'count' as const })).toEqual([base.tool.label, 'Past an auto-approval limit'])
+  })
   test('facts name the tool, then what makes the action sensitive, each once', () => {
     const base = fc.sample(cardArb, 1)[0]!
     const card = { ...base, records: 3, reachesCustomer: true, reversible: false, guardrail: 'customer' as const }
