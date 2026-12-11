@@ -55,8 +55,8 @@ const agent = {
   },
   getTrace: async (id: string, scope: { owner: string }) =>
     (Object.hasOwn(TRACES, id) && TRACES[id] === scope.owner ? { id, steps: [] } : null),
-  /** A chat read asks for its runs beside the chat; the chat of a routine run is another person's, so it is answered 404 and these are thrown away. */
-  chatRuns: async () => [],
+  /** A chat read asks for its runs and steps first; the chat of a routine run is another person's, so it is answered 404 and these are thrown away. */
+  chatOpen: async () => ({ runs: [], steps: {} }),
 }
 const testEnv = { ...env, BRAND_AGENT: { getByName: () => agent } } as unknown as Env
 

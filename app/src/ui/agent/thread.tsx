@@ -4,7 +4,7 @@
 // answer grows under it (D1), the reader's own scrolls (wheel, touch, keys) and keeping place when earlier messages load
 // above. When it may follow the end is ours (FollowGate, U-02 option A): never while an answer is live or after it, until
 // the reader is back at the end. So is handing the view to the reader, and the room under a question once they have it.
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
@@ -18,19 +18,71 @@ import {
 } from '@/components/ui/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Icon } from '../index'
-import { FollowGate, PIN_PEEK_PX } from './follow-end'
+import { FollowGate, PIN_PEEK_PX, atOpening } from './follow-end'
+import { holdView } from './hold-view'
+import { ViewChat, keepPlace, placeOf, useKeptOpen } from './view-memory'
+import type { ViewPlace } from './view-memory'
+
+/** The thread's rows in order (a question, a note or an answer turn each, or its stub): the log's children with a message id. */
+function rowsOf(vp: HTMLElement): HTMLElement[] {
+  const log = vp.querySelector('[role="log"]')
+  if (!log) throw new Error('ThreadScroller: the thread has no log.')
+  return [...log.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.messageId !== undefined)
+}
+
+/** The reader's place in the thread `vp` scrolls: the first row reaching into the view, or null at the end or where the chat opens. */
+function placeIn(vp: HTMLElement): ViewPlace | null {
+  if (atOpening(vp)) return null
+  const top = vp.getBoundingClientRect().top
+  for (const el of rowsOf(vp)) {
+    const r = el.getBoundingClientRect()
+    if (r.bottom > top + 0.5) return { row: el.dataset.messageId!, offset: r.top - top }
+  }
+  return null
+}
+
+/**
+ * Puts the view back on `place`'s row, at its offset, and hands the view to the reader (holdView), so Message Scroller
+ * doesn't pin the newest question again and the end isn't followed. Nothing when the row isn't drawn: the chat opens as it opens.
+ */
+function putBack(vp: HTMLElement, place: ViewPlace): void {
+  const row = rowsOf(vp).find(el => el.dataset.messageId === place.row)
+  if (!row) return
+  holdView(vp)
+  vp.scrollTop += row.getBoundingClientRect().top - vp.getBoundingClientRect().top - place.offset
+}
 
 /**
  * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), and a new question settles
  * near the top with the answer growing under it (D1). While `hold` is on (an answer live, or its words still coming) the
  * view never follows the end (U-02, option A): the question stays where it settled, and the reader scrolls down or taps
  * Jump to latest. FollowGate keeps following off after that until the reader is back at the very end. Key it by chat:
- * each chat opens on its own.
+ * each chat opens on its own, except that a chat the reader had scrolled away in comes back where they left it
+ * (view-memory.ts, for the chat `ViewChat` names).
  */
 export function ThreadScroller({ hold, viewport, className, children }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; className?: string; children: ReactNode }) {
   // Off from the start when the chat mounts with an answer live (a first send in a new chat, a chat opened mid-turn, a
   // remount): FollowGate sees no rise then, and following must not come back on when that answer ends.
   const [follow, setFollow] = useState(() => !hold)
+  const chat = useContext(ViewChat)
+  // After Message Scroller's own opening scroll (its log's layout effect, a child's, runs first) and before the first
+  // paint: the reader's place is put back over it. Then each scroll notes the place, once a frame, and the last one is
+  // noted as the chat goes (this cleanup runs while its rows are still on the page).
+  useLayoutEffect(() => {
+    if (chat === null) return
+    const vp = viewport.current
+    if (!vp) throw new Error('ThreadScroller: the thread has no scroll box.')
+    const left = placeOf(chat)
+    if (left) putBack(vp, left)
+    let frame = 0
+    const note = () => { frame = 0; keepPlace(chat, placeIn(vp)) }
+    const scrolled = () => { if (!frame) frame = requestAnimationFrame(note) }
+    vp.addEventListener('scroll', scrolled, { passive: true })
+    return () => {
+      vp.removeEventListener('scroll', scrolled)
+      if (frame) { cancelAnimationFrame(frame); note() }
+    }
+  }, [chat, viewport])
   return (
     <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor" scrollPreviousItemPeek={PIN_PEEK_PX}>
       <MessageScroller className={className}>
@@ -116,11 +168,15 @@ export function UserTurn({ max, selected, actions, children }: { max: string; se
   )
 }
 
-/** A long message shows about eight lines, with Show more (M8) on Bubble's collapsible. `onToggle` keeps the reader's place. */
-export function LongText({ text, onToggle }: { text: string; onToggle: () => void }) {
+/**
+ * A long message shows about eight lines, with Show more (M8) on Bubble's collapsible. `onToggle` keeps the reader's place.
+ * `keep` names it in its chat: shown in full when the reader left it so (view-memory.ts).
+ */
+export function LongText({ text, keep, onToggle }: { text: string; keep: string; onToggle: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const kept = useKeptOpen(keep)
+  const [open, setOpen] = useState(kept.was)
   const [long, setLong] = useState(false)
   useLayoutEffect(() => {
     const el = ref.current
@@ -133,7 +189,7 @@ export function LongText({ text, onToggle }: { text: string; onToggle: () => voi
     return () => ro.disconnect()
   }, [open, text])
   return (
-    <Collapsible open={open} onOpenChange={o => { onToggle(); setOpen(o) }}>
+    <Collapsible open={open} onOpenChange={o => { onToggle(); setOpen(o); kept.keep(o) }}>
       <div ref={ref} id={id} data-long-text className={cn(!open && 'line-clamp-8')}>{text}</div>
       {(long || open) && (
         <CollapsibleTrigger asChild>

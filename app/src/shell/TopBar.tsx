@@ -5,9 +5,10 @@ import { capStatus, flags, lostTool, toolDetail } from '../state/derive'
 import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
+import { own } from '../state/store-types'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, InhouseMark } from '../ui'
-import { DemoButton } from './DevSwitcher'
+import { DemoButton } from './DemoButton'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
 
@@ -34,12 +35,16 @@ export function TopBar() {
   const paused = !!agentState.paused
   const openKey = openChatKey({ fresh, chatId }, ctx.data)
   const openChat = openKey === null ? undefined : chatEntries(ctx.data, started, agentState).find(c => c.id === openKey)
+  const openReadFailed = useUi(s => openKey !== null && own(s.history, openKey)?.state === 'error')
   // Every other page shows its own h1 (All chats too), so the bar names only Today and the open chat, on a phone too.
   const title = page === 'today' ? 'Today' : page === 'chats' && !chatList ? (fresh ? 'New task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
   // The open conversation's own menu. Not for a new chat with nothing asked yet.
-  const headerChat = page === 'chats' && !chatList && !fresh ? openChat : undefined
+  // None while the app doesn't know who is signed in (the shell's frame on a reload): a chat started in this browser is the
+  // saved session's, which may be another member's until then (state/store-session.ts).
+  const memberKnown = ctx.data.resources.meta.status !== 'loading'
+  const headerChat = page === 'chats' && !chatList && !fresh && memberKnown ? openChat : undefined
   const renaming = !!headerChat && renamingId === headerChat.id
   // On a phone the pill shows on Today only, so an open chat's title keeps the bar.
   const showPill = !f.cap && !f.noData && (ctx.S === 2 || (ctx.S === 1 && paused)) && !(phone && page !== 'today')
@@ -48,8 +53,17 @@ export function TopBar() {
     refocus.current = false
     titleArea.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }, [renaming])
-  const titleEl = openChat?.naming && title === openChat.title
-    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill"><span className="sr-only">{title}</span></span>
+  // A quiet bar where the title goes, never an empty title or the first message: while the chat's short title is made
+  // (`naming`); while the chat list is read, since until then a chat started in this browser has only the words it was
+  // made with, and the server's title (the side model's) comes with the list; and while the open chat isn't listed yet
+  // (the read of an older chat is on its way). A list, or the open chat's own read, that failed (a chat deleted or not
+  // found) keeps no bar going: the chat's page says so.
+  // And while the app doesn't know who is signed in (the shell's frame): no chat's title shows before then.
+  const chatsRead = ctx.data.resources.chat.status
+  const titlePending = page === 'chats' && !chatList && !fresh
+    && (!memberKnown || chatsRead === 'loading' || (openChat ? !!openChat.naming : openKey !== null && chatsRead !== 'error' && !openReadFailed))
+  const titleEl = titlePending
+    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill">{memberKnown && openChat?.naming && <span className="sr-only">{title}</span>}</span>
     : <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
 
   return (

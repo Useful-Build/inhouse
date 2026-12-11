@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { ClockTimeSchema, InstantSchema, StageSchema } from './common.ts'
 import { ActionIdSchema } from './actions.ts'
 import { QuestionIdSchema } from './questions.ts'
+import { StepsSummarySchema } from './trace.ts'
 
 /** `fileId`: the chat file behind the chip (route 41 downloads it); a file only the composer holds has none. `pending`: the real client's composer holds the file itself under this key and uploads it when the message is sent. */
 export const AttachmentSchema = z.object({ name: z.string(), meta: z.string(), icon: z.string(), fileId: z.string().optional(), pending: z.string().optional() })
@@ -74,9 +75,14 @@ export const ChatMessageSchema = z.discriminatedUnion('role', [
   /**
    * `model` (the model id from models.json, shown by its label) and `at` (when it answered) are set
    * on answers given in this session; seed answers have neither. Phase 1 stamps them in the store; in phase 2 the agent
-   * fills them in on each `part` event.
+   * fills them in on each `part` event. `steps`: on a stored page (route 24), the summary of the `trace` turn's steps, so
+   * its steps row is final before the trace is read; absent on a live message, and on a stored one the agent had none for
+   * (the client then reads the trace).
    */
-  z.object({ id: z.string(), role: z.literal('agent'), part: MessagePartSchema, trace: z.string(), model: z.string().optional(), at: InstantSchema.optional() }),
+  z.object({
+    id: z.string(), role: z.literal('agent'), part: MessagePartSchema, trace: z.string(), model: z.string().optional(), at: InstantSchema.optional(),
+    steps: StepsSummarySchema.optional(),
+  }),
   z.object({ id: z.string(), role: z.literal('event'), text: z.string() }),
 ])
 export type ChatMessage = z.infer<typeof ChatMessageSchema>

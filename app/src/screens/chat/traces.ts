@@ -7,7 +7,8 @@ import type { Trace } from '../../agent/types'
 import { useUi } from '../../state/store'
 
 const cache = new Map<string, Trace | null>()
-const asked = new Set<string>()
+/** Each id's read, asked once (again only after `retryTrace`); it settles once its answer is cached or its failure noted. */
+const reads = new Map<string, Promise<void>>()
 /** Reads that failed (U-04): read as `null` (no steps to show) until `retryTrace` asks again, never cached for good. */
 const failed = new Set<string>()
 const listeners = new Set<() => void>()
@@ -16,18 +17,28 @@ let version = 0
 /** The scenario changes what the demo's steps say (a tool can fail), so it's part of the key. */
 const keyOf = (id: string) => `${useUi.getState().scenario}|${id}`
 
-export function traceOf(id: string): Trace | null | undefined {
+/**
+ * `ask`: false reads only what has arrived, asking for nothing (a stored answer's steps row is drawn from its summary, and
+ * its trace is read when the row opens: `loadTrace`).
+ */
+export function traceOf(id: string, ask = true): Trace | null | undefined {
   // A message the client made itself (a send the server refused) has no turn, so no id: there are no steps to ask for.
   if (id === '') return null
   const key = keyOf(id)
   if (cache.has(key)) return cache.get(key)
   if (failed.has(key)) return null
-  if (!asked.has(key)) {
-    asked.add(key)
-    agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
-      .finally(() => { version++; listeners.forEach(l => l()) })
+  if (ask && !reads.has(key)) {
+    reads.set(key, agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
+      .finally(() => { version++; listeners.forEach(l => l()) }))
   }
   return undefined
+}
+
+/** Reads `id`'s trace if it isn't here yet; rejects when the read failed (asked again on the next call). */
+export async function loadTrace(id: string): Promise<void> {
+  retryTrace(id)
+  if (traceOf(id) === undefined) await reads.get(keyOf(id))
+  if (traceFailed(id)) throw new Error('could not read the steps')
 }
 
 /** Whether the read of `id`'s steps failed (the trace window offers Retry). */
@@ -36,7 +47,7 @@ export const traceFailed = (id: string): boolean => failed.has(keyOf(id))
 export function retryTrace(id: string): void {
   const key = keyOf(id)
   if (!failed.delete(key)) return
-  asked.delete(key)
+  reads.delete(key)
   version++
   listeners.forEach(l => l())
 }

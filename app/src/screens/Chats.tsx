@@ -7,8 +7,8 @@ import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
-import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
-import type { ChatMessage } from '../agent/types'
+import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
+import type { ChatMessage, MessagePart } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
 import { todaySamples } from '../state/today'
@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
+import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
-import { Skeleton } from '@/components/ui/skeleton'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -32,10 +32,11 @@ import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
-import { liveKind, statusLine, statusWords } from './chat/status'
-import { useLiveSelect } from '../state/live-words'
+import { liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
+import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
+import { ThreadLoading } from './chat/ThreadLoading'
 import { copyText } from './chat/copy'
 import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
@@ -44,6 +45,7 @@ import { display, nowOf } from '../state/display'
 import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
+import { ViewChat } from '../ui/agent/view-memory'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
@@ -123,6 +125,8 @@ const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transitio
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
 const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage'])
+/** A live block's part: its words are read from the live words (Parts.tsx `TextPart`), not from here. */
+const LIVE_PART: MessagePart = { type: 'text', text: '' }
 
 // The job row and card load with the first chat, outside Today's first load (scripts/check-bundle.mjs).
 // A module Vite's preload-error handling left undefined never settles, so the fallback (nothing) stays until the reload.
@@ -158,6 +162,8 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   // Only the kind of the live words, not the words: each batch of them redraws the live notes (LiveSteps.tsx), not the thread.
   const liveOf = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveKind(view, t))
+  // Which of the turn's blocks show live words (a block's start or end redraws the thread; its words, only its note).
+  const liveShown = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveBlocks(view, t))
   const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null)
   const thinkingText = statusWords(line)
   const editingId = useUi(s => s.editMsg?.id)
@@ -202,12 +208,15 @@ function Thread() {
   }
   const queueStatus = queue.length === 0 ? '' : `${queue.length} ${queue.length === 1 ? 'message' : 'messages'} ${queue.every(q => q.paused) ? 'paused' : 'queued'}`
   const history = useUi(s => (openId === null ? undefined : s.history[openId]))
-  const noSeed = historyWanted(ctx.data.chat.chats, openId)
+  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
+  // Stored, or named by the address and not in the list: a stored chat until the server says otherwise (notes.ts).
+  const source = chatSource(openId, { chats: ctx.data.chat.chats, status: demo ? null : ctx.data.resources.chat.status })
   const loadHistory = useUi(s => s.loadHistory)
-  // A chat the agent keeps (no sample turns) reads its past when it opens.
-  // And again when it was read before a gap in the live updates (`stale`): a turn may have come and gone unseen.
+  // Opening a chat reads its page in the open's own change (store.ts `openChat`); this reads one the app opened another
+  // way (the newest chat, a list that came in), and again when it was read before a gap in the live updates (`stale`):
+  // a turn may have come and gone unseen.
   const stale = history?.stale === true
-  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory, stale])
+  useEffect(() => { if (openId !== null && source !== 'fresh') loadHistory(openId) }, [openId, source, loadHistory, stale])
   const msgs = useOpenChatMessages()
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
@@ -215,12 +224,15 @@ function Thread() {
   // is first seen after the chat's history is in (or the chat was started here): on a reload the replayed run shows up while
   // the history is still loading, and that turn never counts (`skip`). Adjusted during render (React redraws at once), so a
   // turn is in before its first part draws.
-  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
-  const historyIn = !noSeed || startedHere || history?.state === 'ready'
-  // Opening a stored chat: a quiet loading state until its history is in, and a plain line if nothing could be read.
-  const firstRead = noSeed && !startedHere && msgs.length === 0
-  const historyLoading = firstRead && history?.state === 'loading'
-  const historyFailed = firstRead && history?.state === 'error'
+  const historyIn = source === 'fresh' || startedHere || history?.state === 'ready'
+  // Opening a stored chat: a quiet loading state until its history is in (from the first frame, before the read's own
+  // state lands), and a plain line if nothing could be read. A chat that is gone keeps the loading state while the app
+  // moves on from its link (chat-known.ts).
+  const firstRead = source !== 'fresh' && msgs.length === 0
+  const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
+  const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
+  const historyFailed = firstRead && history?.state === 'error' && !movingOn
+  const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
@@ -259,7 +271,12 @@ function Thread() {
   const marks = (id: string) => markers.get(id)?.map(marker)
   // The turn waiting for its first part already says which model it runs on: the same marker its first part would bring.
   const pendingMark = pendingModelMarker(msgs, view?.live ? view.turns[view.live]?.model : undefined)
-  const diagrams = useMemo(() => diagramsBefore(msgs), [msgs])
+  // The live turn's blocks, each drawn as the note its stored part will be: keyed `liveKey`, which the part keeps
+  // (`liveKeyOf`), so a block is one element from its first live word to its stored form, its reveal carrying on in place.
+  const liveTurn = liveShown === null ? undefined : view?.live ?? undefined
+  const liveKeys = useMemo(() => (liveShown === null || liveTurn === undefined ? [] : liveShown.split(',').map(b => ({ block: Number(b), key: liveKey(liveTurn, Number(b)) }))), [liveShown, liveTurn])
+  const partKey = (id: string) => (openId === null ? undefined : liveKeyOf(openId, id)) ?? id
+  const diagrams = useMemo(() => diagramsBefore(msgs, liveKeys.map(l => l.key)), [msgs, liveKeys])
 
   // The tools the agent can read now, as the composer lists them: built-in and connected by address, not paused, not
   // disconnected, none on day one.
@@ -327,6 +344,17 @@ function Thread() {
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
   const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
+
+  /**
+   * The live turn's blocks with words, each a note as its stored part's (same element, same key, same list), after the
+   * item `after` (its kind; undefined when it is the first). Inert while live: the words aren't checked yet.
+   */
+  const liveNotes = (after: 'note' | 'part' | 'answer' | undefined, px: string) => liveTurn === undefined ? [] : liveKeys.map(({ block, key }, j) => (
+    <div key={key} data-note="" data-live-words="" aria-hidden="true" inert dir="auto" className={cn(NOTE, STEP_UP, px, j > 0 || after === 'note' || after === 'answer' ? 'mt-1.5' : after === undefined ? '' : 'mt-2.5')}>
+      {[<AgentPart key={key} id={key} chat={openId ?? undefined} part={LIVE_PART} trace={liveTurn} animate={seenNow.ids.has(liveTurn)} streaming live={{ turnId: liveTurn, block }} />]}
+      {null}
+    </div>
+  ))
 
   /** Under an answer: the actions; on a phone Copy and "···". */
   const answerBar = (b: Extract<Block, { kind: 'turn' }>) => {
@@ -418,7 +446,8 @@ function Thread() {
     )
   }
 
-  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && historyIn
+  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
+  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
   const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
@@ -449,7 +478,7 @@ function Thread() {
   return (
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
-        <div className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
+        <div data-new-task className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
           <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
             <h2 className="text-3xl leading-title font-medium tracking-title">What should we look into?</h2>
             {connected.length > 0
@@ -462,19 +491,15 @@ function Thread() {
         </div>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
-        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts).
+        // Its diagrams draw in a frame of the chat's own (diagram-scope.ts). A chat the reader had scrolled away in comes back
+        // where they left it, with what they had open (ViewChat, view-memory.ts).
         <DiagramScopeContext value={threadKey}>
+        <ViewChat value={openId}>
         <ThreadScroller key={threadKey} hold={thinking || revealing.size > 0} viewport={viewport} className="min-h-0 flex-1">
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
-              {historyLoading && (
-                <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
-                  <span className="sr-only">Loading this task</span>
-                  <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-                  <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
-                </div>
-              )}
+              {historyLoading && <ThreadLoading />}
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
@@ -508,7 +533,7 @@ function Thread() {
                             <span className="overflow-hidden text-ellipsis">{m.quote}</span>
                           </div>
                         )}
-                        <LongText text={m.text} onToggle={onToggleLong} />
+                        <LongText text={m.text} keep={`long:${m.id}`} onToggle={onToggleLong} />
                       </UserTurn>
                       {m.atts && m.atts.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap justify-end gap-1.5 self-end">
@@ -545,14 +570,19 @@ function Thread() {
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
-                const tr = endsTurn ? traceOf(traceId) : null
+                // A stored answer carries its turn's steps summary: its row is drawn from that, and the trace is read
+                // only when the row opens. A turn without one (this view saw it end) reads its trace, as its words do.
+                const summary = lastMsg.steps
+                const tr = endsTurn ? traceOf(traceId, !summary) : null
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
                 const slots = turnSlots(b.ms, layout, folds)
-                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), traceOf) : null
+                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
+                // And one it saw end `done` has its row from that moment, with or without steps it saw (StepsLine `ended`).
+                const ended = live !== undefined && view?.turns[traceId]?.state === 'done'
                 const px = phone ? 'px-4' : 'px-5'
                 const space = (i: number) => {
                   if (i === 0) return ''
@@ -563,38 +593,45 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
-                    {/* One list, keyed by part (turnSlots): a part keeps its element from live to the end, a card its state. */}
-                    {slots.map((x, i) => {
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
+                    {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
+                        card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
+                    {[...slots.map((x, i) => {
                       if (x.kind === 'answer') {
                         // One white card per answer: the last text part, stepped up from its note (a table just before
                         // it opens it), with what follows. Keyed by its first part, so it is the element that part had while live.
                         return (
-                          <div key={x.key} data-part-id={x.key} data-answer-card="" className={cn(CARD, STEP_UP, px, space(i))}>
-                            {x.ms.map(y => <AgentPart key={y.id} id={y.id} chat={openId ?? undefined} part={y.part} trace={y.trace} animate={seenNow.ids.has(y.trace)} streaming={false} onBusy={onBusy} />)}
-                            {/* Every source the turn cites, a table above the card's included. */}
-                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} onToggle={onToggleLong} />
+                          <div key={partKey(x.key)} data-part-id={x.key} data-answer-card="" className={cn(CARD, STEP_UP, px, space(i))}>
+                            {x.ms.map(y => <AgentPart key={partKey(y.id)} id={y.id} chat={openId ?? undefined} part={y.part} trace={y.trace} animate={seenNow.ids.has(y.trace)} streaming={false} onBusy={onBusy} />)}
+                            {/* Every source the turn cites, a table above the card's included. A note and a part
+                                slot have the same two children (their one-part list, then null here), so the part that
+                                opens the card is the element it was. */}
+                            <SourcesRow parts={b.ms.map(y => y.part)} trace={tr} traceId={traceId} keep={`sources:${x.key}`} onToggle={onToggleLong} />
                           </div>
                         )
                       }
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={x.key} data-part-id={x.key} data-note="" dir="auto" className={cn(NOTE, STEP_UP, px, space(i))}>
-                            {/* A keyed list, as in the card: the part keeps its state (its reveal) when its note steps up. */}
-                            {[<AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(NOTE, STEP_UP, px, space(i))}>
+                            {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
+                                element and state (its reveal, its code's colours) when its note steps up. */}
+                            {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
+                            {null}
                           </div>
                         )
                         : (
-                          <div key={x.key} data-part-id={x.key} className={cn('box-border flex max-w-full min-w-0 flex-col self-start', BARE.has(m.part.type) && px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} className={cn('box-border flex max-w-full min-w-0 flex-col self-start', BARE.has(m.part.type) && px, space(i))}>
                             {[m.part.type === 'approval'
                               ? <ApprovalCard key={m.id} problemId={m.part.problemId} />
                               : <AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
+                            {/* The card's sources slot: a table that opens the card keeps its element. */}
+                            {null}
                           </div>
                         )
-                    })}
-                    {/* The status line, under the turn's newest item, never inside a bubble. */}
-                    {streaming && line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, px)} className={slots.length > 0 ? (line.kind !== 'words' ? 'mt-3' : slots.at(-1)?.kind === 'note' ? 'mt-1.5' : 'mt-2.5') : undefined} />}
+                    }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
+                    {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
@@ -621,9 +658,13 @@ function Thread() {
               }).concat(pendingKey === null ? [] : [
                 // The turn the person waits for, a row of the log from Send: its parts fill this same row. Inside the
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
+                // Its children sit where an answer turn's row has them (marks, steps row, parts, status line), so the row
+                // its first stored part makes keeps every element: the model marker, and a live note as its stored part.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
-                  {pendingMark && marker(pendingMark)}
-                  {line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, phone ? 'px-4' : 'px-5')} />}
+                  {pendingMark ? [marker(pendingMark)] : undefined}
+                  {null}
+                  {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} steps={view?.liveSteps} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>
@@ -633,6 +674,7 @@ function Thread() {
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />
           <Suspense fallback={null}><FoldHold target={foldTarget} viewport={viewport} /></Suspense>
         </ThreadScroller>
+        </ViewChat>
         </DiagramScopeContext>
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree

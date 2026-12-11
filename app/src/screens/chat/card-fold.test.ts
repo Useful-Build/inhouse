@@ -101,7 +101,7 @@ describe('cardFoldOf', () => {
     expect(f2(part)).toBeNull()
   })
 
-  it('a card open when last read is read again on the next thread mount, hidden until that read lands', async () => {
+  it('a card open when last read is read again on the next thread mount, drawn as last read until that read lands', async () => {
     const { agent, cardFoldOf, recheckOpenCards } = await load()
     let land!: (c: ActionCard) => void
     const read = vi.spyOn(agent, 'action').mockResolvedValueOnce(card('waiting', 1)).mockReturnValueOnce(new Promise(r => { land = r }))
@@ -112,8 +112,9 @@ describe('cardFoldOf', () => {
     // Without a new mount the cached state stands: no read again.
     expect(read).toHaveBeenCalledTimes(1)
     recheckOpenCards()
-    expect(cardFoldOf(part)).toBeUndefined()
-    expect(cardFoldOf(part)).toBeUndefined()
+    // The thread drawn again looks as it did (the card stays) while the card is read again, once.
+    expect(cardFoldOf(part)).toBeNull()
+    expect(cardFoldOf(part)).toBeNull()
     expect(read).toHaveBeenCalledTimes(2)
     land(card('denied', 2))
     await flush()
@@ -136,5 +137,44 @@ describe('cardFoldOf', () => {
     expect(cardFoldOf({ type: 'question', questionId: '' as never })).toBeNull()
     expect(cardFoldOf({ type: 'text', text: 'x' })).toBeNull()
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it("an action's read out, or landed this task, is the card's to take, until a change is heard (a newer rev, Approvals changed)", async () => {
+    const { agent, cardFoldOf, recheckOpenCards, actionRead } = await load()
+    let heard: (u: { actionId: string; rev: number }) => void = () => {}
+    let approvals: () => void = () => {}
+    vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
+    vi.spyOn(agent, 'onApprovalsChanged').mockImplementation(l => { approvals = l; return () => {} })
+    const lands: ((c: ActionCard) => void)[] = []
+    vi.spyOn(agent, 'action').mockImplementation(() => new Promise(r => { lands.push(r) }))
+    const part = { type: 'ask', actionId: A } as const
+    cardFoldOf(part)
+    const out = actionRead(A)
+    expect(out).toBeDefined()
+    lands[0](card('waiting', 1))
+    await expect(out).resolves.toMatchObject({ rev: 1 })
+    // Landed this task: the card drawn because of it takes it as read; any later one reads it again.
+    await Promise.resolve()
+    expect(actionRead(A)).toMatchObject({ rev: 1 })
+    await flush()
+    expect(actionRead(A)).toBeUndefined()
+    // Read again (a new thread mount), and a newer rev named while that read is out: it may answer from before.
+    recheckOpenCards()
+    cardFoldOf(part)
+    expect(actionRead(A)).toBeDefined()
+    heard({ actionId: A, rev: 1 })
+    expect(actionRead(A)).toBeDefined()
+    heard({ actionId: A, rev: 2 })
+    expect(actionRead(A)).toBeUndefined()
+    lands[1](card('waiting', 1))
+    await Promise.resolve(); await Promise.resolve()
+    expect(actionRead(A)).toBeUndefined()
+    await flush()
+    // Read again, and Approvals changed (answered in another tab or by an Admin) while it is out.
+    recheckOpenCards()
+    cardFoldOf(part)
+    expect(actionRead(A)).toBeDefined()
+    approvals()
+    expect(actionRead(A)).toBeUndefined()
   })
 })

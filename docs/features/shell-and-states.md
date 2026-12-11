@@ -6,13 +6,33 @@ Product build: startup and initial loading screen
   Path:     `npm run build:product`, any URL (`?demo` and `?demo=<anything>` included)
   Selector: neutral loading status (`Loading…`) while the initial account read runs; alert "Couldn't load Inhouse." and
             button "Retry" on failure, the product project (`E2E_PRODUCT=1`)
-  Expected: one neutral loading screen in place of every page during the initial account read. With Access unconfigured,
+  Expected: one neutral loading screen in place of every page during the initial account read (a first visit, or the first
+            load after Sign out; a browser that was signed in shows the shell's frame instead, next entry). With Access unconfigured,
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
+
+Product build: shell first on a reload
+  Path:     any URL, reloaded (or opened again) in a browser where the app last showed for a signed-in member
+  Selector: the sidebar (`#sidebar`) with six skeleton rows under Recent tasks (`[data-chat-skeleton]`), the top bar's
+            title skeleton on a chat (`[data-topbar-title][data-naming]`), the thread's skeleton (`[data-chat-loading]`)
+            for a chat's address or the page skeleton (`[data-page-loading]`) for any other page; the frame is inert and
+            `aria-busy` while the account read runs
+  Expected: the shell's frame paints at once in place of the full-screen loading screen, which shows in no frame. It holds
+            no task title, rows, draft or name until the member is known (the saved session may be another member's).
+            The same shell then takes over without remounting: the account row's name, the rows and the page. The browser
+            keeps one flag for it (`inhouse.ui.signedIn`, no content), set when the app shows, removed by Sign out and by
+            the signed-out and not-on-team screens, kept through a load error. A wrong flag (the Access session ended, the
+            person removed) shows the frame for a moment and then that screen, and the next load shows the plain loading
+            screen. A link followed while the frame shows opens its page
+  Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
+            frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
+            (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
+            src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
+            removes it)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
@@ -23,8 +43,8 @@ Product build: first load reads everything at once
             last one is (the chat list does not wait for the bell or the tools). A failed `me` is the only state shown
             (signed out, not on the team, or the load error): the other reads go out with it, and their own failures
             are dropped. A list that fails while `me` succeeds shows its own error with Retry once `me` is in. Retry on
-            the load error reads everything at once again. Nothing is saved in the browser for the next load: a repeat
-            load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
+            the load error reads everything at once again. Nothing read is saved in the browser for the next load (only the
+            signed-in flag, previous entry): a repeat load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
   Covered:  src/agent/http/client.test.ts (all reads start before any answer; the app and the chat list show before the
             slowest list; a list failure that comes before `me` shows after it, and a refused `me` shows only its state),
             src/agent/http/chat-client.test.ts (a refused first read asks no run replay), e2e/real/start-errors.spec.ts
@@ -142,8 +162,10 @@ Backend core: account menu, name and role (P2, test build)
   Selector: menu "Account" (the name with the role as a badge beside it, the email on its own line), items Your
             settings, Team settings, Sign out
   Expected: the menu shows the signed-in person's own name, email and role (Admin or Member); Sign out navigates to the
-            Access logout path
-  Covered:  e2e/ship/backend-core.spec.ts (S1, S5, S7, S8), e2e/real/sign-out.spec.ts (local test-build navigation)
+            Access logout path and removes the saved session (drafts, view choices) from this browser, a change still
+            waiting for its save included; another tab's later saves don't bring it back
+  Covered:  e2e/ship/backend-core.spec.ts (S1, S5, S7, S8), e2e/real/sign-out.spec.ts (local test-build navigation, the
+            saved session gone), src/state/session-product.test.ts
 
 Backend core: Members page, invite and remove (P2, test build)
   Path:     Settings -> Members
@@ -212,7 +234,8 @@ Backend core: no support access (one door, test build)
 Backend core: "You're not on this team" (P2, test build)
   Path:     sign in as someone who wasn't invited, or was removed -> any URL
   Selector: heading "You're not on this team", button "Sign out"
-  Expected: one screen in place of every page, with a Sign out link to Access (not checked in e2e)
+  Expected: one screen in place of every page, with a Sign out to Access (not checked in e2e) that removes the saved
+            session from this browser first, as the account menu's does
   Covered:  e2e/ship/backend-core.spec.ts (S9)
 
 Test build and release smoke (P2)
@@ -274,7 +297,13 @@ Sidebar
             pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
-            list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
+            list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
+            rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
+            reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
+            in their final order, and the Pinned group above it holds one such row per pin last read for this member (a count
+            and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows) so the list landing moves nothing; a frame streaming into one chat, or any change to
+            the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
+            tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
@@ -308,7 +337,8 @@ Sidebar
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
-            foot),
+            foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
+            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap),
             e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
@@ -414,19 +444,27 @@ Route titles and focus
   Selector: document.title, the page's h1
   Expected: the tab reads "<Page> · Inhouse" (Settings pages "<Page> · Settings · Inhouse"); a route change focuses the
             h1 and the first load leaves focus alone; a heavy page loads its own chunk on first visit and a deep link
-            opens it directly; an in-page hash change leaves focus where the person put it
-  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts
+            opens it directly; a page's chunk also loads on intent, so a first click shows no loading fallback: the
+            pointer resting about 100 ms on its nav item (the account row for Settings), a press or keyboard focus
+            (`src/lib/intent.ts`, `src/shell/page-chunks.ts`; a touch only on its press); an in-page hash change leaves
+            focus where the person put it
+  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts (a
+            pointer rest asks for the Library's and Settings' chunks, and their first visits show no fallback),
+            src/lib/intent.test.ts, src/shell/Sidebar.test.ts (a nav item's press or focus, the account row)
 
 Old tab after a deploy
   Path:     a lazy page whose chunk fails to load
   Selector: the composer draft, alert "Something went wrong.", Reload
   Expected: the tab reloads once into the page and keeps the draft, without showing the crash screen; a second failure
             within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
-            doesn't reload; a page that is already open across a deploy is not covered by that reload: its API answers
+            doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
+            focus there) that fails keeps the tab as it is, unsaved edits included, and going to that page then reloads
+            as above (`src/shell/page-chunks.ts` `onlyReadAhead`); a page that is already open across a deploy is not covered by that reload: its API answers
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
-  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts
+  Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
+            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead)
 
 Content Security Policy
   Path:     every page any spec opens
@@ -492,7 +530,22 @@ Memory across reloads
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
-  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs)
+  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts' words (no file details), the words of the person's
+            paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
+            they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
+            chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
+            hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
+            is read without it; a chat the server lists is never created again and leaves `started`; nor is one saved for
+            another member, even when the list answers before who is signed in. It belongs to the
+            member signed in: another member signing in on the browser removes it and its drafts never show. Sign out
+            removes it and leaves a signed-out time, so no tab loaded before it saves again. A session saved by a build
+            before this rule is removed once (its drafts with it)
+  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs); product:
+            src/state/session-product.test.ts (property: no message text or file details for any store state; another tab's Sign out; a
+            restored started chat; none created for the next member), src/state/started-chat.test.ts (a reload with the create held, a confirmed chat),
+            e2e/real/saved-session.spec.ts (no chat text saved, no create on a reload, the draft kept, another member)
+  Gaps:     product: a message deleted in the newest chat while no chat is open by its id (a reload onto Today) can be
+            forgotten by the next save; drafts of a chat that was deleted stay saved until Sign out
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
 e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New task); the specs below run only with

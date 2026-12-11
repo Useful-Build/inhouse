@@ -1,9 +1,15 @@
 # The 30 fps motion check (UI_PLAN_2, PR 5): gh workflow run motion --ref <branch>. It records sending, streaming and
 # finishing an answer on desktop (and a 390px phone with the phone input), samples every animation frame, and fails on a scroll jump. It
 # uploads the videos and the per-frame JSON as the motion artifact, even when the check fails. Same image as ci.yml.
+# The frame scenarios in app/e2e/motion/ run here too: switch and return on the demo (the `motion` job), cold open and
+# reload on the test build with the chat's read held (`motion-real`, the *.real.spec.ts files, artifact motion-real).
+# Every night on main too, so the frame checks guard main: a failure there opens or updates one issue (as deep.yml does;
+# github.token opens or updates it, nothing else). Only main's runs open an issue.
 name: motion
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       phone:
@@ -45,3 +51,73 @@ jobs:
             app/e2e-artifacts/results/**/frames-*.json
           if-no-files-found: warn
           retention-days: 14
+
+  # The test build's frame scenarios, set up as ci.yml's test-build job sets up its legs.
+  motion-real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # As ci.yml's test-build job: Node's resolver doesn't always resolve *.localhost on a runner.
+      options: --user 1001 --ipc=host --add-host=brand.localhost:127.0.0.1
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      # The hub's own packages: the hub Worker in the multi-config `wrangler dev` bundles from them.
+      - run: npm ci
+        working-directory: app/hub
+      - run: npm run build:product-test
+      - run: npx playwright test --project=motion-real
+        env:
+          MOTION: "1"
+          E2E_TEST_BUILD: "1"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: motion-real
+          path: |
+            app/e2e-artifacts/results/**/*.webm
+            app/e2e-artifacts/results/**/frames-*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  notify:
+    needs: [motion, motion-real]
+    # Main's runs only; a timeout or cancel counts too.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      TITLE: Motion frame checks failing
+      LABEL: motion
+      # Assigned on every new issue, so a failure always reaches a person.
+      ASSIGNEE: wasimjalali
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MOTION: ${{ needs.motion.result }}
+          MOTION_REAL: ${{ needs.motion-real.result }}
+        run: |
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+          open=$(head -n 1 <<< "$numbers")
+          body=$(printf 'The motion frame checks failed at %s (motion: %s, motion-real: %s).\n\nRun (videos and per-frame JSON in the motion and motion-real artifacts): %s\n' \
+            "$(date -u '+%Y-%m-%d %H:%M UTC')" "$MOTION" "$MOTION_REAL" "$RUN_URL")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the nightly motion run"
+            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+          fi

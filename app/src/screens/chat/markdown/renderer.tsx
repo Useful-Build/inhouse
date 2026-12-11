@@ -8,7 +8,7 @@ import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins } from 'streamdo
 import remarkBreaks from 'remark-breaks'
 import { cn } from '@/lib/utils'
 import { LinkHostsContext, componentsFor } from './components'
-import { OpenFenceContext } from './open-fence'
+import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { rehypeBlockedLinkAddress, rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
 import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, pageType, stripFrontmatter } from './policy'
 import type { Look } from './policy'
@@ -29,18 +29,20 @@ const ORIGIN = 'https://app.invalid'
 const NO_HOSTS: readonly string[] = []
 const single = (markdown: string) => [markdown]
 
-export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; linksChecked?: boolean; diagramsBefore?: number }
+export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; unchecked?: boolean; linksChecked?: boolean; diagramsBefore?: number }
 
 /**
  * `look`: `chat` for an answer, `page` for a document on its own page (frontmatter stripped, larger type, its headings from h2).
  * `file` for a Markdown file the agent saved: a page's type with the chat's link rules (its text is as untrusted as an answer).
  * `linkHosts`: the exact hosts an https link, image or bare address may go to (none by default).
  * `live`: the text is still being written or revealed, so half-written markdown is closed for the moment (a code fence, a bold).
+ * `unchecked`: an answer's words as the model writes them, before the server checked them: inert (UncheckedContext). Turning
+ * it off keeps every element (it is a context, not a look), so the stored text carries on in the same nodes.
  * `linksChecked`: the server checked this answer's addresses before it was stored (S-26), so a blocked link may show its
  * address as text; an answer stored before the check shows only the label.
  * `diagramsBefore`: the diagrams of the chat's earlier texts, so this text's first diagram is the next number, not "Diagram 1" again.
  */
-export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false, diagramsBefore = 0 }: MarkdownProps) {
+export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, unchecked = false, linksChecked = false, diagramsBefore = 0 }: MarkdownProps) {
   const page = pageType(look)
   // Only a team-written page links to any https address; a chat answer and a saved file keep to the listed hosts.
   const anyHttps = look === 'page'
@@ -70,6 +72,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
   const openFence = live && endsInOpenFence(text)
   return (
     <LinkHostsContext value={hostList}>
+      <UncheckedContext value={unchecked}>
       <OpenFenceContext value={openFence}>
         <Streamdown
           // One block, so the numbering and the quote and table rules see the whole text. Always `streaming`: Streamdown's
@@ -89,6 +92,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
           {keepBareGreaterThan(page ? stripFrontmatter(text) : text)}
         </Streamdown>
       </OpenFenceContext>
+      </UncheckedContext>
     </LinkHostsContext>
   )
 }

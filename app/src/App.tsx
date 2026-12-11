@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
-import { AgentError } from './agent/types'
 import type { AgentErrorCode, RefreshList } from './agent/types'
-import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
 import { PAGE_SLUG } from './shell/page-slug'
+import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
+import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
@@ -17,7 +17,7 @@ import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
 import { SignedOut } from './shell/SignedOut'
 import { StartError } from './shell/StartError'
-import { startScreen } from './shell/start-screen'
+import { noteStartScreen, startScreen, wasSignedIn } from './shell/start-screen'
 import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
@@ -26,13 +26,13 @@ import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } 
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
-import { DevSwitcher } from './shell/DevSwitcher'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GooDefs, Page as PageBox, SkyspaceBackground } from './ui'
 import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
+import { ChatLoadingPage } from './screens/chat/ThreadLoading'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
@@ -61,15 +61,24 @@ const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
+/** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
+const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
   approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
 ]
-const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Library)
+const libraryChunk = chunk(() => import('./screens/Library'))
+const settingsChunk = chunk(() => import('./screens/Settings'))
+const Library = lazyRoute(libraryChunk, m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
-const Settings = lazyRoute(chunk(() => import('./screens/Settings')), m => m.Settings)
+const Settings = lazyRoute(settingsChunk, m => m.Settings)
+// The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
+setPageChunks({
+  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: toolsChunk.load, skills: skillsChunk.load,
+  library: libraryChunk.load, settings: settingsChunk.load,
+})
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
@@ -79,6 +88,8 @@ const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => 
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
 const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
+// The demo switches load when their button first opens them: a person never sees them (first-load budget, check-bundle).
+const DevSwitcher = lazyRoute(chunk(() => import('./shell/DevSwitcher')), m => m.DevSwitcher)
 
 /** True from the first render where `on` is: a lazy overlay stays mounted once it has opened, so its own state lives on as it did when it loaded with the page. */
 function useOpenedOnce(on: boolean) {
@@ -125,14 +136,17 @@ const SCREENS: Record<Page, React.ComponentType> = {
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
-// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts,
-// chats) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
+// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts and
+// view choices) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
 // The stamp stops a loop: a second failure within 30 s is left to throw into the screen's error boundary (RouteBoundary), which offers Reload.
 const RELOAD_KEY = 'inhouse.preload-reload'
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
 let reloading = false
 window.addEventListener('vite:preloadError', e => {
   if (reloading) { e.preventDefault(); return }
+  // A nav item read ahead under a resting pointer or focus isn't worth a reload (and the person's unsaved edits): left
+  // unprevented, the failure is forgotten, and going to that page loads it again and reloads here.
+  if (onlyReadAhead(useUi.getState().page)) return
   // Offline, a reload would only show the browser's error page: let the failure reach the screen's error boundary (its Reload waits for the person, who can see they're offline).
   if (!navigator.onLine) return
   let last = 0
@@ -301,17 +315,11 @@ function useHashRoute() {
   const chatKey = chatList ? 'all' : openKey ?? 'new'
   // Unknown also covers a deleted chat, and the newest sample chat (`#/chats`) once it was deleted.
   const ids = chatEntries(data, started, agentState).map(c => c.id)
-  // The list is one page: a chat it lacks may be an older one. Route 24 is asked about it once (found: it joins the list;
-  // a 404 or a deleted chat: it is unknown), and a failed ask (offline) judges nothing.
-  const [looked, setLooked] = useState<Record<string, true>>({})
-  const listReady = !demo && data.resources.chat.status === 'ready'
-  const needsLook = listReady && page === 'chats' && !chatList && openKey !== null && !ids.includes(openKey) && !looked[openKey]
-  useEffect(() => {
-    if (!needsLook || openKey === null) return
-    const done = () => setLooked(l => ({ ...l, [openKey]: true }))
-    agent.getChat(openKey).then(done, (e: unknown) => { if (e instanceof AgentError && e.code === NOT_FOUND) done() })
-  }, [needsLook, openKey])
-  const chatUnknown = isChatUnknown({ page, chatList, openKey, ids, serverList: demo ? null : data.resources.chat.status, looked: openKey !== null && looked[openKey] === true })
+  // The list is one page: a chat it lacks may be an older one. The thread reads it as it opens (a chat the address names is
+  // stored until the server says otherwise: chat/notes.ts `chatSource`), and that one read is the look: found, it joins the
+  // list; a 404 or a deleted chat marks it gone, and it is unknown. A failed read (offline) judges nothing.
+  const looked = useUi(s => openKey !== null && s.history[openKey]?.gone === true)
+  const chatUnknown = isChatUnknown({ page, chatList, openKey, ids, serverList: demo ? null : data.resources.chat.status, looked })
   const fallbackChat = newestChat(data, started, agentState)?.id ?? null
   const chatIsNew = started.some(c => c.id === chatKey)
   const skillKnown = !!skillBySlug(data, agentState, skillKey)
@@ -381,7 +389,12 @@ function useHashRoute() {
   }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
-function Shell() {
+/**
+ * The app's frame and pages. `frame`: the first read (`meta`) is still loading in a browser that was signed in, so the
+ * frame shows (the sidebar and top bar with their skeletons, the chat's skeleton or a page's) in place of the page, inert,
+ * until the app knows who is signed in. Then the same Shell carries on with the page: nothing in the frame remounts.
+ */
+function Shell({ frame = false }: { frame?: boolean }) {
   useShortcuts()
   useEffect(() => {
     const go = () => { for (const load of PREFETCH) load().catch(() => {}) }
@@ -398,12 +411,27 @@ function Shell() {
   const startPage = useRef(page)
   const moved = useRef(false)
   useEffect(() => {
+    // A link followed while the frame shows is still the page the app starts on: the first reads cover it.
+    if (frame) { startPage.current = page; return }
     if (!moved.current && page === startPage.current) return
     moved.current = true
     const list = PAGE_LIST[page]
     if (list) void agent.refresh(list)
     void agent.refresh('notifications')
-  }, [page])
+  }, [page, frame])
+  // The top of Recent tasks is read ahead once the chat list is in and the page is idle, so a tap, a shortcut or the search
+  // opens those chats from memory as a resting pointer would.
+  const chatsIn = useAgentData().resources.chat.status === 'ready'
+  useEffect(() => {
+    if (!chatsIn) return
+    const go = () => {
+      const ui = useUi.getState()
+      ui.warmChats(chatEntries(agent.read(), ui.started, agent.getSnapshot()).filter(c => !c.pinned).slice(0, WARM_CHATS).map(c => c.id))
+    }
+    if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(go, { timeout: 4000 }); return () => cancelIdleCallback(id) }
+    const t = setTimeout(go, 2000)
+    return () => clearTimeout(t)
+  }, [chatsIn])
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
@@ -420,6 +448,7 @@ function Shell() {
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
   const helpOpen = useUi(s => s.pop) === 'help'
+  const demoOpen = useUi(s => s.demoOpen)
   const problemOpened = useOpenedOnce(problemOpen)
   const paletteOpen = useUi(s => s.palette)
   const paletteOpened = useOpenedOnce(paletteOpen)
@@ -494,7 +523,8 @@ function Shell() {
   return (
     <PanelSlot value={panelSlot}>
     {/* `isolation` here (not on main) keeps the Skyspace layer (zIndex -1) above the page colour and behind the sidebar and cards, while modals inside main still stack above the Sidebar. */}
-    <div className="relative isolate flex h-dvh overflow-hidden bg-background">
+    {/* The frame is inert: nothing in it acts before the app knows who is signed in (a wrong hint ends on the signed-out screen). */}
+    <div inert={frame || undefined} aria-busy={frame || undefined} className="relative isolate flex h-dvh overflow-hidden bg-background">
       {skyspace && <SkyspaceBackground mode={skyspace} offset={skyspaceOffset} />}
       {/* First in the tab order: past the sidebar to the page (L18). An anchor's own jump would change the hash route. */}
       <a href="#main" onClick={e => { e.preventDefault(); mainRef.current?.focus() }}
@@ -512,33 +542,38 @@ function Shell() {
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
-                It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's. */}
-            <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
+                It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
+                The frame shows no page: an open chat's skeleton where its rows will be, any other page the page skeleton. */}
+            {frame ? (page === 'chats' && !chatList && !fresh ? <ChatLoadingPage /> : <PageFallback />) : <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
               <Suspense fallback={<PageFallback />}>
                 <Screen />
                 <RouteFocus slug={focusKey} />
               </Suspense>
-            </RouteBoundary>
+            </RouteBoundary>}
           </div>
         </main>
       </div>
       } />
-      {problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
-      {traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
-      {paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
+      {!frame && problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
+      {!frame && traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
+      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
-      <DevSwitcher />
+      {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}
       <GooDefs />
     </div>
     </PanelSlot>
   )
 }
 
+// Read once, as the page loads: whether this browser was signed in (start-screen.ts), so the shell's frame stands in for
+// the loading screen while the first read is in flight.
+const shellFirst = demo === null && wasSignedIn()
+
 /**
- * The product build shows one screen in place of the pages until its first read (`meta`) is in (start-screen.ts): a neutral
- * loading screen while it loads, "You're not on this team", the signed-out screen, or the load error with Retry. The
- * demo has `demo` set and never shows them.
+ * The product build shows one screen in place of the pages until its first read (`meta`) is in (start-screen.ts): while
+ * it loads, the shell's frame in a browser that was signed in, else a neutral loading screen; then "You're not on this
+ * team", the signed-out screen, or the load error with Retry. The demo has `demo` set and never shows them.
  */
 export default function App() {
   const data = useAgentData()
@@ -551,9 +586,11 @@ export default function App() {
   const shown = retrying ? 'load-error' : screen
   const error = retrying ? last.error : data.resources.meta.error
   if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
+  useEffect(() => { if (demo === null) noteStartScreen(shown) }, [shown])
   if (shown === 'not-on-team') return <Suspense fallback={null}><NotOnTeam /></Suspense>
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />
-  if (shown === 'not-connected') return <NotConnected />
+  // The frame and the app are one Shell in one place, so the app takes over the frame without remounting it.
+  if (shown === 'not-connected') return shellFirst ? <Shell frame /> : <NotConnected />
   return <Shell />
 }
