@@ -125,6 +125,8 @@ const shellFrame = (page: Page) => page.locator('[inert][aria-busy] #sidebar')
  */
 async function hintedAndHeld(page: Page, hash: string, answer: (route: Route) => Promise<void> = route => route.fallback()): Promise<() => void> {
   await open(page, 'admin', hash)
+  // The first load's own start screen first: one that says the person is out removes the hint, so it must not come after.
+  await expect(page.getByRole('heading', { level: 1 }).filter({ hasNotText: 'Loading Inhouse' }).first()).toBeVisible()
   await storeSignedInHint(page)
   let release!: () => void
   const held = new Promise<void>(r => { release = r })
