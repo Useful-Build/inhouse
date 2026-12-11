@@ -746,8 +746,8 @@ export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope
  * error, so the Tools list says "Didn't connect" and why instead of "Finish connecting" for ever. A live login is left
  * alone (a refused second sign-in never marks the one that works), and so is a record that moved on (`stillPending`).
  */
-function noteRefusedSignIn(host: ReturnHost, item: ConnectionSignInItem): void {
-  host.update(r => (stillPending(r, item) && r.token === null ? { ...r, lastError: { code: 'connect_refused', atMs: host.now() } } : null))
+function noteRefusedSignIn(host: ReturnHost, item: ConnectionSignInItem, code: HubErrorCode = 'connect_refused'): void {
+  host.update(r => (stillPending(r, item) && r.token === null ? { ...r, lastError: { code, atMs: host.now() } } : null))
 }
 
 /** The refusals a person's own sign-in can end in, as the record keeps them (`noteRefusedSignIn`); a stale or key fault is not one. */
@@ -767,7 +767,7 @@ export function failSignIn(host: ReturnHost, item: ConnectionSignInItem, iss: re
 /** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. A refusal is kept on the record. */
 export async function completeSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
   const result = await finishSignIn(host, item, back)
-  if (!result.ok && KEPT_REFUSALS.has(result.error.code)) noteRefusedSignIn(host, item)
+  if (!result.ok && KEPT_REFUSALS.has(result.error.code)) noteRefusedSignIn(host, item, result.error.code)
   return result
 }
 

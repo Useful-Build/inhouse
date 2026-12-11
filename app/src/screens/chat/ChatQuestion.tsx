@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
-import { useWaitingQuestions } from './waiting-questions'
+import { isSkipped, useWaitingQuestions } from './waiting-questions'
 import { noteQuestion } from './card-fold'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
@@ -42,9 +42,9 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
-  // Open and not a connect card: the composer asks it. Once the live list no longer holds it, it is read again (settled).
+  // Open, not a connect card and not skipped: the composer asks it. Once the live list no longer holds it, it is read again (settled).
   const waiting = useWaitingQuestions()
-  const inComposer = read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined
+  const inComposer = read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
   useEffect(() => {
     if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
   }, [inComposer, waiting, questionId, load])

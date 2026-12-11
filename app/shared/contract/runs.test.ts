@@ -55,6 +55,14 @@ describe('chat ids (failure 3)', () => {
   })
 })
 
+describe('a part frame on the live stream', () => {
+  const part = (messageId: string) => ({ type: 'part', turnId, messageId, part: { type: 'question', questionId: 'q_0123456789abcdefABCDEF' }, model: 'm', at: { iso: new Date(1000).toISOString(), ms: 1000 } })
+  it('takes a question card asked after its turn ended (`<turnId>.q`), as history keeps it', () => {
+    for (const ok of ['u', 'q', '0', '3', '999999']) expect(ChatEventSchema.safeParse(part(`${turnId}.${ok}`)).success, ok).toBe(true)
+    for (const bad of ['', 'x', 'Q', 'qq', '01', '1000000', 's1']) expect(ChatEventSchema.safeParse(part(`${turnId}.${bad}`)).success, bad).toBe(false)
+  })
+})
+
 describe('a send (failure 4)', () => {
   const base = { clientTurnKey: 'key-0001', model: 'sonnet' }
   it('takes a text up to 198,000 characters and refuses one more', () => {

@@ -106,6 +106,8 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     const s = started(await start(w, id))
     expect(codeOf(await complete(w, id, await authorize(fx, s.authorizeUrl)))).toBe('client_fault')
     expect(raw(w, id).client).toEqual(before)
+    // The connection keeps that refusal as itself, so the Tools list gives the same reason the connect dialog did.
+    expect(raw(w, id)).toMatchObject({ token: null, lastError: { code: 'client_fault' } })
   })
 })
 

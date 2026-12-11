@@ -67,7 +67,10 @@ export function settledHere(id: string): void {
   publish()
 }
 
-/** Skip: the composer stops asking it; it still waits on Approvals. */
+/** Skipped in this tab: the thread draws its card again, so it can still be answered there (ChatQuestion.tsx). */
+export const isSkipped = (id: string): boolean => skipped.has(id)
+
+/** Skip: the composer stops asking it; it still waits on Approvals, and the thread draws its card. */
 export function skip(id: string): void {
   skipped.add(id)
   publish()
