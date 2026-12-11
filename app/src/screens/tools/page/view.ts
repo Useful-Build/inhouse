@@ -86,21 +86,26 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
   return null
 }
 
-/** What the page says while the connection is being set up. Null when a notice speaks instead. */
-export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, name: string): { title: string; text: string } | null {
+/**
+ * What the page says while the connection is being set up. Null when a notice speaks instead. `slim`: an Admin's connect
+ * left before its sign-in, said in one line with a way to sign in, not a card. `first`: its tools are read and none was
+ * ever confirmed, so finishing takes the defaults; a re-review (or a list not read yet) promises no levels.
+ */
+export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, name: string, first: boolean): { title: string; text: string; slim?: true } | null {
   const s = STATE[c.state]
   const why = failedWhy(c)
   if (s.review) {
     return who === 'admin'
-      ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your Inhouse agent reads nothing until you do.` }
-      : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin has checked what each tool does.` }
+      ? { title: `${name} is signed in`, text: `Your Inhouse agent reads nothing until you finish connecting.${first ? ' Its reads are then allowed, and its changes ask first.' : ''}` }
+      : { title: 'An admin finishes connecting it next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin finishes connecting it.` }
   }
   if (s.first && why !== null) {
     return { title: `${name} didn't connect`, text: who === 'admin' ? `${why} Continue connecting to try again.` : `${why} An admin can try again.` }
   }
+  if (s.first && who === 'admin' && s.waits === 'signin') return { title: 'Sign-in not finished.', text: `${name} connects as soon as someone signs in.`, slim: true }
   if (s.first) {
     return who === 'admin'
-      ? { title: `Finish connecting ${name}`, text: s.waits === 'key' ? 'It waits for its API key.' : 'It waits for a sign-in.' }
+      ? { title: `Finish connecting ${name}`, text: 'It waits for its API key.' }
       : { title: 'An admin is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do." }
   }
   return null

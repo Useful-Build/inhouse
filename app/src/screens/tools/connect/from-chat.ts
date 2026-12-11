@@ -88,7 +88,7 @@ export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], 
   elsewhere: name => `A tool named ${name} is already set up another way. Open it from Tools.`,
   notLive: () => "The tools were saved, but the connection isn't live yet. Open it from Tools in a moment.",
   unfinished: () => "The sign-in didn't finish. Press Connect to sign in again.",
-  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them on its connect page.`,
+  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them in Tools.`,
   moved: name => `${name} can't be connected in one click right now. Connect it from Tools.`,
 }
 
