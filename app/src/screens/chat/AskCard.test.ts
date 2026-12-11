@@ -61,10 +61,8 @@ vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++
 // The chat's fold store keys by the demo's scenario, which this test's store doesn't have; the part's word to it is checked below.
 vi.mock('./card-fold', () => ({ noteAction: fake.noted }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
-
 const { AskCard, AskPart } = await import('./AskCard')
 const { settleDelayMs } = await import('./ask-card')
-
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
