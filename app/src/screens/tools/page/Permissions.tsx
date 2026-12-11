@@ -166,8 +166,7 @@ export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes:
   const asked = writes.length === 1 ? `Always allow ${writes[0]!.row.title}` : `Always allow ${writes.length} tools`
   return (
     <Confirm label={asked} title={`${asked}?`} action="Always allow" onCancel={onCancel} onConfirm={onConfirm}>
-      Your Inhouse agent uses {writes.length === 1 ? 'it' : 'them'} in {name} without asking first. Each use waits 10 seconds so it can be
-      undone, and after 10 uses in one reply, or 100 in a day, it asks again.
+      Your Inhouse agent uses {writes.length === 1 ? 'it' : 'them'} in {name} without asking first. Each use goes out at once, and after 10 uses in one reply, or 100 in a day, it asks again.
     </Confirm>
   )
 }

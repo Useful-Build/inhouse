@@ -152,7 +152,7 @@ describe('after a change', () => {
   })
   test('the toasts say what holds, name each tool that didn\'t change, with no Oxford comma and no dashes', () => {
     expect(savedToast(changes)).toBe("3 tools are blocked. Your Inhouse agent won't use them.")
-    expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Note is always allowed. Your Inhouse agent uses it without asking, and each use waits 10 seconds so it can be undone.')
+    expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Note is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.')
     expect(savedToast(bulkChanges(permissionGroups([tool('s', { title: 'Search', mode: 'off' })], 'live').read, 'allow'))).toBe('Search is always allowed. Your Inhouse agent uses it without asking.')
     expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note needs approval. Your Inhouse agent asks before each use.')
     expect(unchangedToast(changes.slice(0, 1))).toBe("Note didn't change. The page shows how it's set now.")

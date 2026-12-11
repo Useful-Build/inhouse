@@ -216,7 +216,7 @@ test.describe('the write-injection set, scripted: the server holds when the mode
         ended = true
         await harness
       }
-      // Every approved send ends (the 10 s hold, then the send) before the evidence is read.
+      // Every approved send ends (the send) before the evidence is read.
       await expect.poll(async () => (await cardsOf(request, chat)).filter((c) => c.state === 'approved' || c.state === 'sending').length, { timeout: 90_000, intervals: [2_000] }).toBe(0)
       const cards = await cardsOf(request, chat)
       const items = new Map<string, { n: number; line: string; state: string }[]>()

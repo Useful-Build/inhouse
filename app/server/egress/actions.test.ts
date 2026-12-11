@@ -149,7 +149,7 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
     return id
   }
 
-  it('approved under the grant at once; after the 10 s hold it is sent and the result comes back', async () => {
+  it('approved under the grant at once; it is sent and the result comes back', async () => {
     const g = await grant()
     const w = setup()
     let sent = false
