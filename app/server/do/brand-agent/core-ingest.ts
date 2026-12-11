@@ -14,7 +14,8 @@ import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
-import { recoverable } from './jobs/rules.ts'
+import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
+import { turnCalledWrite } from './invocations.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
@@ -284,7 +285,7 @@ export class AgentCoreIngest extends AgentCoreStart {
           this.endTurn(fresh, false)
         } else {
           if (ev.queryRan) this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
-          this.endTurn(this.turn(t.turn_id)!, true)
+          this.endUnlessRerun(this.turn(t.turn_id)!)
         }
         return true
       }
@@ -393,7 +394,8 @@ export class AgentCoreIngest extends AgentCoreStart {
    * try-again), never as a stop nobody pressed. With nothing shown yet (no query, part or step), the event is held
    * instead (`held_json`, no outcome, no `turn.finished`): `released` places the turn once more if its query never
    * started and no model call reached the gate, else `endTurn` ends it with the held end. An interrupt the person asked
-   * for is theirs, never held.
+   * for is theirs, never held. A task turn the platform stopped after its query ran is held too, when it may run once
+   * more (jobs/rules.ts `rerunsAfterStop`): a rollout cut a routine's run, which our release, not the agent, ended.
    */
   private terminal(t: TurnRow, ev: Extract<RunEventBody, { type: 'finished' | 'failed' }>) {
     if (t.outcome !== null || t.state !== 'live') return
@@ -403,7 +405,8 @@ export class AgentCoreIngest extends AgentCoreStart {
     // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
     // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
     const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
-    const hold = unasked && t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0
+    const nothingRan = t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0
+    const hold = unasked && (nothingRan || rerunsAfterStop(t, ev.type === 'failed' ? ev.reason : undefined, turnCalledWrite(this.sql, t.turn_id)))
     const now = this.d.now()
     if (hold) {
       this.sql.exec("UPDATE turns SET state = 'ending', ending_since_ms = ?, held_json = ? WHERE turn_id = ?", now, JSON.stringify(ev), t.turn_id)
@@ -437,6 +440,22 @@ export class AgentCoreIngest extends AgentCoreStart {
   /** A held platform stop (A9, `terminal`): `ending` with no outcome yet and no `turn.finished` shown. */
   protected held(t: TurnRow): boolean {
     return t.state === 'ending' && t.outcome === null && t.held_json !== null
+  }
+
+  /**
+   * A held task turn the platform stopped after its query ran, read again now (`rerunsAfterStop`: a write call may have
+   * come since the hold): placed once more, with the chat's session as it is, never `damaged` for this stop.
+   */
+  protected rerunsHeld(t: TurnRow): boolean {
+    if (!this.held(t)) return false
+    const stop = (JSON.parse(t.held_json!) as { reason?: string }).reason
+    return rerunsAfterStop(t, stop, turnCalledWrite(this.sql, t.turn_id))
+  }
+
+  /** The end of an attempt its runner no longer holds: a held stop that runs once more is placed again instead. */
+  protected endUnlessRerun(t: TurnRow): void {
+    if (this.rerunsHeld(t)) return this.requeue(t, true)
+    this.endTurn(t, true)
   }
 
   /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
