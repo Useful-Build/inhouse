@@ -109,7 +109,7 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             end, questions, unknown names, the lease), server/routines/end.test.ts (a slot's end notifies only after it
             commits), src/agent/http/stream/socket.test.ts and src/agent/http/socket-client.test.ts (kept open, notices
             read the named lists, run.started, the 30 s catch-up, a reopen catches up),
-            src/screens/chat/ChatQuestion.test.ts (a question answered elsewhere stops offering its options),
+            src/screens/chat/ChatQuestion.test.ts and ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
             src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),

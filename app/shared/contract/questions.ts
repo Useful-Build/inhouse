@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
+import { QUESTION_ANSWER_MAX_CHARS, cleanOwnWords } from '../question-answers.ts'
 
 /** A question's id: `q_` + 128 random bits (the deferred question's id shape). */
 export const QuestionIdSchema = z.string().regex(/^q_[A-Za-z0-9_-]{22}$/)
@@ -40,8 +41,8 @@ export const QuestionSchema = z.object({
   chatId: ChatIdSchema.nullable(),
   askedAt: InstantSchema,
   expiresAt: InstantSchema,
-  /** The option chosen, once answered. */
-  answer: z.string().nullable(),
+  /** Once answered: the option chosen, or the person's own words (`inOwnWords`, shared/question-answers.ts). */
+  answer: z.string().max(QUESTION_ANSWER_MAX_CHARS).nullable(),
   answeredBy: MemberIdSchema.nullable(),
   answeredAt: InstantSchema.nullable(),
   /** Set on a connect card only: what it proposes. Its options are Connect and Not now. */
@@ -53,5 +54,13 @@ export type Question = z.infer<typeof QuestionSchema>
 export const QuestionsListSchema = z.object({ items: z.array(QuestionSchema) })
 export type QuestionsList = z.infer<typeof QuestionsListSchema>
 
-/** `answerQuestion(id, choice)`: `choice` is one of the question's options, exactly. */
-export const AnswerQuestionInputSchema = z.object({ choice: z.string().min(1).max(QUESTION_OPTION_MAX_CHARS) }).strict()
+/**
+ * `answerQuestion(id, answer)`: `choice` is one of the question's options, exactly; `text` is the person's own words
+ * (not on a connect card), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
+ */
+export const AnswerQuestionInputSchema = z.union([
+  z.object({ choice: z.string().min(1).max(QUESTION_OPTION_MAX_CHARS) }).strict(),
+  z.object({ text: z.string().refine(cleanOwnWords, { message: 'Empty, too long, or with hidden characters or spaces at either end' }) }).strict(),
+])
+export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInputSchema>
+

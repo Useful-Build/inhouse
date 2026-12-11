@@ -108,7 +108,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           ))}
         </div>
       )}
-      {outcome && <p className="m-0 mt-3 text-sm font-strong text-foreground-2 wrap-anywhere">{outcome}</p>}
+      {outcome && <p className="m-0 mt-3 text-sm font-strong text-foreground-2 whitespace-pre-line wrap-anywhere">{outcome}</p>}
       {error && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-destructive-text">
           <span className="min-w-0 flex-1">{error.text}</span>

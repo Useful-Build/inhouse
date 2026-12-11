@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+// The composer as the agent's waiting question. Ways it could fail, written first:
+//  - it asks another chat's question, a connect card (answered in the thread), or one already skipped;
+//  - a key typed in the field is taken (own words that start with a digit eaten); ArrowUp from an empty field doesn't
+//    reach the rows; in the rows a digit, an arrow or Enter does nothing or picks another option than the one it names,
+//    or Escape or a typed character doesn't go back to the field (the character lost);
+//  - an answer or Skip leaves focus on nothing (the panel's button gone); a screen reader isn't told what is asked;
+//  - own words over the cap fail as a broken request instead of saying they're too long;
+//  - the person's own words are sent unclean (hidden characters, spaces at the ends) or as an option, or the field keeps
+//    them after they were sent;
+//  - answered here, elsewhere (another tab, Approvals) or by someone else, it stays in the composer;
+//  - an answer the chat couldn't take can't be sent again; a refused one doesn't say how the question ended;
+//  - Skip leaves it in the composer, or answers it.
+import { createElement, useRef, useState } from 'react'
+import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Question } from '../../agent/types'
+import { AgentError } from '../../agent/types'
+import type { QuestionControl } from './ComposerQuestion'
+
+const fake = vi.hoisted(() => ({
+  questions: vi.fn(), answerQuestion: vi.fn(), followed: 0, toasts: [] as string[], patches: [] as unknown[],
+  updated: new Set<() => void>(), approvals: new Set<() => void>(),
+}))
+vi.mock('../../agent', () => ({
+  agent: {
+    questions: fake.questions, answerQuestion: fake.answerQuestion,
+    onQuestionUpdated: (l: () => void) => { fake.updated.add(l); return () => { fake.updated.delete(l) } },
+    onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
+    onLink: () => () => undefined, subscribe: () => () => undefined, listNotifications: () => [],
+    me: () => ({ memberId: 'm_Owner' }),
+  },
+}))
+vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
+vi.mock('../../state/store', () => {
+  const ui = {
+    showToast: (t: string) => { fake.toasts.push(t); return 1 },
+    followActiveRuns: () => { fake.followed++ },
+    patch: (p: unknown) => { fake.patches.push(p) },
+  }
+  return { useUi: Object.assign((pick: (s: typeof ui) => unknown) => pick(ui), { getState: () => ui }) }
+})
+const { ComposerQuestion } = await import('./ComposerQuestion')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const CHAT = 'c_EEEEEEEEEEEEEEEEEEEEEE'
+const OPTIONS = ['All 450 customers', 'Only those who ordered in the last 90 days', 'Only those with 3 or more orders']
+const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+// Each test asks its own question: a skip or an answer lasts for the tab's life.
+let n = 0
+const question = (o: Partial<Question> = {}): Question => ({
+  id: `q_${String(++n).padStart(22, 'Q')}`, state: 'open', question: 'Should the VIP tag go on all 450 customers, or only some of them?', options: OPTIONS,
+  chatId: CHAT, askedAt: instant(1000), expiresAt: instant(9000), answer: null, answeredBy: null, answeredAt: null, ...o,
+})
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+let asking: (string | null)[]
+let typed: (string | undefined)[]
+beforeEach(() => {
+  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []
+  asking = []; typed = []
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
+const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
+
+/** The composer's field and Send, wired as Composer.tsx wires them. */
+function Harness({ chatId, initial }: { chatId: string; initial: string }) {
+  const control = useRef<QuestionControl | null>(null)
+  const [draft, setDraft] = useState(initial)
+  const toField = (t?: string) => {
+    typed.push(t)
+    if (t !== undefined) setDraft(d => d + t)
+    host.querySelector('textarea')!.focus()
+  }
+  return createElement('div', null,
+    createElement(ComposerQuestion, { chatId, draft, control, onAsking: (a: string | null) => { asking.push(a) }, toField }),
+    createElement('textarea', {
+      value: draft, onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setDraft(e.target.value),
+      onKeyDown: (e: KeyEvent<HTMLTextAreaElement>) => { control.current?.key(e) },
+    }),
+    createElement('button', { type: 'button', 'data-send': '', onClick: () => control.current?.send(draft) }, 'Send'))
+}
+const show = async (list: Question[], o: { chatId?: string; draft?: string } = {}) => {
+  fake.questions.mockResolvedValue(list)
+  await act(async () => root.render(createElement(Harness, { chatId: o.chatId ?? CHAT, initial: o.draft ?? '' })))
+  await flush()
+}
+const panel = () => host.querySelector('[data-composer-question]')
+/** A key pressed where focus is (the field when nothing in the panel has it). True when something took it. */
+const key = async (k: string) => {
+  const at = document.activeElement !== null && document.activeElement !== document.body ? document.activeElement : host.querySelector('textarea')!
+  let taken = false
+  await act(async () => { taken = !at.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
+  await flush()
+  return taken
+}
+const field = () => host.querySelector('textarea')!
+const rows = () => [...panel()!.querySelectorAll<HTMLButtonElement>('[aria-keyshortcuts]')]
+const said = (q: Question) => `Your Inhouse agent asks: ${q.question}. ${q.options.length} options.`
+const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click() }); await flush() }
+const button = (name: string) => [...host.querySelectorAll('button')].find(b => b.textContent === name)!
+
+describe('ComposerQuestion', () => {
+  test("asks this chat's open question: its header, its words and its options as numbered rows, the last one ArrowUp's", async () => {
+    const q = question()
+    await show([question({ chatId: 'c_OtherChatAAAAAAAAAAAAA' }), q])
+    expect(panel()?.getAttribute('data-composer-question')).toBe(q.id)
+    expect(panel()?.textContent).toContain('Your Inhouse agent asks')
+    expect(panel()?.textContent).toContain(q.question)
+    expect(rows().map(r => r.getAttribute('aria-keyshortcuts'))).toEqual(['1', '2', '3'])
+    expect(rows().map(r => r.hasAttribute('data-highlighted'))).toEqual([false, false, false])
+    expect(rows().map(r => r.textContent?.endsWith('↑'))).toEqual([false, false, true])
+    // What the composer's live region says while it's asked.
+    expect(asking.at(-1)).toBe(said(q))
+  })
+
+  test("another chat's question and a connect card are not asked here", async () => {
+    await show([question({ chatId: 'c_OtherChatAAAAAAAAAAAAA' }), question({ options: ['Connect', 'Not now'], connect: { kind: 'catalog', catalogKey: 'klaviyo' } })])
+    expect(panel()).toBeNull()
+    expect(asking.at(-1) ?? null).toBeNull()
+  })
+
+  test('in the rows, a digit picks its option; the answer has the thread follow the resumed run, the composer go back to normal and focus the field', async () => {
+    const q = question()
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: OPTIONS[1] })
+    await show([q])
+    expect(await key('ArrowUp')).toBe(true)
+    expect(document.activeElement).toBe(rows()[2])
+    expect(await key('2')).toBe(true)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, OPTIONS[1])
+    expect(fake.followed).toBe(1)
+    expect(fake.toasts).toEqual(['Answer sent. Your Inhouse agent carries on.'])
+    expect(panel()).toBeNull()
+    expect(asking.at(-1)).toBeNull()
+    expect(document.activeElement).toBe(field())
+    // An option leaves the field alone.
+    expect(fake.patches).toEqual([])
+  })
+
+  test('every key in the field is text: a digit, an arrow down and Enter pick nothing, so own words can start with a digit', async () => {
+    const q = question()
+    await show([q])
+    for (const k of ['1', '2', 'ArrowDown', 'Enter']) expect(await key(k), k).toBe(false)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(rows()[0])
+  })
+
+  test('ArrowUp from an empty field moves into the rows; there the arrows move, Enter picks, and down from the last is the field', async () => {
+    const q = question()
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: OPTIONS[1] })
+    await show([q])
+    await key('ArrowUp')
+    expect(rows().map(r => r.hasAttribute('data-highlighted'))).toEqual([false, false, true])
+    expect(rows()[2]!.textContent?.endsWith('Enter')).toBe(true)
+    await key('ArrowDown')
+    expect(document.activeElement).toBe(field())
+    expect(typed).toEqual([undefined])
+    await key('ArrowUp')
+    expect(document.activeElement).toBe(rows()[2])
+    await key('ArrowUp'); await key('ArrowUp'); await key('ArrowUp')
+    expect(document.activeElement).toBe(rows()[0])
+    await key('ArrowDown')
+    expect(document.activeElement).toBe(rows()[1])
+    expect(await key('Enter')).toBe(true)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, OPTIONS[1])
+  })
+
+  test('in the rows, Escape goes back to the field, and a typed character goes there with it (a digit past the options too)', async () => {
+    const q = question()
+    await show([q])
+    await key('ArrowUp')
+    expect(await key('Escape')).toBe(true)
+    expect(document.activeElement).toBe(field())
+    await key('ArrowUp')
+    expect(await key('O')).toBe(true)
+    expect(document.activeElement).toBe(field())
+    expect(field().value).toBe('O')
+    rows()[0]!.focus()
+    expect(await key('4')).toBe(true)
+    expect(field().value).toBe('O4')
+    expect(typed).toEqual([undefined, 'O', '4'])
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+  })
+
+  test('with words in the field, ArrowUp is the field\'s', async () => {
+    await show([question()], { draft: 'Only' })
+    expect(await key('ArrowUp')).toBe(false)
+    expect(document.activeElement).not.toBe(rows()[2])
+  })
+
+  test("with words in the field, digits, arrows and Enter are the field's; Send sends them clean, as the person's own words", async () => {
+    const q = question()
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Only the 3 with most orders' })
+    await show([q], { draft: '  Only the 3\u200B with most orders \u202E' })
+    for (const k of ['1', 'ArrowDown', 'Enter']) expect(await key(k), k).toBe(false)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    await click(host.querySelector('[data-send]')!)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { text: 'Only the 3 with most orders' })
+    expect(fake.patches).toEqual([{ chatDraft: '' }])
+    expect(panel()).toBeNull()
+  })
+
+  test('own words over the cap say so and send nothing', async () => {
+    const q = question()
+    await show([q], { draft: 'x'.repeat(1001) })
+    await click(host.querySelector('[data-send]')!)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Your answer is too long: 1000 characters at most.')
+    expect(button('Try again')).toBeUndefined()
+    expect(panel()).not.toBeNull()
+  })
+
+  test('a click on an option answers it, once however fast the presses, and focus goes to the field', async () => {
+    const q = question()
+    let land: (v: Question) => void = () => undefined
+    fake.answerQuestion.mockReturnValue(new Promise<Question>(r => { land = r }))
+    await show([q])
+    const row = [...panel()!.querySelectorAll('button')].find(b => b.textContent?.includes(OPTIONS[0]!))!
+    row.focus()
+    await click(row)
+    await key('2')
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
+    await act(async () => { land({ ...q, state: 'answered', answer: OPTIONS[0]! }) })
+    await flush()
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(field())
+  })
+
+  test('Skip returns the composer to normal and answers nothing; the question stays open for Approvals', async () => {
+    const q = question()
+    await show([q])
+    button('Skip').focus()
+    await click(button('Skip'))
+    expect(panel()).toBeNull()
+    expect(asking.at(-1)).toBeNull()
+    expect(document.activeElement).toBe(field())
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    // Read again (the bell, another tab): still skipped.
+    await act(async () => { fake.approvals.forEach(l => l()) })
+    await flush()
+    expect(panel()).toBeNull()
+  })
+
+  test('answered in another tab or on Approvals: the composer goes back to normal as soon as the list says so', async () => {
+    const q = question()
+    await show([q])
+    expect(panel()).not.toBeNull()
+    fake.questions.mockResolvedValue([])
+    await act(async () => { fake.updated.forEach(l => l()) })
+    await flush()
+    expect(panel()).toBeNull()
+  })
+
+  test('someone answered first: the composer lets go of it and says how it ended, keeping the words typed', async () => {
+    const q = question()
+    const now = { ...q, state: 'answered' as const, answer: OPTIONS[0]!, answeredBy: 'm_Other', answeredAt: instant(2000) }
+    fake.answerQuestion.mockRejectedValue(new AgentError('conflict', 'Changed', { current: now as unknown as Record<string, unknown> }))
+    await show([q], { draft: 'Only the big ones' })
+    await click(host.querySelector('[data-send]')!)
+    expect(fake.toasts).toEqual([`Someone answered first: ${OPTIONS[0]}`])
+    expect(fake.patches).toEqual([])
+    expect(panel()).toBeNull()
+  })
+
+  test("kept but the chat couldn't be reached: it says so, and Try again sends the same answer", async () => {
+    const q = question()
+    fake.answerQuestion.mockRejectedValueOnce(new AgentError('unavailable', 'Down')).mockResolvedValueOnce({ ...q, state: 'answered', answer: 'Hold them' })
+    await show([q], { draft: 'Hold them' })
+    await click(host.querySelector('[data-send]')!)
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your answer is saved, but the task couldn't be reached.")
+    await click(button('Try again'))
+    expect(fake.answerQuestion).toHaveBeenNthCalledWith(2, q.id, { text: 'Hold them' })
+    expect(panel()).toBeNull()
+  })
+})
