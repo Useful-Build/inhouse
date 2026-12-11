@@ -11,14 +11,11 @@ import { agent, demo } from '../agent'
 import { AgentError } from '../agent/types'
 import type { ChatMessage } from '../agent/types'
 import { chatSource, eachFileOnce } from '../screens/chat/notes'
+import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
 import { logFailure, newestPageInto } from './store-helpers'
 import { openChatKey, own, without } from './store-types'
 import type { GetUi, SetUi, UiActions } from './store-types'
-
-/** The markdown renderer's chunk, loading now. Its way in (markdown/index.tsx) is itself loaded here, not imported: it runs
- *  an idle prefetch as it loads, so a static import would put it and that prefetch in Today's first load. */
-const preloadMarkdown = () => import('../screens/chat/markdown').then(m => m.preloadMarkdown())
 
 interface Deps {
   followRuns(list: readonly { runId: string; chatId: string }[]): Promise<void>
