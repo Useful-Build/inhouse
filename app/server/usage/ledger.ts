@@ -139,7 +139,8 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       const jobId = t.jobId === undefined ? null : id('job id', t.jobId)
       // route 29 only lets catalogue models through; a model with no ceiling could never extend, so refuse it loudly.
       if (TURN_CEILING_MICRO[t.model] === undefined) throw new Error(`usage: no per-turn ceiling for model ${t.model}`)
-      const month = monthOf(t.nowMs, await tzNow())
+      // A zone passed in is the stored value as the start read it: the same `zoneOf` as the ledger's own read.
+      const month = monthOf(t.nowMs, t.timeZone === undefined ? await tzNow() : zoneOf(t.timeZone))
       const s = stamp()
       const [, , , , turnResult, monthResult, jobResult] = await batch([
         // (1) The month row, its cap refreshed from settings in this transaction.

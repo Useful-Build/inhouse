@@ -1,5 +1,6 @@
 // What a run says of its own start for the timing record (`RunTiming`): why its chat's spare wasn't taken, which launch
-// fields differed, and, on the container's first run, how the container came up. Held beside the run, not in it.
+// fields differed when its chat's spare or kept process was refused for another launch, and, on the container's first
+// run, how the container came up. Held beside the run, not in it.
 import type { BootMarks, RunBoot, SpareWhy } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../protocol/local.ts'
 import type { KeptProcess, KeptTable, SpareProcess } from './kept.ts'
@@ -10,7 +11,8 @@ export type RunNotes = {
   /** The run's note (made on first ask). */
   of(run: object): RunNote
   /**
-   * `kept.take` for this run's start, writing into its note why a spare that was there wasn't taken, or, for a chat's
+   * `kept.take` for this run's start, writing into its note why a spare that was there wasn't taken (and the launch fields
+   * that differed, for a spare or a kept process refused for another launch), or, for a chat's
    * first run (no resume, no `expect`, a message) that found none, why there was none; and on the container's first
    * run, how it came up.
    */
@@ -42,7 +44,7 @@ export function createRunNotes(deps: {
     take(kept, run, config, protocol, keep, accept) {
       const note = of(run)
       const taken = kept.take(config, protocol, keep, accept, (why, differs) => {
-        note.spareWhy = why
+        if (why !== null) note.spareWhy = why
         if (differs !== undefined) note.launchDiffers = differs
       })
       if (taken === null && note.spareWhy === undefined && deps.sessionPrestart === true && !config.resume && config.expect === null && config.prompt !== '') {
