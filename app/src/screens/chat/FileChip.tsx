@@ -12,7 +12,6 @@ import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { AttachmentChip, Icon, IconButton } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
-import { startPanel } from './panel/early-read'
 
 const downloadFailedText = (name: string, e: unknown) =>
   e instanceof AgentError && e.code === NOT_FOUND ? `${name} isn't there any more.` : `Couldn't download ${name}. Try again.`
@@ -58,8 +57,16 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
     setBusy(what)
     try { await (what === 'preview' ? downloadSaved(fileId, pdfName(name), { preview: true }) : downloadSaved(fileId, name)) } finally { setBusy(null) }
   }
-  // The press that opens the panel starts its file's read and chunks (panel/early-read.ts); not again for the file it shows.
-  const warm = () => { if (!open) startPanel({ fileId, name, contentType, bytes, previewPages: deck?.previewPages }) }
+  // The press that opens the panel starts its file's read and chunks (panel/early-read.ts, loaded on the press: it stays
+  // out of Today's first load); not again for the file it shows.
+  const warm = () => {
+    if (open) return
+    import('./panel/early-read').then(
+      m => m.startPanel({ fileId, name, contentType, bytes, previewPages: deck?.previewPages }),
+      // The panel's view reads the file itself when this didn't start it, and fails loud there.
+      (e: unknown) => console.warn('Inhouse: could not start the side panel ahead of its file.', e),
+    )
+  }
   // A deck is a PowerPoint download, plus its PDF once the preview is ready.
   const isDeck = deck !== undefined && contentType === PPTX_TYPE
   const hasPdf = isDeck && (deck.previewPages ?? 0) > 0
