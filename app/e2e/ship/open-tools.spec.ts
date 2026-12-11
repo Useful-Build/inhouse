@@ -1,4 +1,4 @@
-// Ship spec for open tools (docs/plans/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
+// Ship spec for open tools (docs/history/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
 // connected tool's level on its Permissions tab (Always allow, Needs approval or Blocked) and its Members mark, the
 // connect dialog with Who uses it, and a routine the agent made, on from the start, that the person turns off in one
 // click. Real people on the TEST BUILD (`build=test`): the product Worker, the test hub, the recorded Shopify and the

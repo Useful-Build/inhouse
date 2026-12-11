@@ -4,7 +4,7 @@
 
 - Status: accepted, 2026-11-26 (Wasim approved the connect-any-tool plan and its W1 to W4)
 - Plan: [Connecting any tool](../history/2026-11-26-connect-any-tool.md), folded into the
-  [master plan](../plans/2026-11-24-master-plan.md) (D6, M4)
+  [master plan](../history/2026-11-24-master-plan.md) (D6, M4)
 - Extends: [P0 S4, "Why not self-hosted Executor"](p0-s4-connector-hub.md#why-not-self-hosted-executor)
 
 ## Context

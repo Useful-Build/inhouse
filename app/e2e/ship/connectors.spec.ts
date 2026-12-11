@@ -1,4 +1,4 @@
-// Ship spec for P5 Connectors (the plan's browser scenarios S1 to S7, docs/plans/2026-11-19-p5-connectors.md): connecting Slack, a
+// Ship spec for P5 Connectors (the plan's browser scenarios S1 to S7, docs/history/2026-11-19-p5-connectors.md): connecting Slack, a
 // question that needs Slack and Shopify, a question over the whole store answered by a code mode script, an alert that reaches
 // the bell and never Slack (Stage 1 M2-N: a listed channel's post follows the Slack post rule, and while the operation is off,
 // as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and an Admin's Tools page controls, as real people on the TEST BUILD with the hub, the fake

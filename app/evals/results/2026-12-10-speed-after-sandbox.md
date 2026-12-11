@@ -9,7 +9,7 @@ for those, and is measured after the house release with the same script as the b
 
 ## The question
 
-Did the Speed fleet (`fleet/speed`, plan `docs/plans/2026-12-10-speed/plan.md`) make each bench scenario faster than
+Did the Speed fleet (`fleet/speed`, plan `docs/history/2026-12-10-speed/plan.md`) make each bench scenario faster than
 the baseline in `2026-12-10-speed-baseline-sandbox.md`, and by how much?
 
 ## What ran

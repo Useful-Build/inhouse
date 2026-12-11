@@ -1,7 +1,7 @@
 # Speed baseline from house traces, 2026-12-10: a turn takes 16.2 s at p50, and about 7.8 s of a one-call turn is our own overhead
 
 Status: **done. Free, read-only. This is the server half of the Speed baseline.** The full baseline (browser side, per
-phase, per tool call) is package P1 of the [Speed plan](../../../docs/plans/2026-12-10-speed/plan.md).
+phase, per tool call) is package P1 of the [Speed plan](../../../docs/history/2026-12-10-speed/plan.md).
 
 ## Question
 

@@ -1,7 +1,7 @@
 # How this repo is built
 
-Inhouse is built by AI coding agents. A person sets the goal, approves plans and decisions, and watches a recording
-before anything big ships. Agents write the plans, the code, the tests and the reviews. This page explains how that
+Inhouse is built by AI coding agents. A person sets the goal, approves milestones and decisions, and watches a recording
+before anything big ships. Agents write the code, the tests and the reviews. This page explains how that
 works here, and what went wrong along the way.
 
 The pieces live in the repo, so you can check each claim against the files and the PR history.
@@ -15,9 +15,9 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 - **[VERIFY.md](../VERIFY.md)** says how to boot, seed, drive, test, and run live QA on the app.
 - **[DESIGN.md](../DESIGN.md)** defines the design bar, `ui-base` ownership, hard token rules, dark mode, and UI copy voice.
 - **[FEATURE_MAP.md](../FEATURE_MAP.md)** lists what each screen does, as a path, selector, expected result, and `Covered:` specs, with a `Gaps` section at the top. An agent changing a screen reads its entry and updates it in the same PR.
-- **The [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317)** lists the themes in order under Now, Next, Later and Done; each theme is its own issue labelled `theme`. When a plan's build lands, its PR closes the theme's issue, the Roadmap issue gets the tick with links to the plan and the merge PR, and the same PR updates `FEATURE_MAP.md`.
+- **The [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317)** lists the themes in order under Now, Next, Later and Done; each theme is its own issue labelled `theme`. When a milestone's build lands, its PR closes the theme's issue, the Roadmap issue gets the tick with links to the tracking issue and the merge PR, and the same PR updates `FEATURE_MAP.md`.
 - **[Issues labelled `backlog`](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog)** are the one list of open fixes, bugs and deferred review findings, each with an `area:` label. A finding a PR doesn't fix becomes an issue (what's wrong, where, and where it came from), never only a gitignored note; the PR that fixes it closes it. Keep hosts, account ids, run ids, emails and secrets out of issues: the repo is public.
-- **Plans** in [docs/plans/](plans/) are approved before big multi-phase work starts. Each one has decisions, ownership, and an acceptance checklist. Finished plans move to [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
+- **A milestone** is its issues, a GitHub milestone and one tracking issue that lists the waves and PRs. There are no plan files: Wasim approves the tracking issue and the build starts. Finished and superseded plans live in [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
 
 ## The change loop
 

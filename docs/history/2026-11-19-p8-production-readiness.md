@@ -2,7 +2,7 @@
 
 > **Status (2026-12-07):** P8a done in #388; P8b retired with the tiers (decision 0026). What's current: [docs/README.md](../README.md).
 
-> **Legacy (2026-11-24):** the Watch, Act and Run tiers are retired. The [2026-11-24 master plan](../plans/2026-11-24-master-plan.md) and [decision 0026](../decisions/0026-one-agent-replaces-watch-act-run.md) replace this plan's sequence; its designs stay as reference where the new plan names them.
+> **Legacy (2026-11-24):** the Watch, Act and Run tiers are retired. The [2026-11-24 master plan](../history/2026-11-24-master-plan.md) and [decision 0026](../decisions/0026-one-agent-replaces-watch-act-run.md) replace this plan's sequence; its designs stay as reference where the new plan names them.
 
 Status: re-cut on 2026-11-22 into P8a (Watch readiness, Part 1) and P8b (Part 2). Wasim decided the split; see
 [the master plan](../history/2026-11-22-master-plan.md), its "Line A (A9)" section and "The Watch soak". The first version was

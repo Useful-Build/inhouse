@@ -4,7 +4,7 @@
 //   node scripts/check-icons.mjs --write  regenerate src/ui/icon-manifest.ts from the names found in src and sample data
 //   node scripts/check-icons.mjs --font <file>   print the icon names a woff2 draws (to compare a download)
 // App-owned. The font in public/fonts/material-symbols-rounded.woff2 is a subset: Google Fonts serves it for the
-// manifest's names (see docs/plans/2026-11-19-production.md, PD8). A name outside it would draw as ligature text. A few
+// manifest's names (see docs/history/2026-11-19-production.md, PD8). A name outside it would draw as ligature text. A few
 // glyphs are drawn by the app instead (DRAWN_ICONS in src/components/ui/icon.tsx) and need no ligature.
 import fs from 'node:fs'
 import path from 'node:path'

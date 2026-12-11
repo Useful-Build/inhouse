@@ -4,7 +4,7 @@
 
 - Status: accepted, 2026-12-06 (Wasim, Parts 1 and 2 of the plan, locked the same day)
 - Amends: [0025](0025-slack-is-a-connected-tool.md), [0027](0027-learn-from-executor-dont-run-it.md) and [0030](0030-m6-lab-then-house-and-drop-proactive-mode.md) (their Inhouse team parts). Those records stay as history.
-- Plan: [One door, two roles](../plans/2026-12-06-one-door-two-roles.md) (sections 1, 2, 5 and 10)
+- Plan: [One door, two roles](../history/2026-12-06-one-door-two-roles.md) (sections 1, 2, 5 and 10)
 
 ## Context
 
