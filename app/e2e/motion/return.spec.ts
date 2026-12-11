@@ -5,12 +5,12 @@
 // It would fail if, on the way back:
 //  - the reader's row isn't within 2 px of where they left it in the first frame after the click;
 //  - any frame after the click shows none of the chat's rows (blank) or the thread's skeleton;
-//  - a row moves more than 2 px once the chat shows.
+//  - a row moves more than 2 px once the chat shows, or the layout shifts after it shows.
 // A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Answers the reader had opened (steps, Show more) coming back open: e2e/chat-return.spec.ts.
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import type { Page } from '@playwright/test'
-import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames, showsNewRows } from '../support/frames.js'
+import { firstFrameAfter, framesWhere, layoutShiftAfter, maxRowShift, sampleFrames, saveFrames, showsNewRows } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
 import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
 import type { MissedToday } from './budget.js'
@@ -25,8 +25,11 @@ export const MISSED_TODAY = {
   noBlankFrames: null,
   noSkeletonFrames: null,
   rowsHold: null,
+  noShiftAfterRows: null,
 } satisfies MissedToday
 const ROW_PX = 2
+/** The most layout shift (the browser's score) after the chat shows: as the reload budget. */
+const MAX_SHIFT = 0.02
 const TURNS = 20
 const LONG = 'long-thread'
 /** How far the reader scrolls up before leaving: well away from the last question. */
@@ -91,12 +94,13 @@ for (const [where, name, leave] of AWAY) {
     const skeleton = framesWhere(after, f => f.threadSkeleton).length
     const firstRows = after.findIndex(f => showsNewRows(f, left))
     const shift = firstRows === -1 ? null : maxRowShift(run.frames, i0 + firstRows)
+    const layout = firstRows === -1 ? null : layoutShiftAfter(run, run.frames[i0 + firstRows]!.t)
     const readerMoved = first.anchor === null ? null : Math.abs(first.anchor - reader.top)
     const m = await page.evaluate(MARKS_JS)
     const measured = {
       reader_top_px: px(reader.top), first_frame_reader_top_px: first.anchor === null ? null : px(first.anchor), reader_moved_px: readerMoved === null ? null : px(readerMoved),
       frames_after_click: after.length, blank_frames: blank, skeleton_frames: skeleton,
-      row_shift_px: shift ? px(shift.px) : null, row_shift_frame: shift?.frame ?? null,
+      row_shift_px: shift ? px(shift.px) : null, row_shift_frame: shift?.frame ?? null, layout_shift: layout === null ? null : Math.round(layout * 1000) / 1000,
       open_to_painted_ms: ms(m['chat-painted'] !== undefined ? m['chat-painted'] - m['chat-open']! : undefined),
       open_to_settled_ms: ms(m['chat-settled'] !== undefined ? m['chat-settled'] - m['chat-open']! : undefined),
     }
@@ -108,6 +112,7 @@ for (const [where, name, leave] of AWAY) {
       readerMoved === null ? 'the reader\'s row isn\'t drawn in the first frame' : `${px(readerMoved)} px from where they left it`)
     budget('blank frames after the click', MISSED_TODAY.noBlankFrames, blank, 0, `${blank} blank frames`)
     budget('skeleton frames after the click', MISSED_TODAY.noSkeletonFrames, skeleton, 0, `${skeleton} skeleton frames`)
+    budget('layout shift after the chat shows', MISSED_TODAY.noShiftAfterRows, layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
     budget('px any row moves once it shows', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
   })
 }

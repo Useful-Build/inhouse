@@ -1220,20 +1220,26 @@ Chat: speed marks and the speed bench
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
 
-Chat: frame checks for switching, opening, reloading and coming back
+Chat: frame checks for switching, opening, reloading, coming back and sending
   Path:     the sidebar to another chat (read ahead, or seen in this tab); the sidebar to a cold chat; a reload of a
-            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again
+            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again; a message
+            sent, its answer written and the turn ended, or stopped while its words come
   Selector: no screen of its own; the frame sampler (`e2e/support/frames.ts`) reads `[data-app-loading]` and
             `[data-page-loading]` (the shell loading), `[data-new-task]` (the hero), `[data-chat-loading]` (the thread's
-            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`) in every frame
+            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`, each one's top and height) in every frame
   Expected: nothing a person sees changes; the checks hold the Smooth UI budgets. A switch shows the new chat's rows in the
             first frame after the click, never a blank or skeleton frame, and no row moves more than 2 px. A cold chat shows
             its skeleton in the first frame, swaps once to rows, and no row moves after. A reload's states only move
             forward (blank, shell, skeleton, rows), with no hero or raw markdown frame and a layout shift of at most 0.02
             after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. Row
-            places are read from the window, so the whole thread moving counts. A budget a flow misses today has today's
-            worst value as its ceiling (each spec's `MISSED_TODAY`) until the item that fixes it sets the budget back
-  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
+            places are read from the window, so the whole thread moving counts. After the rows show (a switch, coming back,
+            a cold chat) no row grows more than 2 px and the layout shifts at most 0.02; the cold chat's newest rows are an
+            action's card, a diagram and a turn with no steps summary, the rows most often drawn late. A send keeps the new
+            question within 2 px while its answer is written under it; once the turn ends, or ends after Stop, no row moves
+            or grows more than 2 px and the layout shifts at most 0.02 (its card, steps row and Sources are there from that
+            frame). A budget a flow misses today has today's worst value as its ceiling (each spec's `MISSED_TODAY`) until
+            the item that fixes it sets the budget back
+  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
 

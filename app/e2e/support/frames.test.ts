@@ -1,7 +1,7 @@
 // The frame sampler's checks (frames.ts) on hand-made frames: what each one counts, so a motion scenario's budget reads
 // as written.
 import { describe, expect, it } from 'vitest'
-import { firstFrameAfter, firstRowsFrame, fps, framesWhere, layoutShiftAfter, maxRowShift, showsNewRows, stateOf, stateRuns, statesForward } from './frames.ts'
+import { firstFrameAfter, firstRowsFrame, fps, framesWhere, layoutShiftAfter, maxRowGrowth, maxRowShift, showsNewRows, stateOf, stateRuns, statesForward } from './frames.ts'
 import type { FrameSample } from './frames.ts'
 
 const frame = (t: number, over: Partial<FrameSample> = {}): FrameSample => ({
@@ -92,5 +92,19 @@ describe('layoutShiftAfter and fps', () => {
   it('counts frames a second', () => {
     expect(fps(Array.from({ length: 61 }, (_, i) => frame(i * (1000 / 60))))).toBeCloseTo(60)
     expect(fps([frame(0)])).toBe(0)
+  })
+})
+
+describe('maxRowGrowth', () => {
+  const grown = (t: number, heights: Record<string, number>) => frame(t, { tops: Object.fromEntries(Object.keys(heights).map(k => [k, 0])), heights })
+  it('is the most a row grew or shrank from its first height, from `from` on; a row first seen later starts there', () => {
+    const fs = [grown(0, { a: 100 }), grown(16, { a: 100, b: 40 }), grown(32, { a: 134, b: 40 }), grown(48, { a: 134, b: 38 })]
+    expect(maxRowGrowth(fs, 0)).toEqual({ px: 34, id: 'a', frame: 2 })
+    // From frame 2 on, a starts at 134: only b moved.
+    expect(maxRowGrowth(fs, 2)).toEqual({ px: 2, id: 'b', frame: 3 })
+    expect(maxRowGrowth(fs, 0, id => id === 'b')).toEqual({ px: 2, id: 'b', frame: 3 })
+  })
+  it('is nothing for frames without heights', () => {
+    expect(maxRowGrowth([rows(0, { a: 0 }), rows(16, { a: 5 })], 0)).toEqual({ px: 0, id: null, frame: -1 })
   })
 })
