@@ -5,13 +5,21 @@ import { useRef } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ThreadScroller, ThreadViewport } from '../../ui/agent/thread'
 
-/** The skeleton blocks, with a hidden status line a screen reader hears once. Goes in the thread's column. */
+/**
+ * The skeleton blocks, with a hidden status line a screen reader hears once. Goes in the thread's column. The thread's own
+ * rhythm, so the swap to rows moves little: a question, its answer's steps line, three lines of text.
+ */
 export function ThreadLoading() {
   return (
-    <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
+    <div role="status" data-chat-loading className="mt-4 flex flex-col">
       <span className="sr-only">Loading this task</span>
       <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-      <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
+      <Skeleton aria-hidden="true" className="mt-5.5 h-4 w-28 animate-none rounded-md" />
+      <div aria-hidden="true" className="mt-3.5 flex flex-col gap-2.5 rounded-3xl bg-card px-5 py-4">
+        <Skeleton className="h-4 w-full animate-none rounded-md" />
+        <Skeleton className="h-4 w-11/12 animate-none rounded-md" />
+        <Skeleton className="h-4 w-3/5 animate-none rounded-md" />
+      </div>
     </div>
   )
 }

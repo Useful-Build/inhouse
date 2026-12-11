@@ -425,14 +425,19 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             page's "nothing here" words show only when its own list is read and empty; a failed read says so with Retry,
             and Retry reads it again; the bell shows two quiet skeleton rows ("Loading notifications" to a screen
             reader) while its list is read; the composer shows no "No model yet" while models are read and none is known
-            (Send waits; models already known, as in the demo's Loading scenario, send as usual); a stored chat shows a
-            quiet loading state until its history is in, and "Couldn't load this chat" when nothing could be read; a
-            routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
+            (Send waits; models already known, as in the demo's Loading scenario, send as usual); a stored chat, and a
+            chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a
+            question, a steps line, three lines of text) from the first frame after the open until its history is in,
+            never the new-task screen, and "Couldn't load this task. Try again" when nothing could be read; a link to a
+            chat the server doesn't have, or that was deleted since, keeps that loading state while the app says
+            "That task isn't available" and moves on to the newest chat (its rows never show); a chat Recent tasks
+            still lists whose read finds it gone shows "Couldn't load this task. Try again"; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
             failed read offers Retry (not kept for good); an answer's steps are read when its row comes near the view;
             Activity's empty words show only when neither its action rows nor its lines show anything
   Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
             e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
-            send in the Loading scenario)
+            send in the Loading scenario); a gone or deleted chat: src/state/chat-known.test.ts, src/state/chat-open.test.ts,
+            e2e/real/start-errors.spec.ts
 
 Chat: near and at the spending cap (S-45)
   Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
@@ -1124,8 +1129,12 @@ Chat: the product's chat (real client)
             history page, its files and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the
             runs before the history);
             the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
-            focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
-            started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
+            focus or is pressed, and for the top 5 of Recent tasks once the chat list is in and the page is idle (3 reads
+            ahead at once at most, none for a chat already held or a sample chat; one started here is read once it is in the
+            chat list), so the open paints from memory; opening a chat starts its read in the open's own change; the
+            chat the address names is read as the app starts, beside the first reads and not after the chat list, and a
+            chat older than the list's first page is read once (that read is how the app learns it exists); a page shows
+            once the markdown renderer is in too, so an answer never shows as raw markdown; the last 10 chats opened (and up to 5 read ahead) stay in the
             tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
             another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
             one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events
@@ -1138,7 +1147,9 @@ Chat: the product's chat (real client)
             limits, coalescing and sign-out: src/state/history-ahead.test.ts, src/state/history-keep.property.test.ts,
             src/state/chat-open.test.ts, src/state/history-gap.test.ts; the heartbeat after sleep:
             src/agent/http/stream/heartbeat.test.ts; e2e/real/chat-open-ahead.spec.ts (a chat opened after the pointer
-            rested on its row, or the row took focus, paints with no read of its own)
+            rested on its row, or the row took focus, paints with no read of its own; the top 5 read at idle; a chat's
+            address read while the chat list is held, with no new-task screen; no raw markdown with the renderer held);
+            which chats are read: src/screens/chat/history.test.ts (`chatSource`)
   Gaps:     the first question of a new chat still sends two requests in a row (the chat's save, then the turn); the
             question shows at once, only the wire is serial
 

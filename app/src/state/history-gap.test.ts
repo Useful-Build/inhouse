@@ -15,6 +15,9 @@ import { AgentError } from '../agent/types'
 import type { ChatMessage, LiveHandlers } from '../agent/types'
 import { newestPageInto } from './store-helpers'
 
+// A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
+vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
+
 beforeEach(() => {
   const storage = new Map<string, string>()
   vi.useFakeTimers()

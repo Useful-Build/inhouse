@@ -7,7 +7,7 @@ import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
-import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
+import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
+import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
@@ -206,12 +207,15 @@ function Thread() {
   }
   const queueStatus = queue.length === 0 ? '' : `${queue.length} ${queue.length === 1 ? 'message' : 'messages'} ${queue.every(q => q.paused) ? 'paused' : 'queued'}`
   const history = useUi(s => (openId === null ? undefined : s.history[openId]))
-  const noSeed = historyWanted(ctx.data.chat.chats, openId)
+  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
+  // Stored, or named by the address and not in the list: a stored chat until the server says otherwise (notes.ts).
+  const source = chatSource(openId, { chats: ctx.data.chat.chats, status: demo ? null : ctx.data.resources.chat.status })
   const loadHistory = useUi(s => s.loadHistory)
-  // A chat the agent keeps (no sample turns) reads its past when it opens.
-  // And again when it was read before a gap in the live updates (`stale`): a turn may have come and gone unseen.
+  // Opening a chat reads its page in the open's own change (store.ts `openChat`); this reads one the app opened another
+  // way (the newest chat, a list that came in), and again when it was read before a gap in the live updates (`stale`):
+  // a turn may have come and gone unseen.
   const stale = history?.stale === true
-  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory, stale])
+  useEffect(() => { if (openId !== null && source !== 'fresh') loadHistory(openId) }, [openId, source, loadHistory, stale])
   const msgs = useOpenChatMessages()
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
@@ -219,12 +223,15 @@ function Thread() {
   // is first seen after the chat's history is in (or the chat was started here): on a reload the replayed run shows up while
   // the history is still loading, and that turn never counts (`skip`). Adjusted during render (React redraws at once), so a
   // turn is in before its first part draws.
-  const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
-  const historyIn = !noSeed || startedHere || history?.state === 'ready'
-  // Opening a stored chat: a quiet loading state until its history is in, and a plain line if nothing could be read.
-  const firstRead = noSeed && !startedHere && msgs.length === 0
-  const historyLoading = firstRead && history?.state === 'loading'
-  const historyFailed = firstRead && history?.state === 'error'
+  const historyIn = source === 'fresh' || startedHere || history?.state === 'ready'
+  // Opening a stored chat: a quiet loading state until its history is in (from the first frame, before the read's own
+  // state lands), and a plain line if nothing could be read. A chat that is gone keeps the loading state while the app
+  // moves on from its link (chat-known.ts).
+  const firstRead = source !== 'fresh' && msgs.length === 0
+  const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
+  const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
+  const historyFailed = firstRead && history?.state === 'error' && !movingOn
+  const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
@@ -438,7 +445,8 @@ function Thread() {
     )
   }
 
-  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && historyIn
+  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
+  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
   const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
