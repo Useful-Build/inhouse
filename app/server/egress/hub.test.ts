@@ -734,6 +734,14 @@ describe('the turn cache', () => {
     },
   )
 
+  it("a connect while the clock is back keeps another grant's young read for its list (property counterexample)", () => {
+    const c = new HubTurnCache()
+    c.keepConnect('b', 'listing b', 1000)
+    // Another grant connects with the clock 1 ms back: b's read is from its future, not expired.
+    c.keepConnect('a', 'listing a', 999)
+    expect(c.takeConnect('b', 1000)).toEqual({ value: 'listing b' })
+  })
+
   it('a value read at the 5-minute mark is read again, and so is one the clock went back past', () => {
     const c = new HubTurnCache()
     c.set('k', 'v', 1000)
