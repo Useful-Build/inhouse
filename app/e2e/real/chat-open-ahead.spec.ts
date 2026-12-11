@@ -104,6 +104,10 @@ test('loading a chat\'s address (a reload, a link) reads the chat while the chat
   await signInAs(context, 'dana')
   const served = await answerOnce(page, chat.id, chat.page)
   const list = await holdRoute(page, url => url.pathname === '/api/chats')
+  // The live socket goes to the test, which sends nothing: a notice that the brand's approvals changed (work an earlier
+  // spec left running on the shared server) rightly reads every open thread again behind what shows (store-live.ts
+  // `lateCards`), and that read isn't the open's. This test counts the open's reads only.
+  await page.routeWebSocket(/\/api\/socket/, () => {})
   try {
     await open(page, 'dana', `#/chats/${chat.id}`)
     await expect(page.locator('[data-chat-msg]').filter({ hasText: WORDS })).toBeVisible()
