@@ -55,6 +55,8 @@ export interface FrameSample {
   anchor: number | null
   /** The thread's scrollTop, or null without a thread. */
   scrollTop: number | null
+  /** The scenario's own markers (`SamplerOptions.count`): how many of each are in view. Absent when it names none. */
+  counts?: Record<string, number>
 }
 
 export interface LayoutShift { t: number; value: number; hadRecentInput: boolean }
@@ -65,12 +67,14 @@ export interface FrameRun { frames: FrameSample[]; clicks: number[]; shifts: Lay
 export interface SamplerOptions {
   /** The anchor row: a CSS selector (default the newest question). */
   anchor?: string
+  /** Markers of the scenario's own, by name: each frame counts the elements in view that match the selector. */
+  count?: Record<string, string>
 }
 
 interface Win { __frames?: FrameRun & { phase: string; stop: boolean } }
 
 /** The in-page sampler. Self-contained: Playwright sends its source to the page. */
-function install(args: { sel: typeof SEL; anchor: string }): void {
+function install(args: { sel: typeof SEL; anchor: string; count: Record<string, string> | null }): void {
   // An init script runs in every frame of the page; only the app's own document is sampled.
   if (window !== window.top) return
   const w = window as unknown as Win
@@ -108,6 +112,7 @@ function install(args: { sel: typeof SEL; anchor: string }): void {
       rows: rows.length, tops,
       anchor: anchor ? anchor.getBoundingClientRect().top : null,
       scrollTop: scroller ? scroller.scrollTop : null,
+      ...(args.count ? { counts: Object.fromEntries(Object.entries(args.count).map(([k, q]) => [k, [...document.querySelectorAll(q)].filter(inView).length])) } : {}),
     })
   }
   // A frame, then the task after it: the frame as painted.
@@ -143,7 +148,7 @@ function samplerOf(page: Page): Sampler {
   }
 }
 
-const argsOf = (o: SamplerOptions) => ({ sel: SEL, anchor: o.anchor ?? SEL.newestQuestion })
+const argsOf = (o: SamplerOptions) => ({ sel: SEL, anchor: o.anchor ?? SEL.newestQuestion, count: o.count ?? null })
 
 /** Starts sampling the page as it is now (a switch, a return). */
 export async function sampleFrames(page: Page, options: SamplerOptions = {}): Promise<Sampler> {

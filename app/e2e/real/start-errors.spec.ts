@@ -1,9 +1,13 @@
 // The first read (`/api/me`) failing: a sign-in the Worker refuses (401) is the signed-out screen with "Sign in again",
 // and a server error is the load error whose Retry brings the app back without a reload. None is the neutral loading screen (NotConnected), which shows only while the first read is in flight.
-import type { Page } from '@playwright/test'
+// A browser that was signed in (the hint, src/shell/start-screen.ts) shows the shell's frame while the first read is in
+// flight instead (e2e/real/shell-first.spec.ts); when the hint is wrong the frame gives way to the same screens, and a
+// screen that says the person is out removes the hint.
+import type { Page, Route } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, people, signInAs } from '../support/clients/real.js'
 import { signIn } from '../support/test-build/index.js'
+import { storeSignedInHint, storedSignedInHint } from '../support/clients/signed-in-hint.js'
 
 // The loading screen (src/shell/NotConnected.tsx): a status "Loading…" and an sr-only h1 "Loading Inhouse". A failure or a
 // final screen replaces it, so none of these may show beside one.
@@ -110,4 +114,103 @@ test('a valid link followed while the loading screen shows, after a start link t
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('#/approvals')
   await expect(page.getByText("That page doesn't exist.")).toHaveCount(0)
+})
+
+/** The shell's frame: the sidebar, inert and busy, in place of the loading screen. */
+const shellFrame = (page: Page) => page.locator('[inert][aria-busy] #sidebar')
+
+/**
+ * Leaves the hint in this browser as a signed-in visit would, then reloads with `/api/me` held: the returned function lets
+ * it through (`answer`: the server's own answer, or the test's).
+ */
+async function hintedAndHeld(page: Page, hash: string, answer: (route: Route) => Promise<void> = route => route.fallback()): Promise<() => void> {
+  await open(page, 'admin', hash)
+  // The first load's own start screen first: one that says the person is out removes the hint, so it must not come after.
+  await expect(page.getByRole('heading', { level: 1 }).filter({ hasNotText: 'Loading Inhouse' }).first()).toBeVisible()
+  await storeSignedInHint(page)
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/me', async route => { await held; await answer(route) })
+  await page.reload()
+  return release
+}
+
+test('a browser that was signed in, whose sign-in ended: the shell\'s frame, then the signed-out screen, and the hint is gone', async ({ page, context }) => {
+  await context.setExtraHTTPHeaders(await signIn(people.admin.subject, '0f'.repeat(32)))
+  const release = await hintedAndHeld(page, '#/today')
+  try {
+    await expect(shellFrame(page)).toBeVisible()
+    await expect(loadingScreen(page)).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Your sign-in ended', exact: true })).toBeVisible()
+  await expect(page.locator('#sidebar')).toHaveCount(0)
+  await expect.poll(() => storedSignedInHint(page), { message: 'the hint is removed' }).toBeNull()
+  // The next load shows the plain loading screen, never a frame for someone who is out.
+  await page.unroute('**/api/me')
+  let releaseNext!: () => void
+  const next = new Promise<void>(r => { releaseNext = r })
+  await page.route('**/api/me', async route => { await next; await route.fallback() })
+  await page.reload()
+  try {
+    await expect(loadingScreen(page)).toBeVisible()
+    await expect(page.locator('#sidebar')).toHaveCount(0)
+  } finally {
+    releaseNext()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Your sign-in ended', exact: true })).toBeVisible()
+})
+
+test('a browser that was signed in, whose person isn\'t on the team: the shell\'s frame, then the not-on-team screen, and the hint is gone', async ({ page, context }) => {
+  // An identity Access lets in that no member row has (never invited): the Worker answers 403 not invited.
+  await context.setExtraHTTPHeaders(await signIn(`not-on-team-${Date.now().toString(36)}`))
+  const release = await hintedAndHeld(page, '#/today')
+  try {
+    await expect(shellFrame(page)).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: "You're not on this team", exact: true })).toBeVisible()
+  await expect(page.locator('#sidebar')).toHaveCount(0)
+  await expect(loadingScreen(page)).toHaveCount(0)
+  await expect.poll(() => storedSignedInHint(page), { message: 'the hint is removed' }).toBeNull()
+})
+
+test('a browser that was signed in, with a 503 on the first read: the shell\'s frame, then the load error, and Retry lands in the app', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  // The held read fails once let through: a server error, not a sign-in that ended.
+  const release = await hintedAndHeld(page, '#/settings/team-data',
+    route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable' } }) }))
+  try {
+    await expect(shellFrame(page)).toBeVisible()
+  } finally {
+    release()
+  }
+  const alert = page.getByRole('alert').filter({ hasText: "Couldn't load Inhouse." })
+  await expect(alert).toBeVisible()
+  await expect(page.locator('#sidebar')).toHaveCount(0)
+  await expect(loadingScreen(page)).toHaveCount(0)
+  // A load error says nothing about the sign-in: the hint stays.
+  expect(await storedSignedInHint(page)).toBe('1')
+  await page.unroute('**/api/me')
+  await alert.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
+})
+
+test('a link followed while the shell\'s frame shows opens that page, not the first one', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  const release = await hintedAndHeld(page, '#/today')
+  try {
+    await expect(shellFrame(page)).toBeVisible()
+    await open(page, 'admin', '#/approvals')
+    await expect(shellFrame(page)).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('#/approvals')
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Good \w+|Welcome), / })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('#/today')
 })

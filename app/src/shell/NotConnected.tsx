@@ -3,7 +3,9 @@ import { InhouseMark } from '../ui'
 
 /**
  * The product build while its client has no data yet (the first read, `meta`, is loading): one neutral loading screen in
- * place of the pages (App.tsx, start-screen.ts). The demo never shows it: its Loading scenario keeps its own skeletons.
+ * place of the pages (App.tsx, start-screen.ts). A browser that was signed in shows the shell's frame instead
+ * (start-screen.ts `wasSignedIn`), so this is a first visit's, or one after signing out. The demo never shows it: its
+ * Loading scenario keeps its own skeletons.
  */
 export function NotConnected() {
   useEffect(() => { document.title = 'Inhouse' }, [])
