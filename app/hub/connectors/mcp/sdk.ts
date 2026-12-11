@@ -22,6 +22,9 @@
 //   validation stays off (the hub reads text parts only), so a definition's `outputSchema` can't fail a call after it ran.
 // - `inputRequired: { autoFulfill: false }` with `allowInputRequired: true` per call hands an `input_required` result back
 //   instead of answering it; the hub declares no capability (no elicitation, sampling or roots).
+// - A `tools/call` answer is rebuilt before the SDK's result schema sees it (`readLeniently`, on the transport's
+//   `onmessage`): the hub keeps the parts it reads as text and counts the rest, so one part the schema refuses never
+//   fails the whole read.
 // - Lists go through `client.request({ method: 'tools/list' }, TOOLS_PAGE)` page by page, never `listTools()`: that one
 //   serves the SDK's response cache and writes `console.debug` / `console.warn` lines, and our refresh must always reach
 //   the wire. The page schema is ours (`TOOLS_PAGE`): the SDK's refuses a whole list for one tool's bad field.
@@ -47,7 +50,7 @@
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { AUTH_PROBE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -232,7 +235,9 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
   return op
 }
 
-function connection(op: Op, target: McpTarget, session: LegacySession | null): { client: Client; transport: StreamableHTTPClientTransport } {
+type Conn = { client: Client; transport: StreamableHTTPClientTransport }
+
+function connection(op: Op, target: McpTarget, session: LegacySession | null): Conn {
   return {
     client: new Client({ ...SDK_CLIENT_INFO }, clientOptions(op.timeoutMs)),
     transport: new StreamableHTTPClientTransport(new URL(target.endpoint), transportOptions(op.fetch, session)),
@@ -246,7 +251,7 @@ const requestOptions = (op: Op) => ({ timeout: op.timeoutMs + SDK_GRACE_MS, sign
  * waits on its own timer and never reads the connect signal, but it settles at once when the transport closes; so while
  * connecting, a lost answer closes the transport.
  */
-async function connect(op: Op, conn: { client: Client; transport: StreamableHTTPClientTransport }, prior: PriorDiscovery | null): Promise<void> {
+async function connect(op: Op, conn: Conn, prior: PriorDiscovery | null): Promise<void> {
   const cancel = op.lost
   op.lost = () => {
     cancel()
@@ -375,6 +380,35 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
 }
 
 /**
+ * `connect`, and when the probe was refused 401 or 403, the 2025 handshake once, on a new connection in the same
+ * operation (its record and budget). A 2025 server may refuse `server/discover`, a method it doesn't know, that way with a
+ * good credential (a 4xx with no modern error is a 2025 server: 2026-07-28 basic/versioning, "Backward Compatibility"),
+ * and the SDK reads it as an auth error, never an era. Answered: the server is 2025 (`remember` caches it). Refused 401 or
+ * 403: the credential is. Refused any other 4xx (a server that takes no `initialize`, so not a 2025 one): the probe's own
+ * refusal stands (`blame`). Our fetch never sends `initialize` after a modern error, so then the probe's refusal stands too.
+ * `conn` is replaced in place.
+ */
+async function negotiate(op: Op, conn: Conn, target: McpTarget, prior: PriorDiscovery | null): Promise<{ ok: true } | { ok: false; blame?: string }> {
+  try {
+    await connect(op, conn, prior)
+    return { ok: true }
+  } catch {
+    const probe = lastSent(op.record)
+    if (prior !== null || probe?.rpc !== 'server/discover' || probe.answer !== 'response' || !AUTH_PROBE_STATUSES.has(probe.status ?? 0) || budgetFailure(op)) return { ok: false }
+  }
+  await conn.client.close()
+  Object.assign(conn, connection(op, target, null))
+  try {
+    await connect(op, conn, { kind: 'legacy' })
+    return { ok: true }
+  } catch {
+    const init = lastSent(op.record)
+    const status = init?.rpc === 'initialize' && init.answer === 'response' ? (init.status ?? 0) : 0
+    return status >= 400 && status < 500 && status !== 429 && !AUTH_PROBE_STATUSES.has(status) ? { ok: false, blame: 'server/discover' } : { ok: false }
+  }
+}
+
+/**
  * Every tool an endpoint lists, page by page, from the wire. Negotiates afresh (a probe, or the 2025 handshake), and
  * caches the era it found; `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
@@ -382,14 +416,14 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
   // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
   const whole = deps.listBudget ?? LIST_BUDGET
   const op = operation(deps, target, LIST_METHODS, 0, opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole)
-  const { client, transport } = connection(op, target, null)
+  const conn = connection(op, target, null)
   try {
-    try {
-      await connect(op, { client, transport }, opts.era === 'legacy' ? { kind: 'legacy' } : null)
-    } catch {
+    const negotiated = await negotiate(op, conn, target, opts.era === 'legacy' ? { kind: 'legacy' } : null)
+    if (!negotiated.ok) {
       deps.eras.drop(target.endpoint, target.generation)
-      return failFrom(op, deps, target)
+      return failFrom(op, deps, target, negotiated.blame)
     }
+    const { client } = conn
     const era = remember(deps, target, client)
     if (!era) return fail(op, 'malformed')
     // The capability is a server's own word about itself, and real servers list tools without declaring it: the list
@@ -430,7 +464,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     }
     return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record, bytes: wireBytes(op.record) }
   } finally {
-    await client.close()
+    await conn.client.close()
   }
 }
 
@@ -489,6 +523,39 @@ function partText(part: unknown): string | null {
 }
 
 /**
+ * A `tools/call` result as the hub reads it, rebuilt before the SDK's own schema sees it: that schema refuses the whole
+ * result for one part it doesn't know or that breaks it (a newer part type, an image with no `mimeType`, a link with no
+ * `name`, a `null`), where the hub keeps the parts it reads as text and counts the rest (`textOf`). So the SDK gets only
+ * those text parts, `structuredContent` when it is an object and `isError` when it is `true`; `dropped` counts the rest.
+ * Null (left as it is, for the SDK to judge) for anything but a complete result whose `content` is a list.
+ */
+export function lenientResult(raw: unknown): { result: Record<string, unknown>; dropped: number } | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  if (r.resultType !== undefined && r.resultType !== 'complete') return null
+  const text = textOf(r)
+  if (!text) return null
+  const result = { ...(r.resultType !== undefined ? { resultType: r.resultType } : {}), content: text.result.content, ...(text.structured !== undefined ? { structuredContent: text.structured } : {}), ...(r.isError === true ? { isError: true } : {}) }
+  return { result, dropped: text.dropped }
+}
+
+/**
+ * Hands the SDK each answer to this call's latest `tools/call` (by its id, from our fetch's record) as `lenientResult`
+ * rebuilt it, and keeps its `dropped` count; every other message goes on as it came.
+ */
+function readLeniently(op: Op, conn: Conn, lenient: { dropped: number }): void {
+  const inner = conn.transport.onmessage
+  conn.transport.onmessage = message => {
+    const m = message as { id?: unknown; result?: unknown }
+    const call = lastSent(op.record, 'tools/call')
+    const answer = call !== undefined && call.id !== null && m.id === call.id && 'result' in m
+    const read = answer ? lenientResult(m.result) : null
+    if (answer) lenient.dropped = read ? read.dropped : 0
+    inner?.(read ? ({ ...message, result: read.result } as typeof message) : message)
+  }
+}
+
+/**
  * One `tools/call`. The era comes from the cache or from a probe before the call, never from re-sending it. See the
  * module header for the recovery rules.
  */
@@ -502,16 +569,17 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   let conn = connection(op, target, reuse)
   let usedSession = reuse
   const definition = { name: call.tool.name, inputSchema: call.tool.inputSchema } as Tool
+  const lenient = { dropped: 0 }
 
   const open = async (session: LegacySession | null): Promise<McpFail | Era> => {
     const prior: PriorDiscovery | null = session ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
-    try {
-      await connect(op, conn, prior)
-    } catch {
+    const negotiated = await negotiate(op, conn, target, prior)
+    if (!negotiated.ok) {
       // A budget that ran out says nothing about the server's era: the cache stays.
       if (!budgetFailure(op)) deps.eras.drop(target.endpoint, target.generation)
-      return failFrom(op, deps, target)
+      return failFrom(op, deps, target, negotiated.blame)
     }
+    readLeniently(op, conn, lenient)
     if (session) return 'legacy'
     if (prior) return prior.kind
     return remember(deps, target, conn.client) ?? fail(op, 'malformed')
@@ -574,7 +642,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
+      return { kind: 'ok', result: text.result, dropped: text.dropped + lenient.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

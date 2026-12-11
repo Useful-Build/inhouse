@@ -20,7 +20,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { ConnectionActor, ConnectionBindingInput, ConnectionDestinations, HubResult } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
 import { open } from '../crypto/envelope'
-import { CLIENT_DOC_URL, MODERN } from '../testing/fixtures/kit'
+import { CLIENT_DOC_URL, LEGACY, MODERN } from '../testing/fixtures/kit'
 import type { Upstream } from '../oauth/http'
 import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
 import { connectionHooks, objectOps } from './hooks'
@@ -173,8 +173,9 @@ describe('a wrong key is refused before it is saved', () => {
     expect(raw(x)).toEqual(before)
     expect(raw(x)).toMatchObject({ key: null, state: 'waiting_key', generation: 1 })
     expect(JSON.stringify(r)).not.toContain(WRONG)
-    // The control: the key was sent (it is what the server refused), to the endpoint only, in its header.
-    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${MCP}`])
+    // The control: the key was sent (it is what the server refused), to the endpoint only, in its header: the probe it
+    // refused, then the 2025 handshake that proves the key, not the probe's method, was refused.
+    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${MCP}`, `header:x-api-key@${MCP}`])
     // And the same connection takes the right key afterwards.
     expect(await setKey(x, HELPDESK_KEY)).toMatchObject({ ok: true })
   })
@@ -307,7 +308,7 @@ describe('a replacement is saved only after its own check', () => {
     expect(x.seen.every(s => s.url === QUERY_URL)).toBe(true)
     // The control: a wrong key is still refused, and goes nowhere but that one address.
     expect(refusedWith(await setKey(x, WRONG, { id }))).toBe('credential_rejected')
-    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${QUERY_URL}`])
+    expect(whereSeen(x.seen, WRONG)).toEqual([`header:x-api-key@${QUERY_URL}`, `header:x-api-key@${QUERY_URL}`])
     // A call on it asks the same URL (T's rule), with the key.
     expect((await tools(x, id)).ok).toBe(true)
     expect(await confirm(x, { tickets_search: 'read' }, id)).toMatchObject({ ok: true })
@@ -375,6 +376,31 @@ describe('a revoked key turns the tool `needs_key`', () => {
     expect(out.ok).toBe(false)
     expect(raw(x)).toMatchObject({ state: 'live' })
     expect(raw(x).key).not.toBeNull()
+  })
+})
+
+describe('a 2025 server that refuses the probe for its method, not the key', () => {
+  it.each([401, 403])('a %i to `server/discover` alone: the key is checked by the 2025 handshake and saved, a read on a fresh era runs, and the key stays', async status => {
+    const x = world()
+    const id = await prepKey(x, { slug: 'notes2025', binding: keyBinding(`${LEGACY}/mcp`) })
+    const probes = () => x.seen.filter(s => s.body.includes('"server/discover"')).length
+    x.through.fn = async (req, next) => ((await req.clone().text()).includes('"server/discover"') ? new Response(null, { status, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : next(req))
+    expect(await setKey(x, HELPDESK_KEY, { id })).toEqual({ ok: true, value: { state: 'needs_review' } })
+    expect((await tools(x, id)).ok).toBe(true)
+    expect(await confirm(x, { notes_search: 'read' }, id)).toMatchObject({ ok: true })
+    // A fresh object (no cached era): the read probes again, is refused the same way, and still runs.
+    x.w.evict(id)
+    const before = probes()
+    const r = await read(x, 'notes_search', { query: 'fern' }, id)
+    expect(r).toMatchObject({ ok: true })
+    expect(probes()).toBeGreaterThan(before)
+    expect(raw(x, id)).toMatchObject({ state: 'live', lastError: null })
+    expect(raw(x, id).key).not.toBeNull()
+    // The control: once the server refuses the key itself (every request 401), the read ends it as before.
+    x.through.fn = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } })
+    x.w.evict(id)
+    expect(await read(x, 'notes_search', { query: 'fern' }, id)).toMatchObject({ ok: false, error: { code: 'needs_key' } })
+    expect(raw(x, id)).toMatchObject({ state: 'needs_key', key: null })
   })
 })
 

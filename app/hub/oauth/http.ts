@@ -285,6 +285,8 @@ export function legacyOnly(supported: unknown): boolean {
 }
 /** The statuses a 2025 server answers a request it doesn't know with, which license the legacy fallback after a probe. */
 const LEGACY_PROBE_STATUSES = new Set([400, 404, 405, 406, 415, 422])
+/** A probe refused for its credential, or by a 2025 server that checks one before it looks at the method: not yet a verdict. */
+export const AUTH_PROBE_STATUSES: ReadonlySet<number> = new Set([401, 403])
 /** Answer headers the SDK may read; everything else (Location, Set-Cookie, ...) stays here. */
 const PASSED_HEADERS = ['content-type', 'mcp-session-id', 'www-authenticate', 'retry-after']
 
@@ -424,8 +426,10 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       if (res.status === 404 && sessionSent) handshakeOk = true
       // A probe read as "a 2025 server" (2026-07-28 streamable-http "Backward Compatibility"): one of the statuses a
       // 2025 server refuses an unknown request with, or an in-band JSON-RPC error over JSON or an event stream.
-      // Never a 401, 403, 408 or 429 (the SDK's classifier reads 408 and 429 as legacy: an outage isn't a verdict).
-      if (rpc === 'server/discover') handshakeOk = LEGACY_PROBE_STATUSES.has(res.status) || (res.status === 200 && event.rpcCode !== undefined)
+      // Never a 408 or 429 (the SDK's classifier reads both as legacy: an outage isn't a verdict). A 401 or 403 licenses
+      // it too: the SDK never follows one itself (a typed auth error), but connectors/mcp/sdk.ts runs the handshake once
+      // to tell a 2025 server refusing the method it doesn't know from a credential the server refuses.
+      if (rpc === 'server/discover') handshakeOk = LEGACY_PROBE_STATUSES.has(res.status) || AUTH_PROBE_STATUSES.has(res.status) || (res.status === 200 && event.rpcCode !== undefined)
     }
 
     if (res.status >= 300 && res.status < 400) {
