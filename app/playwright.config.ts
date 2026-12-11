@@ -18,7 +18,7 @@ const regression = /(visual|a11y)\.spec/
 // The 30 fps motion check has its own project, added only when MOTION=1 (the `motion` workflow sets it), so
 // `npm run test:e2e` and CI never run it: e2e/motion.spec.ts and the frame scenarios in e2e/motion/. Those named
 // *.real.spec.ts run on the test build, in `motion-real` (MOTION=1 with E2E_TEST_BUILD).
-const motion = /motion\.spec|e2e[\\/]motion[\\/]/
+const motion = /motion\.spec|e2e[\\/]motion[\\/].*\.spec\.ts$/
 const motionReal = /e2e[\\/]motion[\\/].*\.real\.spec\.ts$/
 // The visual baselines are Linux only (-linux.png). On macOS outside a container the visual projects match no test, so
 // nothing is compared and no -darwin.png is written. `npm run test:visual:linux` runs them in the Playwright image.

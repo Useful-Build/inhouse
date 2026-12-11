@@ -1,6 +1,8 @@
 // A stored chat of dana's for the test-build motion scenarios (cold open, reload): made through the API, and its route 24
-// read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. The
-// page, the client, the store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
+// read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. Each
+// turn's steps (route 33) are answered too, as soon as the page asks, as a real turn's are: so the "Worked for" row each
+// answer has comes the way it comes for a person, and a row that pops in when it lands shows in the frames. The page, the
+// client, the store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
 import type { APIRequestContext, Page } from '@playwright/test'
 import { createChat } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
@@ -16,6 +18,17 @@ const ANSWERS = [
   'Three things stand out:\n\n- **Ridge 30L**: 41 refunds, most say the zip broke.\n- **Kestrel**: 12, late deliveries.\n- Everything else is flat.',
   '| Product | Refunds | Share |\n| --- | --- | --- |\n| Ridge 30L | 41 | 52% |\n| Kestrel | 12 | 15% |\n| Other | 26 | 33% |',
 ]
+
+/** A turn's steps as route 33 sends them: two tool calls and the answer, so its "Worked for" row has steps to list. */
+const trace = (turn: string) => ({
+  id: turn, title: 'Refunds this week', durationMs: 12_400, cost: { minor: 3, currency: 'USD' }, tokens: '4.1k',
+  steps: [
+    { label: 'Turn', kind: 'root', startMs: 0, endMs: 12_400, depth: 0, detail: '' },
+    { label: 'Read orders', kind: 'tool', startMs: 400, endMs: 5_200, depth: 1, detail: 'Orders this week' },
+    { label: 'Read refunds', kind: 'tool', startMs: 5_300, endMs: 9_800, depth: 1, detail: 'Refunds this week' },
+    { label: 'Answer', kind: 'answer', startMs: 9_900, endMs: 12_400, depth: 1, detail: '' },
+  ],
+})
 
 /** `turns` questions and answers, newest first, as route 24 sends them. */
 function messages(turns: number) {
@@ -38,6 +51,8 @@ export interface HeldChat {
   hold(): void
   /** How many reads of the chat the page asked for. */
   reads(): number
+  /** How many reads of its turns' steps (route 33) the page asked for. */
+  traceReads(): number
 }
 
 /** Makes the chat, and answers every read of it in `page` with `turns` turns once released. */
@@ -58,5 +73,10 @@ export async function heldChat(page: Page, request: APIRequestContext, turns: nu
     await held
     return route.fulfill({ json: body })
   })
-  return { id, title, release: () => release(), hold, reads: () => reads }
+  let traceReads = 0
+  for (let n = 0; n < turns; n++) {
+    const turn = id22('t', n)
+    await page.route(`**/api/traces/${turn}`, route => { traceReads++; return route.fulfill({ json: trace(turn) }) })
+  }
+  return { id, title, release: () => release(), hold, reads: () => reads, traceReads: () => traceReads }
 }

@@ -80,7 +80,7 @@ type Marks = Record<string, number>
 /**
  * Taps each page of the context for what the bench reads from it: every `turn.finished` event the chat socket brings
  * (the timing record rides on it), the time of each `prepare` the page sends (that it went, never what it carried) and the
- * main thread's long tasks (50 ms or more, the browser's own threshold).
+ * main thread's long tasks (50 ms or more, the browser's own threshold); and asks the app for its `chat-settled` mark.
  */
 const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const finished: Finished[] = []
@@ -88,7 +88,7 @@ const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const seen = new PerformanceObserver(list => { for (const e of list.getEntries()) tasks.push({ at: e.startTime, ms: e.duration }) })
   seen.observe({ type: 'longtask', buffered: true })
   const prepares: number[] = []
-  ;(window as unknown as Win).__speed = { finished, tasks, seen, prepares }
+  ;(window as unknown as Win).__speed = { finished, tasks, seen, prepares }; (window as unknown as { __ihSettle: boolean }).__ihSettle = true
   const Native = window.WebSocket
   window.WebSocket = class extends Native {
     override send(data: Parameters<WebSocket['send']>[0]): void { if (typeof data === 'string' && data.startsWith('{"type":"prepare"')) prepares.push(Date.now()); super.send(data) }

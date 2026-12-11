@@ -9,19 +9,20 @@
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import { errors } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames } from '../support/frames.js'
+import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames, showsNewRows } from '../support/frames.js'
 import type { FrameSample } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
-import { MARKS_JS, budget, ms, px, report } from './budget.js'
+import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
+import type { MissedToday } from './budget.js'
 
-/** The switch budgets this flow misses today. The item that fixes one sets it to false. */
+/** The switch budgets: null where the flow meets them (all of them today). budget.ts says what a number means. */
 export const MISSED_TODAY = {
-  rowsFirstFrame: false,
-  noBlankFrames: false,
-  noSkeletonFrames: false,
-  rowsHold: false,
-  settles: false,
-}
+  rowsFirstFrame: null,
+  noBlankFrames: null,
+  noSkeletonFrames: null,
+  rowsHold: null,
+  settles: null,
+} satisfies MissedToday
 /** Most a row may move once it shows, in px. */
 const ROW_PX = 2
 /** Frames read after the thread settled (about half a second): a late arrival shows in them. */
@@ -49,9 +50,9 @@ async function measureSwitch(page: Page, to: string, name: string) {
   expect(click, 'the click reached the page').toBeDefined()
   const i0 = firstFrameAfter(run.frames, click!)
   expect(i0, 'frames after the click').toBeGreaterThan(0)
-  // The rows the old chat showed: a frame without a row of the new chat is blank, whatever it still shows.
-  const old = new Set(Object.keys(run.frames[i0 - 1]!.tops))
-  const shows = (f: FrameSample) => Object.keys(f.tops).some(id => !old.has(id))
+  // A frame without a row of the new chat is blank, whatever it still shows of the old one.
+  const before = run.frames[i0 - 1]
+  const shows = (f: FrameSample) => showsNewRows(f, before)
   const after = run.frames.slice(i0)
   const firstRows = after.findIndex(shows)
   const blank = framesWhere(after, f => !shows(f)).length
@@ -67,15 +68,17 @@ async function measureSwitch(page: Page, to: string, name: string) {
   report(name, measured, MISSED_TODAY)
   saveFrames(test.info(), name, run, measured)
 
-  budget('rows in the first frame after the click', MISSED_TODAY.rowsFirstFrame, firstRows === 0, `first rows frame ${firstRows}`)
-  budget('no blank frame after the click', MISSED_TODAY.noBlankFrames, blank === 0, `${blank} blank frames`)
-  budget('no skeleton frame after the click', MISSED_TODAY.noSkeletonFrames, skeleton === 0, `${skeleton} skeleton frames`)
-  budget(`no row moves more than ${ROW_PX} px`, MISSED_TODAY.rowsHold, shift !== null && shift.px <= ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
-  budget('the thread settles', MISSED_TODAY.settles, settled, settled ? `${measured.open_to_settled_ms} ms after the open` : `no chat-settled mark within ${SETTLE_WAIT_MS} ms`)
+  // Lines with no value (no rows ever showed) count as infinitely over.
+  budget('rows in the first frame after the click: frames before them', MISSED_TODAY.rowsFirstFrame, firstRows === -1 ? Infinity : firstRows, 0, `first rows frame ${firstRows}`)
+  budget('blank frames after the click', MISSED_TODAY.noBlankFrames, blank, 0, `${blank} blank frames`)
+  budget('skeleton frames after the click', MISSED_TODAY.noSkeletonFrames, skeleton, 0, `${skeleton} skeleton frames`)
+  budget('px any row moves once it shows', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
+  budget('opens that never settle', MISSED_TODAY.settles, settled ? 0 : 1, 0, settled ? `${measured.open_to_settled_ms} ms after the open` : `no chat-settled mark within ${SETTLE_WAIT_MS} ms`)
 }
 
 test.describe('switch chats', () => {
   test.beforeEach(async ({ page, fx }) => {
+    await settleMarks(page)
     await fx.seed({ scenario: 'Normal' })
     await page.goto('/?demo#/chats/refunds')
     await expect(rows(page).first()).toBeVisible()
