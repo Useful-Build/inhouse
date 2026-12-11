@@ -324,7 +324,7 @@ const failingEnv = () => {
     testRecordConnectBody: () => Promise.reject(new TypeError('boom: secret-detail')),
     testGetVars: async () => ({}),
   }
-  return { ...env, SIGNIN: { idFromName: (n: string) => n, get: () => stub } } as unknown as Env
+  return { ...env, SIGNIN: { getByName: () => stub } } as unknown as Env
 }
 
 describe('test log flush and answer recording (non-throwing, loud)', () => {

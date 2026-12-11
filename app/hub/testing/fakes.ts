@@ -13,6 +13,7 @@
 // real Cloudflare deployment every stateless Worker isolate and every account SignIn DO isolate shares the same fakes.
 // The DO is strictly a leaf: `alarm` and `state`'s `connectedAccounts` run in `runHubFakesOp` (ConnectGateway), never
 // from inside the singleton DO, so no DO-to-DO cycle is possible.
+import { homeObject } from '../../shared/home-region'
 import { z } from 'zod'
 import type { HubResult } from '../index/contract'
 import { err } from '../index/errors'
@@ -362,10 +363,10 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
   const parsed = HubFakesOpSchema.safeParse(input)
   if (!parsed.success) return err('invalid_args', parsed.error.issues[0]?.path.join('.') || 'op')
   const op = parsed.data
-  const fakes = env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))
+  const fakes = homeObject(env.SIGNIN, TEST_FAKES_DO_NAME)
   switch (op.op) {
     case 'alarm':
-      return env.SIGNIN.get(env.SIGNIN.idFromName(op.accountId)).testFireAlarm()
+      return homeObject(env.SIGNIN, op.accountId).testFireAlarm()
     case 'authorize':
       return authorizeAt(fakes, op.url)
     case 'state': {
