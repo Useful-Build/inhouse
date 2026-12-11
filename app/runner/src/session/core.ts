@@ -580,9 +580,14 @@ export async function runSession(deps: {
       if (stopping || interruptPending) void halt()
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
-        // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
+        // A stop or interrupt ends the input and the check. A spare's servers, connected at its start-up under its prestart
+        // token, are checked against the lists the root sent, as a kept turn's (only one that differs connects again); a
+        // spare's without them (no prestart token: refused at its start-up) all connect again.
         const reconnected = (n: number) => timing?.reconnected(n)
-        const check = later ? checkTools(query, checked, toolLists, log, reconnected) : warm !== null ? connectSpare(query, options.mcpServers, log, reconnected) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        const check = later ? checkTools(query, checked, toolLists, log, reconnected)
+          : warm === null ? serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+          : toolLists !== null ? checkTools(query, checked, toolLists, log, reconnected, true)
+          : connectSpare(query, options.mcpServers, log, reconnected)
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

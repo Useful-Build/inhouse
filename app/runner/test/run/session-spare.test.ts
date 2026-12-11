@@ -4,6 +4,9 @@
 // - a run on another launch than the spare's is served by it;
 // - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads the
 //   lists itself (the root reads them for the next turn, src/server/kept-tools.ts);
+// - a spare whose servers connected at its start-up under its prestart token connects them again on its first turn
+//   though the root's lists match, or doesn't connect again one that differs, or fails the turn over a tool the CLI holds
+//   that the list no longer has (nothing went to the model yet, so a reconnect mends it);
 // - a server that doesn't connect again on the first turn (the CLI's error for it, its status, or a call that throws)
 //   lets the turn's message go in without its tools;
 // - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
@@ -165,6 +168,39 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(types(terminals(h))).toEqual(['finished'])
     expect(h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'inhouse (spare), apps (spare), actions (spare)' })
     expect(h.timing().reconnects).toBe(3)
+  })
+
+  // The spare's servers connected at its start-up under its prestart token; the root sends the lists it read now (with
+  // the turn's token) and whether each differs from the ones read then.
+  const NOW = { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['shopify_orders'], gained: false }, actions: { names: ['shopify_update'], gained: false } }
+  it.each([
+    ['every list as its start-up got it: nothing connects again, and the tools are ready before the message', NOW, []],
+    ["one list that differs (this turn's tools switched off, say): only that server connects again", { ...NOW, apps: { names: ['shopify_orders'], gained: true } }, ['apps']],
+    ['a tool the CLI holds that the list now lacks: connected again, never down (nothing went to the model yet)', { ...NOW, apps: { names: [], gained: true } }, ['apps']],
+  ] as const)('a spare connected at its start-up, %s', async (_what, toolLists, again) => {
+    const egress = fakeEgress()
+    const trace: string[] = []
+    const s = fakeStartup({
+      mcp: (params) => {
+        const cli = connectedMcp(params, egress)
+        return {
+          ...cli,
+          reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), cli.reconnectMcpServer(name)),
+          setMcpServers: async (servers) => (trace.push('set'), cli.setMcpServers(servers)),
+        }
+      },
+    })
+    const { run, launch } = firstRun({ actions: true, prompt: 'hello' })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0, toolLists })
+    await h.done
+    expect(trace).toEqual(again.map((n) => `reconnect ${n}`))
+    expect(s.texts).toEqual(['hello'])
+    expect(types(terminals(h))).toEqual(['finished'])
+    expect(h.timing().marks.mcp_ready).toEqual(expect.any(Number))
+    expect(h.timing().reconnects).toBe(again.length)
   })
 
   it.each([

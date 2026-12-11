@@ -114,6 +114,29 @@ function rpcId(text: string): string | number | null {
   }
 }
 
+/** What a prestart token may send (tokens.ts `listOnly`): a tool server's connect and its list, nothing else. */
+export const LIST_ONLY_METHODS: readonly string[] = ['initialize', 'notifications/initialized', 'tools/list']
+
+/**
+ * The answer refusing a call on a prestart token, or null when it is one of `LIST_ONLY_METHODS` (one message, no batch).
+ * Never a 401: the CLI reads a 401 on a connect as a server asking for a sign-in and walks the OAuth discovery. A GET is
+ * the 405 every tool route gives it; anything else is the JSON-RPC "Method not found" the servers give a method they lack.
+ */
+async function listOnlyRefusal(copy: Request): Promise<Response | null> {
+  if (copy.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+  const bytes = await readCapped(copy, HUB_MAX_BODY_BYTES)
+  let message: { method?: unknown; id?: unknown } | null = null
+  try {
+    const parsed: unknown = bytes === null ? null : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) message = parsed
+  } catch {
+    message = null
+  }
+  if (typeof message?.method === 'string' && LIST_ONLY_METHODS.includes(message.method)) return null
+  const id = typeof message?.id === 'string' || typeof message?.id === 'number' ? message.id : null
+  return jsonAnswer({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Not before the turn.' } })
+}
+
 /**
  * The egress's one entry. Its last catch answers a fixed 500 and logs the error's name only (P8a P-auth): an uncaught
  * throw would put its message in the runtime's own exception log. A failure inside a streamed body, after the answer
@@ -157,6 +180,14 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     return refusal(route, route === 'events' && checked.refused === 'closed' ? 410 : 401)
   }
   const grant = checked
+  // A prestart token: the connect and the list, nothing else.
+  if (grant.listOnly === true) {
+    const refused = await listOnlyRefusal(request.clone() as unknown as Request)
+    if (refused !== null) {
+      d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: 'list_only', runner: d.runner })
+      return refused
+    }
+  }
   if (hub !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleHub(withoutToken(request), grant, hub)

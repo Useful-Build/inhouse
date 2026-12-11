@@ -7,8 +7,9 @@
 // after any run).
 //
 // The same table holds spares (the `SESSION_PRESTART` switch): a new chat's process started ahead of its first message,
-// its CLI up and no turn run yet. A spare is in no run either, so the proxy refuses whatever it calls, but a call does not
-// end it: its CLI's tool servers try to connect at start-up, are refused, and connect again under the turn's token. At
+// its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
+// at start-up under its prestart token (`prestart`: the proxy gives it to the spare's `mcp` calls, and the egress lets it
+// connect and list, nothing else), or, a spare with none, are refused and connect again under the turn's token. At
 // most `SPARE_MAX` per container, each ended `SPARE_LIFE_MS` after it was added unless a start takes it. A chat holds at
 // most one process here, kept or spare; a spare is never added in a kept one's place, and a full table or a session pool
 // that needs a user ends spares before kept processes.
@@ -20,6 +21,7 @@ import type { RunConfig } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import type { SessionHandle } from './session-host.ts'
 import type { Timers } from './pusher.ts'
+import type { KeptLists } from './kept-tools.ts'
 
 export type KeptProcess = {
   chatId: string
@@ -30,8 +32,14 @@ export type KeptProcess = {
   state: KeptState
 }
 
+/**
+ * A spare's prestart token (the Worker's, with `POST /spares`): its tool servers' connects at start-up use it, `actions`
+ * only for a launch with that server; `lists` is the root's read of their lists under it, the first turn's baseline.
+ */
+export type SparePrestart = { token: string; actions: boolean; lists: Promise<KeptLists> }
+
 /** A spare process: `runId` is its own id (`s_...`) in the logs until a run takes it. */
-export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState }
+export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState; prestart?: SparePrestart }
 
 export type KeptTable = {
   /** Keeps a process that just went idle; past `max` the oldest kept one is ended first. */
@@ -64,6 +72,8 @@ export type KeptTable = {
   hasUid(uid: number): boolean
   /** True when `uid` is a spare's user: refused by the proxy, never ended for calling. */
   spareUid(uid: number): boolean
+  /** The prestart token of the spare on `uid`, if it has one. */
+  prestartOf(uid: number): SparePrestart | undefined
   /** Ends the kept (not spare) process on `uid`, if one is kept there. */
   dropUid(uid: number, why: string): void
   /** Ends every kept process and spare, and resolves once each has exited and its user is released. */
@@ -197,6 +207,7 @@ export function createKeptTable(deps: {
     },
     hasUid: (uid) => [...table.values()].some((k) => k.kind === 'kept' && k.user.uid === uid),
     spareUid: (uid) => [...table.values()].some((k) => k.kind === 'spare' && k.user.uid === uid),
+    prestartOf: (uid) => [...table.values()].find((k): k is Entry & { kind: 'spare' } => k.kind === 'spare' && k.user.uid === uid)?.prestart,
     dropUid(uid, why) {
       const k = [...table.values()].find((v) => v.kind === 'kept' && v.user.uid === uid)
       if (k !== undefined) void drop(k.chatId, why)

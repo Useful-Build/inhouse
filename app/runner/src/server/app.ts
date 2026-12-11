@@ -33,7 +33,7 @@ import { createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
-import { RunLists, type KeptLists } from './kept-tools.ts'
+import { prestartLists, RunLists, type KeptLists } from './kept-tools.ts'
 import { postAudit } from './audit-post.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -289,15 +289,19 @@ export function createRoot(deps: RootDeps): Root {
     stopGraceMs: deps.stopGraceMs,
     timers,
     log: deps.log,
+    readLists: (token, actions) => prestartLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, token, actions),
   })
   const notes = createRunNotes({ boot: deps.boot, sessionPrestart: deps.sessionPrestart, setupFailed: (chatId) => spares.failed(chatId) })
 
-  // A spare's uid maps to no token either (no run holds it): the proxy refuses its calls, and they don't end it.
+  // A spare's uid has no run's token: its tool servers' calls get its prestart token if any (the egress lets that connect
+  // and list, nothing else), anything else is refused, and no call ends it.
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
     const token = pickToken(runs.values(), uid)
     // A kept process between turns is in no run: what it calls is refused, and the call ends it. So for one that said
     // `idle` while its run is still flushing its audit entries: it is never kept.
     if (token === null && kept.hasUid(uid)) kept.dropUid(uid, 'called while idle')
+    const spare = token === null ? kept.prestartOf(uid) : undefined
+    if (token === null) return spare !== undefined && route === 'mcp' && (asked !== 'actions' || spare.actions) ? spare.token : null
     const idler = token === null ? undefined : [...runs.values()].find((r) => r.uid === uid && r.idle)
     if (idler !== undefined) {
       deps.log({ type: 'kept_session_ended', runId: idler.runId, why: 'called while idle' })
@@ -553,9 +557,11 @@ export function createRoot(deps: RootDeps): Root {
     }
     // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
-    // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
-    if (live.taken !== null && 'state' in live.taken && live.token !== null) {
-      const now = await live.lists.kept(live.token, live.taken.state.lists)
+    // (src/server/kept-tools.ts). A spare's that connected under its prestart token, against the lists read then: one that
+    // differs is only connected again (`spareTurnLists`). A stop meanwhile cuts the reads and is the run's end.
+    const taken = live.taken
+    if (taken !== null && live.token !== null && ('state' in taken || taken.prestart !== undefined)) {
+      const now = 'state' in taken ? await live.lists.kept(live.token, taken.state.lists) : await live.lists.spare(live.token, await taken.prestart!.lists)
       if (live.stopRequested) {
         stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
         return end()

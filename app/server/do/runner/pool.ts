@@ -82,7 +82,7 @@ export interface RunnerRpc {
   /** `newerThan`: the container generation at the drain; an older or equal one is replaced when idle. */
   warm(newerThan: number | null): Promise<WarmResult>
   /** A new chat's spare session on a container already running (runner.ts); absent on a fake that has none. */
-  prestart?(spare: SpareStart): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string): Promise<PrestartAnswer>
 }
 
 /** The BrandAgent's parts (its SQLite, scheduler, clock and placement hooks), the pool size and the Runners. */
@@ -237,12 +237,12 @@ export class RunnerPool implements RunnerPoolPort {
    * A new chat's spare session (`SESSION_PRESTART`): on the runner a placement would pick now, only when it is up (never
    * one asleep, starting or cooling), with no drain and no turn waiting in the queue. Nothing is queued or retried.
    */
-  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+  async prestart(spare: SpareStart, token: string): Promise<PrestartAnswer> {
     if (this.#draining(this.#d.now()) || this.#queueHead() !== null) return { skipped: 'no_runner' }
     const r = this.#pick(new Set(), true)
     const rpc = r === null || r.state !== 'up' ? undefined : this.#d.runner(r.runner)
     if (r === null || rpc?.prestart === undefined) return { skipped: 'no_runner' }
-    return rpc.prestart(spare)
+    return rpc.prestart(spare, token)
   }
 
   #pick(tried: ReadonlySet<string>, upOnly = false): RunnerRow | null {
