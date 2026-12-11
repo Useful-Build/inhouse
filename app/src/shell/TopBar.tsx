@@ -48,8 +48,13 @@ export function TopBar() {
     refocus.current = false
     titleArea.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }, [renaming])
-  const titleEl = openChat?.naming && title === openChat.title
-    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill"><span className="sr-only">{title}</span></span>
+  // A quiet bar where the title goes, never an empty title or the first message: while the chat's short title is made
+  // (`naming`), and while the open chat isn't listed yet (a reload on its link: the list, or the read of an older chat,
+  // is on its way). A list that failed to read keeps no bar going: the chat's page says so.
+  const titlePending = page === 'chats' && !chatList && !fresh
+    && (openChat ? !!openChat.naming : openKey !== null && ctx.data.resources.chat.status !== 'error')
+  const titleEl = titlePending
+    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill">{title && <span className="sr-only">{title}</span>}</span>
     : <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
 
   return (

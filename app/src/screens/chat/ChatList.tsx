@@ -1,6 +1,6 @@
 // See all: every chat, pinned first, then newest first grouped by day, with a search box that filters by title,
 // a "···" menu on each row and Select for deleting several at once (the toast has Undo).
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
@@ -45,7 +45,11 @@ export function ChatList() {
   const endSelect = () => { setSelecting(false); setPicked({}) }
   // A pick only makes sense for what is on screen, so a new search clears it.
   const search = (v: string) => { setQ(v); setPicked({}) }
-  const toggle = (id: string) => setPicked(p => { const n = { ...p }; if (n[id]) delete n[id]; else n[id] = true; return n })
+  // One handler for every row, the same until Select mode turns on or off, so a frame streaming into one chat redraws no other row.
+  const onRow = useCallback((id: string) => {
+    if (selecting) setPicked(p => { const n = { ...p }; if (n[id]) delete n[id]; else n[id] = true; return n })
+    else openChat(id)
+  }, [selecting, openChat])
   const remove = () => {
     deleteChats(pickedIds); endSelect()
     // The toolbar that had focus is gone: land on the first row left, else the list's fallback.
@@ -85,7 +89,7 @@ export function ChatList() {
             <div className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
               {rows.map(c => (
                 <ChatRow key={c.id} chat={c} place="list" running={chatAnswering({ runs, views }, c.id)} picked={selecting ? !!picked[c.id] : undefined}
-                  onClick={() => (selecting ? toggle(c.id) : openChat(c.id))} />
+                  onClick={onRow} />
               ))}
             </div>
           </section>

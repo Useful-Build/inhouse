@@ -37,6 +37,8 @@ for (const scenario of ['First day', 'Loading']) {
         await expect(page.getByText('Something went wrong.'), hash).toHaveCount(0)
         // Nothing found, asked or spent yet: no chats in the sidebar, no files, no money spent.
         await expect(side(page).locator('[data-chat-row]'), hash).toHaveCount(0)
+        // While the chats are read (Loading) Recent tasks holds quiet rows where they will be; on day one it has none.
+        await expect(side(page).locator('[data-chat-skeleton]'), hash).toHaveCount(scenario === 'Loading' ? 6 : 0)
         if (hash === '#/library') await expect(page.locator('[data-file-id]')).toHaveCount(0)
         if (hash === '#/usage') await expect(page.locator('main')).toContainText('$0.00')
         if (hash === '#/chats') await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
