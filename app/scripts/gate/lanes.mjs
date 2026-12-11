@@ -85,8 +85,8 @@ const LANE3_PATHS = [
 
 const MIGRATIONS = /^app\/server\/migrations\//
 const ROUTES = /^app\/server\/(?:routes|access-matrix)\.ts$/
-// Every product folder that can hold an outbound host or host list: all server code, the hub's connectors and packs, and the runner's source (its proxy and fetch guards). Tests and testing kits are skipped by the caller.
-const EGRESS_CODE = /^app\/(?:server|hub\/connectors|hub\/packs|runner\/src)\//
+// Every product folder that can hold an outbound host or host list: all server and hub code, and the runner's source (its proxy and fetch guards). Tests and testing kits are skipped by the caller.
+const EGRESS_CODE = /^app\/(?:server|hub|runner\/src)\//
 // A write operation keeps its ledger item when it moves under a pack (the pack data that declares its key, and the server's registry of operation entries).
 const WRITE_OPS = /^app\/(?:(?:hub\/connectors\/[^/]+\/write|server\/outbox\/operations|server\/packs\/[^/]+\/operations|hub\/packs\/[^/]+\/write|shared\/packs)\/|server\/packs\/operations\.ts$)/
 /** The check scripts folders: existing files there are the referee. */

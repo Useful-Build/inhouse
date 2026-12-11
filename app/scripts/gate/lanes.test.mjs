@@ -732,10 +732,10 @@ describe('egress hosts', () => {
   test('a host moved between lines is not new', () => expect(egress(["  'api.stripe.com', 'b.example.com',"], ["  'api.stripe.com',", "  'b.example.com',"])).toEqual([]))
   test('a host in an egress test is not an egress host', () => expect(egress([], ["  'evil.example.com',"], 'app/server/egress/deny.test.ts')).toEqual([]))
   test('a host outside egress code is not a ledger item', () => {
-    for (const path of ['app/shared/x.ts', 'app/src/x.ts', 'app/e2e/x.ts', 'app/hub/scripts/x.ts']) expect(egress([], ["  'api.stripe.com',"], path), path).toEqual([])
+    for (const path of ['app/shared/x.ts', 'app/src/x.ts', 'app/e2e/x.ts', 'app/runner/harness/x.ts']) expect(egress([], ["  'api.stripe.com',"], path), path).toEqual([])
   })
   test('every server folder and the runner source are egress code', () => {
-    for (const path of ['app/server/trace/a.ts', 'app/server/other/x.ts', 'app/server/routines/a.ts', 'app/runner/src/proxy/server.ts']) {
+    for (const path of ['app/server/trace/a.ts', 'app/server/other/x.ts', 'app/server/routines/a.ts', 'app/hub/connections/destinations.ts', 'app/runner/src/proxy/server.ts']) {
       expect(egress([], ["  'https://x.example.com',"], path), path).toEqual([{ path, reason: 'adds an egress host: x.example.com' }])
       expect(egress([], ['  allowedHosts: [A],'], path), path).toEqual([{ path, reason: 'changes a host list line (allowedHosts, hosts or HOSTS)' }])
     }
