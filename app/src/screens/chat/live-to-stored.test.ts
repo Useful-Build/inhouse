@@ -41,7 +41,9 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   demo!.reset()
+  // The page's main region, as the shell has it: the chat-open speed mark's watcher (settle-watch.ts) watches it.
   host = document.createElement('main')
+  host.id = 'main'
   document.body.append(host)
   root = createRoot(host)
 })
