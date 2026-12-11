@@ -1,11 +1,11 @@
-// Step 2: what we found. One body per kind of address: a sign-in, a sign-in that
-// needs a registered app, an API key, no MCP server (the built connector choice). The sign-in's host is named first, in words and
-// on the button, before anyone leaves. A key or a client secret is a write-only field: no reveal, and nothing shows it back.
+// What was found, in the connect dialog: one body per kind of address. A sign-in, a sign-in that needs a registered app,
+// an API key, no MCP server (the built connector choice). The sign-in's host is named under the button before anyone
+// leaves. A key or a client secret is a write-only field: no reveal, and nothing shows it back.
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Button } from '../../../ui'
+import { Button, Icon } from '../../../ui'
 import { LONG_LABEL } from '../long-label'
 import { aboutProblem, credentialProblem, detailsOk, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
 
@@ -13,11 +13,18 @@ const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
 
 /** A value that can't be read back: dots, no reveal, and nothing a browser or a password manager offers to keep. */
-export function SecretField({ id, label, value, onChange, hint, problem }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null }) {
+export function SecretField({ id, label, value, onChange, hint, problem, aside }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; hint?: string; problem?: string | null
+  /** Beside the label (Where to find it). */
+  aside?: ReactNode
+}) {
   const describedBy = [problem ? `${id}-problem` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined
   return (
     <div className="mt-4">
-      <Label htmlFor={id} className="mb-1.5 block text-sm font-strong">{label}</Label>
+      <div className="mb-1.5 flex items-center gap-2">
+        <Label htmlFor={id} className="min-w-0 flex-1 text-sm font-strong">{label}</Label>
+        {aside}
+      </div>
       <Input id={id} type="password" className="font-mono text-sm" autoComplete="new-password" autoCapitalize="none" spellCheck={false} data-write-only data-1p-ignore data-lpignore="true"
         value={value} onChange={e => onChange(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby={describedBy} />
       {problem && <p id={`${id}-problem`} role="alert" className="mt-1.5 text-sm text-destructive-text">{problem}</p>}
@@ -72,20 +79,17 @@ export function Details({ name, about, onChange }: { name: string; about: string
   )
 }
 
-/** A sign-in. `host` is the login page's, named before the button and on it. */
+/** A sign-in: one button to the tool, and where the person signs in named under it before anyone leaves. */
 export function SignInBody({ name, host, busy, onSignIn, children }: {
   name: string; host: string | null; busy: boolean; onSignIn: () => void; children?: ReactNode
 }) {
   return (
     <div>
-      <p className={SUB}>
-        {host !== null && <><span className={MONO}>{host}</span> is where you sign in. </>}
-        Someone signs in once with their {name} account, and the password stays with {name}.
-      </p>
       {children}
-      <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={onSignIn}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
-      </div>
+      <Button size="lg" className={`mt-6 w-full ${LONG_LABEL}`} disabled={busy} onClick={onSignIn}>Continue to {name}<Icon name="arrow_forward" size={17} /></Button>
+      <p data-signin-host className="mt-3 text-center text-sm text-pretty text-foreground-3">
+        {host !== null && <>You sign in at <span className="font-mono text-sm">{host}</span>. </>}Your password stays with {name}.
+      </p>
     </div>
   )
 }
@@ -119,8 +123,10 @@ export function SignInChange({ changes, busy, onConfirm, onCancel }: {
 }
 
 /** A login server that doesn't take Inhouse by itself: the team registers an app there and pastes its ID and secret (write-only). */
-export function AppBody({ name, host, busy, onSave }: {
+export function AppBody({ name, host, busy, onSave, children }: {
   name: string; host: string | null; busy: boolean; onSave: (clientId: string, clientSecret: string | null) => void
+  /** Above the button (Who uses it). */
+  children?: ReactNode
 }) {
   const [id, setId] = useState('')
   const [secret, setSecret] = useState('')
@@ -140,30 +146,34 @@ export function AppBody({ name, host, busy, onSave }: {
         {idBad && <p id="connect-client-id-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{idBad}</p>}
       </div>
       <SecretField id="connect-client-secret" label="Client secret" value={secret} onChange={setSecret} problem={secretBad} hint="Pasted once. No one can view it after that." />
-      <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button type="submit" size="lg" disabled={held}>{host !== null ? `Save app and sign in at ${host}` : 'Save app and sign in'}</Button>
-      </div>
+      {children}
+      <Button type="submit" size="lg" className={`mt-6 w-full ${LONG_LABEL}`} disabled={held}>{host !== null ? `Save app and sign in at ${host}` : 'Save app and sign in'}</Button>
     </form>
   )
 }
 
 /** An API key: write-only, checked with the tool before it's saved. Where it goes is shown, and the team can change it before the first save. */
-export function KeyBody({ name, host, busy, place, onPlace, onSave }: {
+export function KeyBody({ name, host, busy, place, onPlace, onSave, children }: {
   /** `host`: where the key goes. Null for a built connector, whose hosts are its own reviewed config and not the screen's to name. */
   name: string; host: string | null; busy: boolean
   /** The header and prefix the key goes in. `onPlace` is absent once the connection exists (the hub holds where it goes). */
   place?: { header: string; prefix: string }; onPlace?: (p: { header: string; prefix: string }) => void
   onSave: (key: string) => void
+  /** Above the button (Who uses it). */
+  children?: ReactNode
 }) {
   const [key, setKey] = useState('')
   const [editing, setEditing] = useState(false)
+  const [where, setWhere] = useState(false)
   const bad = place ? keyPlaceProblem(place) : null
   const keyBad = credentialProblem(key, 4096)
   return (
     // The field empties as it's sent, win or lose: a refused key is pasted again, and none lingers on the page.
     <form onSubmit={e => { e.preventDefault(); if (!busy && key !== '' && bad === null && keyBad === null) { const sent = key; setKey(''); onSave(sent) } }}>
-      <p className={SUB}>Paste it once. We check it with {name} before saving, and no one can view it after that.</p>
-      <SecretField id="connect-key" label="API key" value={key} onChange={setKey} problem={keyBad} />
+      <SecretField id="connect-key" label="API key" value={key} onChange={setKey} problem={keyBad}
+        aside={<Button variant="link" size="sm" aria-expanded={where} onClick={() => setWhere(w => !w)}>Where to find it</Button>}
+        hint={`Paste it once. We check it with ${name} before saving, and no one can view it after that.`} />
+      {where && <p data-key-where className="mt-2 text-sm text-pretty text-foreground-2">In {name}'s settings, usually under API, Developers or Integrations. Make a key there for Inhouse, then paste it here.</p>}
       {/* Separate lists with the edit panel between them: a definition list holds only its terms and values. */}
       <dl className="m-0 mt-3.5">
         <Row k="Sent as">
@@ -191,15 +201,14 @@ export function KeyBody({ name, host, busy, place, onPlace, onSave }: {
           <Row k="Only sent to" joined={!editing}><span className={MONO}>{host}</span></Row>
         </dl>
       )}
-      <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null || keyBad !== null}>Check and save key</Button>
-      </div>
+      {children}
+      <Button type="submit" size="lg" className="mt-6 w-full" disabled={busy || key === '' || bad !== null || keyBad !== null}>Connect</Button>
     </form>
   )
 }
 
 /** No MCP server at the address, but a built connector the hub carries names its host: the built connector choice. */
-export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string; busy: boolean; onStart: () => void; onNotNow: () => void }) {
+export function ConnectorBody({ name, busy, onStart, onNotNow, children }: { name: string; busy: boolean; onStart: () => void; onNotNow: () => void; children?: ReactNode }) {
   return (
     <div>
       <p className={SUB}>{name} has no MCP server. It may have an API, but there's no MCP address to connect. We can build a small connector for it.</p>
@@ -208,7 +217,8 @@ export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string;
         <Row k="Reads and writes">Marked by hand for each tool. Anything unmarked counts as a write.</Row>
         <Row k="The key">Kept by Inhouse. The connector never holds it.</Row>
       </dl>
-      <div className="mt-3.5 flex flex-wrap gap-2.5">
+      {children}
+      <div className="mt-6 flex flex-wrap gap-2.5 *:flex-1">
         <Button size="lg" disabled={busy} onClick={onStart}>Start a built connector</Button>
         <Button variant="ghost" size="lg" disabled={busy} onClick={onNotNow}>Not now</Button>
       </div>
@@ -217,11 +227,12 @@ export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string;
 }
 
 /** A tool that answers with no sign-in (the review needs a name first only when the automatic setup was refused). */
-export function OpenBody({ name, host, busy, onContinue }: { name: string; host: string; busy: boolean; onContinue: () => void }) {
+export function OpenBody({ name, host, busy, onContinue, children }: { name: string; host: string; busy: boolean; onContinue: () => void; children?: ReactNode }) {
   return (
     <div>
       <p className={SUB}><span className={MONO}>{host}</span> answers with no sign-in, so {name} goes straight to the review.</p>
-      <div className="mt-3.5"><Button size="lg" disabled={busy} onClick={onContinue}>Continue to the tools</Button></div>
+      {children}
+      <Button size="lg" className="mt-6 w-full" disabled={busy} onClick={onContinue}>Continue to the tools</Button>
     </div>
   )
 }

@@ -410,7 +410,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
     setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
-    // Unlike the steps above (the connect page says their refusals itself), a refused remove is told here, as a disconnect
+    // Unlike the steps above (the connect dialog says their refusals itself), a refused remove is told here, as a disconnect
     // is. One already gone (another admin removed it) is read again, so its row leaves. A failed read after it keeps the page.
     remove: async (id) => {
       let r: { revoked: boolean }

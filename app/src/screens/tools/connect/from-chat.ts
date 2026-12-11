@@ -21,7 +21,7 @@ export type CatalogStep =
   | { signIn: string; connection: ConnectionDetail }
   /** Connected: what the hub applied to the tools it lists (read back, never what was sent). */
   | { connected: ConnectionDetail; counts: ModeCounts }
-  /** It can't go on from the card: why, and whether the tool's page or the connect page is where to carry on. */
+  /** It can't go on from the card: why, and whether the tool's page or the connect dialog is where to carry on. */
   | { stop: 'elsewhere' | 'notLive' | 'unfinished' | 'reviewFirst' | 'moved'; open: 'tool' | 'connect'; connection: ConnectionDetail | null }
 
 /** The host of the entry's own login page, as its catalog entry names it. */

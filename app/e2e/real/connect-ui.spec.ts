@@ -1,14 +1,14 @@
 // Stage 1 M4-U1 on the test build (CI's `test-build`, no container): connecting a tool by address from the Tools page, on desktop and
 // phone, through the real Worker, its access matrix, the test hub's SignIn objects and M4-F's fixtures. The screens are Wasim's picks
-// from mockup set 1: its own page, one quiet line while it checks, the step ladder at every step, what each tool starts as in lists,
-// a quiet notice with one plain reason. Every state is checked with axe in light and dark, scrolls no sideways, and is saved as a
+// for the connect dialog over the Tools page: one quiet line while it checks, the found tool with one button to it, what each tool
+// starts as in lists, a quiet notice with one plain reason. Every state is checked with axe in light and dark, scrolls no sideways, and is saved as a
 // named screenshot in the run's artifact. Each test makes its own `mcp:<unique>` connection and removes it.
 // It would fail if:
 //  - the entry or the field doesn't show to an Admin, or shows to a Member (or a link gives one a field);
 //  - a refusal (a private address, a firewall page, a redirect, a hostile metadata address) shows anything but its one sentence of ours
 //    from the fixed list, or the page leaves the address to fix;
-//  - the sign-in step doesn't name the login page's host before the button, or the button goes to anywhere but the address the
-//    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't land on the tool's own page;
+//  - the found tool doesn't name the login page's host under its button, or the button goes to anywhere but the address the
+//    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't open the dialog again on it;
 //  - the key field can be revealed, or the key is anywhere on the page, in storage or in any request but the one credential call;
 //  - the review shows text that isn't word for word the stored description the model reads, or connects a tool in a mode other
 //    than the start it showed, or shows a different mix of On and Off than the server's hints (an address: only a read is On);
@@ -30,6 +30,8 @@ import { expect, test } from '../support/test-build/index.js'
 
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const main = (page: Page) => page.getByRole('main')
+/** The connect dialog (it portals over the Tools page, outside main). */
+const dialog = (page: Page) => page.getByRole('dialog').first()
 const stepOf = (page: Page, id: 'address' | 'signin' | 'review' | 'connected') => page.locator(`[data-step="${id}"]`)
 
 const MODERN = `https://${HOSTS.modern}`
@@ -81,7 +83,7 @@ test.afterEach(async ({ request, context }) => {
 
 async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
-  await page.getByRole('button', { name: 'Check address' }).click()
+  await dialog(page).getByRole('button', { name: 'Continue', exact: true }).click()
 }
 /** Names the connection before it is saved: the first action prepares it under that slug. */
 async function nameIt(page: Page): Promise<string> {
@@ -93,14 +95,15 @@ async function nameIt(page: Page): Promise<string> {
 const detailOf = async (request: APIRequestContext, id: string) => (await call(request, admin, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
 
 test.describe('who sees it', () => {
-  test('an Admin gets "Connect a tool", and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
+  test('an Admin gets "Connect a tool", and it opens the dialog over Tools; a Member gets neither the button nor a field', async ({ page, context }) => {
     await signedIn(page, context, 'admin', '#/tools')
     await expect(main(page).getByRole('button', { name: 'Connect a tool' }), 'admin sees the entry').toBeVisible()
     await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe('#/tools/connect')
-    await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
-    await main(page).getByRole('button', { name: 'Tools' }).first().click()
+    await expect(dialog(page).getByLabel('Address', { exact: true })).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
 
     for (const who of ['dana'] as const) {
@@ -112,11 +115,24 @@ test.describe('who sees it', () => {
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toHaveCount(0)
       await open(page, who, '#/tools/connect')
-      await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
-      await expect(main(page).getByText('Ask an admin to connect tools.')).toBeVisible()
-      await expect(main(page).getByRole('textbox')).toHaveCount(0)
+      await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
+      await expect(dialog(page).getByText('Ask an admin to connect tools.')).toBeVisible()
+      await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
       await checkBothThemes(page, `connect-not-yours-${who}`)
     }
+  })
+
+  test('Escape closes the dialog and leaves the Tools list as it was: its search kept and focus back on "Connect a tool"', async ({ page, context }) => {
+    await signedIn(page, context, 'admin', '#/tools')
+    await main(page).getByLabel('Search tools').fill('desk')
+    const opener = main(page).getByRole('button', { name: 'Connect a tool' })
+    await opener.click()
+    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(new URL(page.url()).hash).toBe('#/tools')
+    await expect(main(page).getByLabel('Search tools')).toHaveValue('desk')
+    await expect(opener).toBeFocused()
   })
 
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
@@ -212,10 +228,10 @@ test.describe('a key', () => {
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, HELPDESK)
 
-    // The key step: the ladder shows the whole road; the field is dots with no reveal; where the key goes is shown and editable.
+    // The key: the field is dots with no reveal; where the key goes is shown and editable.
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
-    await expect(stepOf(page, 'signin').getByRole('heading', { name: /Add the key/ })).toBeVisible()
-    await expect(page.locator('[data-step]')).toHaveCount(4)
+    await expect(stepOf(page, 'signin')).toContainText('connects with an API key.')
+    await expect(page.locator('[data-step]')).toHaveCount(1)
     const key = page.getByLabel('API key', { exact: true })
     await expect(key).toHaveAttribute('type', 'password')
     await expect(page.getByRole('button', { name: /show|reveal|view the key/i })).toHaveCount(0)
@@ -228,11 +244,11 @@ test.describe('a key', () => {
     await expect(stepOf(page, 'signin')).toContainText('X-Api-Key: <key>')
     await checkBothThemes(page, 'connect-key')
 
-    // Check and save: the key goes to the credential route once, and nowhere else.
+    // Connect: the key goes to the credential route once, and nowhere else.
     await key.fill(HELPDESK_KEY)
-    await page.getByRole('button', { name: 'Check and save key' }).click()
+    await dialog(page).getByRole('button', { name: 'Connect', exact: true }).click()
     await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
-    await expect(page.getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    await expect(dialog(page).getByRole('heading', { level: 2, name: `Connect ${name}` })).toBeVisible()
     const slug = slugOf(name)
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     const carrying = sent.filter(s => s.url.includes(HELPDESK_KEY) || (s.body ?? '').includes(HELPDESK_KEY))
@@ -254,7 +270,7 @@ test.describe('a key', () => {
     await expect(page.getByRole('button', { name: 'Permission for every read-only tool: Always allow' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Permission for every write/delete tool: Needs approval' })).toBeVisible()
     await expect(stepOf(page, 'review').getByRole('checkbox')).toHaveCount(0)
-    // Confirm stays in view however long the list: its footer sticks to the bottom of the page.
+    // Confirm stays in view however long the list: its footer sticks to the bottom of the dialog.
     await expect(page.locator('[data-review-footer]')).toHaveCSS('position', 'sticky')
     const first = stored.tools.find(t => t.name === reads[0])!
     await page.getByRole('button', { name: `Show what the agent reads for ${toolTitle(first)}` }).click()
@@ -284,9 +300,10 @@ test.describe('a key', () => {
     // Confirming connects exactly what the rows show: each read as a read, each write running without asking.
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
-    await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'write runs' : 'writes run'} without asking.`)
-    await expect(page.locator('[data-step]')).toHaveCount(4)
+    await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
+    await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can use ${reads.length + writes.length} ${name} tools, for the whole team.`)
+    await expect(stepOf(page, 'connected').locator('[data-row="write"]')).toContainText('Always allowed')
+    await expect(page.locator('[data-step]')).toHaveCount(1)
     await checkBothThemes(page, 'connect-connected')
     const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
     expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'write'])))
@@ -294,10 +311,10 @@ test.describe('a key', () => {
     // Nothing of the key anywhere, still.
     expect(await page.content()).not.toContain(HELPDESK_KEY)
 
-    // A reload on the connection's own link opens it where it stands; Back to Tools goes to the list.
+    // A reload on the connection's own link opens it where it stands; Done goes to the list.
     await page.reload()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
-    await page.getByRole('button', { name: 'Back to Tools' }).click()
+    await dialog(page).getByRole('button', { name: 'Done', exact: true }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
   })
 })
@@ -318,7 +335,6 @@ test.describe('no sign-in needed', () => {
       await fix.click()
     }
     await expect(review).toHaveAttribute('data-state', 'now')
-    await expect(stepOf(page, 'signin')).toContainText('No sign-in needed.')
     await expect(review.locator('[data-permission]').first()).toBeVisible()
     await checkBothThemes(page, 'connect-open-review')
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
@@ -344,35 +360,34 @@ test.describe('a sign-in', () => {
     }))
   }
 
-  test('the step names the login page\'s host first, Sign in goes to the address the API gave, and the return lands on the tool\'s own page', async ({ page, context, request }) => {
+  test('the found tool names the login page\'s host under its button, which goes to the address the API gave, and the return opens the dialog again on it', async ({ page, context, request }) => {
     trackMade(page)
     await stubSignIn(page)
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `${MODERN}/mcp`)
     const body = stepOf(page, 'signin')
     await expect(body).toHaveAttribute('data-state', 'now')
-    // The host comes first in the words and is on the button; no sign-in has been started and nothing is prepared yet.
-    expect(((await body.locator('p').first().textContent()) ?? '').startsWith(`${HOSTS.login} is where you sign in.`), 'the words begin with the host').toBe(true)
-    await expect(body.getByRole('button', { name: `Sign in at ${HOSTS.login}` })).toBeVisible()
+    // No sign-in has been started and nothing is prepared yet.
     expect(made).toEqual([])
     const name = await nameIt(page)
+    // The host is named right under the button, before anyone leaves.
+    await expect(body.locator('[data-signin-host]')).toHaveText(`You sign in at ${HOSTS.login}. Your password stays with ${name}.`)
+    await expect(body.getByRole('button', { name: `Continue to ${name}` })).toBeVisible()
     await checkBothThemes(page, 'connect-signin')
-    await body.getByRole('button', { name: `Sign in at ${HOSTS.login}` }).click()
+    await body.getByRole('button', { name: `Continue to ${name}` }).click()
     await page.waitForURL(AUTHORIZE)
     const slug = slugOf(name)
     expect(made).toEqual([`mcp:${slug}`])
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin' })
 
-    // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection, and
-    // since M4-U2a lands on the tool's own page; the ladder is a button away.
+    // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection and
+    // opens the dialog again where it stands (the stub signed no one in, so it waits for the sign-in still).
     await page.goto(`${originFor('admin')}/tools/mcp?connected=1`)
-    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
-    expect(new URL(page.url()).hash).toBe(`#/tools/mcp:${slug}`)
-    await expect(page.getByText('Signed in.', { exact: true })).toHaveCount(1)
-    await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
-    await page.getByRole('button', { name: 'Continue connecting' }).click()
+    expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeAttached()
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {

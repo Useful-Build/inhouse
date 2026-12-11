@@ -4,7 +4,7 @@
 //  - A catalog tool connects in one click: Connect signs in at the entry's own login host (from-chat.ts), the sign-in
 //    comes back to this chat (connect/pending.ts), and the card finishes it there and answers Connect, which resumes the
 //    agent's turn with the tools.
-//  - An address Inhouse doesn't know goes to the connect page, which checks it, signs in and reviews its tools; its
+//  - An address Inhouse doesn't know goes to the connect dialog, which checks it, signs in and reviews its tools; its
 //    Confirm answers the card.
 //  - Only an Admin connects: anyone else sees why, and only Not now.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
@@ -89,7 +89,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   function connectNow(): void {
     if (connect.kind === 'catalog') { void catalog(true); return }
     if (question.chatId === null) return
-    // An address Inhouse doesn't know: the connect page checks it, signs in and reviews it; its Confirm answers this card.
+    // An address Inhouse doesn't know: the connect dialog checks it, signs in and reviews it; its Confirm answers this card.
     rememberChatConnect({ chatId: question.chatId, questionId: question.id, slug: '', kind: 'address', address: connect.address })
     go('connect', { connectKey: '' })
   }

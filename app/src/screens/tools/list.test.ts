@@ -145,7 +145,7 @@ describe('a built-in tool, a channel and the catalog', () => {
     const byLine = (needle: string) => list(builtIn, { listed: [notion], hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).notConnected
     expect(byLine('databases')).toEqual([])
     expect(byLine('docs').map(r => [r.kind, r.key])).toEqual([['catalog', 'notion']])
-    // Without the connect ladder (the demo) or for a Member, the offer has no button.
+    // Without the connect dialog (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
   })
