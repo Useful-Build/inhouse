@@ -58,7 +58,8 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
     try { await (what === 'preview' ? downloadSaved(fileId, pdfName(name), { preview: true }) : downloadSaved(fileId, name)) } finally { setBusy(null) }
   }
   // The press that opens the panel starts its file's read and chunks (panel/early-read.ts, loaded on the press: it stays
-  // out of Today's first load); not again for the file it shows.
+  // out of Today's first load); not again for the file it shows. A mouse or pen starts it as the main button goes down; a
+  // touch only on its tap, since a finger going down on the card may be the start of a scroll.
   const warm = () => {
     if (open) return
     import('./panel/early-read').then(
@@ -81,7 +82,7 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
         <AttachmentDescription data-file-line>{fileLine(name, contentType, bytes, deck)}</AttachmentDescription>
       </AttachmentContent>
       {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
-      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onPointerDown={warm} onClick={() => { warm(); onOpen() }} className="cursor-pointer" />}
+      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onPointerDown={e => { if (e.pointerType !== 'touch' && e.button === 0) warm() }} onClick={() => { warm(); onOpen() }} className="cursor-pointer" />}
       <AttachmentActions>
         <IconButton icon="download" label={isDeck ? 'Download PowerPoint' : `Download ${name}`} size={18} box="icon-sm" disabled={busy !== null} aria-busy={busy === 'file' || undefined}
           onClick={() => { void download('file') }} className={cn(tap && TAP)} />

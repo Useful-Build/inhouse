@@ -157,31 +157,58 @@ describe('cardFoldOf', () => {
     expect(lastQuestion(Q)).toEqual(question('answered'))
   })
 
-  it("reads an action once per thread mount: its read out is the card's to take, and once landed it is current until the next mount or a newer rev", async () => {
+  it("an action's read out, or landed this task, is the card's to take, until a change is heard (a newer rev, Approvals changed)", async () => {
     const { agent, cardFoldOf, recheckOpenCards, lastAction, actionRead } = await load()
     let heard: (u: { actionId: string; rev: number }) => void = () => {}
+    let approvals: () => void = () => {}
     vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
-    let land!: (c: ActionCard) => void
-    vi.spyOn(agent, 'action').mockReturnValueOnce(new Promise(r => { land = r })).mockResolvedValue(card('waiting', 1))
+    vi.spyOn(agent, 'onApprovalsChanged').mockImplementation(l => { approvals = l; return () => {} })
+    const lands: ((c: ActionCard) => void)[] = []
+    vi.spyOn(agent, 'action').mockImplementation(() => new Promise(r => { lands.push(r) }))
     const part = { type: 'ask', actionId: A } as const
     cardFoldOf(part)
     const out = actionRead(A)
     expect(out).toBeDefined()
-    land(card('waiting', 1))
+    lands[0](card('waiting', 1))
     await expect(out).resolves.toMatchObject({ rev: 1 })
+    // Landed this task: the card drawn because of it takes it as read; any later one reads it again.
+    await Promise.resolve()
+    expect(actionRead(A)).toMatchObject({ rev: 1 })
     await flush()
     expect(actionRead(A)).toBeUndefined()
-    expect(lastAction(A)?.current).toBe(true)
-    // The next thread mount: not current until it is read again.
+    expect(lastAction(A)).toMatchObject({ card: { rev: 1 } })
+    // Read again (a new thread mount), and a newer rev named while that read is out: it may answer from before.
     recheckOpenCards()
-    expect(lastAction(A)?.current).toBe(false)
     cardFoldOf(part)
-    await flush()
-    expect(lastAction(A)?.current).toBe(true)
-    // A newer rev named while no card listens: read again when next shown.
+    expect(actionRead(A)).toBeDefined()
     heard({ actionId: A, rev: 1 })
-    expect(lastAction(A)?.current).toBe(true)
+    expect(actionRead(A)).toBeDefined()
     heard({ actionId: A, rev: 2 })
-    expect(lastAction(A)?.current).toBe(false)
+    expect(actionRead(A)).toBeUndefined()
+    lands[1](card('waiting', 1))
+    await Promise.resolve(); await Promise.resolve()
+    expect(actionRead(A)).toBeUndefined()
+    await flush()
+    // Read again, and Approvals changed (answered in another tab or by an Admin) while it is out.
+    recheckOpenCards()
+    cardFoldOf(part)
+    expect(actionRead(A)).toBeDefined()
+    approvals()
+    expect(actionRead(A)).toBeUndefined()
+  })
+
+  it('keeps at most CARDS_KEPT cards of each kind for the tab, the least recently read going first', async () => {
+    const { noteAction, noteQuestion, lastAction, lastQuestion, CARDS_KEPT } = await load()
+    const id = (n: number) => `ac_${String(n).padStart(22, '0')}`
+    for (let n = 0; n <= CARDS_KEPT; n++) noteAction({ ...card('waiting', 1), id: id(n) })
+    expect(lastAction(id(0))).toBeUndefined()
+    expect(lastAction(id(1))).toBeDefined()
+    // Read again, the oldest is the newest kept.
+    noteAction({ ...card('waiting', 2), id: id(1) })
+    noteAction({ ...card('waiting', 1), id: id(CARDS_KEPT + 1) })
+    expect(lastAction(id(1))).toBeDefined()
+    expect(lastAction(id(2))).toBeUndefined()
+    noteQuestion(question('answered'))
+    expect(lastQuestion(Q)).toBeDefined()
   })
 })

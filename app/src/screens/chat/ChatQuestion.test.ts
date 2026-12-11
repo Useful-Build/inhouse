@@ -8,7 +8,8 @@
 //  - after a reload, a question this person answered drawn as "isn't waiting" instead of what they chose;
 //  - a failed read drawn as "settled", with no way to try again;
 //  - a card read before in this tab (the chat opened again) shows "Loading the question." again instead of the card as
-//    last read, or isn't read again behind it; the open list and the settled read wait on each other.
+//    last read, or isn't read again behind it; the open list and the settled read of one last read settled wait on each
+//    other; a question in the open list is read by its id too (a request per open card per mount).
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -198,6 +199,15 @@ describe('ChatQuestion', () => {
     act(() => { root.render(createElement(ChatQuestion, { key: 'other', questionId: 'q_DDDDDDDDDDDDDDDDDDDDDD' })) })
     expect(host.textContent).toContain('Loading the question.')
     await release()
+  })
+  test('a question the open list holds is not read by its id, whether never read here or last read open', async () => {
+    fake.questions.mockResolvedValue([question({ connect: { kind: 'catalog', catalogKey: 'klaviyo' } })])
+    await show(Q)
+    fake.last.mockReturnValue(question({ connect: { kind: 'catalog', catalogKey: 'klaviyo' } }))
+    act(() => { root.render(createElement(ChatQuestion, { key: 'again', questionId: Q })) })
+    await flush()
+    expect(host.querySelector('[data-question="open"]')).not.toBeNull()
+    expect(fake.settledQuestion).not.toHaveBeenCalled()
   })
   test('a question found neither open nor settled is kept as such for the next time its card is drawn', async () => {
     fake.questions.mockResolvedValue([])

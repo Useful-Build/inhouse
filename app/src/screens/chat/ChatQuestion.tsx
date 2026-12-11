@@ -28,13 +28,18 @@ function lastRead(questionId: string): Read {
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)
   const [read, setRead] = useState<Read>(() => lastRead(questionId))
-  // Each read is two requests (the open list and the settled one, sent together): only the newest read's answer is drawn,
-  // so an older one that lands late (a question asked again meanwhile) never draws it as settled.
+  // Each read is the open list, then the settled read when the list doesn't hold it (sent with the list when this tab last
+  // read it settled, as it most likely still is). Only the newest read's answer is drawn, so an older one that lands late
+  // (a question asked again meanwhile) never draws it as settled.
   const latest = useRef(0)
   const load = useCallback(() => {
     const n = ++latest.current
-    Promise.all([openQuestions(), agent.settledQuestion(questionId)])
-      .then(([list, settled]) => list.find(q => q.id === questionId) ?? settled)
+    const last = lastQuestion(questionId)
+    const find = (list: Question[]) => list.find(q => q.id === questionId)
+    const question = last === null || (last !== undefined && last.state !== 'open')
+      ? Promise.all([openQuestions(), agent.settledQuestion(questionId)]).then(([list, settled]) => find(list) ?? settled)
+      : openQuestions().then(list => find(list) ?? agent.settledQuestion(questionId))
+    question
       .then(
         question => {
           if (n !== latest.current) return

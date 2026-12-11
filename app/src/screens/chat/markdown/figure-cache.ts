@@ -85,9 +85,10 @@ export function figureSizes(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     set(key: string, size: FigureSize) {
       const hash = figureHash(key)
       const old = sizes.get(hash)
-      if (old && old.w === size.w && old.h === size.h) return
       sizes.delete(hash)
       sizes.set(hash, size)
+      // The same size drawn again: newest now, kept with the next size that changes (no write per draw).
+      if (old && old.w === size.w && old.h === size.h) return
       for (const oldest of sizes.keys()) {
         if (sizes.size <= kept) break
         sizes.delete(oldest)

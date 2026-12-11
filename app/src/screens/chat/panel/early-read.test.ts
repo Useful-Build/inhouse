@@ -1,7 +1,7 @@
 // The side panel's read started by the press that opens it. Ways it could break, written first:
 //  - the press starts no read, so the view still reads only once its chunks have loaded;
 //  - the view reads the file a second time instead of taking the press's read, or takes it twice (a Try again gets the
-//    old failure back);
+//    old failure back), or takes one that failed before it opened (an old failure for a new view);
 //  - a press reads a file the panel doesn't read whole (a page, a deck's slides, a PDF over the cap), or reads one file
 //    twice for a pointer down and its click;
 //  - a press on one file hands its read to another file's view.
@@ -63,11 +63,22 @@ describe('startPanel and panelDownload', () => {
     expect(fake.downloadFile).not.toHaveBeenCalled()
   })
 
-  it("a press's read that fails and is never taken raises nothing; taken, its view gets the failure", async () => {
+  it("a press's read taken before it fails gives its view the failure", async () => {
+    const { startPanel, panelDownload } = await load()
+    fake.downloadFile.mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    startPanel(file())
+    // Taken before it failed: its view gets the failure.
+    const taken = panelDownload('f_1')
+    await expect(taken).rejects.toThrow('offline')
+  })
+
+  it("a press's read that fails untaken raises nothing and is dropped: the next view of the file reads it afresh", async () => {
     const { startPanel, panelDownload } = await load()
     fake.downloadFile.mockImplementationOnce(() => Promise.reject(new Error('offline')))
     startPanel(file())
     await new Promise(r => setTimeout(r, 0))
-    await expect(panelDownload('f_1')).rejects.toThrow('offline')
+    // The failed read was the first call; the counting reads start at 1.
+    expect(await (await panelDownload('f_1')).blob.text()).toBe('read 1')
+    expect(fake.downloadFile).toHaveBeenCalledTimes(2)
   })
 })

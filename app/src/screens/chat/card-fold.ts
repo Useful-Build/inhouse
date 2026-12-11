@@ -5,9 +5,10 @@
 // question settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time
 // a thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
 // read, so a thread drawn again looks as it did. Like traces.ts, readers render through `useCardFolds()`. Each card's last
-// read is also kept whole for the tab (`lastAction`, `lastQuestion`): a card drawn again (a chat opened again) starts from
-// it, so it never shows its loading line twice. An action is read once per thread mount: its card takes the read this
-// makes (`lastAction`'s `current`, `actionRead`) instead of reading it a second time.
+// read is also kept whole for the tab (`lastAction`, `lastQuestion`): a card drawn again (a chat opened again, a far row
+// back in view) starts from it, so it never shows its loading line twice. A kept card is only ever a picture: it may have
+// been decided anywhere since, so its card reads it again on every mount, taking this module's read while it is out
+// (`actionRead`) rather than sending a second one.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
@@ -31,17 +32,29 @@ const known = new Map<string, Known>()
 const reads = new Map<string, number>()
 /** Cards open when a thread mounted, to read again when next shown. */
 const stale = new Set<string>()
+/** Each action's newest card read in this tab, and when (the browser's clock: its hold counts down from then). */
+const actions = new Map<string, { card: ActionCard; at: number }>()
 /**
- * Each action's newest card read in this tab, and when (the browser's clock: its hold counts down from then), and in which
- * thread mount (`mount`; -1 once an `action.updated` names a newer rev, so the card is read again when next shown).
+ * Each action's read out now (this module's own), for a card mounting to take instead of reading it again. One sent
+ * before a change was heard (`hear`) may answer from before it, so it is dropped from here then: no card takes it.
  */
-const actions = new Map<string, { card: ActionCard; at: number; mount: number }>()
-/** Each action's read out now (this module's own), for its card to take instead of reading it again. */
 const pending = new Map<string, Promise<ActionCard>>()
-/** The thread mounts so far (`recheckOpenCards`). */
-let mount = 0
+/**
+ * Each action's read that has just landed, for the card the thread draws because of it (an ended turn shows its card
+ * once it is known) to take as read. Dropped as this task ends, so a card drawn any later (a chat opened again, a far row
+ * back in view) reads it again; and, like `pending`, once a change is heard.
+ */
+const landed = new Map<string, ActionCard>()
 /** Each question as last read in this tab; null for one its card couldn't find (not open, no settled read). */
 const questions = new Map<string, Question | null>()
+/** The most cards of each kind kept whole for the tab, the least recently read going first (a long session's tab). */
+export const CARDS_KEPT = 500
+
+function remember<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > CARDS_KEPT) map.delete(map.keys().next().value!)
+}
 const listeners = new Set<() => void>()
 let version = 0
 let n = 0
@@ -80,7 +93,7 @@ function read(key: string, load: () => Promise<Known>): void {
 /** Keeps `card` as its action's last read, unless a newer one is kept. */
 function keep(key: string, card: ActionCard): boolean {
   if (card.rev < (actions.get(key)?.card.rev ?? 0)) return false
-  actions.set(key, { card, at: Date.now(), mount })
+  remember(actions, key, { card, at: Date.now() })
   return true
 }
 
@@ -88,10 +101,17 @@ const readAction = (id: string) => read(keyOf('a', id), async () => {
   const key = keyOf('a', id)
   const out = agent.action(id)
   pending.set(key, out)
-  const card = await out.finally(() => { if (pending.get(key) === out) pending.delete(key) })
+  // Still this module's read as it lands: no change was heard while it was out (`hear` drops it then).
+  let heardNothing = false
+  const card = await out.finally(() => { heardNothing = pending.get(key) === out; if (heardNothing) pending.delete(key) })
   keep(key, card)
   // A newer card kept meanwhile is the one that counts.
-  return actionKnown(actions.get(key)?.card ?? card)
+  const now = actions.get(key)?.card ?? card
+  if (heardNothing) {
+    landed.set(key, now)
+    setTimeout(() => { if (landed.get(key) === now) landed.delete(key) }, 0)
+  }
+  return actionKnown(now)
 })
 // A question that isn't open is read by its id; none back means it is open (or can't be read), and its card stays.
 const readQuestion = (id: string) => read(keyOf('q', id), async () => {
@@ -105,11 +125,13 @@ function hear(): void {
   heard = true
   // Settled or asked again where this thread's card didn't answer it: read it again.
   agent.onQuestionUpdated(u => { if (known.has(keyOf('q', u.questionId))) readQuestion(u.questionId) })
-  // An action changed: its card, if shown, reads itself; one drawn later (a far row back in view) must read it again.
+  // An action changed (its card, if shown, reads itself), or Approvals did (answered in another tab or by an Admin, no
+  // run of it here): a read out now may answer from before, so a card mounting from here on sends its own.
   agent.onActionUpdated(u => {
-    const kept = actions.get(keyOf('a', u.actionId))
-    if (kept && u.rev > kept.card.rev) kept.mount = -1
+    const key = keyOf('a', u.actionId)
+    if (u.rev > (actions.get(key)?.card.rev ?? 0)) { pending.delete(key); landed.delete(key) }
   })
+  agent.onApprovalsChanged(() => { pending.clear(); landed.clear() })
 }
 
 /**
@@ -146,34 +168,30 @@ export function noteAction(card: ActionCard): void {
 /** A question as its card in the thread read it, or as the answer there returned it. */
 export function noteQuestion(q: Question): void {
   const key = keyOf('q', q.id)
-  questions.set(key, q)
+  remember(questions, key, q)
   reads.set(key, ++n)
   set(key, questionKnown(q))
 }
 
 /** A question its card couldn't find (not open, no settled read): drawn again, the card says it isn't waiting. */
 export function noteNoQuestion(id: string): void {
-  questions.set(keyOf('q', id), null)
+  remember(questions, keyOf('q', id), null)
 }
+
+/** The action's newest card read in this tab, and when; undefined for one never read here. Never trusted as current. */
+export const lastAction = (id: string): { card: ActionCard; at: number } | undefined => actions.get(keyOf('a', id))
 
 /**
- * The action's newest card read in this tab, and when; undefined for one never read here. `current`: read since the
- * thread mounted and not changed since, so its card needn't read it again on mount.
+ * This module's read of the action while it is out, or the card it read if it landed in this very task: the card takes
+ * it in place of a read of its own.
  */
-export function lastAction(id: string): { card: ActionCard; at: number; current: boolean } | undefined {
-  const kept = actions.get(keyOf('a', id))
-  return kept && { card: kept.card, at: kept.at, current: kept.mount === mount }
-}
-
-/** This module's read of the action, while it is out: the card takes it in place of a read of its own. */
-export const actionRead = (id: string): Promise<ActionCard> | undefined => pending.get(keyOf('a', id))
+export const actionRead = (id: string): Promise<ActionCard> | ActionCard | undefined => pending.get(keyOf('a', id)) ?? landed.get(keyOf('a', id))
 
 /** The question as its card last read it in this tab (null: it couldn't find it); undefined for one never read here. */
 export const lastQuestion = (id: string): Question | null | undefined => questions.get(keyOf('q', id))
 
 /** Every card open when last read is read again when next shown (drawn as last read until that read lands). */
 export function recheckOpenCards(): void {
-  mount++
   for (const [key, k] of known) if (k.at === 'open') stale.add(key)
 }
 

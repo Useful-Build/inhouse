@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // The chat's action card drawn again (a chat opened again in this tab). Ways it could break, written first:
 //  - it shows "Loading the action." again instead of the card as last read, or isn't read again behind it;
+//  - its buttons send before that read lands (the card may have been decided anywhere since), or change its size;
 //  - a newer read doesn't replace the card as last read;
-//  - a failed read again takes the card away (or offers Try again over a card that's there);
-//  - the card reads itself when the thread has just read it, or has its read out (two reads of one action per mount).
+//  - a failed read again leaves the card's buttons up with nothing said, or takes the card away;
+//  - the card reads itself when the thread has its read out (two reads of one action per mount).
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { createElement } from 'react'
 import { act } from 'react'
@@ -49,6 +50,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks()
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
+const disabled = () => [...host.querySelectorAll('button')].map(b => b.disabled)
 const part = () => createElement(TooltipProvider, null, createElement(AskPart, { actionId: AC }))
 
 describe("the chat's action card drawn again", () => {
@@ -60,6 +62,7 @@ describe("the chat's action card drawn again", () => {
     act(() => { root.render(part()) })
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
     expect(host.textContent).not.toContain('Loading the action.')
+    expect(disabled()).toEqual([true, true, true])
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
     await act(async () => { land(card({ rev: 2, state: 'denied', can: NONE })) })
@@ -67,14 +70,20 @@ describe("the chat's action card drawn again", () => {
     expect(buttons()).toEqual([])
   })
 
-  test('a failed read again leaves the card up', async () => {
+  test('a read again that lands lets its buttons send; one that fails says so where they were, with Try again', async () => {
     fake.last.mockReturnValue({ card: card(), at: Date.now() })
-    fake.action.mockRejectedValueOnce(new AgentError('offline', 'offline'))
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.action.mockRejectedValueOnce(new AgentError('offline', 'offline')).mockResolvedValueOnce(card())
     await act(async () => root.render(part()))
     await flush()
+    // The card stays, with its words; its buttons give way to the failure.
+    expect(host.querySelector('h3')?.textContent).toBe('Add a tag to order 9001')
+    expect(buttons()).toEqual(['Try again'])
+    expect(host.querySelector('[data-card-actions="failed"]')?.getAttribute('role')).toBe('alert')
+    await act(async () => { host.querySelector('button')!.click() })
+    await flush()
+    expect(fake.action).toHaveBeenCalledTimes(2)
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    expect(host.textContent).not.toContain('Try again')
+    expect(disabled()).toEqual([false, false, false])
   })
 
   test('a card never read in this tab loads', async () => {
@@ -82,14 +91,6 @@ describe("the chat's action card drawn again", () => {
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(() => undefined))
     act(() => { root.render(part()) })
     expect(host.textContent).toContain('Loading the action.')
-  })
-
-  test('a card the thread read since it mounted draws from that read and reads nothing itself', async () => {
-    fake.last.mockReturnValue({ card: card(), at: Date.now(), current: true })
-    act(() => { root.render(part()) })
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    await flush()
-    expect(fake.action).not.toHaveBeenCalled()
   })
 
   test("a card whose read the thread has out takes that read: one read of the action, not two", async () => {

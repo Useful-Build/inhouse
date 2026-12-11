@@ -36,9 +36,9 @@ export function startPanel(file: PanelFile): void {
   const reads = kind === 'sheet' || kind === 'markdown' || kind === 'code' || (kind === 'pdf' && file.bytes <= PDF_BYTES_READ)
   if (!reads || early?.fileId === file.fileId) return
   const out = agent.downloadFile(file.fileId)
-  // A press whose panel never opened (dragged off) leaves its read untaken: its failure is no one's to show. The view
-  // that takes it handles its own.
-  out.catch(() => undefined)
+  // A press whose panel never opened (dragged off) leaves its read untaken: its failure is no one's to show, and it is
+  // dropped, so a later view of the file reads it afresh. The view that takes it handles its own.
+  out.catch(() => { if (early?.out === out) early = null })
   early = { fileId: file.fileId, out }
 }
 

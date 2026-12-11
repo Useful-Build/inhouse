@@ -172,18 +172,24 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
             and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
-            again) draws as it was last read from its first frame and reads itself again behind it, so "Loading the
-            action." and "Loading the question." show only for a card never read in this tab (and the action's loading
-            card holds a usual card's height, 320 px), an action is read once per thread mount (its card takes the
-            thread's read, out or landed, instead of reading it again), and a question's two reads (the open list and
-            its settled read) go out together; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
+            it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
+            this tab (and the action's loading card holds a usual card's height, 320 px); an approval drawn that way
+            keeps its buttons in place but they send nothing until that read lands (it may have been decided anywhere
+            since), and a read that fails says so where its buttons were, with Try again; the card takes the thread's
+            read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
+            newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
+            one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, each card's last
-            read kept for the tab), src/screens/chat/AskCard.test.ts and ChatQuestion.test.ts (a card read before draws
-            from its first render and reads again; a failed read again keeps it up; the two question reads together),
+            read kept for the tab (500 of each kind), a read out dropped once a change is heard),
+            src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
+            render and reads again, its buttons held until then; a failed read again says so with Try again; an open
+            question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
+            with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
             e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
@@ -310,7 +316,8 @@ Chat: side panel (desktop)
             page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
             missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
-            at once, and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
+            at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
+            that fails before the panel takes it is dropped), and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
             the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
             the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
             with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
@@ -330,7 +337,7 @@ Chat: side panel (desktop)
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
-            view takes it once, another file's view never does),
+            view takes it once, another file's view never does, one that failed untaken is dropped),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty

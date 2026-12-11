@@ -57,6 +57,17 @@ describe("the tab's figure sizes", () => {
     expect(again.get('k4')).toEqual({ w: 999, h: 10 })
   })
 
+  it('a figure drawn again at the same size is the newest: the least recently drawn goes first', () => {
+    const storage = memory()
+    const sizes = figureSizes(storage, 3)
+    for (let i = 0; i < 3; i++) sizes.set(`k${i}`, { w: 100 + i, h: 50 })
+    sizes.set('k0', { w: 100, h: 50 })
+    sizes.set('k3', { w: 103, h: 50 })
+    const again = figureSizes(storage, 3)
+    expect(again.get('k0')).toEqual({ w: 100, h: 50 })
+    expect(again.get('k1')).toBeUndefined()
+  })
+
   it('starts over from a storage it cannot read, and keeps sizes for the page when it cannot write', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const broken = { getItem: () => '{not json', setItem: () => { throw new Error('quota') } }
