@@ -163,7 +163,7 @@ export async function requestProposals(
     // The turn's request id on the outbox rows a script proposes (a fresh one for a turn no request sent).
     db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc, d.log),
+      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc),
       ...(connections ? { connections: async () => connections! } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),

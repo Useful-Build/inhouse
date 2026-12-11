@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, withRevs, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { isSlackConnection } from '../connectors/slack/connection'
@@ -113,16 +113,20 @@ export class SignInCoreConnections extends SignInCoreRecord {
 
   /**
    * The only write of a v3 record: whole, checked (its shape and caps, and the change from what is stored: record.ts
-   * `checkTransition`), one put. Throws on a record that fails either check.
+   * `checkTransition`), one put, with where each policy change landed stamped (`withRevs`). Throws on a record that
+   * fails either check. Answers the record as stored.
    */
-  #putConnection(r: StoredConnection): void {
+  #putConnection<T extends StoredConnection>(next: T): T {
+    const prev = this.d.store.get<unknown>(RECORD)
+    const r = withRevs(prev, next)
     const c = checkRecord(r)
-    const t = checkTransition(this.d.store.get<unknown>(RECORD), r)
+    const t = checkTransition(prev, r)
     if (!c.ok || !t.ok) {
       log('hub_internal', { accountId: r.accountId, code: 'connection_record_refused' })
       throw new Error('a connection record failed its check')
     }
     this.d.store.put(RECORD, r)
+    return r
   }
 
   /** The DNS half of the address check; absent, every name is refused (fail closed). */
@@ -409,9 +413,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
   #commit(accountId: string, fence: Fence, change: (r: ConnectionRecord) => ConnectionRecord, kind: 'call' | 'op'): ConnectionRecord | null {
     const r = this.#connection(accountId)
     if ((kind === 'call' ? stopCode(r, fence) : changeCode(r, fence)) !== null) return null
-    const next = change(r!)
-    this.#putConnection(next)
-    return next
+    return this.#putConnection(change(r!))
   }
 
   /** One synchronous re-read, change and put; the change's own rule decides (null: nothing written). */
@@ -420,8 +422,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
     if (!r) return null
     const next = change(r)
     if (next === null) return null
-    this.#putConnection(next)
-    return next
+    return this.#putConnection(next)
   }
 
   #callHost(accountId: string): CallHost {
