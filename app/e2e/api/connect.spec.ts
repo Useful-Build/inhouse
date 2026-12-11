@@ -233,8 +233,10 @@ const viewKeys = (o: unknown, extra: readonly string[] = []): boolean => {
 /** A `ConnectionView` with exactly its keys (its optional ones only as the contract shapes them), its destinations and list freshness included. */
 const strictView = (v: unknown): boolean => {
   if (!viewKeys(v)) return false
-  const view = v as { destinations: unknown; list: unknown; lastError?: unknown }
+  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown }
   return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS) && (view.lastError === undefined || nullOr(view.lastError, ['code', 'atMs']))
+    && (view.stepUp === undefined || (Array.isArray(view.stepUp) && view.stepUp.every(s => typeof s === 'string')))
+    && (view.lastReadAtMs === undefined || view.lastReadAtMs === null || typeof view.lastReadAtMs === 'number')
 }
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */

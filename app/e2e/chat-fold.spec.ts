@@ -71,7 +71,7 @@ test('an approval allowed stays through its hold (Undo there), then folds once i
   await foldedIn(rowOf(page, POST_TURN), `Asked you to approve: ${POST}`, /\S/)
 })
 
-test('a question answered from the composer folds into its turn\'s steps with the answer, and a reload shows the same', async ({ page }) => {
+test('a question answered leaves the thread for its turn\'s steps with the answer, and a reload shows the same', async ({ page }) => {
   await start(page, '#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Before you post the stock summary, ask me where it goes.')
   await page.locator('[data-composer] [data-composer-send]').click()
