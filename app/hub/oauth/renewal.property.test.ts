@@ -340,7 +340,8 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
       w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
       expect(await w.core(id).connectionCall(id, { kind: 'list' }), String(held)).toMatchObject({ ok: false, error: { code: 'credentials_rejected' } })
       const after = w.raw(id) as ConnectionRecord
-      if (held) expect([after.state === 'sign_in_again', after.token, after.refresh]).toEqual([false, signed.token, signed.refresh])
+      // Held: renewed once (the server refuses the new token too), and never a second renewal or a loop.
+      if (held) expect([after.state === 'sign_in_again', after.token === null, after.generation, fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').length]).toEqual([false, false, signed.generation, 1])
       else expect(after).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
     }
   })
@@ -419,5 +420,55 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     expect(renewalBackoffMs(10)).toBe(300_000)
     expect(renewalBackoffMs(1, 25_000)).toBe(25_000)
     expect(renewalBackoffMs(4, 5_000)).toBe(300_000)
+  })
+})
+
+describe('a server 401 to a token inside its life, with a refresh token held', () => {
+  /**
+   * A live login back inside its token's life, its first tool confirmed a read on a whole list; then a server that
+   * refuses the first token it sees (revoked at its end) and takes any other.
+   */
+  async function revokedWorld(slug: string) {
+    const { w, fx, id } = await liveStdWorld(slug)
+    w.clock.ms -= 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(true)
+    const listed = w.raw(id) as ConnectionRecord
+    const tool = listed.tools[0]!
+    w.store(id).put('record', { ...listed, state: 'live', tools: listed.tools.map(x => (x.name === tool.name ? { ...x, mode: 'read' as const, confirmedHash: x.defHash, confirmedGen: listed.generation } : x)) })
+    const base = fx.fetch
+    let revoked: string | null = null
+    const seen: string[] = []
+    w.upstream = async req => {
+      const auth = req.headers.get('Authorization')
+      if (!auth?.startsWith('Bearer ')) return base(req)
+      seen.push(auth === (revoked ??= auth) ? 'old' : 'new')
+      return auth === revoked ? new Response('', { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : base(req)
+    }
+    const refreshes = () => fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').length
+    return { w, fx, id, tool: tool.name, seen, refreshes }
+  }
+
+  it('renews once and sends the list again with the new token: stored whole, still live, the same generation', async () => {
+    const { w, id, seen, refreshes } = await revokedWorld('rev401')
+    const signed = w.raw(id) as ConnectionRecord
+    const out = await w.core(id).connectionCall(id, { kind: 'list' })
+    expect(out.ok, JSON.stringify(out)).toBe(true)
+    expect(refreshes()).toBe(1)
+    expect(seen[0]).toBe('old')
+    expect(seen.slice(seen.indexOf('new'))).not.toContain('old')
+    const after = w.raw(id) as ConnectionRecord
+    expect(after).toMatchObject({ state: 'live', generation: signed.generation, policyRev: signed.policyRev, lastError: null, list: { complete: true } })
+    expect(after.token).not.toEqual(signed.token)
+  })
+
+  it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together; the next read runs', async () => {
+    const { w, id, tool, seen, refreshes } = await revokedWorld('rev401read')
+    const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
+    const refused = { ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' }
+    expect(await Promise.all([read(), read()])).toMatchObject([refused, refused])
+    expect([seen, refreshes()]).toEqual([['old', 'old'], 1])
+    expect((await read()).ok).toBe(true)
+    expect([seen.slice(2).every(s => s === 'new'), refreshes()]).toEqual([true, 1])
   })
 })

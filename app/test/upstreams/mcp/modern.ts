@@ -222,7 +222,7 @@ function inputTools(now: () => number): FixtureTool[] {
   return [
     {
       // State only (legal: requirement 6 needs at least one of the two): the client MAY retry at once, echoing the state.
-      def: { name: 'ask_state', description: 'Answers after one round trip that carries only requestState.', inputSchema: schema },
+      def: { name: 'ask_state', description: 'Answers after one round trip that carries only requestState.', inputSchema: schema, annotations: { readOnlyHint: true } },
       mode: 'read',
       run: async (args, ctx) => {
         if (ctx.params.requestState === undefined) return { kind: 'input_required', requestState: await sealState('ask_state', args, now()) }
@@ -232,7 +232,7 @@ function inputTools(now: () => number): FixtureTool[] {
     },
     {
       // Asks a question only of a client that declared form elicitation (requirement 7); otherwise -32021 (basic/index).
-      def: { name: 'ask_user', description: 'Asks the person a question before it answers.', inputSchema: schema },
+      def: { name: 'ask_user', description: 'Asks the person a question before it answers.', inputSchema: schema, annotations: { readOnlyHint: true } },
       mode: 'read',
       run: (args, ctx) => {
         if (!declaresForm(ctx.declaredCapabilities)) {
@@ -245,7 +245,7 @@ function inputTools(now: () => number): FixtureTool[] {
     },
     {
       // PLANTED non-compliance: asks even a client that declared nothing (breaks requirement 7). The hub must not answer.
-      def: { name: 'ask_user_anyway', description: 'Asks a question whatever the client declared.', inputSchema: schema },
+      def: { name: 'ask_user_anyway', description: 'Asks a question whatever the client declared.', inputSchema: schema, annotations: { readOnlyHint: true } },
       mode: 'read',
       run: () => ({ kind: 'input_required', inputRequests: question }),
     },

@@ -66,7 +66,7 @@ const LEFT_OUT_NAMED = 5
 /** The runner's last `leftOut` entry past its cap (runner files.ts `capLeftOut`): how many more there were. A path never looks like it (it starts with its folder). */
 const MORE_TAIL = /^and (\d+) more$/
 
-/** The chat's earlier files a run couldn't bring back (the `files.restored` event's `leftOut`), named without their folder. */
+/** The task's earlier files a run couldn't bring back (the `files.restored` event's `leftOut`), named without their folder. */
 export function filesLeftOutText(leftOut: readonly string[]): string {
   const tail = MORE_TAIL.exec(leftOut.at(-1) ?? '')
   const paths = tail ? leftOut.slice(0, -1) : leftOut
@@ -75,7 +75,7 @@ export function filesLeftOutText(leftOut: readonly string[]): string {
   const list = more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
   // U-20: the runner leaves a file out for the restore's size cap or for holding too many emails, ids or order numbers to
   // track; its event doesn't say which, so the words name both rather than claim one.
-  return `Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: ${list}.`
+  return `Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: ${list}.`
 }
 
 /** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it). */
@@ -85,7 +85,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.deleted]: null,
   [CANCEL.capReached]: "Your team has reached its spending limit, so this answer didn't run.",
   [CANCEL.poolFull]: FAILURE_TEXT[FAIL.poolFull],
-  [CANCEL.sessionUnusable]: "This chat's memory couldn't be saved, so this question was not asked.",
+  [CANCEL.sessionUnusable]: "This task's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.
   [CANCEL.jobBudget]: null,
 }
@@ -99,14 +99,17 @@ export const cancelledText = (why: keyof typeof CANCELLED_TEXT, streamed: boolea
   why === CANCEL.paused && streamed ? 'Your Inhouse agent was paused, so this answer stopped.' : CANCELLED_TEXT[why]
 
 /**
- * A stored history page in the words the live stream used. A turn's end row (the server's projection.ts) becomes the
+ * A stored history page in the words the live stream used. A file note's row becomes the note `file.refused` or
+ * `files.restored` showed live (view.ts), with the same id. A turn's end row (the server's projection.ts) becomes the
  * message its live `turn.finished` or `turn.cancelled` showed (view.ts: the failure, the stopped note or the cancel note), with the same id, so the two show once; one with
  * nothing to say is left out. Every other message is kept as it is.
  */
 export function historyMessages(page: readonly StoredMessage[]): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const m of page) {
-    if (m.role !== 'event' || m.end === undefined) {
+    if (m.role === 'event' && m.note !== undefined) {
+      out.push({ id: m.id, role: 'event', text: 'refused' in m.note ? fileRefusedText(m.note.refused.name, m.note.refused.reason) : filesLeftOutText(m.note.leftOut) })
+    } else if (m.role !== 'event' || m.end === undefined) {
       out.push(m)
     } else if ('failure' in m.end) {
       out.push({ id: m.id, role: 'agent', trace: m.turnId, at: m.at, part: { type: 'error', text: failureText(m.end.failure, m.end.cheaper), retryQuestion: m.end.retryQuestion } })
@@ -132,9 +135,9 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.paused: return NOTICE_TEXT[NOTICE.paused]
     case REASON.modelOff: return MODEL_OFF_REFUSED
     case REASON.sessionDamaged: return NOTICE_TEXT[NOTICE.sessionDamaged]
-    case REASON.waitingAnswer: return 'This chat is waiting for an answer from you first.'
-    case REASON.providerChanged: return "This chat was started with a different AI provider, so it can't go on here. Start a new chat to keep asking."
-    case REASON.queueFull: return 'Too many messages are waiting in this chat. Ask again when some have been answered.'
+    case REASON.waitingAnswer: return 'This task is waiting for an answer from you first.'
+    case REASON.providerChanged: return "This task was started with a different AI provider, so it can't go on here. Start a new task to keep asking."
+    case REASON.queueFull: return 'Too many messages are waiting in this task. Ask again when some have been answered.'
     case REASON.draining: return 'Inhouse is restarting. Ask again in a minute.'
     case REASON.removed: return "You're no longer on this team."
     case REASON.badName: return BAD_NAME_TEXT

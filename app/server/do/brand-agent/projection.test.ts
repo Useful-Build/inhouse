@@ -12,7 +12,8 @@
 //  5. a failed, stopped or never-run turn's end leaves no row, so after a reload the chat shows the question and silence
 //     where the live stream showed a failure, a stopped note or a "busy" / "paused" line (a pause during a cold boot
 //     leaves the turn `ended`, not `cancelled`); the row isn't replayed by a flush retry; or it lands in the agent's own
-//     history (`user`/`agent` rows).
+//     history (`user`/`agent` rows);
+//  6. a turn's file notes (a file not saved, earlier files left out) are live only, so a reload drops them, or show twice.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { openStores } from '../../db/stores.ts'
@@ -232,6 +233,48 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
         user(f, 0, 'question key-proj25', T0), endRow(f, 'f', 1, { failure: 'protocol', retryQuestion: 'question key-proj25' }, T0),
       ])
     }, { db })
+  })
+})
+
+describe("a turn's file notes are kept (failure 6)", () => {
+  it('a refused file and the files left out get a note row each, among the parts where they came; getChat reads back which note', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj60'); await settle()
+      h.push(t.turnId, ev.started(),
+        { type: 'files_restored', restored: 1, bytes: 10, leftOut: ['outputs/big.csv', 'inputs/huge.pdf'] },
+        ev.text('Here it is'),
+        { type: 'file_refused', path: 'outputs/report.exe', reason: 'type_not_allowed' },
+        // The same file refused again is one note, live and stored.
+        { type: 'file_refused', path: 'outputs/report.exe', reason: 'type_not_allowed' },
+        ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+      await settle()
+      const note = (suffix: string, pos: number, extra: object) =>
+        ({ id: `${t.turnId}.${suffix}`, run_id: t.runId, turn_id: t.turnId, pos, role: 'event', author_id: null, text: '', part_json: null, extra_json: JSON.stringify(extra), model: null, at_ms: T0 })
+      expect(await d1Rows(c)).toEqual([
+        user(t, 0, 'question key-proj60', T0),
+        note('l', 1, { leftOut: ['outputs/big.csv', 'inputs/huge.pdf'] }),
+        part(t, 0, 2, 'Here it is', T0),
+        note('r.report.exe', 3, { refused: { name: 'report.exe', reason: 'type_not_allowed' } }),
+      ])
+      const page = await stores.chats.messages(c, null, 50)
+      expect(page.filter(m => m.role === 'event').map(m => [m.id, m.role === 'event' ? m.note : null])).toEqual([
+        [`${t.turnId}.r.report.exe`, { refused: { name: 'report.exe', reason: 'type_not_allowed' } }],
+        [`${t.turnId}.l`, { leftOut: ['outputs/big.csv', 'inputs/huge.pdf'] }],
+      ])
+      // Not in the agent's own history or search.
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id = ? AND role IN ('user', 'agent')").bind(c).first<number>('n')).toBe(2)
+    })
+  })
+
+  it('files restored with nothing left out keep no row (the live view shows nothing either)', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj61'); await settle()
+      h.push(t.turnId, ev.started(), ev.filesRestored(), ev.text('ok'), ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+      await settle()
+      expect((await d1Rows(c)).map(r => r.id)).toEqual([`${t.turnId}.u`, `${t.turnId}.0`])
+    })
   })
 })
 

@@ -1,6 +1,6 @@
 // A built connector from the Tools screen to a read, on the test build (CI's `test-build`, no container). The
 // Admin pastes the REST fixture's address (it has no MCP server, and the example connector lists its host), starts the
-// built connector, gives its key, reviews its tools, confirms, and the confirmed read tool then reads through the egress `/hub/`
+// built connector, gives its key, the dialog sets the defaults, and the read tool then reads through the egress `/hub/`
 // handler (the test-fakes hook's `hub` op runs it with a run's grant, as chat's tool call does), reaching M4-F's REST fixture with
 // the key. The API half is e2e/api/connector-kit.spec.ts; this is the screen half, which sent the tool's name as the connector's id.
 // Shared state: the REST fixture's log and notes are also written by connector-kit.spec.ts and mcp-writes.spec.ts, so each claim
@@ -8,9 +8,9 @@
 // name (and so its slug) is unique to the run, and removed after it.
 // It would fail if:
 //  - detect didn't name the connector, or "Start a built connector" sent anything but the id detect named (`fixture-rest`, not the slug);
-//  - the prepared connector's ladder had no key step, or showed the old "job is filed" text, or named the pasted address as where the key goes;
-//  - the key left the page anywhere but the one credential call, or was on the page, in storage or in the review after;
-//  - the review didn't list the connector's tools, or a connector with a wrong key reached Connected;
+//  - the prepared connector's dialog had no key view, or showed the old "job is filed" text, or named the pasted address as where the key goes;
+//  - the key left the page anywhere but the one credential call, or was on the page, in storage or on Connected after;
+//  - the defaults didn't set the connector's read tools Always allowed and its write Ask each time, or a connector with a wrong key reached Connected;
 //  - the confirmed read tool wasn't listed to a run and didn't read (framed as outside data) with the key reaching the service, or the
 //    write tool was listed or ran;
 //  - the connection opened from its own link didn't open where it stands.
@@ -37,7 +37,7 @@ test.afterEach(async ({ request }) => {
   }
 })
 
-test('from the pasted address to a read: the connector detect named, its key, its review, Connected, then the read reaches the service with the key', async ({ page, context, request }) => {
+test('from the pasted address to a read: the connector detect named, its key, its defaults, Connected, then the read reaches the service with the key', async ({ page, context, request }) => {
   const sent: { url: string; method: string; body: string | null }[] = []
   page.on('request', r => sent.push({ url: r.url(), method: r.method(), body: r.postData() }))
   const prepares: unknown[] = []
@@ -45,8 +45,8 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/tools/connect')
-  await page.getByLabel('Address', { exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
-  await page.getByRole('button', { name: 'Check address' }).click()
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
   // The choice: detect named the connector, so it is offered. Name it before it is saved (each run its own slug).
   await expect(page.getByRole('button', { name: 'Start a built connector' })).toBeVisible()
@@ -58,14 +58,15 @@ test('from the pasted address to a read: the connector detect named, its key, it
   made.push(`mcp:${slug}`)
 
   // The binding carries the id detect named: never the slug made from the name (which can't hold the hyphen).
-  await expect(stepOf(page, 'signin').getByRole('heading', { name: /Add the key/ })).toBeVisible()
+  await expect(stepOf(page, 'signin')).toContainText('connects with an API key.')
+  await expect(page.getByLabel('API key', { exact: true })).toBeVisible()
   expect(prepares).toEqual([expect.objectContaining({ slug, binding: { transport: 'connector', connector: CONNECTOR, settings: {} } })])
   const prepared = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { transport: string; connector: string | null; state: string }
   expect(prepared).toMatchObject({ transport: 'connector', connector: CONNECTOR, state: 'waiting_key' })
   expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
-  // The ladder is a key server's: four steps, the key step now, a write-only field, no "job is filed", no claim about where the key goes.
-  await expect(page.locator('[data-step]')).toHaveCount(4)
+  // The dialog is a key server's: one view, the key now, a write-only field, no "job is filed", no claim about where the key goes.
+  await expect(page.locator('[data-step]')).toHaveCount(1)
   await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
   const key = page.getByLabel('API key', { exact: true })
   await expect(key).toHaveAttribute('type', 'password')
@@ -74,32 +75,28 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   // A wrong key is refused by the connector's own check, and nothing moves on (the control is the right key below).
   await key.fill(WRONG)
-  await page.getByRole('button', { name: 'Check and save key' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.locator('[data-connect-notice]')).toBeVisible()
   await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
-  await expect(stepOf(page, 'review')).not.toHaveAttribute('data-state', 'now')
+  await expect(stepOf(page, 'review')).toHaveCount(0)
   expect(((await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { state: string }).state).toBe('waiting_key')
 
-  // The key: to the credential route once, nowhere else. On to the review.
+  // The key: to the credential route once, nowhere else. A first connect needs no review: on to Connected.
   await key.fill(REST_KEY)
-  await page.getByRole('button', { name: 'Check and save key' }).click()
-  await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   const carrying = sent.filter(s => s.url.includes(REST_KEY) || (s.body ?? '').includes(REST_KEY))
   expect(carrying.map(s => `${s.method} ${new URL(s.url).pathname}`), 'the key left in the credential call alone').toEqual([`PUT /api/tools/connections/mcp%3A${slug}/credential`])
   expect(await page.content()).not.toContain(REST_KEY)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('test-only-rest-key')
 
-  // The review: the connector's two read-marked tools start Always allow, its write-marked tool Needs approval.
-  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: /^Read-only tools\s·\s2$/ })).toBeVisible()
-  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: /^Write\/delete tools\s·\s1$/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Permission for every write/delete tool: Needs approval' })).toBeVisible()
-  // Each tool is named as people read it (orders_find reads "Orders find"), in its group, at its starting level.
-  await expect(stepOf(page, 'review').locator('[data-permission-group="read"]').getByRole('button', { name: 'Permission for Orders find: Always allow' })).toBeVisible()
-  await expect(stepOf(page, 'review').locator('[data-permission-group="write"]').getByRole('button', { name: 'Permission for Order note add: Needs approval' })).toBeVisible()
-  await page.getByRole('button', { name: 'Confirm and connect' }).click()
-  await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
-  await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-  await expect(stepOf(page, 'connected')).toContainText('1 tool needs approval before each use.')
+  // The defaults: the connector's two read-marked tools Always allowed, its write-marked tool Ask each time.
+  await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
+  await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText('2 tools read')
+  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 tool makes changes')
+  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('Ask each time')
+  const modes = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
+  expect(Object.fromEntries(modes.tools.map(t => [t.name, t.mode]))).toMatchObject({ orders_find: 'read', order_note_add: 'ask' })
   expect(await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })
 
   // A reload on the connection's own link opens it where it stands.

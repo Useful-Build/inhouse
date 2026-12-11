@@ -9,6 +9,8 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields } from '../protocol/index.ts'
+import { OFF_MAX } from '../../hub/index/schemas.ts'
+import { TOOLS_OFF_MAX } from './connections.ts'
 import {
   AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, PauseStateSchema,
   SendTurnInputSchema, StoredMessageSchema, TurnFailureSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
@@ -53,6 +55,14 @@ describe('chat ids (failure 3)', () => {
   })
 })
 
+describe('a part frame on the live stream', () => {
+  const part = (messageId: string) => ({ type: 'part', turnId, messageId, part: { type: 'question', questionId: 'q_0123456789abcdefABCDEF' }, model: 'm', at: { iso: new Date(1000).toISOString(), ms: 1000 } })
+  it('takes a question card asked after its turn ended (`<turnId>.q`), as history keeps it', () => {
+    for (const ok of ['u', 'q', '0', '3', '999999']) expect(ChatEventSchema.safeParse(part(`${turnId}.${ok}`)).success, ok).toBe(true)
+    for (const bad of ['', 'x', 'Q', 'qq', '01', '1000000', 's1']) expect(ChatEventSchema.safeParse(part(`${turnId}.${bad}`)).success, bad).toBe(false)
+  })
+})
+
 describe('a send (failure 4)', () => {
   const base = { clientTurnKey: 'key-0001', model: 'sonnet' }
   it('takes a text up to 198,000 characters and refuses one more', () => {
@@ -80,12 +90,14 @@ describe('a send (failure 4)', () => {
     expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 10 }, (_, i) => att(i)) }).success).toBe(true)
     expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 11 }, (_, i) => att(i)) }).success).toBe(false)
   })
-  it('takes switched-off connections only as connection ids, at most 20; a built-in tool\'s id is refused', () => {
+  it('takes switched-off tools as connection or built-in account ids, at most TOOLS_OFF_MAX', () => {
     const off = (list: string[]) => SendTurnInputSchema.safeParse({ ...base, text: 'x', connectionsOff: list }).success
-    expect(off(['mcp:notes', 'mcp:slackworkspace'])).toBe(true)
-    expect(off(Array.from({ length: 20 }, (_, i) => `mcp:n${i}x`))).toBe(true)
-    expect(off(Array.from({ length: 21 }, (_, i) => `mcp:n${i}x`))).toBe(false)
-    for (const bad of ['shopify:store', 'shopify', 'mcp:', 'mcp:Notes', 'mcp:n', 'mcp:1notes', `mcp:${'a'.repeat(25)}`]) expect(off([bad]), bad).toBe(false)
+    expect(off(['mcp:notes', 'mcp:slackworkspace', 'shopify:store'])).toBe(true)
+    expect(off(Array.from({ length: TOOLS_OFF_MAX }, (_, i) => `mcp:n${i}x`))).toBe(true)
+    expect(off(Array.from({ length: TOOLS_OFF_MAX + 1 }, (_, i) => `mcp:n${i}x`))).toBe(false)
+    // The hub's run scope takes the same list, so every list the send takes parses there (pinned here: the hub's typecheck can't reach this file's imports).
+    expect(OFF_MAX).toBe(TOOLS_OFF_MAX)
+    for (const bad of ['shopify', 'shopify:', 'Shopify:store', 'mcp:', 'mcp:Notes', 'mcp:n', 'mcp:1notes', `mcp:${'a'.repeat(25)}`]) expect(off([bad]), bad).toBe(false)
   })
   it('takes an attachment ref only with an f_ id of 22 characters and a 1-200 character name without control characters', () => {
     expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDE', name: 'a' }).success).toBe(false)

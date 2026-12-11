@@ -314,8 +314,16 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
   }
 }
 
-/** The fields of a slot route 86 reads. */
-export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id'>
+/**
+ * Whether slot `s`'s creator holds a personal connection (or one the copy isn't told the owner of yet, read as theirs).
+ * A routine may act with its creator's personal connections (acting.ts), so such a run's report can quote their own mail
+ * or files: only the creator reads it. Removed rows count too, since an older report may quote them.
+ */
+const CREATOR_PERSONAL = `EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0)`
+
+/** The fields of a slot route 86 reads, and whether its report is the creator's alone (`CREATOR_PERSONAL`). */
+export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id'>
+  & { creator_personal: 0 | 1 }
 
 /**
  * Route 86's read: a routine's own slots, newest first (`(local_date, claimed_at_ms)`, as 0200 orders them), at most
@@ -327,7 +335,8 @@ export async function routineRuns(db: D1Database, id: string, limit: number): Pr
   const [routine, slots] = await db.batch<RunSlot | { ok: number }>([
     db.prepare('SELECT 1 AS ok FROM routines WHERE id = ? AND deleted_at_ms IS NULL').bind(id),
     db.prepare(
-      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id FROM routine_slots
+      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id, chat_id, turn_id,
+              ${CREATOR_PERSONAL} AS creator_personal FROM routine_slots s
         WHERE routine_id = ? ORDER BY local_date DESC, claimed_at_ms DESC, slot_key DESC LIMIT ?`,
     ).bind(id, limit),
   ])
@@ -428,6 +437,20 @@ export function routineStore({ db }: { db: D1Database }) {
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
     routineRunCreator: (id: string) => routineRunCreator(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
+    isRunChat: (id: string, chatId: string, viewerId: string) => isRunChat(db, id, chatId, viewerId),
   }
 }
 export type RoutineStore = ReturnType<typeof routineStore>
+
+/**
+ * Whether `chatId` is the chat of a run of routine `id` (not deleted) that started and `viewerId` may read: route 175
+ * reads only such a chat. The chat itself is the system member's (tick.ts makes it), never a person's. Anyone but the
+ * creator reads it only while the creator holds no personal connection (`CREATOR_PERSONAL`), Admins included.
+ */
+export async function isRunChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<boolean> {
+  return (await db.prepare(
+    `SELECT 1 AS ok FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+      WHERE s.routine_id = ? AND s.chat_id = ? AND s.turn_id IS NOT NULL AND r.deleted_at_ms IS NULL
+        AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}) LIMIT 1`,
+  ).bind(id, chatId, viewerId).first()) !== null
+}

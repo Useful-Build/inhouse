@@ -22,8 +22,8 @@ export interface RunGrant {
   subagentModel?: string | null
   expiresAtMs: number
   /**
-   * The connections (`mcp:<slug>`) the person switched off for this message (`turns.connections_off_json`), which the
-   * hub neither lists nor runs for the turn. Absent: none. Never stored with the token: read from the turn on each check.
+   * The tools the person switched off for this message (`turns.connections_off_json`), by hub account id (`mcp:<slug>`,
+   * `shopify:store`), which the hub neither lists nor runs for the turn. Absent: none. Never stored with the token: read from the turn on each check.
    */
   connectionsOff?: readonly string[]
   /**

@@ -61,9 +61,11 @@ describe('the floor at the confirm', () => {
     expect(batch).toEqual({ ok: false, code: 'invalid_args', detail: 'mark' })
   })
 
-  it('an address\'s tool keeps its rules: its hint is only a hint, so a tool hinted as a write can still be confirmed read', async () => {
-    const r = await stored(addressRecord(), [tool('w', false)], false)
-    expect(confirmAs(r, 'w', 'read').ok).toBe(true)
+  it('an address\'s tool is held to its class too: one hinted as a write is never confirmed read, one hinted read is', async () => {
+    const r = await stored(addressRecord(), [tool('w', false), tool('r', true)], false)
+    expect(confirmAs(r, 'w', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    expect(confirmAs(r, 'w', 'write').ok).toBe(true)
+    expect(confirmAs(r, 'r', 'read').ok).toBe(true)
   })
 })
 

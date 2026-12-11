@@ -11,6 +11,7 @@ import { describe, expect } from 'vitest'
 import type { ActionCard, ActionState } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { GUARDRAIL_TEXT, answeredToast, buttonsOf, factsOf, holdLeftMs, holdText, kickerOf, outcomeOf, refusalOf } from './ask-card'
+import { OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 
 const STATES: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -101,7 +102,16 @@ describe('words (4)', () => {
     expect(answeredToast('always', { shown: {}, answered: {} })).toBe("Allowed. Your Inhouse agent won't ask next time.")
     expect(refusalOf(new AgentError('conflict', 'x')).current).toBeNull()
     expect(refusalOf(new AgentError('forbidden', 'x')).text).toBe("You can't answer this one.")
+    expect(refusalOf(new AgentError('conflict', 'x')).text).toBe('This changed before your answer arrived.')
+    // Nothing changed on a card refused for a pause or the ceiling: the words say why, not that it changed.
+    expect(refusalOf(new AgentError('conflict', 'x', { reason: REASON.paused })).text).toBe("Your Inhouse agent is paused. Answer again once it's resumed.")
+    expect(refusalOf(new AgentError('conflict', 'x', { reason: OVER_LIMIT })).text).toBe('This is over the limit one approval can cover.')
     expect(refusalOf(new Error('boom')).text).toBe('Something went wrong. Try again.')
+  })
+  test('a count card says it is past an auto-approval limit, which covers a permission and the connected-tools cap', () => {
+    const base = fc.sample(cardArb, 1)[0]!
+    expect(GUARDRAIL_TEXT.count).toBe('Past an auto-approval limit')
+    expect(factsOf({ ...base, records: 1, reachesCustomer: false, reversible: true, guardrail: 'count' as const })).toEqual([base.tool.label, 'Past an auto-approval limit'])
   })
   test('facts name the tool, then what makes the action sensitive, each once', () => {
     const base = fc.sample(cardArb, 1)[0]!

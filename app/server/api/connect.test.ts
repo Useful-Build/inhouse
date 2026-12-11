@@ -8,6 +8,7 @@
 //     once per accepted outcome, or a `state_invalid` writes anything;
 //  4. a forged state prefix changes anything but the redirect path;
 //  5. a row change lands without its audit line, or a line without its change (one batch).
+import { isUnchanged } from '../http.ts'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubErrorCode, HubResult } from '../../hub/index/contract.ts'
@@ -284,6 +285,8 @@ describe('route B (failures 2 to 4)', () => {
       expect(res.status, code).toBe(303)
       const rows = await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts').first<number>('n')
       expect(rows, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
+      // Only a return that wrote its row tells the open tabs Tools changed.
+      expect(isUnchanged(res), code).toBe(!PROVEN_BY_HUB.includes(code))
       expect((await linesSince(db, before)).length, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
     }
     // Control: every remaining code is among those tried, and none is proof.
@@ -305,6 +308,7 @@ describe('route B (failures 2 to 4)', () => {
         expect(res.headers.get('Location')).toBe(`/tools/${state === STATE ? 'mcp' : 'shopify'}?connect_error=${code}`)
         expect(await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts').first<number>('n'), `${code} ${state}`).toBe(0)
         expect(await linesSince(db, before)).toEqual([])
+        expect(isUnchanged(res), `${code} ${state}`).toBe(true)
       }
     }
   })

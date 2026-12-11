@@ -27,7 +27,7 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
           <div className="text-sm text-muted-foreground">{v.kicker}</div>
           <div className="text-md font-strong tracking-card wrap-anywhere">{v.name}</div>
         </div>
-        <button type="button" onClick={() => go('routines')} aria-label={`Open routine: ${v.name}`} className={OPEN_LINK}>
+        <button type="button" onClick={() => go('routines', { routineOpen: card.id })} aria-label={`Open routine: ${v.name}`} className={OPEN_LINK}>
           Open<Icon name="chevron_right" size={18} />
         </button>
       </div>

@@ -169,6 +169,6 @@ describe('history around a chat just started', () => {
     expect(heard).toEqual([])
     // The read itself would have raised the second notice (this is the double the e2e saw).
     await l.mock.getChat(id).catch(() => undefined)
-    expect(heard).toEqual(["That chat isn't available. It may have been deleted."])
+    expect(heard).toEqual(["That task isn't available. It may have been deleted."])
   })
 })

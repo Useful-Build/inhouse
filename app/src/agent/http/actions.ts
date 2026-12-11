@@ -64,6 +64,6 @@ export const readQuestions = async (http: Transport): Promise<Question[]> =>
 export const readSettledQuestion = async (http: Transport, id: string): Promise<Question | null> =>
   (await http.call({ method: 'GET', path: `/api/questions?settled=${enc(id)}`, schema: 'questions' }) satisfies QuestionsList).items[0] ?? null
 
-/** Route 141: answers one with the option chosen. */
-export const postQuestionAnswer = (http: Transport, k: Contract, id: string, choice: string): Promise<Question> =>
-  http.call({ method: 'POST', path: `/api/questions/${enc(id)}/answer`, schema: 'question', json: k.BODIES.answerQuestion.parse({ choice }) })
+/** Route 141: answers one with the option chosen, or the person's own words. */
+export const postQuestionAnswer = (http: Transport, k: Contract, id: string, answer: string | { text: string }): Promise<Question> =>
+  http.call({ method: 'POST', path: `/api/questions/${enc(id)}/answer`, schema: 'question', json: k.BODIES.answerQuestion.parse(typeof answer === 'string' ? { choice: answer } : { text: answer.text }) })

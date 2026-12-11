@@ -110,3 +110,33 @@ describe('a connection call through the ready gateway', () => {
     expect(await callReadyTool(deps(), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 })
+
+describe('a built-in tool switched off for the turn (`off`)', () => {
+  // Code mode's shape: its own tool on Shopify's account, run without it while a trusted connection lists a read.
+  const script: ConnectorModule = {
+    ...shopify, orTrustedConnection: true,
+    tools: [{ name: 'code_run', description: 'Runs a script.', mode: 'read', input: z.strictObject({}), run: async ctx => ctx.shopify.graphql('{ shop { name } }') }],
+  }
+  const offDeps = (connections?: ConnectionReads): ReadyGatewayDeps & { asked: string[] } => {
+    const asked: string[] = []
+    return { ...deps(connections), registry: buildRegistry([shopify, script]), isReady: async id => { asked.push(id); return { ready: true } }, off: new Set(['shopify:store']), asked }
+  }
+
+  it('isn\'t listed and a call is refused before its account is asked, as with no account; with it on, both as before', async () => {
+    const d = offDeps()
+    expect(await listReadyTools(d)).toEqual([])
+    expect(await callReadyTool(d, scope, 'orders_list', { limit: 1 })).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: shopify' } })
+    expect(d.asked).toEqual([])
+    const on = { ...d, off: new Set(['mcp:notes']) }
+    expect((await listReadyTools(on)).map(t => t.name)).toEqual(['orders_list', 'code_run'])
+    expect(await callReadyTool(on, scope, 'orders_list', { limit: 1 })).toMatchObject({ ok: true })
+  })
+
+  it('code mode runs only beside a trusted connection, and its Shopify client is refused there', async () => {
+    const { reads } = fakeConnections([tool('crm_find', { trusted: true })])
+    const d = offDeps(reads)
+    expect((await listReadyTools(d)).map(t => t.name)).toEqual(['code_run', 'crm_find'])
+    expect(await callReadyTool(d, scope, 'code_run', {})).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: code_run' } })
+    expect(d.asked).toEqual([])
+  })
+})

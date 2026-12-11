@@ -21,7 +21,7 @@ export type CatalogStep =
   | { signIn: string; connection: ConnectionDetail }
   /** Connected: what the hub applied to the tools it lists (read back, never what was sent). */
   | { connected: ConnectionDetail; counts: ModeCounts }
-  /** It can't go on from the card: why, and whether the tool's page or the connect page is where to carry on. */
+  /** It can't go on from the card: why, and whether the tool's page or the connect dialog is where to carry on. */
   | { stop: 'elsewhere' | 'notLive' | 'unfinished' | 'reviewFirst' | 'moved'; open: 'tool' | 'connect'; connection: ConnectionDetail | null }
 
 /** The host of the entry's own login page, as its catalog entry names it. */
@@ -88,7 +88,7 @@ export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], 
   elsewhere: name => `A tool named ${name} is already set up another way. Open it from Tools.`,
   notLive: () => "The tools were saved, but the connection isn't live yet. Open it from Tools in a moment.",
   unfinished: () => "The sign-in didn't finish. Press Connect to sign in again.",
-  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them on its connect page.`,
+  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them in Tools.`,
   moved: name => `${name} can't be connected in one click right now. Connect it from Tools.`,
 }
 
@@ -99,11 +99,13 @@ export const proposalName = (p: ConnectProposal): string =>
 /**
  * The card's line once connected, from what the hub applied: "Connected. 12 tools, 8 reads on." Never "on" when none
  * are; a server that marks nothing read-only is still usable, each use asking first, so it never says to turn tools on.
+ * `name`: the tool's, said in the line where the card doesn't already name it (an address card names only a host).
  */
-export function connectedSummary(c: ModeCounts): string {
+export function connectedSummary(c: ModeCounts, name?: string): string {
   const n = c.read + c.write + c.ask + c.off
   const tools = `${n} ${n === 1 ? 'tool' : 'tools'}`
-  if (c.read > 0) return `Connected. ${tools}, ${c.read} ${c.read === 1 ? 'read' : 'reads'} on.`
-  if (c.write + c.ask > 0) return `Connected. ${tools}, each use needs approval.`
-  return `Connected. ${tools}, all blocked. Allow what you need on its Tools page.`
+  const head = name === undefined ? 'Connected.' : `Connected ${name}.`
+  if (c.read > 0) return `${head} ${tools}, ${c.read} ${c.read === 1 ? 'read' : 'reads'} on.`
+  if (c.write + c.ask > 0) return `${head} ${tools}, each use needs approval.`
+  return `${head} ${tools}, all blocked. Allow what you need on its Tools page.`
 }

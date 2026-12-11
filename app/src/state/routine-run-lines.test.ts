@@ -29,4 +29,8 @@ describe('routineRunLines', () => {
     expect(lines.map(l => l.text)).toEqual(['Run now', 'Run now · found 6 things'])
     expect(routineRunLines([run(NOW - 1000, { manual: true, result: 'It finished' })], NOW).map(l => l.text)).toEqual(['Run now'])
   })
+
+  test("a run with a chat names it, so its line opens; one without names none", () => {
+    expect(routineRunLines([run(NOW - 1000, { chatId: 'rc_a' }), run(NOW - 9000)], NOW).map(l => l.chatId)).toEqual(['rc_a', undefined])
+  })
 })

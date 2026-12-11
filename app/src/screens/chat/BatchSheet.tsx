@@ -21,10 +21,11 @@ import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { buttonsOf, coversText, footerTotal, isTable, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
+import { buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
 import { detailWords } from './item-detail'
+import { CARD_SHEET } from './ask-look'
 
 export interface BatchSheetProps {
   /** The card as it is now. */
@@ -156,7 +157,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           if (document.activeElement === document.body || panel.current?.contains(document.activeElement)) restoreFocus(to)
         }}
         data-surface="window" data-batch-sheet
-        className={cn('gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
         <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -192,7 +193,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           </ul>
           {q && complete && rows.length === 0 && <p role="status" className="m-0 py-6 text-center text-sm text-muted-foreground">Nothing matches.</p>}
           <div ref={setEnd} className="h-px" />
-          {loading && <p role="status" className="m-0 py-3 text-sm text-muted-foreground">{`Loading ${fmtCount(read.items.length, display())} of ${count}.`}</p>}
+          {loading && <p role="status" className="m-0 py-3 text-sm text-muted-foreground">{`Loading ${fmtCount(read.items.length, display())} of ${itemsText(batch)}.`}</p>}
           {read.error !== null && (
             <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground" role="status">
               <span className="min-w-0 flex-1">{read.error}</span>

@@ -76,7 +76,7 @@ describe('notices', () => {
     for (const code of ['session_damaged', 'mirror_error'] as const) {
       const v = run({ type: 'notice', code }, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })
       expect(v.damaged).toBe(true)
-      expect(v.notice?.text).toBe("This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.")
+      expect(v.notice?.text).toBe("This task's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.")
     }
   })
   test('an ordinary notice goes with the run', () => {
@@ -144,20 +144,20 @@ describe('files the agent made but could not save, and earlier files left out', 
 
   test('files left out of the restore are named, without their folder', () => {
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 2, leftOut: ['inputs/big.pdf', 'outputs/old.csv'] })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: big.pdf and old.csv."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: big.pdf and old.csv."]])
   })
 
   test('past five left-out files, the rest are counted', () => {
     const leftOut = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(n => `inputs/${n}.pdf`)
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: a.pdf, b.pdf, c.pdf, d.pdf, e.pdf and 2 more."]])
   })
 
   test("past the runner's 1000 names, its last entry counts the rest: the total stays right", () => {
     // The runner's cap (files.ts capLeftOut): 999 names, then `and <n> more` for the 1501 past them (2500 in all).
     const leftOut = [...Array.from({ length: 999 }, (_, i) => `inputs/f${i}.pdf`), 'and 1501 more']
     const v = run(queued, started, { type: 'files.restored', turnId: T, restored: 0, leftOut })
-    expect(notes(v)).toEqual([[`${T}.l`, "Some of this chat's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
+    expect(notes(v)).toEqual([[`${T}.l`, "Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf and 2495 more."]])
   })
 
   test('a restore with nothing left out shows nothing', () => {

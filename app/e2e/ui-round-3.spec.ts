@@ -1,6 +1,6 @@
 // UI plan 3 at 1440, the flows no older spec walks: the review window's queue stepping, an Activity line's Review the
-// draft, a skill page's Try in a chat, a brand
-// skill's Edit in a chat and Delete (P6a brand skills), the Settings menu's five sections, the account menu's role badge and the sidebar's collapse button in its
+// draft, a skill page's Try in a task, a brand
+// skill's Edit in a task and Delete (P6a brand skills), the Settings menu's five sections, the account menu's role badge and the sidebar's collapse button in its
 // bottom row. The member's lock on Settings is in real/settings-lock.spec.ts (the demo has no member).
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -71,8 +71,8 @@ test('At 800 wide with the sidebar open, the review window stacks its brief over
 
 test("Activity: a line that needs you opens a side sheet whose Review the draft opens that draft's review window", async ({ fx, page }) => {
   await start(page, fx, '#/activity')
-  await page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: 'Needs you', exact: true }).click()
-  const row = page.locator('button[data-activity-row]').first()
+  // A drafted line waits for someone: Activity has no Needs you tab (Approvals holds those), so it's found by its words.
+  const row = page.locator('button[data-activity-row]').filter({ hasText: 'Drafted: ' }).first()
   await row.click()
   const sheet = page.getByRole('dialog')
   await expect(sheet).toBeVisible()
@@ -93,7 +93,7 @@ test("Activity: a line that needs you opens a side sheet whose Review the draft 
   await expect(row).toBeFocused()
 })
 
-test("A skill's page: Try in a chat starts a chat holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
+test("A skill's page: Try in a task starts a task holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
   await expect(page.getByRole('heading', { level: 1, name: 'Reorder check' })).toBeVisible()
   // Skills stays the selected sidebar row on a skill's page.
@@ -102,17 +102,17 @@ test("A skill's page: Try in a chat starts a chat holding the skill; one of ours
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
   await expect(rail.getByRole('heading', { name: 'Versions' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await page.getByRole('button', { name: 'More for Reorder check' }).click()
   await expect(page.getByRole('menuitem', { name: 'Delete skill' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Try in a chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Try in a task', exact: true }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Reorder check" skill: ')
 })
 
-test('Brand skills: Create a skill starts a chat; a brand skill shows its maker, a team skill has no Edit in a chat while your private one does, and deletes after a confirmation in the page', async ({ fx, page }) => {
+test('Brand skills: Create a skill starts a task; a brand skill shows its maker, a team skill has no Edit in a task while your private one does, and deletes after a confirmation in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await page.getByRole('button', { name: 'Create a skill' }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
@@ -128,9 +128,9 @@ test('Brand skills: Create a skill starts a chat; a brand skill shows its maker,
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Who can change itSam Mercer and admins')
 
   // A team skill isn't edited in a chat (the agent refuses one); your own private skill is.
-  await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await page.goto('/?demo#/skills/wholesale-order-summary')
-  await page.getByRole('button', { name: 'Edit in a chat' }).click()
+  await page.getByRole('button', { name: 'Edit in a task' }).click()
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Change the "Wholesale order summary" skill: ')
   await page.goto('/?demo#/skills/stuck-order-nudge')
 

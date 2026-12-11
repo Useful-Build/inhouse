@@ -95,6 +95,8 @@ export interface TurnRow {
   connections_off_json: string | null
   // The `/api` request that sent the turn, or the turn's own id; null on a turn stored before it (schema.ts).
   request_id: string | null
+  // 0: the start asked for a title, 1: a usable one came; null: none asked, or a turn stored before it (schema.ts).
+  titled: number | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 

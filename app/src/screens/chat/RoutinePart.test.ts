@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { RoutineCard } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  setToggle: vi.fn(), went: [] as string[],
+  setToggle: vi.fn(), went: [] as unknown[][],
   ctx: { S: 1, data: { routines: [] as unknown[] }, agent: { routinesExtra: [] as unknown[], toggles: {} as Record<string, boolean>, routinesDeleted: {} as Record<string, boolean> } },
 }))
 vi.mock('../../agent', () => ({ agent: { setToggle: fake.setToggle } }))
 vi.mock('../../state/derive', async orig => ({ ...(await orig<object>()), flags: () => ({ pausedEff: false }) }))
 vi.mock('../../state/store', () => {
-  const ui = { go: (p: string) => { fake.went.push(p) } }
+  const ui = { go: (...a: unknown[]) => { fake.went.push(a) } }
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => fake.ctx }
 })
 const { setNow } = await import('../../state/display')
@@ -45,7 +45,7 @@ describe('RoutinePart', () => {
     expect(sw()).toBeNull()
     expect(host.textContent).toContain('Created routine')
     host.querySelector<HTMLButtonElement>('button[aria-label^="Open routine"]')!.click()
-    expect(fake.went).toEqual(['routines'])
+    expect(fake.went).toEqual([['routines', { routineOpen: 'rt_a' }]])
   })
   test('the switch shows the list state, not the card, and flipping it turns the routine the other way', async () => {
     fake.ctx.data.routines = [routine()]; fake.ctx.agent.toggles = { 'r:rt_a': false }

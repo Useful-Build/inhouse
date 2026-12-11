@@ -7,7 +7,6 @@ import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, InhouseMark } from '../ui'
-import { Notifications, useNotices } from '../overlays/Menus'
 import { DemoButton } from './DevSwitcher'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
@@ -20,7 +19,6 @@ export function TopBar() {
   const chatId = useUi(s => s.chatId)
   const chatList = useUi(s => s.chatList)
   const started = useUi(s => s.started)
-  const pop = useUi(s => s.pop)
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
   const { patch, togglePause, renameChat, showToast, newChat } = useUi.getState()
@@ -37,8 +35,7 @@ export function TopBar() {
   const openKey = openChatKey({ fresh, chatId }, ctx.data)
   const openChat = openKey === null ? undefined : chatEntries(ctx.data, started, agentState).find(c => c.id === openKey)
   // Every other page shows its own h1 (All chats too), so the bar names only Today and the open chat, on a phone too.
-  const title = page === 'today' ? 'Today' : page === 'chats' && !chatList ? (fresh ? 'New chat' : openChat?.title ?? '') : ''
-  const unread = useNotices().filter(n => n.unread).length
+  const title = page === 'today' ? 'Today' : page === 'chats' && !chatList ? (fresh ? 'New task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
   // The open conversation's own menu. Not for a new chat with nothing asked yet.
@@ -51,10 +48,12 @@ export function TopBar() {
     refocus.current = false
     titleArea.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }, [renaming])
-  const titleEl = <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
+  const titleEl = openChat?.naming && title === openChat.title
+    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill"><span className="sr-only">{title}</span></span>
+    : <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
 
   return (
-    // On a phone the bar is tighter (U-11): with the New chat icon an open chat's title still fits at 360px. Each control
+    // On a phone the bar is tighter: with the New task icon an open task's title still fits at 360px. Each control
     // keeps a 44px tap area (TAP).
     <header className={cn('relative flex h-14.5 items-center', phone ? 'gap-0.5 pr-2.5 pl-4' : 'gap-1.5 pr-4.5 pl-6', !onSkyspace && 'bg-topbar-fade')}>
       {phone && (
@@ -72,7 +71,7 @@ export function TopBar() {
           }} className={cn('flex-none', renaming && 'invisible')} onRename={() => setRenamingId(headerChat.id)}
             onExport={showChatExport(demo !== null) ? () => showToast("Export isn't connected in this demo.", { icon: 'info', ms: 4000 }) : undefined}>
             {/* On a phone the title opens the menu, so a "···" button doesn't take the title's room. */}
-            {phone ? <button type="button" aria-label={`Chat actions, ${headerChat.title}`} className={cn('-ml-1 flex min-h-11 min-w-0 items-center rounded-md px-1 focus-visible:-outline-offset-2', renaming && 'hidden')}>{titleEl}</button> : undefined}
+            {phone ? <button type="button" aria-label={`Task actions, ${headerChat.title}`} className={cn('-ml-1 flex min-h-11 min-w-0 items-center rounded-md px-1 focus-visible:-outline-offset-2', renaming && 'hidden')}>{titleEl}</button> : undefined}
           </ChatMenu>
         )}
       </div>
@@ -87,16 +86,10 @@ export function TopBar() {
           )}
         </div>
       )}
-      {/* U-11 (Wasim's pick): on a phone, New chat is one tap from any chat page. */}
+      {/* On a phone, New task is one tap from any task page. */}
       {phone && page === 'chats' && (
-        <IconButton data-new-chat icon="edit_square" label="New chat" variant="chrome" size={19} box="icon-sm" onClick={() => newChat()} className={cn('flex-none', TAP)} />
+        <IconButton data-new-chat icon="add" label="New task" variant="chrome" size={19} box="icon-sm" onClick={() => newChat()} className={cn('flex-none', TAP)} />
       )}
-      <div className="relative flex-none">
-        <Notifications>
-          <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} box={phone ? 'icon-sm' : undefined} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
-        </Notifications>
-        {unread > 0 && <i aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.75 size-2 rounded-full border-hairline border-background bg-brand" />}
-      </div>
       <DemoButton />
     </header>
   )

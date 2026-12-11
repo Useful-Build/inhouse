@@ -31,7 +31,8 @@ export function noticeReader({ db }: { db: D1Database }) {
   return {
     /**
      * The 50 newest notices `v` may see, newest first, each with whether `v` hasn't read it, and the names they show: the
-     * members' (by member id) and the connections' a `connection` field names (by connection id).
+     * members' (by member id), the connections' a `connection` field names (by connection id) and the routines' a
+     * `routine` field names (by routine id).
      */
     async list(v: Viewer): Promise<{ rows: NoticeRow[]; names: Map<string, string> }> {
       const rows = await all<NoticeRow>(db, stmt(
@@ -57,6 +58,13 @@ export function noticeReader({ db }: { db: D1Database }) {
           `SELECT account_id, name FROM tool_connections WHERE account_id IN (${chunk.map(() => '?').join(',')})`, ...chunk,
         ))
         for (const c of got) names.set(c.account_id, c.name)
+      }
+      // A routine's name, deleted or not: the notice told of a run that happened.
+      const routines = [...new Set(rows.map(r => (JSON.parse(r.fields_json) as { routine?: unknown }).routine).filter((x): x is string => typeof x === 'string'))]
+      for (let i = 0; i < routines.length; i += IDS_PER_STATEMENT) {
+        const chunk = routines.slice(i, i + IDS_PER_STATEMENT)
+        const got = await all<{ id: string; name: string }>(db, stmt(`SELECT id, name FROM routines WHERE id IN (${chunk.map(() => '?').join(',')})`, ...chunk))
+        for (const r of got) names.set(r.id, r.name)
       }
       return { rows, names }
     },

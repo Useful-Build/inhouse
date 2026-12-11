@@ -3,7 +3,7 @@
 // the same AgentClient interface.
 import { problems } from './data'
 import { draftTimes, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, Trace } from './types'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
@@ -162,11 +162,17 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return this.withAlertsPermission(list)
   })
   disconnect = (): void => undefined
-  // The demo has no socket and no server: nothing changes behind its back, so nothing is live.
+  // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The one exception
+  // is the approvals notice: a settled card or an answered question adds the agent's follow-up to its chat, and an open
+  // chat reads its thread again on that notice, as in the product.
   live = (): (() => void) => () => undefined
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
-  onChanged = (): (() => void) => () => undefined
+  onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {
+    if (!lists.includes('approvals')) return () => undefined
+    this.approvalsListeners.add(l)
+    return () => { this.approvalsListeners.delete(l) }
+  }
 
   // ----- skills -----
 
@@ -313,12 +319,12 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
 
   createChat(chat: CreateChatInput): Promise<void> {
     const id = chat.id
-    if (!id.trim()) return this.rejected(INVALID, "Couldn't start the chat.", true)
+    if (!id.trim()) return this.rejected(INVALID, "Couldn't start the task.", true)
     // Saying it twice is fine: the chat is the same one (idempotent for its owner).
     if (this.created.has(id)) return Promise.resolve()
     if (chats.some(c => c.id === id)) return Promise.resolve()
     this.created.add(id)
-    this.createdInfo.set(id, { title: chat.title.slice(0, 200) || 'New chat', at: instantOf(demoNow(this.startedAt).getTime()) })
+    this.createdInfo.set(id, { title: chat.title.slice(0, 200) || 'New task', at: instantOf(demoNow(this.startedAt).getTime()) })
     // A write changes the snapshot's identity (the contract), so a React reader of `getSnapshot` sees the new chat. Saved
     // like any write: a refused save takes the chat back, and `commit` already told the person.
     const before = this.state
@@ -374,14 +380,14 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
 
   /** The ids of a delete or restore: 1 to 50, every one the person's own (else nothing changes). */
   private idsRefusal(ids: string[]): Promise<never> | null {
-    if (ids.length < 1 || ids.length > 50) return this.rejected(INVALID, 'Pick 1 to 50 chats.', true, ids.length > 50 ? { reason: REASON.tooMany } : undefined)
-    if (ids.some(id => !this.knownChat(id))) return this.rejected(NOT_FOUND, "One of those chats isn't available.", true)
+    if (ids.length < 1 || ids.length > 50) return this.rejected(INVALID, 'Pick 1 to 50 tasks.', true, ids.length > 50 ? { reason: REASON.tooMany } : undefined)
+    if (ids.some(id => !this.knownChat(id))) return this.rejected(NOT_FOUND, "One of those tasks isn't available.", true)
     return null
   }
   private chatConflict(id: string) { return this.conflict(`chat:${id}`, 1, () => this.chatRecord(id) ?? { id }) }
 
   renameChat(id: string, title: string | null) {
-    if (!this.knownChat(id)) return this.rejected(NOT_FOUND, "That chat isn't available. It may have been deleted.", true)
+    if (!this.knownChat(id)) return this.rejected(NOT_FOUND, "That task isn't available. It may have been deleted.", true)
     const stale = this.chatConflict(id)
     if (stale) return stale
     const chatTitles = { ...this.state.chatTitles }
@@ -390,7 +396,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return this.writeRecs([[`chat:${id}`, 1]], { chatTitles })
   }
   pinChat(id: string, pinned: boolean) {
-    if (!this.knownChat(id)) return this.rejected(NOT_FOUND, "That chat isn't available. It may have been deleted.", true)
+    if (!this.knownChat(id)) return this.rejected(NOT_FOUND, "That task isn't available. It may have been deleted.", true)
     const stale = this.chatConflict(id)
     if (stale) return stale
     const chatPinned = { ...this.state.chatPinned }

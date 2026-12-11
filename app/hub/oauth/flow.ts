@@ -742,17 +742,36 @@ export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope
 }
 
 /**
+ * A sign-in that ended refused, on a connection that holds no login yet: the refusal is kept as the connection's last
+ * error, so the Tools list says "Didn't connect" and why instead of "Finish connecting" for ever. A live login is left
+ * alone (a refused second sign-in never marks the one that works), and so is a record that moved on (`stillPending`).
+ */
+function noteRefusedSignIn(host: ReturnHost, item: ConnectionSignInItem, code: HubErrorCode = 'connect_refused'): void {
+  host.update(r => (stillPending(r, item) && r.token === null ? { ...r, lastError: { code, atMs: host.now() } } : null))
+}
+
+/** The refusals a person's own sign-in can end in, as the record keeps them (`noteRefusedSignIn`); a stale or key fault is not one. */
+const KEPT_REFUSALS: ReadonlySet<HubErrorCode> = new Set<HubErrorCode>(['connect_refused', 'client_fault'])
+
+/**
  * The error reply (`?error=`): its `iss` checked first; a match is noted only in the log (the reply's text is never
  * used or kept). Answers the account so the product can say the sign-in was refused.
  */
-export function failSignIn(item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
+export function failSignIn(host: ReturnHost, item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
   const bad = issRefusal(item, iss)
   log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: bad ? 'issuer_mismatch' : 'connect_refused' })
+  noteRefusedSignIn(host, item)
   return bad ?? ok({ accountId: item.accountId })
 }
 
-/** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. */
+/** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. A refusal is kept on the record. */
 export async function completeSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
+  const result = await finishSignIn(host, item, back)
+  if (!result.ok && KEPT_REFUSALS.has(result.error.code)) noteRefusedSignIn(host, item, result.error.code)
+  return result
+}
+
+async function finishSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
   const bad = issRefusal(item, back.iss)
   if (bad) return bad
   const r0 = host.read()
@@ -1011,7 +1030,7 @@ function endedHere(ctx: Pick<CredentialForContext, 'update'>, r: ConnectionRecor
 /**
  * `afterCall`, first: the server answered 401 to a login that holds no refresh token (revoked, or expired before it
  * said), so nothing renews it and the login ends, as a refused key does (key.ts `endKeyAfter`). A login with a refresh
- * token is left as it is. One synchronous commit under the call's fence; broken fence, nothing written.
+ * token is left as it is: the call renewed it once already and sent again (call.ts `connectionCall`). One synchronous commit under the call's fence; broken fence, nothing written.
  */
 export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'commit'>): void {
   const r = ctx.record
@@ -1021,7 +1040,7 @@ export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 
   log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
 }
 
-/** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
+/** The access token for a call, renewed first when it is expired or about to be, or the server just refused it. Never logged or answered. */
 export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
   const ringResult = await ctx.keyring()
   if (!ringResult.ok) return err('key_unavailable')
@@ -1039,7 +1058,10 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
     login = null
   }
   if (login === null) return err('connect_stale')
-  if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
+  // The server refused this very token (revoked, or expired before it said): it is due whatever its expiry says. A token
+  // renewed since that 401 is used as it is, so calls refused together renew once.
+  const refused = ctx.rejected !== undefined && sameEnvelope(r.token, ctx.rejected)
+  if (!refused && (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS)) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
   // Expired with nothing to renew it: only a person signing in again brings it back.
   if (r.refresh === null) return endedHere(ctx, r)
   const tracker = ctx.renewal

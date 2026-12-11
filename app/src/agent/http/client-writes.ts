@@ -393,7 +393,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
   questions = (): Promise<Question[]> => this.m2(m => m.readQuestions(this.http))
   settledQuestion = (id: string): Promise<Question | null> => this.m2(m => m.readSettledQuestion(this.http, id))
-  answerQuestion = (id: string, choice: string): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, choice), 'question')
+  answerQuestion = (id: string, answer: string | { text: string }): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, answer), 'question')
   // ----- The Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).
   // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.
@@ -410,7 +410,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
     setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
-    // Unlike the steps above (the connect page says their refusals itself), a refused remove is told here, as a disconnect
+    // Unlike the steps above (the connect dialog says their refusals itself), a refused remove is told here, as a disconnect
     // is. One already gone (another admin removed it) is read again, so its row leaves. A failed read after it keeps the page.
     remove: async (id) => {
       let r: { revoked: boolean }

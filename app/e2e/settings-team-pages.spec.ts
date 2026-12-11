@@ -29,10 +29,10 @@ test('Team memory: the lines, rule switch and Teach are available', async ({ fx,
   await expect(forgets).toHaveCount(7)
   for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
   await expect(main(page).getByRole('switch', { name: 'Require approval for all team rules' })).toBeEnabled()
-  await expect(main(page).getByRole('button', { name: 'Add in chat', exact: true })).toBeEnabled()
+  await expect(main(page).getByRole('button', { name: 'Add in a task', exact: true })).toBeEnabled()
 })
 
-test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Teach in a chat opens a chat', async ({ fx, page }) => {
+test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Add in a task opens a task', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-memory')
   const first = 'Kestrel Supply ships in 14 days.'
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
@@ -73,7 +73,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await expect(ask).toBeChecked()
 
   // Add in chat (the Add a team rule row) opens a new chat with the start of a rule in the field.
-  await main(page).getByRole('button', { name: 'Add in chat', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Add in a task', exact: true }).click()
   await expect(page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })).toHaveValue('Remember that ')
 })
 
@@ -85,7 +85,7 @@ test('Spending cap: Pause works, survives a reload and Reset demo clears it', as
 
   // Pause stops the agent, says so in the top bar and flips the button; Resume undoes it.
   await pause.click()
-  await expect(toast(page, 'Your Inhouse agent is paused. Chats, routines and jobs are stopped.')).toBeVisible()
+  await expect(toast(page, 'Your Inhouse agent is paused. Tasks, routines and jobs are stopped.')).toBeVisible()
   await expect(resume).toBeVisible()
   await expect(status('paused')).toBeVisible()
   await resume.click()

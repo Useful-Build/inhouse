@@ -60,10 +60,10 @@
     "job": [
       [
         "Answering questions",
-        "Chats",
+        "Tasks",
         38.1,
         268,
-        "Chats and {channel}"
+        "Tasks and {channel}"
       ],
       [
         "Drafting work",
@@ -96,7 +96,7 @@
         "Fast · answers and drafted work",
         46.4,
         268,
-        "Fast · answers, drafted work, chats in {channel}"
+        "Fast · answers, drafted work, tasks in {channel}"
       ],
       [
         "Haiku 5.5",
@@ -217,10 +217,10 @@
       "job": [
         [
           "Answering questions",
-          "Chats",
+          "Tasks",
           121.49,
           855,
-          "Chats and {channel}"
+          "Tasks and {channel}"
         ],
         [
           "Drafting work",
@@ -253,7 +253,7 @@
           "Fast · answers and drafted work",
           147.96,
           855,
-          "Fast · answers, drafted work, chats in {channel}"
+          "Fast · answers, drafted work, tasks in {channel}"
         ],
         [
           "Haiku 5.5",

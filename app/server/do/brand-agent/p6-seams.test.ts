@@ -204,11 +204,32 @@ describe('onDeferred through deferred-hook:<questionId> (P6 ask 4, failure 3)', 
     expect(h.core.runsHealth(h.sched.quarantinedCount()).quarantined.ok).toBe(true)
   }))
 
-  it('no hook registered yet: retried, never done', () => inAgent(async h => {
+  it('no hook registered yet: retried, never done; the asking run ends after that first try', () => inAgent(async h => {
     const a = ok(await h.submit('c-nohook', 'key-nohk01')); await settle()
     defer(h, a.turnId)
+    expect(h.events(a.runId).map(e => e.type)).not.toContain('run.finished')
     await h.tick(SEC)
     expect(taskRow(h, `deferred-hook:${qid(a.turnId)}`)).toMatchObject({ state: 'ready', attempts: 1 })
+    expect(h.events(a.runId).map(e => e.type).at(-1)).toBe('run.finished')
+  }))
+
+  it("a hook that runs after the asking turn ended: the question's card is in the run's stream before run.finished, once", () => inAgent(async h => {
+    h.core.setOnDeferred(async q => {
+      h.core.questionAsked(q.turnId, q.chatId, q.questionId)
+      h.core.questionAsked(q.turnId, q.chatId, q.questionId)  // a retried hook adds no second card
+      return { ok: true }
+    })
+    await d1Chat('c-late', MEMBER)
+    const a = ok(await h.submit('c-late', 'key-late01')); await settle()
+    defer(h, a.turnId)
+    expect(h.turn(a.turnId).state).toBe('ended')
+    await h.tick(SEC)
+    const tail = h.events(a.runId).map(e => e.type === 'part' ? { type: e.type, turnId: e.turnId, messageId: e.messageId, part: e.part } : { type: e.type })
+    // The same id as the stored thread's card for a turn that ended before its question (db/chats.ts).
+    const card = { type: 'part', turnId: a.turnId, messageId: `${a.turnId}.q`, part: { type: 'question', questionId: qid(a.turnId) } }
+    expect(tail.slice(tail.findIndex(e => e.type === 'turn.finished'))).toEqual([
+      { type: 'turn.finished' }, card, { type: 'question.updated' }, { type: 'question.updated' }, { type: 'run.finished' },
+    ])
   }))
 })
 

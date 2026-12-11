@@ -15,6 +15,7 @@
 // - `turn_trace`: audit and step records for the trace (route 33), never parts; `outcome` ('ok' | 'error') and
 //   `error_text` (capped to 2 KiB) are paired onto a `tool_use` step row from its `tool_result` (`NULL` on older rows);
 // - `authority`: the object's removed-member set (4.3, 4.10);
+// - `live_recent`: the lists the object told in the last 30 seconds, so a socket that opens after a page's first reads hears of them (sockets.ts);
 // - `turn_rows`: a final turn's D1 rows, fixed at its end (4.8, projection.ts), so a retry replays the same ones;
 // - `chat_deletion`: each chat route 27 deleted or route 28 restored, with a D1 rev the chat had while deleted (the
 //   delete's own, or the one the restore read; a newer delete or a restore at least as new replaces it): `submitTurn`
@@ -57,13 +58,17 @@
 // - S-29: `turns.web_fetch_typed_json`, the JSON list of the exact links the turn's person typed in their message that it
 //   hasn't read yet (typed-links.ts), set only on a person's own send in list mode; the egress's claim takes a link out
 //   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
-// - `turns.connections_off_json`: the JSON list of the connections (`mcp:<slug>`) the person switched off for this
-//   message, sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
+// - `turns.connections_off_json`: the JSON list of the tools the person switched off for this message, by hub account
+//   id (a connection's `mcp:<slug>`, a built-in tool's `shopify:store`), sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
 // - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`), a resume's parked turn's, or
 //   the turn's own id when no request sent it. The run grant carries it, so the turn's hub calls and outbox writes name
 //   the same request its logs and spans do. NULL: a turn stored before it.
+// - `turns.titled`: 0 when the turn's start asked for the chat's short title (`titleFrom`), 1 once a usable one came.
+//   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
+//   stored before it (never asked again).
 
 import { TURN_ROWS_TABLE } from './projection.ts'
+import { LIVE_RECENT_TABLE } from './sockets.ts'
 import { createPrestartTables } from './prestart-hold.ts'
 
 export function createAgentTables(sql: SqlStorage): void {
@@ -91,7 +96,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -121,6 +126,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('connections_off_json')) sql.exec('ALTER TABLE turns ADD COLUMN connections_off_json TEXT')
   // The request id, the same way (NULL on an older turn).
   if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
+  // The title's mark, the same way (NULL on an older turn: never asked again).
+  if (!have.has('titled')) sql.exec('ALTER TABLE turns ADD COLUMN titled INTEGER')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
@@ -186,6 +193,7 @@ export function createAgentTables(sql: SqlStorage): void {
     state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'answered')), answer_json TEXT, PRIMARY KEY (turn_id, n))`)
   sql.exec("CREATE INDEX IF NOT EXISTS ledger_queue_open ON ledger_queue(state) WHERE state != 'answered'")
   sql.exec(TURN_ROWS_TABLE)
+  sql.exec(LIVE_RECENT_TABLE)
   sql.exec(`CREATE TABLE IF NOT EXISTS chat_deletion (chat_id TEXT PRIMARY KEY, deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
     rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)`)
   createPrestartTables(sql)

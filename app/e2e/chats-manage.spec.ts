@@ -23,12 +23,12 @@ const row = (scope: ReturnType<typeof side>, title: string) =>
 async function rowMenu(scope: ReturnType<typeof side>, title: string, item: string) {
   const r = row(scope, title)
   await r.hover()
-  await r.getByRole('button', { name: 'Chat actions' }).click()
-  await scope.page().getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: item }).click()
+  await r.getByRole('button', { name: 'Task actions' }).click()
+  await scope.page().getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: item }).click()
 }
 const seeAll = async (page: Page) => {
   await side(page).getByRole('button', { name: 'See all' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
 }
 
 const OLD = 'Why did refunds jump?'
@@ -47,14 +47,14 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await expect(startedRow).not.toHaveAttribute('aria-describedby', /.+/, { timeout: 15_000 })
 
   // The started chat has the menu too: rename it from the top bar, Escape cancels and Enter saves.
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
-  const barField = header(page).getByRole('textbox', { name: 'Chat title' })
+  const barField = header(page).getByRole('textbox', { name: 'Task title' })
   await expect(barField).toBeFocused()
   await barField.fill('Something else')
   await page.keyboard.press('Escape')
   await expect(header(page)).toContainText('Where is order 4821?')
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
   await barField.fill('Order 4821')
   await page.keyboard.press('Enter')
@@ -62,7 +62,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
 
   // Rename a sample chat from its sidebar menu: the new title shows in the sidebar, See all and the top bar.
   await rowMenu(side(page), OLD, 'Rename')
-  const field = side(page).getByRole('textbox', { name: 'Chat title' })
+  const field = side(page).getByRole('textbox', { name: 'Task title' })
   await expect(field).toBeFocused()
   await field.fill(NEW)
   await page.keyboard.press('Enter')
@@ -76,12 +76,12 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   expect(await hash(page)).toBe('#/chats/refunds')
 
   // Pin it from the top bar: it moves under Pinned in the sidebar (and out of Recent chats) and first in See all.
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Pin' }).click()
-  await expect(toast(page)).toContainText('Chat pinned')
+  await expect(toast(page)).toContainText('Task pinned')
   const pinned = side(page).getByRole('group', { name: 'Pinned' })
   await expect(pinned.getByRole('button', { name: NEW, exact: true })).toBeVisible()
-  await expect(side(page).getByRole('group', { name: 'Recent chats' }).getByRole('button', { name: NEW, exact: true })).toHaveCount(0)
+  await expect(side(page).getByRole('group', { name: 'Recent tasks' }).getByRole('button', { name: NEW, exact: true })).toHaveCount(0)
   await shot(page, 'chats-manage-pinned-sidebar')
 
   // Copy link puts the chat's full URL on the clipboard.
@@ -97,7 +97,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
 
   // A reload keeps the title, the pin and the chat started here (decision D7).
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   await expect(firstSection.getByRole('button', { name: new RegExp(NEW) })).toBeVisible()
   await expect(side(page).getByRole('group', { name: 'Pinned' }).getByRole('button', { name: NEW, exact: true })).toBeVisible()
   await expect(side(page).getByRole('button', { name: 'Order 4821', exact: true })).toBeVisible()
@@ -107,7 +107,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await side(page).getByRole('button', { name: NEW, exact: true }).click()
   await expect(header(page)).toContainText(NEW)
   await rowMenu(side(page), NEW, 'Delete')
-  await expect(toast(page)).toContainText('Deleted 1 chat')
+  await expect(toast(page)).toContainText('Deleted 1 task')
   await expect(header(page)).toContainText('Order 4821')
   expect(await hash(page)).toMatch(/^#\/chats\/(?!refunds$|stuck$).+/)
   await expect(side(page).getByRole('button', { name: NEW, exact: true })).toHaveCount(0)
@@ -121,12 +121,12 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await toast(page).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(main(page).locator('section').first().getByRole('button', { name: new RegExp(NEW) })).toBeVisible()
   await expect(side(page).getByRole('group', { name: 'Pinned' }).getByRole('button', { name: NEW, exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
 
   // Select two chats in See all and delete them; one Undo brings both back.
   await main(page).getByRole('button', { name: 'Select', exact: true }).click()
-  const bar = page.getByRole('toolbar', { name: 'Selected chats' })
-  await expect(bar).toContainText('Select chats')
+  const bar = page.getByRole('toolbar', { name: 'Selected tasks' })
+  await expect(bar).toContainText('Select tasks')
   await expect(main(page).getByRole('region', { name: 'Earlier' })).toHaveCount(1)
   await main(page).getByRole('button', { name: /Amazon payout gap/ }).click()
   await main(page).getByRole('button', { name: /Kestrel delivery times/ }).click()
@@ -134,7 +134,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await expect(main(page).getByRole('button', { name: /Amazon payout gap/ })).toHaveAttribute('aria-pressed', 'true')
   await shot(page, 'chats-manage-select')
   await bar.getByRole('button', { name: 'Delete' }).click()
-  await expect(toast(page)).toContainText('Deleted 2 chats')
+  await expect(toast(page)).toContainText('Deleted 2 tasks')
   await expect(bar).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /Amazon payout gap/ })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /Kestrel delivery times/ })).toHaveCount(0)
@@ -147,7 +147,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
 
   // Reset demo clears titles, pins and deletes.
   await rowMenu(main(page), 'Amazon payout gap', 'Delete')
-  await expect(toast(page)).toContainText('Deleted 1 chat')
+  await expect(toast(page)).toContainText('Deleted 1 task')
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo' }).click()
   await page.getByRole('button', { name: 'Close demo switches' }).click()
@@ -165,8 +165,8 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
 test('Chats: the top bar menu has Export, and a new chat with nothing asked has no menu', async ({ page }) => {
   await start(page, '#/chats/payout')
   await expect(header(page)).toContainText('Amazon payout gap')
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
-  const menu = page.getByRole('menu', { name: 'Chat actions' })
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
+  const menu = page.getByRole('menu', { name: 'Task actions' })
   const names = ['Rename', 'Pin', 'Copy link', 'Export', 'Delete']
   await expect(menu.getByRole('menuitem')).toHaveCount(names.length)
   for (const [i, n] of names.entries()) await expect(menu.getByRole('menuitem').nth(i)).toHaveAccessibleName(n)
@@ -179,29 +179,29 @@ test('Chats: the top bar menu has Export, and a new chat with nothing asked has 
   await expect(page.getByRole('menu', { name: 'Message actions' }).getByRole('menuitem', { name: 'Pin' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await side(page).getByRole('button', { name: 'New chat' }).click()
-  await expect(header(page)).toContainText('New chat')
-  await expect(header(page).getByRole('button', { name: 'Chat actions' })).toHaveCount(0)
+  await side(page).getByRole('button', { name: 'New task' }).click()
+  await expect(header(page)).toContainText('New task')
+  await expect(header(page).getByRole('button', { name: 'Task actions' })).toHaveCount(0)
 
   // Deleting the only chats left ends in a new chat.
   await seeAll(page)
   await main(page).getByRole('button', { name: 'Select', exact: true }).click()
   const count = await main(page).locator('[data-chat-row]').count()
   expect(count).toBeGreaterThan(1)
-  await page.getByRole('toolbar', { name: 'Selected chats' }).getByRole('button', { name: 'Select all' }).click()
-  await page.getByRole('toolbar', { name: 'Selected chats' }).getByRole('button', { name: 'Delete' }).click()
-  await expect(toast(page)).toContainText(`Deleted ${count} chats`)
-  await expect(main(page).getByText('No chats yet', { exact: true })).toBeVisible()
-  await expect(side(page).getByRole('group', { name: 'Recent chats' }).getByRole('button')).toHaveCount(0)
+  await page.getByRole('toolbar', { name: 'Selected tasks' }).getByRole('button', { name: 'Select all' }).click()
+  await page.getByRole('toolbar', { name: 'Selected tasks' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(toast(page)).toContainText(`Deleted ${count} tasks`)
+  await expect(main(page).getByText('No tasks yet', { exact: true })).toBeVisible()
+  await expect(side(page).getByRole('group', { name: 'Recent tasks' }).getByRole('button')).toHaveCount(0)
   await page.goto('/?demo#/chats')
-  await expect(header(page)).toContainText('New chat')
+  await expect(header(page)).toContainText('New task')
   expect(await hash(page)).toBe('#/chats/new')
 })
 
 test('Chats: Tab and Shift+Tab reach a row menu, and focus lands on a real element after a top bar rename, Pin and Delete', async ({ page }) => {
   await start(page, '#/chats/refunds')
   const r = row(side(page), OLD)
-  const trigger = r.getByRole('button', { name: 'Chat actions' })
+  const trigger = r.getByRole('button', { name: 'Task actions' })
   // The trigger is faded out until hover or focus, yet in the tab order and the accessibility tree.
   await r.getByRole('button', { name: OLD, exact: true }).focus()
   await page.keyboard.press('Tab')
@@ -212,11 +212,11 @@ test('Chats: Tab and Shift+Tab reach a row menu, and focus lands on a real eleme
   await expect(trigger).toBeFocused()
 
   // Escape in the top bar's rename field puts focus back on the chat's menu button.
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
-  await expect(header(page).getByRole('textbox', { name: 'Chat title' })).toBeFocused()
+  await expect(header(page).getByRole('textbox', { name: 'Task title' })).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(header(page).getByRole('button', { name: 'Chat actions' })).toBeFocused()
+  await expect(header(page).getByRole('button', { name: 'Task actions' })).toBeFocused()
 
   // Pin moves the row into Pinned: focus follows it.
   await rowMenu(side(page), OLD, 'Pin')
@@ -224,17 +224,17 @@ test('Chats: Tab and Shift+Tab reach a row menu, and focus lands on a real eleme
 
   // Delete (the open chat, in Pinned): focus goes to the next row, not the page.
   await rowMenu(side(page), OLD, 'Delete')
-  await expect(toast(page)).toContainText('Deleted 1 chat')
+  await expect(toast(page)).toContainText('Deleted 1 task')
   await expect(side(page).getByRole('button', { name: 'Full catalog margin review', exact: true })).toBeFocused()
 
   // The last row of Recent chats: focus goes to the row before it.
-  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   const last = rows.last()
   const before = await rows.nth((await rows.count()) - 2).getByRole('button').first().innerText()
   const lastTitle = await last.getByRole('button').first().innerText()
   await rowMenu(side(page), lastTitle, 'Delete')
   await expect(side(page).getByRole('button', { name: lastTitle, exact: true })).toHaveCount(0)
-  await expect(side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]').getByRole('button', { name: before, exact: true }).first()).toBeFocused()
+  await expect(side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').getByRole('button', { name: before, exact: true }).first()).toBeFocused()
 })
 
 const focused = (page: Page) => page.evaluate(() => document.activeElement === document.body ? 'body' : document.activeElement?.closest('[data-chat-fallback]') ? 'fallback' : document.activeElement?.closest('[data-chat-row]') ? 'row' : document.activeElement?.closest('[data-composer]') ? 'composer' : document.activeElement?.closest('header') ? 'header' : 'other')
@@ -243,25 +243,25 @@ test('Chats: focus never drops to the page after deleting from See all, in bulk,
   await start(page, '#/chats/refunds')
 
   // Top bar Delete (the open chat): focus lands on the menu of the chat the bar shows now.
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(toast(page)).toContainText('Deleted 1 chat')
-  await expect(header(page).getByRole('button', { name: 'Chat actions' })).toBeFocused()
+  await expect(toast(page)).toContainText('Deleted 1 task')
+  await expect(header(page).getByRole('button', { name: 'Task actions' })).toBeFocused()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
 
   // The only row in See all (a search that matches one chat): focus goes to the empty-list note.
   await seeAll(page)
-  await main(page).getByRole('searchbox', { name: 'Search chats' }).fill('Amazon payout gap')
+  await main(page).getByRole('searchbox', { name: 'Search tasks' }).fill('Amazon payout gap')
   await expect(main(page).locator('[data-chat-row]')).toHaveCount(1)
   await rowMenu(main(page), 'Amazon payout gap', 'Delete')
-  await expect(main(page).getByText('No chats match')).toBeVisible()
+  await expect(main(page).getByText('No tasks match')).toBeVisible()
   await expect.poll(() => focused(page)).toBe('fallback')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  await main(page).getByRole('searchbox', { name: 'Search chats' }).fill('')
+  await main(page).getByRole('searchbox', { name: 'Search tasks' }).fill('')
 
   // Bulk delete leaving one row: focus goes to that row, not the page.
   await main(page).getByRole('button', { name: 'Select', exact: true }).click()
-  const toolbar = page.getByRole('toolbar', { name: 'Selected chats' })
+  const toolbar = page.getByRole('toolbar', { name: 'Selected tasks' })
   await toolbar.getByRole('button', { name: 'Select all' }).click()
   const keep = main(page).locator('[data-chat-row]').last()
   const keepTitle = await keep.locator('[data-chat-open]').innerText()
@@ -278,24 +278,24 @@ test('Chats: focus never drops to the page after deleting from See all, in bulk,
   await main(page).getByRole('button', { name: 'Select', exact: true }).click()
   await toolbar.getByRole('button', { name: 'Select all' }).click()
   await toolbar.getByRole('button', { name: 'Delete' }).click()
-  await expect(main(page).getByText('No chats yet', { exact: true })).toBeVisible()
+  await expect(main(page).getByText('No tasks yet', { exact: true })).toBeVisible()
   await expect.poll(() => focused(page)).toBe('fallback')
 
   // Undo brings a chat back; as the last Recent row, with no other group, its delete hands focus to New chat (with no
   // chats left the sidebar has no Recent chats heading or See all).
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  const sideRows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const sideRows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   await expect(sideRows).toHaveCount(1)
   await rowMenu(side(page), await sideRows.locator('[data-chat-open]').innerText(), 'Delete')
-  await expect(side(page).getByRole('group', { name: 'Recent chats' })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: 'New chat', exact: true })).toBeFocused()
+  await expect(side(page).getByRole('group', { name: 'Recent tasks' })).toHaveCount(0)
+  await expect(side(page).getByRole('button', { name: 'New task', exact: true })).toBeFocused()
 
   // Deleting the open last chat from the top bar ends in a new chat with the composer focused.
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  await side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-open]').click()
-  await header(page).getByRole('button', { name: 'Chat actions' }).click()
+  await side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]').click()
+  await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(header(page)).toContainText('New chat')
+  await expect(header(page)).toContainText('New task')
   await expect.poll(() => focused(page)).not.toBe('body')
   await expect.poll(() => focused(page)).toBe('composer')
 })

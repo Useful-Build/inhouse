@@ -80,7 +80,7 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-live.png`)
 
     await page.clock.resume()
-    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('3 updates · 3 steps')
+    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('Worked for 9s')
     await expect(log.locator('[data-note]')).toHaveCount(0)
     await pointerAway(page)
     await atRest(page)
@@ -123,7 +123,7 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-live.png`)
 
     await page.clock.resume()
-    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('2 updates · 3 steps')
+    await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('Worked for 9s')
     await expect(log.locator('[data-note]')).toHaveCount(0)
     await expect(table).toBeVisible()
     await pointerAway(page)

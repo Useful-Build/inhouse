@@ -4,7 +4,8 @@
 //   node scripts/check-icons.mjs --write  regenerate src/ui/icon-manifest.ts from the names found in src and sample data
 //   node scripts/check-icons.mjs --font <file>   print the icon names a woff2 draws (to compare a download)
 // App-owned. The font in public/fonts/material-symbols-rounded.woff2 is a subset: Google Fonts serves it for the
-// manifest's names (see docs/history/2026-11-19-production.md, PD8). A name outside it would draw as ligature text.
+// manifest's names (see docs/history/2026-11-19-production.md, PD8). A name outside it would draw as ligature text. A few
+// glyphs are drawn by the app instead (DRAWN_ICONS in src/components/ui/icon.tsx) and need no ligature.
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -21,6 +22,16 @@ const FONT = path.join(root, 'public/fonts/material-symbols-rounded.woff2')
 const TUPLE_NAMES = ['badge', 'build', 'code', 'description', 'group', 'hub', 'image', 'sort', 'stacks', 'straighten', 'person', 'schedule', 'history', 'tune', 'savings', 'campaign', 'logout', 'notifications', 'neurology']
 // Always drawn by the fallback.
 const FALLBACK = 'circle'
+// The glyphs the app draws itself (DRAWN_ICONS in the Icon): each needs no ligature in the font, and each must still be
+// a name the app uses, or it's dead drawing.
+const ICON = path.join(root, 'src/components/ui/icon.tsx')
+function drawnNames() {
+  const s = fs.readFileSync(ICON, 'utf8')
+  const at = s.indexOf('export const DRAWN_ICONS')
+  if (at < 0) throw new Error(`check-icons: no DRAWN_ICONS in ${path.relative(root, ICON)}`)
+  const body = s.slice(s.indexOf('{', at) + 1, s.indexOf('\n}', at))
+  return [...body.matchAll(/^\s*([a-z][a-z0-9_]*):/gm)].map(m => m[1])
+}
 
 const LIT = /["'`]([a-z][a-z0-9_]*)["'`]/g
 const lits = (s) => [...s.matchAll(LIT)].map(m => m[1])
@@ -181,7 +192,9 @@ const manifest = new Set(readManifest())
 const problems = []
 for (const n of stale) problems.push(`"${n}" is in TUPLE_NAMES (scripts/check-icons.mjs) but no longer appears in src. Remove it.`)
 for (const [n, f] of used) if (!manifest.has(n)) problems.push(`"${n}" (${f}) is not in src/ui/icon-manifest.ts. Run: node scripts/check-icons.mjs --write, then re-download the font subset.`)
+const drawn = new Set(drawnNames())
+for (const n of drawn) if (!used.has(n)) problems.push(`"${n}" is drawn in DRAWN_ICONS (${path.relative(root, ICON)}) but nothing in src uses it. Remove it.`)
 const inFont = fontNames(FONT)
-for (const n of manifest) if (!inFont.has(n)) problems.push(`"${n}" is in the manifest but the font has no ligature for it. Re-download the subset for the manifest's names.`)
+for (const n of manifest) if (!inFont.has(n) && !drawn.has(n)) problems.push(`"${n}" is in the manifest but the font has no ligature for it. Re-download the subset for the manifest's names.`)
 if (problems.length) { console.error('check-icons failed:\n' + problems.map(p => '  ' + p).join('\n')); process.exit(1) }
-console.log(`check-icons: ${manifest.size} names in the manifest, all used names covered, all in the font (${inFont.size} ligatures).`)
+console.log(`check-icons: ${manifest.size} names in the manifest, all used names covered, all in the font (${inFont.size} ligatures) or drawn (${drawn.size}).`)

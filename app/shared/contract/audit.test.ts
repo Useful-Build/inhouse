@@ -81,6 +81,7 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'connection.credential': { action: 'connection.credential', accountId: 'mcp:helpdesk', kind: 'key', outcome: 'ok' },
   'connection.tools_confirmed': { action: 'connection.tools_confirmed', accountId: 'mcp:helpdesk', generation: 1, policyRev: 3, read: 2, write: 1, off: 0 },
   'connection.tool_changed': { action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'changed' },
+  'connection.tools_updated': { action: 'connection.tools_updated', accountId: 'mcp:helpdesk', count: 3 },
   'connection.removed': { action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: false },
 }
 const word = fc.stringMatching(/^[A-Z][a-z]{1,11}$/)
@@ -457,6 +458,9 @@ describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, cl
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'helpdesk_search', defHash: 'F'.repeat(64), change: 'new' })).toBe(false)
     expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX + 1, write: 0, off: 0 })).toBe(false)
     expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX, write: 0, off: 0 })).toBe(true)
+    expect(ok({ action: 'connection.tools_updated', accountId: acct, count: 0 })).toBe(false)
+    expect(ok({ action: 'connection.tools_updated', accountId: acct, count: CONNECTION_TOOLS_MAX + 1 })).toBe(false)
+    expect(ok({ action: 'connection.tools_updated', accountId: acct, count: 2 })).toBe(true)
     expect(ok({ action: 'connection.trusted', accountId: acct, trusted: true, policyRev: 0 })).toBe(false)
   })
 })

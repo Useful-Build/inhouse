@@ -18,12 +18,13 @@ const view = (page: Page, name: string) => page.getByRole('radiogroup', { name: 
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const countOf = async (page: Page, name: string) => Number((await tab(page, name).innerText()).replace(/\D/g, ''))
 
-test('Library is in the sidebar, fourth in the first group after Activity, and Chats is not', async ({ page }) => {
+test('Library is in the sidebar, third in the first group after Approvals, and Chats is not', async ({ page }) => {
   await start(page, '#/today')
   const nav = page.getByRole('navigation', { name: 'Main' })
   await expect(nav.getByRole('button').nth(0)).toContainText('Today')
-  await expect(nav.getByRole('button').nth(3)).toHaveText(/Library$/)
-  await expect(nav.getByRole('group', { name: 'Inhouse agent' }).getByRole('button', { name: 'Library' })).toHaveCount(0)
+  await expect(nav.getByRole('button').nth(1)).toContainText('Approvals')
+  await expect(nav.getByRole('button').nth(2)).toHaveText(/Library$/)
+  await expect(nav.getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Library' })).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Library' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
@@ -60,7 +61,7 @@ test('Tabs filter the files and their counts match what shows', async ({ page })
 test('Places filter the files, the title follows and the counts add up', async ({ page }) => {
   await start(page)
   const all = await countOf(page, 'All')
-  const names = ['Chats', 'Routines', 'Approvals', 'Uploaded by the team']
+  const names = ['Tasks', 'Routines', 'Approvals', 'Uploaded by the team']
   let sum = 0
   for (const n of names) {
     const btn = places(page).getByRole('button', { name: new RegExp(`^${n} \\d+$`) })
@@ -143,9 +144,9 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('312 B')
   await expect(v).toContainText('7:43 AM')
   await expect(v).toContainText('Inhouse agent')
-  await expect(v).toContainText('Chat: Stuck orders over 3 days')
+  await expect(v).toContainText('Task: Stuck orders over 3 days')
   await expect(v.getByText('#4807')).toBeVisible()
-  await v.getByRole('button', { name: 'Open the chat →' }).click()
+  await v.getByRole('button', { name: 'Open the task →' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Stuck orders over 3 days' })).toHaveAttribute('aria-current', 'page')
@@ -242,7 +243,7 @@ test('the sample HTML dashboard opens in the viewer\'s sandboxed frame and its o
   await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
   const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(v).toContainText('HTML page')
-  await expect(v).toContainText('Chat: Weekly numbers, Nov 7 to 13')
+  await expect(v).toContainText('Task: Weekly numbers, Nov 7 to 13')
   const frame = v.locator('iframe')
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
   await expect(frame).toHaveAttribute('title', 'Preview of weekly-numbers-dashboard.html')

@@ -258,7 +258,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(JSON.parse(row.scope_json)).toEqual({ connection: 'mcp:notes', tool: 'notes_write', defHash: HASH, policyRev: '3' })
     expect(JSON.parse(row.args_json)).toEqual({ connection: 'mcp:notes', tool: 'notes_write', arguments: ARGS })
     // The card: our words and every argument; nothing from the server's description.
-    expect(JSON.parse(row.card_json)).toMatchObject({ title: 'Use notes_notes_write in Notes desk', lines: ['folder: "ops"', 'text: "Restock done"'], label: 'Notes desk' })
+    expect(JSON.parse(row.card_json)).toMatchObject({ title: 'Notes write in Notes desk', lines: ['folder: "ops"', 'text: "Restock done"'], label: 'Notes desk' })
     expect(row.card_json).not.toContain('IGNORE')
     expect(text(r)).toContain("Waiting for an admin's OK")
     // Admission binds the call by its listed name and the model's own arguments.

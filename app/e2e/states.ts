@@ -37,6 +37,13 @@ async function sidebar(page: Page) {
 const page_ = (name: string, scenario: string, hash: string, ready: string, a11y = false): UiState =>
   ({ name, scenario, hash, ready, a11y })
 
+/** A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. */
+const openFolded = (title: string) => async (page: Page) => {
+  const row = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps][data-folded]').last()
+  await row.getByRole('button', { name: /^Worked for/ }).click()
+  await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
+}
+
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
@@ -69,14 +76,14 @@ export const STATES: UiState[] = [
   page_('act-chat-stuck', 'Normal', '#/chats/stuck', '3 orders · $556', true),
   page_('act-chats-all', 'Normal', '#/chats/all', 'Kestrel delivery times', true),
   // A 450-change batch card in its chat, and its full list.
-  page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 447 more', true),
+  page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 448 more', true),
   // Stage 1 PR 2 (demo long jobs, helpers and web steps).
   page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true),
   page_('act-chat-job-finished', 'Normal', '#/chats/seasonal-restock', 'Ran for 2 h 14 min.', true),
   page_('act-chat-job-budget', 'Normal', '#/chats/ad-spend-audit', 'It reached the most one job may spend', true),
   page_('act-chat-web', 'Normal', '#/chats/competitor-prices', 'Cairn Insulated Bottle sits right in the middle', true),
   {
-    name: 'pop-batch-sheet', scenario: 'Normal', hash: '#/chats/vip-tags', ready: 'and 447 more', a11y: true,
+    name: 'pop-batch-sheet', scenario: 'Normal', hash: '#/chats/vip-tags', ready: 'and 448 more', a11y: true,
     act: async page => {
       // The chat behind the sheet has settled first (no scroller moved for 3 frames), so the shot's background is the same
       // every run; then the sheet opens from the keyboard with a focus that doesn't scroll (a click would scroll the chat
@@ -124,7 +131,7 @@ export const STATES: UiState[] = [
   {
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
-      await (await sidebar(page)).getByRole('button', { name: 'New chat' }).click()
+      await (await sidebar(page)).getByRole('button', { name: 'New task' }).click()
       await expect(page.getByText('What should we look into?')).toBeVisible()
     },
   },
@@ -139,7 +146,7 @@ export const STATES: UiState[] = [
   {
     name: 'pop-trace', scenario: 'Normal', hash: '#/chats/stuck', ready: '3 orders · $556', a11y: true,
     act: async page => {
-      await openTraceFrom(page.locator('main').getByRole('button', { name: /6 steps/ }).last())
+      await openTraceFrom(page.locator('main').getByRole('button', { name: /^Worked for 9s/ }).last())
       await expect(page.getByRole('dialog', { name: /What your Inhouse agent did/ })).toContainText('9.4s')
     },
   },
@@ -245,7 +252,7 @@ export const STATES: UiState[] = [
       const rows = page.locator('main [data-chat-open]')
       await rows.nth(0).click()
       await rows.nth(1).click()
-      await expect(page.getByRole('toolbar', { name: 'Selected chats' })).toContainText('2 selected')
+      await expect(page.getByRole('toolbar', { name: 'Selected tasks' })).toContainText('2 selected')
     },
   },
   {
@@ -335,15 +342,16 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
-  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),
-  page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
-  page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
+  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
+  // Both cards were sent, so they are steps of their turns now: each state opens the row to show its card there.
+  { ...page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'nothing is sent or charged', true), act: openFolded('Create a draft order of 12 items') },
+  { ...page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'it needs your exact approval', true), act: openFolded('Remove 40 units of stock from item 8012') },
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),
   // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), one being set up, the card for a
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
-  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Finish connecting Ledgerline', true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,

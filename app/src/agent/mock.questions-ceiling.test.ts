@@ -83,6 +83,15 @@ describe('the agent\'s questions (A6)', () => {
     expect((await a.questions()).map(q => q.id)).toEqual([CHAT_Q, ROUTINE_Q])
   })
 
+  it("the person's own words answer it as the server takes them: clean words kept, unclean ones refused, an option's words that option", async () => {
+    const a = fresh()
+    expect(await errorOf(a.answerQuestion(CHAT_Q, { text: ' Only big ones' }))).toMatchObject({ code: 'invalid' })
+    expect(await errorOf(a.answerQuestion(CHAT_Q, { text: 'x'.repeat(1001) }))).toMatchObject({ code: 'invalid' })
+    const done = await a.answerQuestion(CHAT_Q, { text: 'Only the ones from Harbor & Co' })
+    expect(QuestionSchema.parse(done)).toMatchObject({ state: 'answered', answer: 'Only the ones from Harbor & Co', answeredBy: 'm_sam' })
+    expect(await a.answerQuestion(ROUTINE_Q, { text: 'Yes, flag them' })).toMatchObject({ answer: 'Yes, flag them' })
+  })
+
   it('the bell says "A question is waiting", unread and waiting on this person, opening Approvals, in the Normal scenario only', () => {
     const a = fresh()
     expect(a.listNotifications().find(n => n.text === 'A question is waiting')).toMatchObject({ unread: true, waiting: true, who: 'Inhouse', link: { to: 'page', page: 'approvals' } })
@@ -143,6 +152,12 @@ describe('the late answer: the agent picks the chat up again (A5)', () => {
     expect((await lines(a)).length).toBe(before)
   })
 
+  it("answered in the person's own words, the agent's next line is its own-words one", async () => {
+    const a = fresh()
+    await a.answerQuestion(CHAT_Q, { text: 'Only wholesale orders from new customers' })
+    expect(textOf((await lines(a)).at(-1)!)).toBe('Got it. I’ll set up the heads-up the way you described.')
+  })
+
   it('a follow-up joins in the order things happened: the card went out first, then the answer to the question', async () => {
     vi.useFakeTimers()
     const a = fresh()
@@ -168,6 +183,7 @@ describe('a batch that partly went out (B4)', () => {
   it('says how many of how many went out, with the items that didn\'t marked in the full list', async () => {
     const a = fresh()
     const card = await a.action(LOYALTY)
+    expect(card.batch?.failedCount).toBe(3)
     expect(card).toMatchObject({ state: 'sent', result: 'Sent. 447 of 450 went out', can: { approve: false, deny: false, undo: false }, chatId: 'loyalty-tags' })
     const failed: number[] = []
     let sent = 0
@@ -399,6 +415,18 @@ describe('the alerts channel\'s standing permission (B10)', () => {
 describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => {
   const chat = (a: Agent, id: string) => a.read().chat.chats.find(c => c.id === id)!
   const askIds = (a: Agent, id: string) => chat(a, id).turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).filter(p => p.type === 'ask').map(p => (p.type === 'ask' ? p.actionId : ''))
+
+  it('a scenario that shows no actions lists no chat with an action card; every card a listed chat holds can be read', async () => {
+    for (const scenario of ['Normal', 'Tool disconnected', 'Cap reached', 'Quiet day', 'Check failed'] as const) {
+      const a = fresh()
+      a.setDemo({ scenario })
+      const listed = a.read().chat.chats
+      expect(listed.length, scenario).toBeGreaterThan(0)
+      const ids = listed.flatMap(c => askIds(a, c.id))
+      expect(ids.length > 0, scenario).toBe(scenario === 'Normal')
+      for (const id of ids) expect(await a.action(id), `${scenario} ${id}`).toMatchObject({ id })
+    }
+  })
 
   it('every card a chat shows is a card the demo has, in its own chat', async () => {
     const a = fresh()

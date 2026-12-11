@@ -21,8 +21,10 @@ type Agent = InstanceType<typeof MockAgent>
 const ASK = 'Ask me before you post the stock summary.'
 const errorOf = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e)
 
+/** The chat's seeded question (its thread part says how it ended once answered): not one an ask made. */
+const SEEDED = 'q_demoWholesaleHeadsUp00'
 let sent = 0
-/** Sends the ask and lets the demo turn run to its end; the question parts the chat then holds, oldest first. */
+/** Sends the ask and lets the demo turn run to its end; the question parts its asks made, oldest first. */
 const asked = async (a: Agent) => {
   await a.getChat('order-tags') // loads the chat's stores (real I/O) before the fake clock starts
   vi.useFakeTimers()
@@ -30,7 +32,7 @@ const asked = async (a: Agent) => {
     await a.send('order-tags', { clientTurnKey: `ask-turn-${String(++sent).padStart(4, '0')}`, text: ASK, model: 'sonnet' })
     await vi.advanceTimersByTimeAsync(120_000)
   } finally { vi.useRealTimers() }
-  return (await a.getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' ? [m.part.questionId] : []))
+  return (await a.getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' && m.part.questionId !== SEEDED ? [m.part.questionId] : []))
 }
 
 describe('the demo agent asks a question in a chat', () => {
@@ -39,15 +41,15 @@ describe('the demo agent asks a question in a chat', () => {
     const ids = await asked(a)
     expect(ids).toHaveLength(1)
     expect(QuestionIdSchema.safeParse(ids[0]).success).toBe(true)
-    expect((await a.questions()).find(q => q.id === ids[0])).toMatchObject({ state: 'open', chatId: 'order-tags', options: ['Post it in #ops-alerts', 'Keep it in this chat'] })
+    expect((await a.questions()).find(q => q.id === ids[0])).toMatchObject({ state: 'open', chatId: 'order-tags', options: ['Post it in #ops-alerts', 'Keep it in this task'] })
   })
 
   it('answering it settles it; a second answer is a conflict holding the answered question', async () => {
     const a = fresh()
     const [id] = await asked(a)
-    expect(await a.answerQuestion(id!, 'Keep it in this chat')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this chat' })
+    expect(await a.answerQuestion(id!, 'Keep it in this task')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this task' })
     expect((await a.questions()).some(q => q.id === id)).toBe(false)
-    expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this chat' } })
+    expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this task' } })
   })
 
   it('refuses an answer that is not one of its options, and the question stays open', async () => {
@@ -67,16 +69,21 @@ describe('the demo agent asks a question in a chat', () => {
     const a = fresh()
     const [answered] = await asked(a)
     const [open] = await asked(a)
-    await a.answerQuestion(answered!, 'Keep it in this chat')
+    await a.answerQuestion(answered!, 'Keep it in this task')
     expect(await a.settledQuestion(open!)).toBeNull()
     // The reload: a new client over the same saved state.
     const b = new MockAgent()
-    expect(await b.settledQuestion(answered!)).toMatchObject({ id: answered, state: 'answered', answer: 'Keep it in this chat', answeredBy: b.me()!.memberId })
+    expect(await b.settledQuestion(answered!)).toMatchObject({ id: answered, state: 'answered', answer: 'Keep it in this task', answeredBy: b.me()!.memberId })
     expect((await b.questions()).map(q => q.id).filter(id => id === answered || id === open)).toEqual([open])
     expect(await b.settledQuestion(open!)).toBeNull()
     const again = (await asked(b)).at(-1)
     expect([answered, open]).not.toContain(again)
     expect(await b.answerQuestion(open!, 'Post it in #ops-alerts')).toMatchObject({ id: open, state: 'answered' })
+  })
+
+  it("the order-tags chat holds its seeded question's part, so its thread says how the question ended", async () => {
+    const parts = (await fresh().getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' ? [m.part.questionId] : []))
+    expect(parts).toEqual([SEEDED])
   })
 
   it('asks nothing unprompted: the seeded questions are the same two', async () => {

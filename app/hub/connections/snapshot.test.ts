@@ -14,6 +14,7 @@ import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { mailchimpCampaignInput, vendorCatalog } from './testing/catalog'
 
 const T = 1_800_000_000_000
@@ -28,9 +29,11 @@ const signedInAgain = (r: ConnectionRecord): ConnectionRecord => ({ ...r, genera
 const rebind = (r: ConnectionRecord): ConnectionRecord => ({ ...r, generation: r.generation + 1, policyRev: r.policyRev + 1, list: null })
 const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [], nowMs = T) => withList(r, await readList({ tools, excluded, ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
 
+/** A tool's class is the confirm's floor under a `read` (unhinted here): a reviewed manifest classing it a read lifts it. */
+const classedRead = (r: ConnectionRecord, ...names: string[]): McpManifest => ({ endpoint: r.binding.destinations!.mcp, settings: {}, tools: Object.fromEntries(names.map(n => [n, 'read' as const])) })
 const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {
   const t = r.tools.find(x => x.name === name)!
-  const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode }] }, null)
+  const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode }] }, classedRead(r, name))
   if (!c.ok) throw new Error(c.detail)
   return c.record
 }
@@ -247,7 +250,8 @@ describe('merging a list into the snapshot', () => {
     async (connector, mode, before, after, description, title, widened) => {
       const marked = (h: boolean | undefined) => (connector ? { readOnlyHint: h === true } : h === undefined ? undefined : { readOnlyHint: h })
       const was = (connector ? marked(before)!.readOnlyHint : before) === true
-      // The confirm's own floor: a built connector's tool is confirmed a read only when its code marks it one.
+      // The confirm's own floor: a built connector's tool is confirmed a read only when its code marks it one. An address's
+      // unmarked read (one confirmed before the floor held it to its class) is set as a manifest's read would be.
       fc.pre(!(connector && mode === 'read' && !was))
       const base = connector
         ? { ...preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: 'fixture-rest', settings: {} }, memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true, state: 'needs_review' as const }
@@ -255,7 +259,7 @@ describe('merging a list into the snapshot', () => {
       const list = async (r: ConnectionRecord, t: Tool, at: number) =>
         withList(r, await readList({ tools: [t], excluded: [], ttlMs: 60_000, era: 'modern' }, connector), { era: 'modern', ttlMs: 60_000 }, at)
       const first = await list(base, tool('t', { annotations: marked(before) }), T)
-      const set = confirmed(first, { generation: first.generation, ifRev: first.policyRev, tools: [{ name: 't', defHash: first.tools[0]!.defHash, mode }] }, null)
+      const set = confirmed(first, { generation: first.generation, ifRev: first.policyRev, tools: [{ name: 't', defHash: first.tools[0]!.defHash, mode }] }, connector || was || mode !== 'read' ? null : classedRead(first, 't'))
       if (!set.ok) throw new Error(set.detail)
       const update = tool('t', {
         annotations: marked(after), ...(description !== undefined ? { description } : {}), ...(title !== undefined ? { title } : {}),
