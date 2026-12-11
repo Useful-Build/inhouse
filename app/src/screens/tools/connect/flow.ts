@@ -143,15 +143,11 @@ export function credentialProblem(value: string, max: number): string | null {
 /** The key's place as a line: `Authorization: Bearer <key>`. */
 export const keyPlaceLine = (place: { header: string; prefix: string }): string => `${place.header}: ${place.prefix}<key>`
 
-/** The ladder's four steps. */
 /** Who a new connection is for: the team's, or the Admin's own. Chosen before it's made, and kept for its life. */
 export type WhoUses = 'everyone' | 'me'
 
-/** Said once the address step is done, beside the address. */
-export const WHO_SUMMARY: Record<WhoUses, string> = { everyone: 'Everyone', me: 'Only you' }
-
+/** Where a connect stands: the dialog's view. */
 export type StepId = 'address' | 'signin' | 'review' | 'connected'
-export const STEP_IDS: readonly StepId[] = ['address', 'signin', 'review', 'connected']
 
 const STEP: Record<ConnectionDetail['state'], StepId> = {
   waiting_signin: 'signin', sign_in_again: 'signin', waiting_key: 'signin', needs_key: 'signin', needs_review: 'review', unavailable: 'review', live: 'connected',
@@ -182,28 +178,12 @@ export type ModeCounts = { read: number; write: number; ask: number; off: number
 export const countModes = (modes: readonly string[]): ModeCounts => ({
   read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
 })
-/** The counts as a line: "3 always allowed, 1 needs approval, 2 blocked." A read and a write that runs are both always allowed. */
-export function countsLine(c: ModeCounts): string {
-  const allowed = c.read + c.write
-  const parts = [
-    allowed > 0 ? `${allowed} always allowed` : null,
-    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'needs' : 'need'} approval` : null,
-    c.off > 0 ? `${c.off} blocked` : null,
-  ].filter(p => p !== null)
-  return parts.length === 0 ? 'Nothing is allowed yet.' : `${parts.join(', ')}.`
-}
-
 /**
- * What the agent may do now, in words: reads, writes that run, tools that need approval, and blocked ones. A server
- * that marks none of its tools read-only is still usable (each use asks first), so the first line never says it isn't.
+ * The connected line: how many of the tool's tools the agent can use now (always allowed or asking first; a blocked one
+ * isn't usable) and, for a team's connection, that the whole team can.
  */
-export function connectedLine(name: string, c: ModeCounts): string {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-  return [
-    c.read > 0 ? `Your Inhouse agent can read ${name} now.`
-      : c.write + c.ask > 0 ? `Your Inhouse agent can use ${name} now.` : `Your Inhouse agent can't use anything in ${name} yet.`,
-    c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
-    c.ask > 0 ? `${plural(c.ask, 'tool needs', 'tools need')} approval before each use.` : null,
-    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} blocked until an admin allows ${c.off === 1 ? 'it' : 'them'} from the tool's page.` : null,
-  ].filter(p => p !== null).join(' ')
+export function usableLine(name: string, c: ModeCounts, personal: boolean): string {
+  const n = c.read + c.write + c.ask
+  if (n === 0) return `Your Inhouse agent can't use any ${name} tools yet.`
+  return `Your Inhouse agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
 }

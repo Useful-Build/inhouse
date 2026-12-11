@@ -3,7 +3,7 @@
 // src/screens/tools/list.test.ts; the removal itself, on the real Worker, is e2e/real/tool-page-ui.spec.ts. It would fail if:
 //  - a third heading came back (Channels, Being connected, Add a tool), or a heading showed over nothing;
 //  - the Slack channel row read like the Slack tool, or an unfinished connection said "Being connected";
-//  - an Admin's unfinished row had no way on (Continue to its ladder, Remove behind a question), or a Member got a button;
+//  - an Admin's unfinished row had no way on (Continue to its connect dialog, Remove behind a question), or a Member got a button;
 //  - the search left one section unfiltered;
 //  - the list scrolled sideways or clipped a word at 1440 or 1100 px, or an unfinished row's buttons wrapped under its name.
 import type { Page } from '@playwright/test'
@@ -41,7 +41,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect · The tool's login server refused the sign-in.")
   await expect(main(page)).not.toContainText('Being connected')
 
-  // Continue opens the ladder at the connection (the demo's says it isn't part of the demo).
+  // Continue opens the connect dialog at the connection (the demo's says it isn't part of the demo).
   await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Try again, Ledgerline' }).click()
   await expect(page).toHaveURL(/#\/tools\/connect\/ledgerline$/)
   await page.goBack()

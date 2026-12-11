@@ -3,7 +3,7 @@
 //  - a Member gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
+//  - an Admin's button doesn't open the connect dialog at this connection, or one tool's answers show under another.
 // The connected tools members may use the changes of (`t:mcp_member_approve`, a set):
 //  - an Admin gets no switch, or the switch writes another key or value, drops the set's other tools, or doesn't take
 //    this one out; a Member gets a switch, or no plain words for where it stands; a tool that isn't connected yet shows
@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => ({
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
+  ui: null as { toolTab: 'permissions' | null } | null,
   details: {} as Record<string, { name: string; connection?: unknown }>,
   memo: (() => { const seen = new WeakMap<object, unknown>(); return <T>(key: object, make: () => T): T => { if (!seen.has(key)) seen.set(key, make()); return seen.get(key) as T } })(),
 }))
@@ -44,8 +45,12 @@ vi.mock('../../../agent', () => ({
   now: () => Date.now(),
 }))
 vi.mock('../../../state/store', () => {
-  const state = { go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false }
-  return { useUi: <T>(sel: (s: typeof state) => T): T => sel(state) }
+  const state = {
+    go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
+    toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) },
+  }
+  fake.ui = state
+  return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
 })
 
 const { McpToolPage } = await import('./McpToolPage')
@@ -150,7 +155,7 @@ describe('a Member', () => {
 })
 
 describe('an Admin', () => {
-  test('gets the connect ladder: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
+  test('gets the connect dialog: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -219,6 +224,16 @@ describe('the tabs', () => {
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(host.querySelector('[data-members-approve]')).not.toBeNull()
     expect(button('Pause access')).toBeUndefined()
+  })
+  test('sent from Connected\'s Review each tool, it opens on Permissions once; the next visit opens on Overview', async () => {
+    fake.ui!.toolTab = 'permissions'
+    await show({ state: 'live' })
+    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'false'], ['Permissions', 'true']])
+    expect(host.querySelector('[data-permissions]')).not.toBeNull()
+    expect(fake.ui!.toolTab).toBeNull()
+    await act(async () => root.render(null))
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Overview')
   })
   test('a tool still being set up has no tabs: its Overview is the page', async () => {
     await show({ state: 'needs_review' })
@@ -433,8 +448,8 @@ describe('the Permissions tab', () => {
   })
 })
 
-describe('an Admin on the connect ladder', () => {
-  test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
+describe('an Admin and the connect dialog', () => {
+  test('is sent to the dialog at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -585,7 +600,7 @@ describe('the connection\'s lines', () => {
   })
   test('who uses it: everyone for a team tool, only you for a personal one', async () => {
     await show({ state: 'live' })
-    expect(row('Who uses it')).toBe('Everyone')
+    expect(row('Who uses it')).toBe('Whole team')
     await show({ state: 'live', personal: true })
     expect(row('Who uses it')).toMatch(/^Only you\. /)
   })

@@ -1,7 +1,7 @@
 // The connection a sign-in is for, across the trip to the tool's login page. The login's return lands on
 // `/tools/mcp?connected=1` (the callback names a connector by what comes before the colon of its account id), which holds no
 // slug; this page leaves the id here, in the browser's session, just before it goes, and reads it once on the way back.
-// App.tsx reads it at boot, in the entry: this file imports nothing but types, so the connect page's code stays out of
+// App.tsx reads it at boot, in the entry: this file imports nothing but types, so the connect dialog's code stays out of
 // Today's first load.
 import type { VendorError } from '../../../../shared/vendor-error'
 import type { ModeCounts } from './flow'
@@ -30,9 +30,36 @@ export function takePending(): string | null {
   }
 }
 
+// A sign-in the connect dialog started comes back to the dialog, which opens again where the connection stands (its tools
+// set, then Connected); one the tool's page started ("Sign in again") comes back to that page. The dialog leaves the
+// slug here next to the pending id, and the return reads both once.
+const DIALOG_KEY = 'inhouse.connect-dialog'
+
+/** Remembers that the connect dialog started the sign-in for this slug. */
+export function rememberDialogReturn(slug: string): void {
+  try { sessionStorage.setItem(DIALOG_KEY, slug) } catch (e) { console.warn('Inhouse: could not remember where the sign-in returns to.', e) }
+}
+
+/** Forgets it: a sign-in started anywhere else, or one that didn't start, never comes back to the dialog by an old mark. */
+export function forgetDialogReturn(): void {
+  try { sessionStorage.removeItem(DIALOG_KEY) } catch (e) { console.warn('Inhouse: could not forget where the sign-in returns to.', e) }
+}
+
+/** Whether the connect dialog started the sign-in for this slug, once. */
+export function takeDialogReturn(slug: string): boolean {
+  try {
+    const at = sessionStorage.getItem(DIALOG_KEY)
+    sessionStorage.removeItem(DIALOG_KEY)
+    return at === slug
+  } catch (e) {
+    console.warn('Inhouse: could not read where the sign-in returns to.', e)
+    return false
+  }
+}
+
 // A connect card in a chat (the agent's connect proposal) starts a connect too, and its sign-in comes back to that chat:
 // the card's question, its chat, the connection's slug once it has one, and how the card asked (a catalog tool, which the
-// card finishes in one click; an address Inhouse doesn't know, which the connect page reviews). Session state only: kept
+// card finishes in one click; an address Inhouse doesn't know, which the connect dialog reviews). Session state only: kept
 // until the connect finishes or the card's Not now, and never trusted beyond the shape below (a chat id and question id
 // only pick which card answers, and the server checks that answer is this person's to give).
 const CHAT_KEY = 'inhouse.connect-chat'
@@ -108,8 +135,8 @@ export function rememberConnected(note: ConnectedNote): void {
 /** What the connect for this card connected, or null. */
 export const connectedFor = (questionId: string): ConnectedNote | null => connectedNotes().find(n => n.questionId === questionId) ?? null
 
-// A sign-in that came back refused: the connect page it lands on says why, beside its "Sign in" step, instead of a toast
-// that passes. Kept in memory for this one page load (App.tsx sets it at boot, the lazy connect page takes it).
+// A sign-in that came back refused: the connect dialog it lands on says why, beside its "Sign in" step, instead of a toast
+// that passes. Kept in memory for this one page load (App.tsx sets it at boot, the lazy connect dialog takes it).
 export type ReturnRefusal = { slug: string; code: string; reason: string | null; vendor?: VendorError }
 let refusal: ReturnRefusal | null = null
 
