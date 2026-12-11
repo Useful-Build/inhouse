@@ -146,7 +146,7 @@ describe('the question in the chat (failure 11)', () => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-part-2', MEMBER)
     const a = await ask(h, 'c-part-2', { question: 'Which?', options: OPTIONS })
-    // The id the history gives a card for a turn that ended before its question (db/chats.ts `withQuestionCards`).
+    // The id the history gives a card for a turn that ended before its question (db/chats.ts `page`).
     expect(partsOf(h, a.runId).map(e => [e.messageId, e.part])).toEqual([[`${a.turnId}.q`, { type: 'question', questionId: qid(a.turnId) }]])
     const types = h.events(a.runId).map(e => e.type)
     expect(types.indexOf('part')).toBeLessThan(types.indexOf('run.finished'))
