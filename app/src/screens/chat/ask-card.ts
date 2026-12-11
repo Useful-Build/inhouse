@@ -58,8 +58,9 @@ export const GUARDRAIL_TEXT: Readonly<Record<Guardrail, string>> = {
   destructive: "Can't be taken back",
   access: 'Changes who has access',
   bulk: 'Changes many records',
-  // A count card is either past the day's allowance or larger than one call the permission lets through.
-  count: "Past this permission's limit for one call or for today",
+  // A count card is past an auto-approval limit: a permission's limit for one call or for today, or the connected-tools
+  // cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
+  count: 'Past an auto-approval limit',
   unreviewed: 'Needs a closer look',
   browser: 'Needs a closer look',
 }

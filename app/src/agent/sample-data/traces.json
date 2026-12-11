@@ -1005,12 +1005,12 @@
           "detail": "Output: 13 to 16 days, 14 on average"
         },
         {
-          "label": "Email · replies from Mei Chen",
+          "label": "ShipBob · receiving log for Kestrel orders",
           "kind": "tool",
           "startSeconds": 1.1,
           "endSeconds": 2.2,
           "depth": 1,
-          "detail": "Output: answers within a day"
+          "detail": "Output: received 13 to 16 days after each order"
         },
         {
           "label": "Library · saved a chart",

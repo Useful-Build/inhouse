@@ -7,8 +7,9 @@
 // - 163's `ifRev` is the hub's `policyRev`: the hub checks it on a change it holds (the settings); a
 //   name or about change alone is checked against the hub's revision read now. The text is last write wins.
 import { PrepareConnectionInputSchema, UpdateConnectionInputSchema } from '../../../shared/contract/connections.ts'
+import { safeError } from '../../safe-error.ts'
 import { ConnectionIdSchema } from '../../../shared/contract/connections.ts'
-import type { ConnectionView } from '../../../hub/index/contract.ts'
+import type { ConnectionActor, ConnectionView } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import type { At } from '../../db/members.ts'
@@ -130,19 +131,66 @@ export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')
+  const r = await removeOne(c, actor, id, false)
+  return 'ok' in r ? apiJson(r.ok) : r.failed
+}
+
+/**
+ * Route 171's remove, for one connection: the hub's remove, the unmark, the tombstone and its line. `owned`: the caller
+ * knows the connection exists (a removed member's own), so a hub that can't read it for this actor and a copy with no
+ * row still ends in the line alone, not a 404.
+ */
+async function removeOne(c: ConnectionsCtx, actor: ConnectionActor, id: string, owned: boolean): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
   const hub = gatewayOf(c)
   const store = storesOf(c).toolConnections
   const before = await settledAnswer(hub.getConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
-  if (!before.ok && before.error.code !== 'unknown_tool') return connectionFailure(before.error)
+  if (!before.ok && before.error.code !== 'unknown_tool') return { failed: connectionFailure(before.error) }
   const r = await settledAnswer(hub.removeConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
-  if (!r.ok) return connectionFailure(r.error)
+  if (!r.ok) return { failed: connectionFailure(r.error) }
   // Before the 404 below, so a retry after a lost unmark still finishes it.
   const u = await unmark(c, id)
-  if (u !== 'ok') return apiError(u)
+  if (u !== 'ok') return { failed: apiError(u) }
   const row = await store.get(id)
-  if (!before.ok && (row === null || row.removed === 'removed')) return apiError('not_found')
+  const gone = row === null ? !owned : row.removed === 'removed'
+  if (!before.ok && gone) return { failed: apiError('not_found') }
   await store.removed(id, r.value.revoked, r.value.generation, writer(c))
-  return apiJson({ revoked: r.value.revoked })
+  return { ok: { revoked: r.value.revoked } }
+}
+
+/**
+ * A removed member's personal connections, each removed as route 171 removes one (revoked at the vendor where the hub
+ * can, a `connection.removed` line each), so their credentials don't stay stored, unseen, counting toward the brand's
+ * cap. Whose a connection is comes from the hub's list; one the hub lists but can't read now is theirs only when the
+ * copy says so. Called after the removal committed, so nothing here can undo it: a failure is logged at error level.
+ */
+export async function removeOwnedConnections(c: ConnectionsCtx, ownerId: string): Promise<void> {
+  const actor = actorOf(c)
+  if (!actor) return
+  const listed = await settledAnswer(gatewayOf(c).listConnections(scopeOf(c, 'tool_connections.member_removed')))
+  if (!listed.ok) {
+    console.error({ event: 'owned_connections_left', memberId: ownerId, requestId: c.requestId, code: listed.error.code })
+    return
+  }
+  const store = storesOf(c).toolConnections
+  const owned: string[] = []
+  for (const e of listed.value) {
+    if ('unreadable' in e) {
+      const row = await store.get(e.accountId)
+      if (row !== null && row.owner_known === 1 && row.owner === ownerId) owned.push(e.accountId)
+    } else if (e.owner === ownerId) owned.push(e.accountId)
+  }
+  for (const id of owned) {
+    try {
+      const r = await removeOne(c, actor, id, true)
+      // A 404: gone already (another remove got there first), which is what this wanted.
+      if ('failed' in r && r.failed.status !== 404) {
+        console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, status: r.failed.status })
+      }
+    } catch (err) {
+      // One connection's throw doesn't strand the rest.
+      console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, error: safeError(err) })
+    }
+  }
 }
 
 /** Two settings maps hold the same keys and values. */
