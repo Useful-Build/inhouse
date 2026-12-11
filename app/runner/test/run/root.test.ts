@@ -252,9 +252,10 @@ describe('a session that misbehaves', () => {
     expect(exit.last_line_ms!).toBeLessThanOrEqual(timing.marks.end!)
     expect(timing.marks).toMatchObject({ user: expect.any(Number), skills_write: expect.any(Number), spawn: expect.any(Number) })
     expect(root.logs.find((l) => l.type === 'session_exit')).toMatchObject({ code: exit.code, signal: exit.code === 3 ? null : 'SIGKILL', lines: 3, lastKind: 'event' })
-    const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION - 1)
-    expect(older.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
-    expect(older.at(-1)).not.toHaveProperty('timing')
+    // Below SPEED_VERSION is no longer spoken: such a Worker's start is refused before a session runs.
+    const older = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(runStart({ prompt: 'crash-after:2' })) })
+    expect(older.status).toBe(426)
+    await older.body?.cancel()
   })
 
   it('every line kind a session can send has its own code in the end record, so none reads as unreadable', () => {
@@ -908,11 +909,13 @@ describe('protocol version', () => {
     expect(res.status).toBe(426)
   })
 
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (400): no Worker at that version sends it', async (field) => {
+  // Below SPEED_VERSION is no longer spoken, so the start is refused before its fields are read; the fields' own
+  // refusal (`newerFieldsRefusal`) is held by test/run/start-version.test.ts.
+  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (426): no Worker at that version is spoken to', async (field) => {
     const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: true }
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(start) })
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${SPEED_VERSION - 1} start carries ${field}, which come only from v${SPEED_VERSION}` })
+    expect(res.status).toBe(426)
+    await res.body?.cancel()
   })
 
   it("a start below the tool stamp's version carrying one is refused (400): no Worker at that version sends it", async () => {

@@ -19,7 +19,7 @@ export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot,
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -32,9 +32,10 @@ export const PROTOCOL_VERSION = 10
  * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
  * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
  * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
- * reads v9 and v10, and v8 is no longer spoken.
+ * reads v9 and v10, and v8 is no longer spoken. v11 adds `RunStart.toolStamp`, optional, which a Worker sends only to a
+ * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 9]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 10]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -80,9 +81,8 @@ export const TITLES_VERSION = 9
  */
 export const SPEED_VERSION = 10
 /**
- * The first version whose `RunStart` may carry `toolStamp`. Above PROTOCOL_VERSION for now: the field has landed on both
- * sides, nothing sends it, and the bump to it turns it on. The Worker drops it for a runner below it (`startForPeer`);
- * a runner that gets none reads its kept process's lists as before.
+ * The first version whose `RunStart` may carry `toolStamp`. The Worker drops it for a runner below it (`startForPeer`),
+ * and a runner refuses a start below it that carries one; a runner that gets none reads its kept process's lists as before.
  */
 export const TOOL_STAMP_VERSION = 11
 /**

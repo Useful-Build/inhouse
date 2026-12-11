@@ -54,6 +54,7 @@ import {
   PREVIEWS_VERSION,
   TITLES_VERSION,
   SPEED_VERSION,
+  TOOL_STAMP_VERSION,
   BootMarks,
   RunTiming,
   TIMING_TOOLS_MAX,
@@ -302,11 +303,12 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v10 accepts itself and v9 (current and previous; v8 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(10)
-    expect(ACCEPTED_VERSIONS).toEqual([10, 9])
+  it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(11)
+    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
+    expect(acceptsVersion('11')).toBe(true)
     expect(acceptsVersion('10')).toBe(true)
-    expect(acceptsVersion('9')).toBe(true)
+    expect(acceptsVersion('9')).toBe(false)
     expect(acceptsVersion('8')).toBe(false)
     expect(acceptsVersion('7')).toBe(false)
     expect(acceptsVersion('6')).toBe(false)
@@ -414,20 +416,28 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(PREVIEWS_VERSION)
   })
 
-  // v9 is the titles' version; v10 bumped past it, so both accepted versions speak it (the v8 strips stay, for a peer no
-  // accepted version is any more).
+  // v9 is the titles' version; v10 and v11 bumped past it, so both accepted versions speak it (the v8 strips stay, for a
+  // peer no accepted version is any more).
   it('the titles gate: v9 (v10 bumped past it: both accepted versions speak it)', () => {
     expect(TITLES_VERSION).toBe(9)
     expect(PROTOCOL_VERSION).toBeGreaterThan(TITLES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TITLES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
   })
 
-  // v10 is the speed milestone's one bump, the current version; the one before it is below it, so a v9 Worker is never
-  // sent a terminal event's timing and never asks `/boot`.
-  it('the speed gate: v10, the current version; the previous one is below it', () => {
+  // v10 is the speed milestone's bump; v11 bumped past it, so both accepted versions speak it (the v9 strips stay, for a
+  // peer no accepted version is any more).
+  it('the speed gate: v10, the previous version; both accepted versions speak it', () => {
     expect(SPEED_VERSION).toBe(10)
-    expect(PROTOCOL_VERSION).toBe(SPEED_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SPEED_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(SPEED_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
+  })
+
+  // v11 is the tool lists' stamp, the current version; the one before it is below it, so a v10 runner is never sent a
+  // start's `toolStamp` (the Worker drops it) and refuses one that carries it.
+  it('the tool stamp gate: v11, the current version; the previous one is below it', () => {
+    expect(TOOL_STAMP_VERSION).toBe(11)
+    expect(PROTOCOL_VERSION).toBe(TOOL_STAMP_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TOOL_STAMP_VERSION)
   })
 
   it('startForPeer: a v8 peer gets no titleFrom, a v9 peer gets the start as it is', () => {
