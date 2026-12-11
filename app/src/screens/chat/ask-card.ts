@@ -78,7 +78,8 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
       return card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first'
     case 'approved': return 'Approved'
     case 'sending': return 'Going out now'
-    case 'sent': return 'Done'
+    // A batch some of whose items didn’t go out is partly done, not done.
+    case 'sent': return card.batch?.failedCount ? 'Partly done' : 'Done'
     case 'failed': return "Didn't go out"
     case NEEDS_CHECK: return 'Needs a check'
     case 'undone': return 'Taken back'
@@ -105,7 +106,13 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   switch (card.state) {
     case 'waiting': case 'approved': return null
     case 'sending': return card.batch ? 'They are going out now.' : "It's going out now."
-    case 'sent': case 'failed': case NEEDS_CHECK: return card.result ?? null
+    // A batch that went out in part keeps the server's count of what went out and adds how many didn't (its card stays in view: card-fold.ts).
+    case 'sent': {
+      const failed = card.batch?.failedCount
+      // The server's words (its "Sent. 447 of 450 went out" has no closing full stop), then how many didn’t go out.
+      return failed ? `${(card.result ?? 'Sent').replace(/\.$/, '')}. ${fmtCount(failed, display())} didn’t go out.` : card.result ?? null
+    }
+    case 'failed': case NEEDS_CHECK: return card.result ?? null
     case 'undone': return admins ? 'It was taken back. Nothing went out.' : `${whose === null ? 'You' : cap(whose)} took it back. Nothing went out.`
     case 'denied': return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
     case 'withdrawn': return card.lapsed ?? 'It was withdrawn. Nothing went out.'

@@ -21,7 +21,7 @@ const paletteInput = (page: Page) => palette(page).getByRole('combobox')
 const tip = (page: Page, text: string | RegExp) => page.getByRole('tooltip').filter({ hasText: text })
 const composer = (page: Page) => page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })
 
-test('Palette: open a chat and a settings page, run New chat, Escape gives focus back; ⌘K, ⌘⇧O and ⌘\\ work while typing', async ({ fx, page }) => {
+test('Palette: open a task and a settings page, run New task, Escape gives focus back; ⌘K, ⌘⇧O and ⌘\\ work while typing', async ({ fx, page }) => {
   await start(page, fx)
 
   // ⌘K opens it with the search field focused; filter to one chat and open it with Enter.
@@ -94,7 +94,7 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await expect(composer(page)).toHaveValue('typing here')
 })
 
-test('Sidebar (U-11): New chat is the first row, above Today, and selected on a blank new chat; Search is in the head; the rail has New chat first', async ({ fx, page }) => {
+test('Sidebar (U-11): New task is the first row, above Today, and selected on a blank new task; Search is in the head; the rail has New task first', async ({ fx, page }) => {
   await start(page, fx)
   // By the elements themselves (a row's text starts with its icon's ligature name): Search, New chat, Today, in that order.
   const order = await side(page).getByRole('button').evaluateAll(els => ({

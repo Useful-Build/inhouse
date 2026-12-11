@@ -40,7 +40,7 @@ async function skyspaceBehind(page: Page, mode: 'hero' | 'subtle', selectors: st
   expect(tops).toEqual(selectors.map(() => 'ok'))
 }
 
-test('All chats has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New chat and active chats', async ({ page }) => {
+test('All tasks has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New task and active tasks', async ({ page }) => {
   await start(page, '#/chats/all')
   await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible()
   await expect(page.locator('[data-skyspace]')).toHaveCount(0)

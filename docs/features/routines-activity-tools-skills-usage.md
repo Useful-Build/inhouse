@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Routines: details and actions
   Path:     Routines -> a routine
   Selector: row switch "<name> on or off"; the side panel: name and what it does, the schedule card (schedule sentence,
-            next run, the same switch, one "how it works" line), Run now, Edit in a chat, "More for <name>" (Delete),
+            next run, the same switch, one "how it works" line), Run now, Edit in a task, "More for <name>" (Delete),
             list "Last runs" (`data-run-line`: an outcome icon, "Today, <time>" or "<weekday>, <date>, <time>", one
             plain line, Steps when the run has steps the viewer may read), Made by
   Expected: the panel leads with the schedule sentence and the next run; its switch replaces Pause, says "Off. It won't
@@ -46,7 +46,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
-            is 404; run chats never show in Recent chats or All chats; "Ask about this" opens a new chat of the person's
+            is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines); the store check and other pack routines keep their
@@ -115,7 +115,7 @@ Activity: log
             (`data-activity-row`: one icon, the sentence, the time on the right), the agent's actions among them
             (`data-activity-action`)
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
-            newest first; rows look like All chats' rows (the same icon on every row, no per-kind colours or status
+            newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
             words); every time sits on one line; the tabs and the search filter both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data
@@ -1035,20 +1035,20 @@ Skills: a skill's page
   Path:     Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
-  Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a chat, the try-it strip
+  Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a task, the try-it strip
             (`data-skill-try`), "Instructions" (the skill's body as clean text; a placeholder card of the same place
             until it is read; a built-in's page always has them), group "References" under it (U-09, a heading
             "References · N" and one collapsed section per reference file), complementary "About this skill" ("Who uses
             it" with the sharing switch, Made by, Who can change it, Used; Tools it reads, Used by); a brand skill its
             maker or an admin may change: the sharing switch "Share <name> with the whole team" (`data-sharing-label`
-            reads "Whole team", "Only you" or "Only <first name>"), "Edit in a chat" (only on a private skill of the
+            reads "Whole team", "Only you" or "Only <first name>"), "Edit in a task" (only on a private skill of the
             person's own: the agent refuses a team skill), and "Delete skill" in "More for <name>" with the "Delete
             skill" window; demo only: "More for <name>" (Turn off, Turn on)
   Expected: turning sharing on asks first ("Share with the whole team?", naming the saved version: "as saved today at
             10:42 AM") and sends route 87 with the rev of the version the page read; turning it off needs no question;
             "Who uses it" reads "Only you" on your own private skill (the demo's Wholesale order summary, which keeps
-            "Edit in a chat"), "Only <first name>" on another person's and "Whole team" once shared, and a team skill
-            has no "Edit in a chat"; "Only you" and "Edit in a chat" follow the server's `madeByMe` (the reader's member
+            "Edit in a task"), "Only <first name>" on another person's and "Whole team" once shared, and a team skill
+            has no "Edit in a task"; "Only you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
             id is the maker's), never a name match, so two people with the same name never read each other's skill as
             their own; a team skill whose maker has left (the server's `makerLeft`) shows the switch with the server's
             no-owner words as its reason (an admin deletes it instead) and its help line says only "Everyone's chats and
@@ -1056,7 +1056,7 @@ Skills: a skill's page
             server has it and reads its instructions again, so the next Share sends the rev of the version on screen; on
             a phone "Who uses it" sits above the instructions; a private skill's Delete says only its maker's chats stop
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
-            get); Try in a chat starts a new chat holding `Use the "<name>" skill: `; the strip asks its example;
+            get); Try in a task starts a new task holding `Use the "<name>" skill: `; the strip asks its example;
             turning a skill off shows "Off" and survives a reload; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
@@ -1096,7 +1096,7 @@ Skills: a skill's page
             three: Supplier terms, Seasonal demand and Stock alerts) and shows no "Works from" and no stage tag (Stage 1
             M2-I; the demo too since decision A13) and no "Used" when there is none; "Made by a former member" shows
             when the maker's personal data was deleted; "Who can change it" says "<maker> and admins" for a brand skill
-            ("Admins" once the maker's data is deleted) and "Inhouse" for ours; Edit in a chat opens a new chat holding
+            ("Admins" once the maker's data is deleted) and "Inhouse" for ours; Edit in a task opens a new task holding
             `Change the "<name>" skill: ` with the caret after it (the demo saves the change and dates it); Delete skill
             asks in the page's own window (Cancel keeps it and gives focus back to More, which opens the menu again at
             once), then deletes at the skill's rev, goes back to Skills and says so; a concurrent deletion keeps the

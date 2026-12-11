@@ -116,7 +116,7 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await expect(side(page).getByRole('button', { name: 'See all' })).toHaveCount(0)
 })
 
-test('First day: one chat in Recent chats has See all under it and the account row at the foot of the sidebar', async ({ page }) => {
+test('First day: one task in Recent tasks has See all under it and the account row at the foot of the sidebar', async ({ page }) => {
   await start(page, 'First day', '#/today')
   await side(page).getByRole('button', { name: 'New task' }).click()
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Where is order 4821?')
