@@ -10,13 +10,17 @@ export const RequestIdSchema = id
 
 export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 
+/** The most accounts a turn can switch off: every connection a brand may have, and its built-in tools (the send's cap, shared `TOOLS_OFF_MAX`). */
+export const OFF_MAX = 24
+
 export const CallerScopeSchema = z.discriminatedUnion('kind', [
   // `actingMemberId`: a member id (MemberIdSchema's bound, written out: it's declared below).
-  // `connectionsOff`: connection account ids (CONNECTION_ACCOUNT_ID's rule, written out: it's declared below), at most a
-  // brand's 20 (CONNECTION_CAPS.perBrand).
+  // `connectionsOff`: the account ids switched off for the turn, a connection's (`mcp:<slug>`) or a built-in tool's
+  // (`shopify:store`): CONNECTION_ACCOUNT_ID's rule, or ACCOUNT_ID's with its kind and name both present and a kind other
+  // than `mcp`, written out since they're declared below.
   z.strictObject({
     kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional(),
-    connectionsOff: z.array(z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/)).min(1).max(20).optional(),
+    connectionsOff: z.array(z.string().regex(/^(?:mcp:[a-z][a-z0-9]{1,23}|(?!mcp:)[a-z]+:[a-z0-9-]{1,40})$/)).min(1).max(OFF_MAX).optional(),
   }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
@@ -348,6 +352,9 @@ export const ConnectionViewSchema = z.strictObject({
   state: ConnectionStateSchema,
   list: ConnectionListFreshnessSchema.nullable(),
   owner: MemberIdSchema.nullable(),
+  lastError: z.strictObject({ code: HubErrorCodeSchema, atMs: z.int().nonnegative() }).nullable().optional(),
+  stepUp: z.array(z.string().min(1).max(200)).max(40).optional(),
+  lastReadAtMs: z.int().nonnegative().nullable().optional(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])

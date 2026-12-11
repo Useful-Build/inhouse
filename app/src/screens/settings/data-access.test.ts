@@ -50,7 +50,7 @@ const MEMBER = viewer('member', [])
 
 describe('the retention row', () => {
   it('a Member reads both periods as text', () => {
-    for (const title of ['Chats', 'Activity history']) {
+    for (const title of ['Tasks', 'Activity history']) {
       const r = row(env({ me: MEMBER }), title)
       expect(allowance(r, MEMBER.can, true).control, title).toBe(false)
       expect(r.desc, title).not.toMatch(/sets this/)
@@ -58,7 +58,7 @@ describe('the retention row', () => {
   })
   it('an Admin gets both dropdowns, with the five periods', () => {
     const me = ADMIN
-    for (const title of ['Chats', 'Activity history']) {
+    for (const title of ['Tasks', 'Activity history']) {
       const r = row(env({ me }), title)
       expect(allowance(r, me.can, true).control, title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])

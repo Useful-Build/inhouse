@@ -7,6 +7,7 @@
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatPinInputSchema, ChatRenameInputSchema } from '../../shared/contract/chats.ts'
 import type { ChatSummary, StoredMessage } from '../../shared/contract/chats.ts'
+import type { TurnFile } from '../../shared/contract/runs.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { CursorSchema } from '../../shared/contract/paging.ts'
 import { CreateChatInputSchema } from '../../shared/contract/requests.ts'
@@ -95,14 +96,8 @@ export const getChat: Handler = async c => {
   if (!who) return apiError('forbidden')
   const chatId = ChatIdSchema.safeParse(c.params.id)
   if (!chatId.success) return apiError('not_found')
-  const q = readQuery(c.request, HistoryQuerySchema)
-  if ('error' in q) return q.error
-  let before: number | null = null
-  if (q.ok.cursor !== undefined) {
-    const m = /^p(\d+)$/.exec(decodeCursor(q.ok.cursor) ?? '')
-    if (!m) return apiError('invalid')
-    before = Number(m[1])
-  }
+  const before = historyCursor(c)
+  if (typeof before === 'object' && before !== null) return before.error
   const stores = storesOf(c)
   // The chat beside the runs: the runs are read before the history either way (a turn whose flush lands between the two
   // reads is then in one or both; the client keys messages by id, so both is fine; read the other way round, it could be
@@ -110,22 +105,30 @@ export const getChat: Handler = async c => {
   const [chat, runs] = await Promise.all([stores.chats.get(chatId.data), brandAgent(c.env).chatRuns([chatId.data])])
   if (!chat || chat.ownerId !== who.ownerId) return apiError('not_found')
   c.access.requireObject({ ownerId: chat.ownerId })
-  const rows: StoredMessage[] = await stores.chats.messages(chatId.data, before, HISTORY_PAGE + 1)
+  return apiJson({ chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))), ...await historyPage(stores, chatId.data, before), runs })
+}
+
+/** A history page's `cursor` (`p<pos>`): the position it reads before, null for the newest page, or the 400 answer. */
+export function historyCursor(c: HandlerContext): number | null | { error: Response } {
+  const q = readQuery(c.request, HistoryQuerySchema)
+  if ('error' in q) return { error: q.error }
+  if (q.ok.cursor === undefined) return null
+  const m = /^p(\d+)$/.exec(decodeCursor(q.ok.cursor) ?? '')
+  return m ? Number(m[1]) : { error: apiError('invalid') }
+}
+
+/** A page of a chat's history (`pos DESC`), the files its turns saved and the question cards owed to them. */
+export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, before: number | null): Promise<{ messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null }> {
+  const rows: StoredMessage[] = await stores.chats.messages(chatId, before, HISTORY_PAGE + 1)
   const page = rows.slice(0, HISTORY_PAGE)
   const last = page.at(-1)
   // The files the page's turns saved (the chips and inline pictures their live `file` events showed) and the question
   // cards owed to its turns are two reads of the same page: together.
   const [files, messages] = await Promise.all([
-    stores.files.savedOfTurns(chatId.data, [...new Set(page.map(m => m.turnId))]),
-    stores.chats.withQuestionCards(chatId.data, page),
+    stores.files.savedOfTurns(chatId, [...new Set(page.map(m => m.turnId))]),
+    stores.chats.withQuestionCards(chatId, page),
   ])
-  return apiJson({
-    chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))),
-    messages,
-    files,
-    nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null,
-    runs,
-  })
+  return { messages, files, nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null }
 }
 
 /** The owner's own chat for a write (25, 26), or the 404 answer; `requireObject` passed. */

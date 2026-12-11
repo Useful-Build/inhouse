@@ -1,7 +1,9 @@
-// The chat's `question` part: the question the agent asked, as the card the person answers (the same card Approvals
-// lists). Only an open question has anything to answer. One that isn't open is read by its id (route 140's `settled`), so
-// after a reload the card still says how it ended ("You answered: Blue"); one that can't be read says only that it isn't
-// waiting. The list of open questions is read once for every card the thread mounts at the same time.
+// The chat's `question` part: the question the agent asked. While it waits, the composer asks it (ComposerQuestion.tsx),
+// so the thread shows nothing; once it leaves the open list (answered here or anywhere else, expired, withdrawn) it is
+// read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
+// open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
+// Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
+// the thread mounts at the same time.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -11,6 +13,8 @@ import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
+import { isSkipped, useWaitingQuestions } from './waiting-questions'
+import { noteQuestion } from './card-fold'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -25,7 +29,12 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
     openQuestions()
       .then(async list => list.find(q => q.id === questionId) ?? await agent.settledQuestion(questionId))
       .then(
-        question => { if (n === latest.current) setRead(question ? { state: 'card', question } : { state: 'settled' }) },
+        question => {
+          if (n !== latest.current) return
+          // What it read tells the thread too: one settled elsewhere (on Approvals) folds into its turn's steps.
+          if (question) noteQuestion(question)
+          setRead(question ? { state: 'card', question } : { state: 'settled' })
+        },
         (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
       )
   }, [questionId])
@@ -33,8 +42,18 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
+  // Open, not a connect card and not skipped: the composer asks it. Once the live list no longer holds it, it is read again (settled).
+  const waiting = useWaitingQuestions()
+  const inComposer = read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
+  useEffect(() => {
+    if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
+  }, [inComposer, waiting, questionId, load])
+  if (inComposer) return null
+
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
-  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={followActiveRuns} />
+  // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
+  const answered = (q: Question) => { noteQuestion(q); followActiveRuns() }
+  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>
       {read.state === 'loading' && <span className="min-w-0 flex-1" role="status">Loading the question.</span>}

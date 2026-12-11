@@ -2,26 +2,28 @@
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
 // A tool that has worked has two tabs: Overview (the connection, with an Admin's Pause and Disconnect, and the trust
 // switch, route 164, that the egress guard's refusals point to) and Permissions (each tool's level, Permissions.tsx: an
-// Admin sets them, a Member reads them). An Admin also gets a way into the connect ladder, where every credential step is
+// Admin sets them, a Member reads them). An Admin also gets a way into the connect dialog, where every credential step is
 // done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { agent, now } from '../../../agent'
+import { agent, demo, now } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
-import { hostOf, shortAddress, signInHost } from '../connect/flow'
+import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
+import { leaveToSignIn } from '../connect/signin'
+import { forgetDialogReturn, forgetPending, rememberDialogReturn } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -55,7 +57,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
+  useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)
@@ -72,7 +75,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   useEffect(() => {
     let current = true
     if (reads) agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
-    if (listed) {
+    // In review too: whether any tool was ever confirmed decides the setup card's words.
+    if (listed || (reads && isReview(connection.state))) {
       agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
     return () => { current = false }
@@ -81,7 +85,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const status = statusOf(who, connection, paused)
   const attention = needsAttention(connection)
   const notice = noticeOf(who, connection, name)
-  const setup = settingUp(who, connection, name)
+  const setup = settingUp(who, connection, name, snap !== null && firstConnect(snap.tools))
   const loginHost = conn?.destinations != null ? signInHost(conn.destinations) : null
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
@@ -101,6 +105,20 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
+  // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  // A connect left before its sign-in comes back to the connect dialog, which finishes it; a sign-in again, to this page.
+  const [signingIn, setSigningIn] = useState(false)
+  async function signInAgain(toDialog = false): Promise<void> {
+    if (conn === null) return
+    setSigningIn(true)
+    try {
+      if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    } catch {
+      forgetPending(); forgetDialogReturn()
+      if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    }
+  }
+
   const goConnect = () => go('connect', { connectKey: slug })
   // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
   // revision too, so the connection is read again (the trust switch then saves at the new one).
@@ -110,14 +128,25 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
   if (reads && conn !== null) {
-    if (connection.path === 'signin') info.push(['Sign-in', lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'])
+    if (connection.path === 'signin') {
+      const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'
+      // A server refused a call for want of a scope: the next sign-in asks for it, so the line says to sign in again.
+      const stepUp = connection.stepUp === true && holdsCredential && lost === null
+      info.push(['Sign-in', stepUp ? (
+        <span key="s" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span>{signedIn}. {STEP_UP_WORDS}.</span>
+          {who === 'admin' && <Button variant="outline" size="sm" disabled={signingIn} onClick={() => void signInAgain()}>Sign in again</Button>}
+        </span>
+      ) : signedIn])
+    }
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
   }
   // These two need no read of the connection, so a Member's Overview has them too.
-  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
+  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Whole team'])
   if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
+  if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
   const overview = (info.length > 0 || controls) && (
     <>
@@ -162,11 +191,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </section>
       )}
 
-      {notice === null && setup !== null && (
+      {notice === null && setup?.slim === true && (
+        <section data-tool-setup="signin" aria-label="Being connected" className={cn(CARD, 'mt-6 flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-4.5 py-3')}>
+          <Icon name="hourglass_empty" size={18} className="flex-none text-warning-text" />
+          <p className="min-w-0 flex-1 text-sm text-pretty text-foreground-2"><span className="font-strong text-foreground">{setup.title}</span> {setup.text}</p>
+          <Button disabled={signingIn || conn === null} onClick={() => { if (demo !== null) goConnect(); else void signInAgain(true) }}>Sign in to {name}</Button>
+        </section>
+      )}
+
+      {notice === null && setup !== null && setup.slim !== true && (
         <section data-tool-setup className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="Being connected">
           <h2 className="text-md font-strong text-pretty">{setup.title}</h2>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{setup.text}</p>
-          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
+          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Finish connecting' : 'Continue connecting'}</Button></div>}
         </section>
       )}
 
@@ -182,7 +219,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           <TabPanel value="permissions">
             {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
             {toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
-            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} />}
+            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} onReview={goConnect} />}
             {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
             <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />
           </TabPanel>

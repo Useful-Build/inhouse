@@ -65,7 +65,7 @@ export const AuditActionSchema = z.enum([
   // A tool connected by address. Its sign-in, pause and disconnect reuse the `tools.*`
   // lines with the connection's account id (`mcp:<slug>`).
   'connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed',
-  'connection.tool_changed', 'connection.removed',
+  'connection.tool_changed', 'connection.tools_updated', 'connection.removed',
   // A member's card the mark "members can approve" no longer covers went to the admins.
   'action.handed_over',
 ])
@@ -412,13 +412,16 @@ const otherLines = [
     ask: CONNECTION_TOOLS.optional(),
   }),
   /**
-   * The sync: one line per (connection, tool, definition hash) change, written once. The actor is `m_system`. `updated`: the
-   * server changed a tool's definition and it kept its mode (decision 0033 as amended on 2026-12-10).
+   * The sync: one line per (connection, tool, definition hash) change, written once. The actor is `m_system`. `updated`
+   * is only on lines written before `connection.tools_updated`: a sync now says the tools whose definition the server
+   * changed (they kept their mode, decision 0033 as amended on 2026-12-10) in one line per connection.
    */
   line('connection.tool_changed', {
     accountId: ConnectionAccountArgSchema, tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/), defHash: z.string().regex(/^[0-9a-f]{64}$/),
     change: z.enum(['new', 'updated', 'changed', 'gone', 'rejected']),
   }),
+  /** The sync: how many of a connection's tools the server changed the definition of, one line per connection per sync. The actor is `m_system`. */
+  line('connection.tools_updated', { accountId: ConnectionAccountArgSchema, count: CONNECTION_TOOLS.min(1) }),
   /** Route 171: removed, and whether its login was revoked at its source. */
   line('connection.removed', { accountId: ConnectionAccountArgSchema, revoked: z.boolean() }),
 ] as const

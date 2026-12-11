@@ -600,3 +600,46 @@ describe('session save and load', () => {
     }), params)
   })
 })
+
+describe('two tabs', () => {
+  /** Load a tab and keep its own pagehide listeners, so each tab saves on its own. */
+  async function tab() {
+    const from = onPagehide.length
+    const store = await loadStore()
+    const mine = onPagehide.slice(from)
+    return { store, save: () => { for (const fn of mine) fn() } }
+  }
+  const thumbs = fc.dictionary(fc.string({ minLength: 1 }), fc.constantFrom('up' as const, 'down' as const), { maxKeys: 6 })
+
+  test("each tab's save keeps what the other changed, and what a tab removed stays removed", async () => {
+    await fc.assert(fc.asyncProperty(thumbs, thumbs, fc.string(), async (fromA, fromB, draft) => {
+      reset()
+      const a = await tab(), b = await tab()
+      const ids = (t: Record<string, 'up' | 'down'>, p: string) => Object.fromEntries(Object.entries(t).map(([k, v]) => [p + k, v]))
+      a.store.useUi.setState({ feedback: { ...ids(fromA, 'a:'), gone: 'up' }, todayDraft: draft })
+      a.save()
+      b.store.useUi.setState({ feedback: ids(fromB, 'b:'), libraryView: 'list' })
+      b.save()
+      // Tab A takes its thumb back, after B saved over it.
+      a.store.useUi.setState({ feedback: ids(fromA, 'a:') })
+      a.save()
+
+      onPagehide = []
+      const s = (await loadStore()).useUi.getState()
+      expect(s.feedback).toEqual({ ...ids(fromA, 'a:'), ...ids(fromB, 'b:') })
+      expect(s.todayDraft).toBe(draft)
+      expect(s.libraryView).toBe('list')
+    }), params)
+  })
+
+  test('after Reset demo a save writes the tab whole, nothing kept from before', async () => {
+    reset()
+    const a = await tab(), b = await tab()
+    b.store.useUi.setState({ feedback: { kept: 'up' } })
+    b.save()
+    a.store.useUi.getState().resetDemo()
+    a.save()
+    onPagehide = []
+    expect((await loadStore()).useUi.getState().feedback).toEqual({})
+  })
+})

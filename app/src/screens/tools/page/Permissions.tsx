@@ -18,7 +18,7 @@ import { notStoredText } from '../connect/words'
 import { Button, Icon } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
 import { ToolDescription } from '../ToolDescription'
-import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, folds, groupLevel, levelLook, permissionGroups, savedToast, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
+import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, folds, groupLevel, levelLook, offersReview, permissionGroups, savedToast, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
 import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -80,7 +80,7 @@ function Detail({ id, tool }: { id: string; tool: ConnectionTool }) {
   )
 }
 
-function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean; onPick: (l: Level) => void }) {
+function Row({ row, first, admin, busy, flush, onPick, onReview }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean; onPick: (l: Level) => void; onReview?: () => void }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   return (
@@ -97,7 +97,13 @@ function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: 
           <ToolDescription text={row.text} of={row.title} />
         </div>
         {row.status !== null
-          ? <span className="flex h-8 flex-none items-center"><Badge variant="outline" size="lg">{row.status}</Badge></span>
+          ? (
+            <span className="flex h-8 flex-none items-center gap-2">
+              <Badge variant="outline" size="lg">{row.status}</Badge>
+              {/* A tool waiting for its first review is reviewed in the connect dialog, so an Admin gets the way in from its row. */}
+              {onReview !== undefined && <Button variant="secondary" size="sm" data-review-tool aria-label={`Review ${row.title}`} onClick={onReview}>Review</Button>}
+            </span>
+          )
           : admin && row.settable
             ? <LevelMenu value={row.level!} label={`Permission for ${row.title}`} disabled={busy} onPick={onPick} />
             : <span data-level={row.level!} className="flex h-8 flex-none items-center gap-1.5 px-2 text-sm"><LevelText level={row.level!} /></span>}
@@ -118,8 +124,10 @@ function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: 
  * the rows Show all hides included, and Mixed counts them too), then its rows. Past SHOWN + 1 rows only the first SHOWN
  * show until "Show all N". The Permissions tab shows it as a card; the connect review (`flush`) inside its own box.
  */
-export function PermissionGroup({ kind, rows, admin, busy, onPick, flush = false }: {
+export function PermissionGroup({ kind, rows, admin, busy, onPick, onReview, flush = false }: {
   kind: Kind; rows: readonly PermRow[]; admin: boolean; busy: boolean; onPick: (changes: Change[]) => void; flush?: boolean
+  /** Opens the review of a tool still waiting for its first one (the tab's rows only; the review itself is already there). */
+  onReview?: () => void
 }) {
   const id = useId()
   const [all, setAll] = useState(false)
@@ -138,7 +146,7 @@ export function PermissionGroup({ kind, rows, admin, busy, onPick, flush = false
       </div>
       <div className={cn(!flush && CARD)}>
         <ul id={`${id}-rows`} className="m-0 list-none p-0">
-          {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} />)}
+          {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}
         </ul>
         {folds(rows) && (
           <div className={cn('border-t border-divider py-1.5', flush ? 'pl-4.5' : 'pl-4')}>
@@ -189,9 +197,11 @@ function NotUsed({ rows }: { rows: NotUsedRow[] }) {
  * The tab. `snap`: the tools as the page read them (route 168); `onRead` keeps the page's copy when the tab reads them
  * again after a change. `admin`: may change them (route 169); anyone else reads.
  */
-export function Permissions({ connectionId, name, state, snap, admin, onRead }: {
+export function Permissions({ connectionId, name, state, snap, admin, onRead, onReview }: {
   connectionId: string; name: string; state: State; snap: ConnectionToolsAnswer; admin: boolean
   onRead: (id: string, t: ConnectionToolsAnswer) => void
+  /** Opens the connect dialog's review: the way in for a tool waiting for its first one. */
+  onReview: () => void
 }) {
   const showToast = useUi(s => s.showToast)
   const [busy, setBusy] = useState(false)
@@ -238,8 +248,8 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead }: 
   return (
     <div data-permissions aria-busy={busy || undefined}>
       <p className={cn(DESC, 'mt-5')}>{empty ? `${name} offers no tools we can list.` : intro}</p>
-      {groups.read.length > 0 && <PermissionGroup kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} />}
-      {groups.write.length > 0 && <PermissionGroup kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} />}
+      {groups.read.length > 0 && <PermissionGroup kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} onReview={onReview} />}
+      {groups.write.length > 0 && <PermissionGroup kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} onReview={onReview} />}
       {groups.notUsed.length > 0 && <NotUsed rows={groups.notUsed} />}
       {/* Tools the server listed past what one connection holds: counted, so the list never reads as all of them. */}
       {(snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-3')}>{notStoredText(snap.notStored ?? 0)}</p>}

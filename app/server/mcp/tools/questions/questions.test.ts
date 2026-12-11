@@ -1,8 +1,9 @@
 // `question_ask`. Ways it could fail, written first:
 //  1. it asks (writes a question) from the tool call, so a call beside another one, or a replay, makes a second
 //     question; or it reads a question by its call id across chats;
-//  2. the call the SDK runs again on the resume doesn't return the option chosen, or returns an answer for an expired
-//     or withdrawn question;
+//  2. the call the SDK runs again on the resume doesn't return the option chosen, passes the person's own words off as
+//     an option (or unquoted, so a quote or a line break in them blurs where they end), or returns an answer for an
+//     expired or withdrawn question;
 //  3. the call's id isn't taken from the CLI's `_meta["claudecode/toolUseId"]` on `tools/call`, or a malformed one is;
 //  4. `connect_propose` with no card says nothing a Member could use, or more than "Only an Admin can connect tools";
 //     claims a card for a refused address; reads another chat's card; or reads its answer wrong; or fetches anything.
@@ -10,7 +11,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { handleMcp } from '../../server/index.ts'
 import type { ToolScope } from '../../server/tool.ts'
-import { ADMIN_ONLY_TEXT, ASK_ALONE_TEXT, CLOSED_TEXT, EXPIRED_TEXT, NOT_IN_ROUTINE_TEXT, NOT_SHOWN_TEXT, handlers } from './index.ts'
+import { ADMIN_ONLY_TEXT, ASK_ALONE_TEXT, CLOSED_TEXT, EXPIRED_TEXT, NOT_IN_ROUTINE_TEXT, NOT_SHOWN_TEXT, OWN_WORDS_TEXT, handlers } from './index.ts'
 import { PROPOSAL_REFUSAL_TEXT } from '../../../questions/connect.ts'
 import { NO_CARD_SHOWN } from '../../../../shared/protocol/connect-refusals.ts'
 import { dataOf } from '../../server/test-support.ts'
@@ -31,6 +32,7 @@ async function seed(id: string, toolUseId: string, state: string, answer: string
 
 beforeAll(async () => {
   await seed('q_mcpAnsweredAAAAAAAAAAA', 'tu_answered', 'answered', 'No')
+  await seed('q_mcpOwnWordsAAAAAAAAAAA', 'tu_own_words', 'answered', 'Only "VIP" ones.\nThe rest can wait')
   await seed('q_mcpExpiredAAAAAAAAAAAA', 'tu_expired', 'expired', null)
   await seed('q_mcpClosedAAAAAAAAAAAAA', 'tu_closed', 'closed', null)
   await seed('q_mcpOpenAAAAAAAAAAAAAAA', 'tu_open', 'open', null)
@@ -44,6 +46,14 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
       expect(r).toEqual({ content: [{ type: 'text', text: ASK_ALONE_TEXT }], structuredContent: { error: 'ask_alone', message: ASK_ALONE_TEXT }, isError: true })
     }
     expect(await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')).toBe(before)
+  })
+
+  it("the resumed call returns the person's own words marked and quoted as theirs", async () => {
+    const own = 'Only "VIP" ones.\nThe rest can wait'
+    const text = `${OWN_WORDS_TEXT} "Only \\"VIP\\" ones.\\nThe rest can wait"`
+    expect(await ask.call(ARGS, scope('tu_own_words'), { db })).toMatchObject({
+      content: [{ type: 'text', text }, { type: 'text' }], structuredContent: { message: text, question_id: 'q_mcpOwnWordsAAAAAAAAAAA', state: 'answered', answer: own, own_words: true },
+    })
   })
 
   it('the resumed call returns the option chosen; an expired, withdrawn or unanswered one says so', async () => {

@@ -8,7 +8,7 @@ import type { AccessRow } from './access-matrix.ts'
 import { AccessRefusedError, closedAfterRefusal, objectGate } from './auth/index.ts'
 import type { AuthStores, authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
-import { SECURITY_HEADERS, apiError, keepPhotoHeaders } from './http.ts'
+import { SECURITY_HEADERS, apiError, isUnchanged, keepPhotoHeaders } from './http.ts'
 import { respond, withSecurityHeaders } from '../shared/security-headers.ts'
 import { STORE_BINDINGS, matchRoute } from './routes.ts'
 import type { HandlerEnv, Route } from './routes.ts'
@@ -62,6 +62,16 @@ export function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionC
 /** What `answer` learned about the request's outcome before its status says it (a refusal, say). */
 interface Outcome { outcome: string | undefined }
 
+/**
+ * Tells the open tabs `lists` changed, after the answer. A failed notice is logged (`at`: the route, or the sign-in),
+ * never the request's failure: the tab that wrote has its answer, the others catch up on focus.
+ */
+function tell(parts: ApiParts, env: Env, ctx: ExecutionContext, lists: readonly LiveList[], ownerId: string | null, requestId: string, at: { method: string; pattern: string } | { step: 'sign-in' }): void {
+  ctx.waitUntil(parts.changed(env, lists, ownerId).catch((err: unknown) => {
+    console.error({ event: 'live_notice_failed', requestId, ...at, error: safeError(err) })
+  }))
+}
+
 async function answer(parts: ApiParts, request: Request, env: Env, ctx: ExecutionContext, requestId: string, span: Span, note: Outcome): Promise<Response> {
   // A refusal's answer, with what refused it on the span: the step and its closed reason (what the client is told).
   const refuse = (at: string, code: Parameters<typeof apiError>[0], reason?: string): Response => {
@@ -81,6 +91,8 @@ async function answer(parts: ApiParts, request: Request, env: Env, ctx: Executio
   if ('refused' in auth) return refuse('auth', auth.refused, 'reason' in auth ? auth.reason : undefined)
   const { principal } = auth
   span.setAttribute('inhouse.role', roleOf(principal))
+  // A person's first sign-in bound their invite: every open Members page drops their Invited tag now.
+  if (auth.bound) tell(parts, env, ctx, ['members'], ownerOf(principal), requestId, { step: 'sign-in' })
   // The API serves no CORS: a preflight gets 405, never a route.
   if (request.method === 'OPTIONS') return respond(SECURITY_HEADERS, 405, { headers: { Allow: 'GET, HEAD, POST, PUT, DELETE' } })
   const upgrade = request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
@@ -129,15 +141,10 @@ async function answer(parts: ApiParts, request: Request, env: Env, ctx: Executio
   }
   const { route } = found
   const changes = route.changes ?? []
-  // A write's 2xx, or the redirect a read that writes answers with (the sign-in's return, whatever it says: a refused
-  // return costs the open pages one read).
-  const told = response.status >= 200 && response.status < 300 || (route.method === 'GET' && response.status === 303)
-  if (changes.length > 0 && told) {
-    // A failed notice is logged, never the write's failure: the tab that wrote has its answer, the others catch up on focus.
-    ctx.waitUntil(parts.changed(env, changes, ownerOf(principal)).catch((err: unknown) => {
-      console.error({ event: 'live_notice_failed', requestId, method: route.method, pattern: route.pattern, error: safeError(err) })
-    }))
-  }
+  // A write's 2xx, or the redirect a read that writes answers with (the sign-in's return), unless the handler said its
+  // answer changed nothing (`changedNothing`).
+  const told = (response.status >= 200 && response.status < 300 || (route.method === 'GET' && response.status === 303)) && !isUnchanged(response)
+  if (changes.length > 0 && told) tell(parts, env, ctx, changes, ownerOf(principal), requestId, { method: route.method, pattern: route.pattern })
   // The photo route's stricter CSP and caching survive the wrap (only those exact values: http.ts).
   return keepPhotoHeaders(response, withSecurityHeaders(SECURITY_HEADERS, response))
 }

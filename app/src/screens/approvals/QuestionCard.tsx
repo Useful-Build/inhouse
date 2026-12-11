@@ -21,7 +21,7 @@ import { openQuestions } from './open-questions'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
+export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -63,13 +63,13 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
       // The option buttons are gone once answered: keep the keyboard on the card.
       headingRef.current?.focus()
       void readAsks()
-      onAnswered?.()
+      onAnswered?.(next)
       showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
       if (e instanceof AgentError && e.code === 'conflict' && e.current) setQ(e.current as unknown as Question)
-      else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the chat couldn't be reached.", retry: choice })
+      else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: choice })
       else if (e instanceof AgentError && e.code === NOT_FOUND) setError({ text: "This question isn't there any more.", retry: null })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
     }).finally(() => { pressing.current = false; setBusy(null) })
@@ -94,7 +94,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
         </div>
         {onOpenChat && q.chatId && (
-          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the chat: ${heading}`}
+          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}
             className="flex flex-none items-center gap-0.5 self-center text-base text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={18} />
           </button>
@@ -108,7 +108,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           ))}
         </div>
       )}
-      {outcome && <p className="m-0 mt-3 text-sm font-strong text-foreground-2 wrap-anywhere">{outcome}</p>}
+      {outcome && <p className="m-0 mt-3 text-sm font-strong text-foreground-2 whitespace-pre-line wrap-anywhere">{outcome}</p>}
       {error && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-destructive-text">
           <span className="min-w-0 flex-1">{error.text}</span>

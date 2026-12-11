@@ -13,6 +13,7 @@ import { auditMax, expectOneLine, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
 import { needsLocalD1, needsWatchBuild } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
+import { HTML_PREVIEW_LINKS } from '../../shared/files/safe-markup.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -202,7 +203,8 @@ test.describe('uploads, listing and the byte path', () => {
     for (const who of [dana, leo, admin]) {
       const got = await call(request, who, 'GET', `/api/library/${r.json.id}/preview`)
       expect(got.status, got.text).toBe(200)
-      expect(got.bytes.toString()).toBe(`${META}<p>hi</p>`)
+      // The preview alone adds the script that opens the page's links in a new tab, right after the stamp.
+      expect(got.bytes.toString()).toBe(`${META}${HTML_PREVIEW_LINKS}<p>hi</p>`)
       expect(got.headers['content-type']).toBe('text/html; charset=utf-8')
       expect(got.headers['content-security-policy']).toBe(`${CSP}; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`)
       expect(got.headers['x-content-type-options']).toBe('nosniff')
@@ -355,10 +357,10 @@ test.describe('what a chat makes is the team\'s', () => {
     const id = output!.fileId
 
     const own = (await page(request, dana)).items.find(f => f.id === id) ?? (await pagesOf(request, dana)).find(f => f.id === id)
-    expect(own).toMatchObject({ place: 'chats', from: `Chat: E2E output chat ${run}`, by: 'Inhouse agent', madeByAgent: true, link: { to: 'chat', id: chat } })
+    expect(own).toMatchObject({ place: 'chats', from: `Task: E2E output chat ${run}`, by: 'Inhouse agent', madeByAgent: true, link: { to: 'chat', id: chat } })
     for (const who of [leo, admin]) {
       const theirs = (await pagesOf(request, who)).find(f => f.id === id)
-      expect(theirs, 'listed to everyone').toMatchObject({ place: 'chats', from: 'From a chat by Dana Kim', madeByAgent: true })
+      expect(theirs, 'listed to everyone').toMatchObject({ place: 'chats', from: 'From a task by Dana Kim', madeByAgent: true })
       expect(theirs?.link, 'no link, no title for anyone but the owner').toBeUndefined()
       expect(JSON.stringify(theirs)).not.toContain('E2E output chat')
     }

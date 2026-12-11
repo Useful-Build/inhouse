@@ -15,7 +15,10 @@
           "label": "Checking variant margins on Shopify",
           "helpers": 2
         },
-        "cost": { "minor": 185, "currency": "USD" }
+        "cost": {
+          "minor": 185,
+          "currency": "USD"
+        }
       },
       "messages": [
         {
@@ -65,6 +68,10 @@
         "match": "margin|lowest|trail|variant|shirt|jacket|status|progress|so far",
         "text": "So far from the 84 finished SKUs, Trail Shell Jacket in Olive, M is lowest at 33% net margin because size M returns add $11.40 in round-trip postage per exchange. Drinkware and packs are still running in the background.",
         "trace": "catalog-audit-progress"
+      },
+      "finalReply": {
+        "text": "Finished all 216 variants across 48 products. Four fall under 35% net margin once shipping and ad spend are counted:\n\n| Variant | Margin | Drag |\n|---|---|---|\n| Trail Shell, M | 33% | Postage |\n| Summit Fleece, S | 34% | Box split |\n| Ridge 30L, Slate | 32% | Ad spend |\n| Insulated Bottle 1L, Sand | 34% | Freight |\n\nEverything else clears 35%. I can draft price or ad changes for these four if you want.",
+        "trace": "catalog-audit-progress"
       }
     },
     "seasonal-restock": {
@@ -78,7 +85,10 @@
         "deadlineAt": "-3d 21:16",
         "endedAt": "-3d 15:30",
         "progress": null,
-        "cost": { "minor": 460, "currency": "USD" }
+        "cost": {
+          "minor": 460,
+          "currency": "USD"
+        }
       },
       "messages": [
         {
@@ -198,7 +208,10 @@
         "deadlineAt": "-3d 22:38",
         "endedAt": "-3d 15:25",
         "progress": null,
-        "cost": { "minor": 2500, "currency": "USD" }
+        "cost": {
+          "minor": 2500,
+          "currency": "USD"
+        }
       },
       "messages": [
         {

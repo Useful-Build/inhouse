@@ -24,13 +24,13 @@ import { openChatKey, own, without, isAnswering, composerActions, dropDraft, com
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
-import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
 import { shortTitleOf } from './chat-title'
-export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
+export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
@@ -64,20 +64,20 @@ function saveSession() {
   clearTimeout(saveTimer)
   saveTimer = undefined
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(sessionOf(useUi.getState())))
+    writeSession(sessionOf(useUi.getState()))
     saveFailed = false
   } catch (e) {
     console.warn('Inhouse: could not save the session.', e)
     if (saveFailed) return
     saveFailed = true
-    useUi.getState().showToast("Couldn't save your drafts and chats. Your browser storage is full.", { icon: 'error' })
+    useUi.getState().showToast("Couldn't save your drafts and tasks. Your browser storage is full.", { icon: 'error' })
   }
 }
 /** Reset demo: forget the saved session. The store's fresh state is saved again on its next change. */
 function clearSession() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  try { localStorage.removeItem(SESSION_KEY) } catch (e) { console.warn('Inhouse: could not clear the saved session.', e) }
+  try { forgetSession() } catch (e) { console.warn('Inhouse: could not clear the saved session.', e) }
 }
 
 export const useUi = create<UiState & UiActions>()((set, get) => {
@@ -148,8 +148,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
-    detachRun(chatId)
-    cards.forget(chatId)
+    detachRun(chatId); cards.forget(chatId)
+    set(s => ({ started: unnamed(s.started, chatId) })) // its run.finished never comes here: the title bar stops waiting
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
       if (r.runId === null) cancelledSends.add(r.token)
@@ -245,7 +245,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
-    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
+    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid); set(s => ({ started: unnamed(s.started, cid) })) }
     if (done && demoControls) nameStartedChat(cid)
   }
   /**
@@ -310,9 +310,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const priority = o.priority ?? (busy ? 'now' : 'next')
     // One key per send action (never per text: two identical quick sends are two turns); a retry of a failed send brings its own.
     const key = o.key ?? `k${chatSession}${(++keySeq).toString(36)}`
-    // The tools connected by address switched off in the composer as the message is sent: its turn neither lists nor calls
-    // them. A retry sends the first try's list under its key, whatever the switches say now (another list is another payload).
-    const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff)
+    // This chat's tools switched off as the message is sent: its turn neither lists nor calls them. A retry sends the
+    // first try's list under its key, whatever the switches say now (another list is another payload).
+    const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff[cid] ?? {})
     const local = `local-${key}`
     if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
@@ -320,7 +320,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
-    if (!mode) { failed(NO_MODEL_TEXT); return }
+    if (!mode) { set(s => ({ started: unnamed(s.started, cid) })); failed(NO_MODEL_TEXT); return }
     if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
     if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
@@ -450,7 +450,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
       // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
-      set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null }))
+      set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null, toolOff: without(s.toolOff, '') }))
     },
     openChat: id => {
       const s = get()
@@ -479,16 +479,16 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const before = get()
       if (before.page !== 'chats' || before.chatList) {
         get().newChat()
-        // The mode picked in the composer goes with the question, even though a new chat starts from the default.
-        set({ modelSel: before.modelSel })
+        // The mode and the tools picked in the composer go with the question, though a new chat starts from the defaults.
+        set({ modelSel: before.modelSel, toolOff: before.toolOff })
       }
-      // The first question gives a new chat its id and its place in Recent chats and See all. The agent is told without
-      // waiting, so the question shows at once.
+      // The first question gives a new chat its id, its place in Recent chats and See all, and the next chat's tool
+      // switches. The agent is told without waiting, so the question shows at once.
       let chatId = openChatKey(get(), agent.read())
       if (chatId === null) {
         const chat = startedChat(q)
         createChat(chat)
-        set(s => ({ fresh: false, chatId: chat.id, started: [chat, ...s.started] }))
+        set(s => ({ fresh: false, chatId: chat.id, started: [chat, ...s.started], toolOff: s.toolOff[''] ? { ...without(s.toolOff, ''), [chat.id]: s.toolOff[''] } : s.toolOff }))
         chatId = chat.id
       }
       // The files come from the composer the question was asked in (Today's, when it starts a chat).
@@ -636,11 +636,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const t = title.trim().replace(/\s+/g, ' ')
       const own = [...get().started, ...agent.read().chat.chats].find(c => c.id === id)?.title
       if (!t || t === (agent.getSnapshot().chatTitles[id] ?? own)) return
-      agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
+      set(s => ({ started: unnamed(s.started, id) })); agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
     },
     pinChat: (id, pinned) => {
       agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))
-      showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
+      showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
@@ -686,7 +686,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (moved && here) get().openChat(moved.from)
       }
       lastChatDelete = { ids: all, moved, undo }
-      showToast(`Deleted ${all.length} ${all.length === 1 ? 'chat' : 'chats'}`, { icon: 'delete', undo, key: CHAT_DELETE })
+      showToast(`Deleted ${all.length} ${all.length === 1 ? 'task' : 'tasks'}`, { icon: 'delete', undo, key: CHAT_DELETE })
     },
 
     // ---------- conversation ----------

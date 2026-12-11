@@ -665,7 +665,8 @@ export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<C
   if (!r) return err('unknown_tool')
   // Never listed whole in this generation, and its last list failed: that failure is the answer. An empty snapshot
   // would read as "the server offers no tools", hiding why (a sign-in kept on an unsure first list, flow.ts `UNSURE`).
-  if (r.list === null && r.lastError !== null) return failureOf(listingOfHubError(hubError(r.lastError.code)))
+  // A refused sign-in (`connect_refused`, or `client_fault` kept on one with no login) is no list failure: no tools yet.
+  if (r.list === null && r.lastError !== null && r.lastError.code !== 'connect_refused' && !(r.token === null && r.lastError.code === 'client_fault')) return failureOf(listingOfHubError(hubError(r.lastError.code)))
   const manifest = manifestOf(r, manifests)
   return ok(toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest))
 }

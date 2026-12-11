@@ -4,7 +4,7 @@
 //  - A catalog tool connects in one click: Connect signs in at the entry's own login host (from-chat.ts), the sign-in
 //    comes back to this chat (connect/pending.ts), and the card finishes it there and answers Connect, which resumes the
 //    agent's turn with the tools.
-//  - An address Inhouse doesn't know goes to the connect page, which checks it, signs in and reviews its tools; its
+//  - An address Inhouse doesn't know goes to the connect dialog, which checks it, signs in and reviews its tools; its
 //    Confirm answers the card.
 //  - Only an Admin connects: anyone else sees why, and only Not now.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
@@ -17,7 +17,7 @@ import { Button } from '../../ui'
 import { STOP_TEXT, connectCatalog, connectedSummary, entryLoginHost, proposalName } from '../tools/connect/from-chat'
 import type { ModeCounts } from '../tools/connect/flow'
 import { leaveFor } from '../tools/connect/leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from '../tools/connect/pending'
+import { connectedFor, forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from '../tools/connect/pending'
 import { noticeOf } from '../tools/connect/words'
 
 const CONNECT = 'Connect'
@@ -89,7 +89,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   function connectNow(): void {
     if (connect.kind === 'catalog') { void catalog(true); return }
     if (question.chatId === null) return
-    // An address Inhouse doesn't know: the connect page checks it, signs in and reviews it; its Confirm answers this card.
+    // An address Inhouse doesn't know: the connect dialog checks it, signs in and reviews it; its Confirm answers this card.
     rememberChatConnect({ chatId: question.chatId, questionId: question.id, slug: '', kind: 'address', address: connect.address })
     go('connect', { connectKey: '' })
   }
@@ -100,6 +100,8 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   }
 
   const working = phase.at === 'working' || phase.at === 'leaving'
+  // A settled address card (the page connected it and went back to this chat) says what was connected.
+  const settled = !open && phase.at === 'idle' && question.answer === CONNECT && connect.kind === 'address' ? connectedFor(question.id) : null
   return (
     <div data-connect={connect.kind} className="mt-3 flex flex-col gap-1.5 text-sm">
       {entry !== null && <p className="m-0 text-pretty text-foreground-3">{entry.line}</p>}
@@ -131,6 +133,12 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
               {phase.open === 'connect' ? 'Connect a tool' : `Open ${name}`}
             </Button>
           )}
+        </div>
+      )}
+      {settled !== null && (
+        <div data-connected className="mt-1.5 flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(settled.counts, settled.name)}</span>
+          <Button variant="outline" size="sm" onClick={() => openTool(settled.id)}>Open {settled.name}</Button>
         </div>
       )}
       {phase.at === 'done' && (

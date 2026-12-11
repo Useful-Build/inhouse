@@ -32,10 +32,10 @@ const SECTION_HEAD = 'mb-1.5'
 const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'Built-in'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
-/** What a brand skill's "Edit in a chat" starts with. */
+/** What a brand skill's "Edit in a task" starts with. */
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
 /** Who made a brand skill, as its row and page say it ("Made by Sam Mercer"). */
-export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a chat$/, '')}`
+export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
 /** Where a skill's on switch is saved in `AgentState.toggles`. Missing means on. */
 const skillKey = (name: string) => `s:${name}`
 
@@ -73,7 +73,7 @@ export function Skills() {
 
   return (
     <Page>
-      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a chat, or use the built-in ones from Inhouse."
+      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a task, or use the built-in ones from Inhouse."
         actions={<Segmented label="Show skills" value={tab} options={TABS} onChange={v => patch({ skillTab: v })} className={cn(phone && '*:min-h-11')} />} />
       <div className="mt-5.5 flex gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" />
@@ -150,7 +150,7 @@ export function byline(s: SkillDef): string {
 export function skillFacts(s: SkillDef): [string, string][] {
   // No "Works from": it named a stage, and no build has stages. "Used" shows only when there is one.
   const facts: [string, string][] = []
-  const maker = s.by.replace(/, in a chat$/, '')
+  const maker = s.by.replace(/, in a task$/, '')
   facts.push(['Made by', s.mine ? maker : s.by])
   // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
   facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse'])
@@ -223,7 +223,7 @@ export function SkillPage() {
     const name = s.n
     setDeleting(false)
     agent.deleteSkill(name).then(
-      () => { go('skills'); showToast(`Deleted "${name}". Your Inhouse agent stops using it from the next chat.`, { icon: 'delete' }) },
+      () => { go('skills'); showToast(`Deleted "${name}". Your Inhouse agent stops using it from the next task.`, { icon: 'delete' }) },
       // The client has told the person why (a notice); the skill stays on its page.
       (err: unknown) => console.warn(`Inhouse: could not delete ${name}.`, err instanceof Error ? err.message : err),
     )
@@ -278,11 +278,11 @@ export function SkillPage() {
           {/* Who may edit a shared skill. */}
           {mayEdit && (
             <Button variant="outline" size="lg" onClick={() => newChat(editSkillPrompt(s.n))}>
-              <Icon name="edit" size={17} />Edit in a chat
+              <Icon name="edit" size={17} />Edit in a task
             </Button>
           )}
           <Button size="lg" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
-            <Icon name="chat_bubble" size={17} />Try in a chat
+            <Icon name="chat_bubble" size={17} />Try in a task
           </Button>
           {(switchable || canChange) && (
             <DropdownMenu modal={false}>
@@ -406,7 +406,7 @@ export function SkillPage() {
       </div>
       {deleting && (
         <Confirm label="Delete skill" title={`Delete "${s.n}"?`} action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
-          {visibility === 'private' ? 'Your Inhouse agent stops using it, from the next chat.' : 'Your Inhouse agent stops using it for everyone on the team, from the next chat.'} This can't be undone.
+          {visibility === 'private' ? 'Your Inhouse agent stops using it, from the next task.' : 'Your Inhouse agent stops using it for everyone on the team, from the next task.'} This can't be undone.
         </Confirm>
       )}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}

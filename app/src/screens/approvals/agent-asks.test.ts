@@ -13,7 +13,7 @@
 //  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
 //    unseen (the list isn't read again), or the read drops the answered card from the page.
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -55,7 +55,12 @@ const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { AgentAsks } = await import('./AgentAsks')
 const { Permissions } = await import('../settings/Permissions')
-const { ActionRows } = await import('../activity/ActionRows')
+const { useActivityActions } = await import('../activity/ActionRows')
+/** Activity's actions as the page lists them: their rows in a list, and what goes around them. */
+function ActionRows({ needle }: { needle: string }) {
+  const a = useActivityActions(needle)
+  return createElement(Fragment, null, a.rows !== null && a.rows.length > 0 && createElement('ul', null, ...a.rows.map(a.row)), a.around)
+}
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -213,13 +218,13 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([]); fake.questions.mockResolvedValue([question()])
     fake.answerQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
-    expect(buttons()).toEqual(['Open the chat: Which box size?', 'Small', 'Large'])
+    expect(buttons()).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
     await press('Large', host)
     expect(fake.answerQuestion).toHaveBeenCalledWith('q_CCCCCCCCCCCCCCCCCCCCCC', 'Large')
     expect(host.textContent).toContain('You answered: Large')
     expect(badge.reads).toBeGreaterThan(0)
-    expect(buttons()).toEqual(['Open the chat: Which box size?'])
-    await press('Open the chat: Which box size?', host)
+    expect(buttons()).toEqual(['Open the task: Which box size?'])
+    await press('Open the task: Which box size?', host)
     expect(fake.opened).toEqual(['c_EEEEEEEEEEEEEEEEEEEEEE'])
   })
   test('answered first by someone else, or expired: the card says so', async () => {
@@ -234,7 +239,7 @@ describe('Approvals: questions and actions', () => {
     fake.answerQuestion.mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValueOnce(question({ state: 'answered', answer: 'Small', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
     await press('Small', host)
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your answer is saved, but the chat couldn't be reached.")
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your answer is saved, but the task couldn't be reached.")
     await press('Try again', host)
     expect(fake.answerQuestion.mock.calls).toEqual([['q_CCCCCCCCCCCCCCCCCCCCCC', 'Small'], ['q_CCCCCCCCCCCCCCCCCCCCCC', 'Small']])
     expect(host.textContent).toContain('You answered: Small')

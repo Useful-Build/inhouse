@@ -8,8 +8,8 @@ import { findMemoryLine, forgetMemoryLine, readMemory } from './memory'
 import { Transport } from './transport'
 
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const teamLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a chat', at: iso(1), rev: 3, scope: 'brand' }
-const ownLine = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a chat', at: iso(2), rev: 1, scope: 'person' }
+const teamLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a task', at: iso(1), rev: 3, scope: 'brand' }
+const ownLine = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a task', at: iso(2), rev: 1, scope: 'person' }
 const PAGE = { team: [{ group: 'Shared with the team', lines: [teamLine] }], personal: [ownLine] }
 
 function fake(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {

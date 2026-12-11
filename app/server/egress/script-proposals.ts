@@ -27,7 +27,7 @@ import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { itemState } from '../outbox/card.ts'
-import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../outbox/facts.ts'
+import { operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
@@ -144,7 +144,8 @@ export async function requestProposals(
     if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
     const operation = operationForTool(p.tool)
     if (operation) {
-      if (await slackSwitchedOff(operation, () => rpc.hubAccounts(), grant.connectionsOff)) refuse('refused', SLACK_SWITCHED_OFF_TEXT)
+      const off = await operationSwitchedOff(operation, () => rpc.hubAccounts(), grant.connectionsOff)
+      if (off !== null) refuse('refused', off)
       else asked.push({ i, proposed: { operation, args: p.args } })
       continue
     }
@@ -162,7 +163,7 @@ export async function requestProposals(
     // The turn's request id on the outbox rows a script proposes (a fresh one for a turn no request sent).
     db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc, d.log),
+      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc),
       ...(connections ? { connections: async () => connections! } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),

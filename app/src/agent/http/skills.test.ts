@@ -440,13 +440,9 @@ describe('the client: skills', () => {
     expect(mine(agent)!.body).toBeUndefined()
   })
 
-  test('the page asks for the current shape of route 84 (the header an older server ignores and a newer one needs)', async () => {
-    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS] }, 'GET /api/skills/pdf': { body: { body: null, references: [], tools: [], updatedAt: at(NOW) } } })
+  test('the page reads a `null` body on route 84 as none to show', async () => {
+    const { agent } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS] }, 'GET /api/skills/pdf': { body: { body: null, references: [], tools: [], updatedAt: at(NOW) } } })
     await agent.loadSkill('pdf')
-    const call = calls.find(c => c.path === '/api/skills/pdf')!
-    const header = Object.entries(call.headers).find(([k]) => k.toLowerCase() === 'x-inhouse-skill-page')
-    expect(header?.[1]).toBe('2')
-    // The current parser reads a `null` body as "none to show".
     expect(agent.read().skills[0]!.body).toBeNull()
   })
 

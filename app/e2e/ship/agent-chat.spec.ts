@@ -164,7 +164,7 @@ const makeChat = async (page: Page, title: string) => {
 /** The All chats page (See all in the sidebar). */
 async function seeAll(page: Page) {
   await (await sidebar(page)).getByRole('button', { name: 'See all' }).click()
-  await expect(h1(page)).toHaveText('All chats')
+  await expect(h1(page)).toHaveText('All tasks')
 }
 // A row's button reads its title and the time ("Ship S5 ab12cd34 orders 3:19 AM"), so the name is matched as a substring: every
 // title here carries a fresh id, so it still picks one row.
@@ -172,8 +172,8 @@ const chatRow = (page: Page, title: string) => main(page).locator('[data-chat-ro
 async function rowMenu(page: Page, title: string, item: string) {
   const r = chatRow(page, title)
   await r.hover()
-  await r.getByRole('button', { name: 'Chat actions' }).click()
-  await page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: item, exact: true }).click()
+  await r.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: item, exact: true }).click()
 }
 
 // ---------- S1 to S4: a running answer (a container) ----------
@@ -267,7 +267,7 @@ test('S5: All chats lists the server\'s chats; rename and pin survive a reload',
   // Each change is saved by the server before the reload: wait for its answer.
   const renameSaved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/title') && r.status() === 200)
   await rowMenu(page, a, 'Rename')
-  const field = main(page).getByRole('textbox', { name: 'Chat title' })
+  const field = main(page).getByRole('textbox', { name: 'Task title' })
   await field.fill(renamed)
   await field.press('Enter')
   await renameSaved
@@ -283,8 +283,8 @@ test('S5: All chats lists the server\'s chats; rename and pin survive a reload',
   await expect(chatRow(page, a)).toHaveCount(0)
   const pinned = chatRow(page, b)
   await pinned.hover()
-  await pinned.getByRole('button', { name: 'Chat actions' }).click()
-  await expect(page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: 'Unpin', exact: true })).toBeVisible()
+  await pinned.getByRole('button', { name: 'Task actions' }).click()
+  await expect(page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Unpin', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   // The renamed chat opens after the reload, under its new title. (Its full history after a reload is S1's and S2's, in a container.)
   await chatRow(page, renamed).getByRole('button', { name: renamed }).click()
@@ -367,7 +367,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await shot(page, 'S7-your-memory-has-the-fact')
   // A NEW chat uses it: the scripted agent searches memory and says what the search returned, so the fact shows only if the
   // session got it.
-  await goTo(page, 'New chat')
+  await goTo(page, 'New task')
   await ask(page, 'scenario:memory-recall how do I like my stock report?')
   await expect(log(page).getByText(`From memory: ${MEMORY_PERSON}`, { exact: true })).toBeVisible({ timeout: 150_000 })
   await closeDrawer(page)
@@ -387,7 +387,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await shot(admin, 'S7-team-fact-not-in-team-memory')
   // And a new chat doesn't use it: the same kind of search, for the team fact, finds nothing. (The words "waiting for an admin"
   // are P6's approvals; what P3 can show is that the fact is not in use.)
-  await goTo(admin, 'New chat')
+  await goTo(admin, 'New task')
   await ask(admin, 'scenario:memory-recall-team when do we restock?')
   await expect(log(admin).getByText('Nothing saved matches that.', { exact: true })).toBeVisible({ timeout: 150_000 })
   await expect(log(admin).getByText(MEMORY_TEAM)).toHaveCount(0)
@@ -487,7 +487,7 @@ test('S9: At the cap a new question gets the cap notice, and Usage shows the cap
     await expect(main(member)).toContainText('$0.01')
     // At the cap (the server reads it so once less than a start hold is left): Usage says so in the words of usageSummary.
     await expect(main(member)).toContainText(/Spending limit reached with \d+ days of the month left/)
-    await expect(main(member)).toContainText('Spending limit reached today. Chats, routines and jobs are paused until next month or until an admin raises the spending limit.')
+    await expect(main(member)).toContainText('Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')
     await shot(member, 'S9-usage-shows-the-cap')
   } finally {
     await setCap((before?.value as string | null | undefined) ?? null)

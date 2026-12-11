@@ -57,7 +57,7 @@ async function asRead(page: Page, id: string, o: { paused?: boolean } = {}) {
   })
 }
 
-const chip = (page: Page) => page.locator('[data-composer]').getByRole('button', { name: /Tools read in this chat/ })
+const chip = (page: Page) => page.locator('[data-composer]').getByRole('button', { name: /Tools read in this task/ })
 
 test('a live connection is in the menu with its initials and no image; switched off, the send names it and no built-in tool', async ({ page, context, request }) => {
   const { id, name } = await prepare(request)

@@ -1,4 +1,4 @@
-// An answer's steps line sits above its card, collapsed ("Checked Shopify and ShipBob · 3 steps"). Opening it lists the
+// An answer's steps line sits above its card, collapsed ("Worked for 9s"). Opening it lists the
 // steps in place; its Details link opens the trace window.
 import { expect, type Locator } from '@playwright/test'
 import { settleAnimations } from './settle-animations.js'

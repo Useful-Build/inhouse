@@ -159,7 +159,7 @@ describe('a damaged session', () => {
     expect(l.ui().views[cid].damaged).toBe(true)
     void l.ui().ask('Another one?')
     await run(1000)
-    expect(texts(l)).toContain("This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.")
+    expect(texts(l)).toContain("This task's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.")
     l.ui().resetSession(cid)
     await run(1000)
     expect(l.ui().views[cid].damaged).toBe(false)
@@ -239,7 +239,8 @@ describe('Try again', () => {
     const { ctxNow } = await import('./store-hooks')
     const conn = chatTools(ctxNow()).keys.find(k => k.startsWith('mcp:'))
     expect(conn, 'the demo reads a tool connected by address').toBeDefined()
-    l.ui().patch({ toolOff: { [conn!]: true } })
+    // Switched off on Today: the chat its question starts takes the switch.
+    l.ui().switchTool('', conn!, false)
     const sent: { key: string; off: string[] | undefined }[] = []
     const real = l.mock.send.bind(l.mock)
     let first = true
@@ -253,7 +254,7 @@ describe('Try again', () => {
     const line = l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error')
     expect(line).toBeDefined()
     // Switched back on before Try again: the retry is still the message as it was sent.
-    l.ui().patch({ toolOff: {} })
+    l.ui().switchTool(open(l), conn!, true)
     l.ui().retryAnswer(line!.id, '', Q)
     await run(60_000)
     expect(sent).toEqual([{ key: sent[0]!.key, off: [conn] }, { key: sent[0]!.key, off: [conn] }])
@@ -261,6 +262,34 @@ describe('Try again', () => {
     void l.ui().ask('And which are over $500?')
     await run(60_000)
     expect(sent[2]!.off).toBeUndefined()
+  })
+
+  test('the switches are each chat\'s own: a new chat starts with every tool on, and Today\'s go with the chat it starts', async () => {
+    const l = await load()
+    const { chatTools } = await import('./derive')
+    const { ctxNow } = await import('./store-hooks')
+    const conn = chatTools(ctxNow()).keys.find(k => k.startsWith('mcp:'))!
+    const sent: (string[] | undefined)[] = []
+    const real = l.mock.send.bind(l.mock)
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => { sent.push(input.connectionsOff); return real(chatId, input) })
+    const first = l.store.openChatKey(l.ui(), l.mock.read())!
+    l.ui().switchTool(first, conn, false)
+    l.ui().newChat()
+    expect(l.store.toolsScope(l.ui(), l.mock.read(), 'chat'), 'a new chat\'s composer shows the next chat\'s switches').toBe('')
+    void l.ui().ask(Q)
+    await run(60_000)
+    expect(sent, 'the new chat reads every tool').toEqual([undefined])
+    // Switched off on Today: the chat its question starts takes the switch, and keeps it.
+    l.ui().go('today')
+    l.ui().switchTool(l.store.toolsScope(l.ui(), l.mock.read(), 'today'), conn, false)
+    void l.ui().ask('And which are over $500?')
+    await run(60_000)
+    const started = open(l)
+    expect(l.ui().toolOff, 'handed to the started chat; the first chat keeps its own').toEqual({ [first]: { [conn]: true }, [started]: { [conn]: true } })
+    l.ui().openChat(first)
+    void l.ui().ask('Any refunds today?')
+    await run(60_000)
+    expect(sent.slice(1)).toEqual([[conn], [conn]])
   })
 
   test('on a failed turn replaces its run (a run id) and keeps the quote', async () => {
@@ -492,10 +521,10 @@ describe('toasts follow the write (U-17)', () => {
     const pause = vi.spyOn(l.mock, 'pause').mockRejectedValueOnce(new AgentError('offline', 'The connection dropped.'))
     l.ui().togglePause()
     await settle()
-    expect(l.ui().toasts.map(t => t.text)).not.toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
+    expect(l.ui().toasts.map(t => t.text)).not.toContain('Your Inhouse agent is paused. Tasks, routines and jobs are stopped.')
     pause.mockRestore()
     l.ui().togglePause()
     await settle()
-    expect(l.ui().toasts.map(t => t.text)).toContain('Your Inhouse agent is paused. Chats, routines and jobs are stopped.')
+    expect(l.ui().toasts.map(t => t.text)).toContain('Your Inhouse agent is paused. Tasks, routines and jobs are stopped.')
   })
 })

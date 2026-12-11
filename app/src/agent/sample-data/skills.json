@@ -1,7 +1,7 @@
 {
   "fieldGuide": {
     "need": "lowest stage index",
-    "mine": "made by the brand team in a chat",
+    "mine": "made by the brand team in a task",
     "body": "the skill's SKILL.md, frontmatter included: in skill-bodies.json by skill name, loaded when a skill's page opens",
     "tools": "tool keys it reads",
     "routines": "names of the routines that use it",
@@ -142,7 +142,7 @@
       "d": "Flags orders not picked after 3 days and asks the team to chase ShipBob.",
       "icon": "local_shipping",
       "need": 1,
-      "by": "Sam Mercer, in a chat",
+      "by": "Sam Mercer, in a task",
       "used": "New today",
       "mine": true,
       "tools": [
@@ -158,7 +158,7 @@
         {
           "by": "Sam Mercer",
           "at": "0d 09:12",
-          "note": "Made it in a chat."
+          "note": "Made it in a task."
         }
       ]
     },
@@ -167,8 +167,8 @@
       "d": "Sums up this week's wholesale orders and what is still to ship.",
       "icon": "inventory_2",
       "need": 0,
-      "by": "Sam Mercer, in a chat",
-      "used": "Saved from a chat today",
+      "by": "Sam Mercer, in a task",
+      "used": "Saved from a task today",
       "mine": true,
       "visibility": "private",
       "updatedAt": "0d 10:42",

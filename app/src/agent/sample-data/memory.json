@@ -10,7 +10,7 @@
       },
       {
         "text": "Mei Chen is the contact at Kestrel.",
-        "source": "Sam told your Inhouse agent in a chat",
+        "source": "Sam told your Inhouse agent in a task",
         "at": "-12d 14:20",
         "used": "used 7 times"
       }
@@ -18,7 +18,7 @@
     "Customers": [
       {
         "text": "Offer a refund before a discount.",
-        "source": "Leo told your Inhouse agent in a chat",
+        "source": "Leo told your Inhouse agent in a task",
         "at": "-11d 11:05",
         "used": "used 41 times"
       },
@@ -31,7 +31,7 @@
     "Stock and money": [
       {
         "text": "Returns marked \"sellable\" at ShipBob go straight back on sale.",
-        "source": "Sam told your Inhouse agent in a chat",
+        "source": "Sam told your Inhouse agent in a task",
         "at": "-7d 16:30",
         "used": "used 3 times"
       },
@@ -51,7 +51,7 @@
     "sam": [
       {
         "text": "You like numbers in a table, most urgent first.",
-        "source": "Learned from your chats",
+        "source": "Learned from your tasks",
         "used": "used 41 times"
       },
       {
@@ -61,7 +61,7 @@
       },
       {
         "text": "You handle supplier questions yourself. Dana handles money.",
-        "source": "Learned from your chats"
+        "source": "Learned from your tasks"
       }
     ]
   }

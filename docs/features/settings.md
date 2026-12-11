@@ -213,14 +213,14 @@ Settings: Slack notifications
 
 Settings: Team memory
   Path:     Settings -> Team memory
-  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in chat"
+  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in a task"
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
             Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off
             (when off, rules without contact details from an active admin's chat count at once while rules from members'
-            chats and routines still wait); both survive a reload and Reset demo clears them; Teach in a chat opens a
-            new chat holding "Remember that "
+            chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
+            new task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
             server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
@@ -297,7 +297,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
 
 Settings: Memory
   Path:     Settings -> Memory
-  Selector: buttons "Forget", switch "Learn from my chats"
+  Selector: buttons "Forget", switch "Learn from my tasks"
   Expected: usable at every stage (no stage tag); Forget removes a line with an Undo toast; the switch turns off (and in
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
@@ -343,7 +343,7 @@ Settings: Spending limits
 
 Settings: Data and privacy
   Path:     Settings -> Data and privacy
-  Selector: dropdowns "Chats" and "Activity history", row "Next cleanup", button "Export data" (row "Export workspace
+  Selector: dropdowns "Tasks" and "Activity history", row "Next cleanup", button "Export data" (row "Export workspace
             data"), the delete row (value "Inhouse support · the support address (`shared/support-contact.ts`)", plain
             text)
   Expected: Team sign-in shows "1 member" for a one-person team; retention picks and the switches save, survive a reload
@@ -381,9 +381,15 @@ Settings: Audit log
   Path:     Settings -> Audit log
   Selector: rows, button "Download CSV"
   Expected: the seeded rows show; pausing the agent adds a row at the top that survives a reload and Resume takes away;
-            Download CSV saves the log with plain spaces in its times; First day and Loading show their own empty line
+            Download CSV saves the log with plain spaces in its times; First day and Loading show their own empty line;
+            in the product one refresh's tool changes on one connection read as one line ("a connected tool offered
+            4 new tools and changed 1 tool", the tools named in the detail) while the CSV keeps a row per change, and a line that
+            ran, turned on or off, deleted or brought back a routine names it as it is called now (none once purged)
   Covered:  e2e/settings-agent-data.spec.ts, e2e/sample-data.spec.ts, e2e/pages-polish.spec.ts,
-            e2e/settings-pages-phone.spec.ts
+            e2e/settings-pages-phone.spec.ts, server/api/audit.test.ts (the joined tool changes and the routine's name),
+            e2e/api/audit.spec.ts (the CSV is the page, a row per tool change)
+  Gaps:     a refresh's tool changes split across two pages read as two lines (the page joins within a page only); the
+            demo's log is sample data with no tool changes or routine lines
 
 Settings: General
   Path:     Settings -> General

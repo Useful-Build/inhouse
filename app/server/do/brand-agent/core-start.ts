@@ -6,7 +6,7 @@ import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
 import { CATALOG } from '../../model/catalog.ts'
-import { buildStart, connectionsOffOf, newId, submitPayloadHash, titleFromOf, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { buildStart, connectionsOffOf, newId, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
 import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
@@ -215,8 +215,8 @@ export class AgentCoreStart extends AgentCoreState {
       this.claim(next)
       return next.turn_id
     }
-    const pending = this.sql.exec('SELECT 1 FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id WHERE t.run_id = ? LIMIT 1', runId).toArray()
-    if (pending.length > 0) return null
+    if (this.sql.exec('SELECT 1 FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id WHERE t.run_id = ? LIMIT 1', runId).toArray().length > 0) return null
+    if (this.askingHookDue(run.chat_id, runId)) return null // a question's card joins the stream before the run ends
     // A running job keeps its run live between its turns: its end advances the run again.
     if (this.jobs.keepsRunLive(run.chat_id)) return null
     const now = this.d.now()
@@ -461,14 +461,14 @@ export class AgentCoreStart extends AgentCoreState {
         actions, context, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK, keepSession: SPEED_SWITCHES.SESSION_KEEP, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
-          otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id),
+          otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id), untitled: untitledFrom(this.sql, t.chat_id, t.turn_id),
         }),
       })
     } catch (err) {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
       return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
     }
-    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ? WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, turnId)
+    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, start.titleFrom === undefined ? 0 : 1, turnId)
     await this.mintAndPlace(turnId, gen, reads.skills)
   }
 

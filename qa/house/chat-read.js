@@ -35,7 +35,7 @@ try {
   });
 
   await qa.step(`The steps show ${VENDOR}`, async () => {
-    const steps = log.getByRole("button", { name: /\d+ steps?/ }).last();
+    const steps = log.getByRole("button", { name: /^Worked\b/ }).last();
     // The steps line settles a moment after Stop goes.
     await qa.waitFor(steps, "The answer's steps", { timeout: 8000 });
     await qa.click(steps, "Open the steps");

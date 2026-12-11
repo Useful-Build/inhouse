@@ -98,7 +98,7 @@ describe('asking (failures 1 and 3)', () => {
     await d1Chat('c-ask-again', MEMBER)
     const a = await ask(h, 'c-ask-again', { question: 'Which?', options: OPTIONS }, { toolUseId: 'tu_same' })
     const first = qid(a.turnId)
-    const out = await answerQuestion(store, agentOf(h), { id: first, choice: 'Yes', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
+    const out = await answerQuestion(store, agentOf(h), { id: first, answer: { choice: 'Yes' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
     expect('ok' in out).toBe(true)
     const r = h.turns().find(t => t.client_key === `resume_${first}`)!
     await settle()
@@ -142,11 +142,14 @@ describe('the question in the chat (failure 11)', () => {
     expect(storedParts(h, a.turnId)).toEqual([{ id: `${a.turnId}.0`, part: { type: 'question', questionId: id } }])
   }))
 
-  it('a turn that ended first shows no part (D1 holds the question for the history), and the chat is still told', () => inAgent(async h => {
+  it("a turn that ended first keeps no part (D1 holds the question for the history); the run's stream still gets the card before it ends", () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-part-2', MEMBER)
     const a = await ask(h, 'c-part-2', { question: 'Which?', options: OPTIONS })
-    expect(partsOf(h, a.runId)).toEqual([])
+    // The id the history gives a card for a turn that ended before its question (db/chats.ts `withQuestionCards`).
+    expect(partsOf(h, a.runId).map(e => [e.messageId, e.part])).toEqual([[`${a.turnId}.q`, { type: 'question', questionId: qid(a.turnId) }]])
+    const types = h.events(a.runId).map(e => e.type)
+    expect(types.indexOf('part')).toBeLessThan(types.indexOf('run.finished'))
     expect(storedParts(h, a.turnId)).toEqual([])
     expect(updates(h, 'c-part-2')).toEqual([{ questionId: qid(a.turnId), state: 'open' }])
   }))
@@ -164,7 +167,7 @@ describe('the question in the chat (failure 11)', () => {
     await d1Chat('c-upd-1', MEMBER)
     const a = await ask(h, 'c-upd-1', { question: 'Which?', options: OPTIONS })
     const id = qid(a.turnId)
-    const out = await answerQuestion(store, agentOf(h), { id, choice: 'Yes', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
+    const out = await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Yes' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
     expect('ok' in out).toBe(true)
     expect(updates(h, 'c-upd-1')).toEqual([{ questionId: id, state: 'open' }, { questionId: id, state: 'answered' }])
 
@@ -190,7 +193,7 @@ describe('a settled question read by its id (the chat card after a reload)', () 
     const me = { memberId: MEMBER, role: 'member' as const }
     // Open: the list reads it (its wait checked), never this.
     expect(await settledQuestion(store, me, id)).toBeNull()
-    expect('ok' in (await answerQuestion(store, agentOf(h), { id, choice: 'Blue', viewer: me, at: at(h) }))).toBe(true)
+    expect('ok' in (await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Blue' }, viewer: me, at: at(h) }))).toBe(true)
     const got = await settledQuestion(store, me, id)
     expect(got && toQuestion(got)).toMatchObject({ id, state: 'answered', answer: 'Blue', answeredBy: MEMBER, chatId: 'c-settled' })
     expect(await settledQuestion(store, { memberId: OTHER, role: 'admin' }, id)).toBeNull()
@@ -237,12 +240,12 @@ describe("who is asked (failure 2)", () => {
     expect(await notices(id)).toEqual([{ id: `qw_${id}`, audience: 'admins', audience_member_id: null, template: 'question_waiting', body: null, waiting: 1 }])
     for (const m of ['m_adm1', 'm_adm2']) await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, created_at_ms) VALUES (?, 'person', 'admin', 'active', 0)").bind(m).run()
     const agent = agentOf(h)
-    expect(await answerQuestion(store, agent, { id, choice: 'No', viewer: { memberId: OTHER, role: 'member' }, at: at(h, OTHER) })).toEqual({ refused: 'not_found' })
+    expect(await answerQuestion(store, agent, { id, answer: { choice: 'No' }, viewer: { memberId: OTHER, role: 'member' }, at: at(h, OTHER) })).toEqual({ refused: 'not_found' })
     expect((await openQuestions(store, agent, { memberId: OTHER, role: 'member' }, h.clock.now))).toEqual([])
     expect((await openQuestions(store, agent, { memberId: 'm_adm1', role: 'admin' }, h.clock.now)).map(r => r.id)).toEqual([id])
     const [x, y] = await Promise.all([
-      answerQuestion(store, agent, { id, choice: 'Yes', viewer: { memberId: 'm_adm1', role: 'admin' }, at: at(h, 'm_adm1') }),
-      answerQuestion(store, agent, { id, choice: 'No', viewer: { memberId: 'm_adm2', role: 'admin' }, at: at(h, 'm_adm2') }),
+      answerQuestion(store, agent, { id, answer: { choice: 'Yes' }, viewer: { memberId: 'm_adm1', role: 'admin' }, at: at(h, 'm_adm1') }),
+      answerQuestion(store, agent, { id, answer: { choice: 'No' }, viewer: { memberId: 'm_adm2', role: 'admin' }, at: at(h, 'm_adm2') }),
     ])
     const won = [x, y].filter(o => 'ok' in o)
     expect(won).toHaveLength(1)
@@ -257,14 +260,51 @@ describe("who is asked (failure 2)", () => {
     const a = await ask(h, 'c-own', { question: 'Which?', options: OPTIONS })
     const id = qid(a.turnId)
     const agent = agentOf(h)
-    expect(await answerQuestion(store, agent, { id, choice: 'Yes', viewer: { memberId: OTHER, role: 'admin' }, at: at(h, OTHER) })).toEqual({ refused: 'not_found' })
-    expect(await answerQuestion(store, agent, { id, choice: 'Maybe', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'invalid' })
+    expect(await answerQuestion(store, agent, { id, answer: { choice: 'Yes' }, viewer: { memberId: OTHER, role: 'admin' }, at: at(h, OTHER) })).toEqual({ refused: 'not_found' })
+    expect(await answerQuestion(store, agent, { id, answer: { choice: 'Maybe' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'invalid' })
     expect((await openQuestions(store, agent, { memberId: OTHER, role: 'admin' }, h.clock.now))).toEqual([])
-    const out = await answerQuestion(store, agent, { id, choice: 'No', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
+    const out = await answerQuestion(store, agent, { id, answer: { choice: 'No' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
     expect('ok' in out && out.ok).toMatchObject({ state: 'answered', answer: 'No', answered_by: MEMBER, answered_at_ms: h.clock.now })
     expect(await lines('question.answered', id)).toEqual([{ questionId: id }])
     expect(resumes(h, id)).toBe(1)
     expect((await openQuestions(store, agent, { memberId: MEMBER, role: 'member' }, h.clock.now))).toEqual([])
+  }))
+})
+
+describe("own words (failure 4)", () => {
+  it("the person's own words answer it: kept as typed, the same words again are the same answer, other words a conflict, words that are an option that option", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-own-words', MEMBER)
+    const agent = agentOf(h)
+    const me = { memberId: MEMBER, role: 'member' as const }
+    const a = await ask(h, 'c-own-words', { question: 'Which?', options: OPTIONS })
+    const id = qid(a.turnId)
+    const words = 'Only the ones over $500,\nthe rest next week'
+    const out = await answerQuestion(store, agent, { id, answer: { text: words }, viewer: me, at: at(h) })
+    expect('ok' in out && out.ok).toMatchObject({ state: 'answered', answer: words, answered_by: MEMBER })
+    expect(toQuestion(await row(id))).toMatchObject({ state: 'answered', answer: words })
+    expect(await lines('question.answered', id)).toEqual([{ questionId: id }])
+    expect('ok' in (await answerQuestion(store, agent, { id, answer: { text: words }, viewer: me, at: at(h) }))).toBe(true)
+    expect(await answerQuestion(store, agent, { id, answer: { text: 'Something else' }, viewer: me, at: at(h) })).toMatchObject({ refused: 'conflict' })
+    expect(await answerQuestion(store, agent, { id, answer: { choice: 'Yes' }, viewer: me, at: at(h) })).toMatchObject({ refused: 'conflict' })
+    expect(resumes(h, id)).toBe(1)
+
+    await d1Chat('c-own-words-2', MEMBER)
+    const b = await ask(h, 'c-own-words-2', { question: 'Again?', options: OPTIONS })
+    const typedOption = await answerQuestion(store, agent, { id: qid(b.turnId), answer: { text: 'No' }, viewer: me, at: at(h) })
+    expect('ok' in typedOption && typedOption.ok).toMatchObject({ state: 'answered', answer: 'No' })
+  }))
+
+  it('a connect card takes only Connect or Not now: own words are refused and it stays open', () => inAgent(async h => {
+    await d1Chat('c-own-connect', MEMBER)
+    const id = 'q_ownWordsConnectAAAAAAA'
+    await store.create({
+      id, chatId: 'c-own-connect', turnId: 't_ownWordsConnectAAAAAAA', toolUseId: 'tu_connect', askedOf: MEMBER, askedAs: 'owner',
+      question: 'Connect Klaviyo?', options: ['Connect', 'Not now'], createdAtMs: h.clock.now, expiresAtMs: h.clock.now + QUESTION_TTL_MS,
+      connect: { kind: 'catalog', catalogKey: 'klaviyo' },
+    }, at(h))
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { text: 'Maybe later' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'invalid' })
+    expect((await row(id)).state).toBe('open')
   }))
 })
 
@@ -292,7 +332,7 @@ describe('expiry (failure 5)', () => {
     expect(resumes(h, id)).toBe(1)
     expect(waitingQuestionOf(h.sql, 'c-exp')).toBeNull()
     // An answer now: closed.
-    expect(await answerQuestion(store, agentOf(h), { id, choice: 'Yes', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'closed' })
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Yes' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'closed' })
   }))
 
   it('a question whose turn no longer waits (the chat reset) is withdrawn at its expiry: no expiry line, no notice, no resume', () => inAgent(async h => {
@@ -332,7 +372,7 @@ describe('retries, the trash and many chats (failures 8 to 10)', () => {
     const a = await ask(h, 'c-retry', { question: 'Which?', options: OPTIONS })
     const id = qid(a.turnId)
     const down: QuestionAgent = { waits: async ids => questionWaits(h.sql, ids), resume: async () => { throw new Error('unreachable') } }
-    expect(await answerQuestion(store, down, { id, choice: 'Yes', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ unavailable: { state: 'answered' } })
+    expect(await answerQuestion(store, down, { id, answer: { choice: 'Yes' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ unavailable: { state: 'answered' } })
     expect(resumes(h, id)).toBe(0)
     // Another member's list never resumes someone else's answer.
     await openQuestions(store, agentOf(h), { memberId: OTHER, role: 'member' }, h.clock.now)
@@ -350,13 +390,13 @@ describe('retries, the trash and many chats (failures 8 to 10)', () => {
     const me = { memberId: MEMBER, role: 'member' as const }
     await d1Chat('c-trash-q', MEMBER, h.clock.now)
     expect(await openQuestions(store, agentOf(h), me, h.clock.now)).toEqual([])
-    expect(await answerQuestion(store, agentOf(h), { id, choice: 'Yes', viewer: me, at: at(h) })).toEqual({ refused: 'not_found' })
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Yes' }, viewer: me, at: at(h) })).toEqual({ refused: 'not_found' })
     expect(await lines('question.answered', id)).toEqual([])
     expect(resumes(h, id)).toBe(0)
     expect((await row(id)).state).toBe('open')
     await d1Chat('c-trash-q', MEMBER, null)
     expect((await openQuestions(store, agentOf(h), me, h.clock.now)).map(r => r.id)).toEqual([id])
-    expect('ok' in (await answerQuestion(store, agentOf(h), { id, choice: 'No', viewer: me, at: at(h) }))).toBe(true)
+    expect('ok' in (await answerQuestion(store, agentOf(h), { id, answer: { choice: 'No' }, viewer: me, at: at(h) }))).toBe(true)
     expect(resumes(h, id)).toBe(1)
   }))
 

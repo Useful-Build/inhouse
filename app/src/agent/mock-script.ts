@@ -405,7 +405,7 @@ export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
 }
 const DIAGRAM_TYPES_ASK = /\bone of each diagram type\b/i
 export const DIAGRAM_TYPES_ANSWER = [
-  'One of each diagram type the chat draws:',
+  'One of each diagram type I can draw:',
   ...PROMPT_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
 ].join('\n')
 
@@ -726,7 +726,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const found = p.found.map(([t]) => t).join('')
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'generic', parts: [text(`${found} Suggested next step: ${p.next}.`)] }
   }
-  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are Inhouse's to change.
+  // A skill's page's "Edit in a task": the brand's own skill is changed (dated now); ours are Inhouse's to change.
   const edit = /^change the "([^"]+)" skill\b/i.exec(q.trim())
   if (edit) {
     const name = edit[1]!
@@ -734,11 +734,11 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     if (skill?.mine) {
       return {
         thinking: ['Read', 'mcp__inhouse__skill_save'], delayMs: fb.delayMs, trace: 'generic',
-        parts: [text(`Saved the changes to "${name}". Your Inhouse agent uses them from your next chat.`)],
+        parts: [text(`Saved the changes to "${name}". Your Inhouse agent uses them from your next task.`)],
         after: () => h.k.changeSkill(name),
       }
     }
-    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the built-in skills from Inhouse, so it can't be changed from a chat.`)] }
+    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the built-in skills from Inhouse, so it can't be changed from a task.`)] }
   }
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
@@ -756,7 +756,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       parts: [text(s.reply.find(x => x.type === 'text')!.text!), { type: 'skill', skill }],
       refuse: replaces => (capped(replaces) ? text(`Not saved. ${PRIVATE_SKILLS_FULL_TEXT}`) : null),
       after: (info, replaces) => {
-        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a chat`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private',
+        const def: SkillDef = { n: skill.name, d: skill.desc, icon: 'menu_book', need: 0, by: `${h.k.meName()}, in a task`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private',
           body: madeSkillBody(skill.desc, skill.tools) }
         // Regenerate or Edit of the question that made a skill updates that skill instead of adding a second.
         const old = replaces ? h.runInfo.get(replaces)?.skill : undefined

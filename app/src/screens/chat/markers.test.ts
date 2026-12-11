@@ -38,6 +38,18 @@ describe('time markers', () => {
   test('messages without a time neither mark nor move the clock; the first timed block gets the first marker', () => {
     expect(list([user('q1'), agent('a1'), note('n1'), user('q2', T0), agent('a2', T0 + MIN)])).toEqual({ q2: [{ kind: 'time', at: T0 }] })
   })
+  test("a turn the server wrote takes its time marker above the note it opens with, not under it; another turn's note never does", () => {
+    const late = T0 + 2 * 60 * MIN
+    expect(list([user('t_a.u', T0), agent('t_a.0', T0 + MIN), note('t_b.u'), agent('t_b.0', late)])).toEqual({
+      't_a.u': [{ kind: 'time', at: T0 }],
+      't_b.u': [{ kind: 'time', at: late }],
+    })
+    // A stopped answer's note belongs to the turn before it: the next question keeps its own marker.
+    expect(list([user('t_a.u', T0), agent('t_a.0', T0 + MIN), note('t_a.x'), user('t_c.u', late)])).toEqual({
+      't_a.u': [{ kind: 'time', at: T0 }],
+      't_c.u': [{ kind: 'time', at: late }],
+    })
+  })
   test('a time inside an answer card is never a marker of its own', () => {
     expect(list([user('q1', T0), agent('a1', T0 + MIN), agent('a2', T0 + 3 * 60 * MIN)])).toEqual({ q1: [{ kind: 'time', at: T0 }] })
   })

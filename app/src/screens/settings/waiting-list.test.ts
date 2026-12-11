@@ -13,7 +13,7 @@ import { AgentError } from '../../agent/types'
 import type { WaitingMemory } from '../../agent/types'
 import { waitingList } from './waiting-list'
 
-const fact = (key: string, rev = 2, text = `Rule ${key}`): WaitingMemory => ({ key, text, source: 'Priya told your Inhouse agent in a chat', rev, scope: 'brand', waiting: true, kind: 'memory' })
+const fact = (key: string, rev = 2, text = `Rule ${key}`): WaitingMemory => ({ key, text, source: 'Priya told your Inhouse agent in a task', rev, scope: 'brand', waiting: true, kind: 'memory' })
 
 function deferred<T>() {
   let resolve!: (v: T) => void, reject!: (e: unknown) => void

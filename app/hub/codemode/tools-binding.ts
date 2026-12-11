@@ -190,6 +190,8 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
     ...(proposals ? {
       async propose(server: string, tool: string, args: Record<string, unknown>): Promise<ScriptToolAnswer | null> {
         if (OWN_SERVERS.includes(server)) {
+          // A built-in tool switched off for the turn takes no proposal: the call runs as a read, which it isn't.
+          if (deps.registry.modules.some(m => m.id === server && deps.off?.has(m.accountId))) return null
           const name = `${server}_${tool}`
           return COMPILED_WRITE_TOOLS.has(name) ? proposals.add(name, args) : null
         }

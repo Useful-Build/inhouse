@@ -45,7 +45,7 @@
           "startSeconds": 0,
           "endSeconds": 9.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Understood the question",
@@ -93,7 +93,7 @@
           "startSeconds": 9.3,
           "endSeconds": 9.4,
           "depth": 1,
-          "detail": "Sent to Chats with a table and 2 sources"
+          "detail": "Sent to the task with a table and 2 sources"
         }
       ]
     },
@@ -112,7 +112,7 @@
           "startSeconds": 0,
           "endSeconds": 41,
           "depth": 0,
-          "detail": "Request in Chats"
+          "detail": "Request in the task"
         },
         {
           "label": "Understood the request",
@@ -184,7 +184,7 @@
           "startSeconds": 40.8,
           "endSeconds": 41,
           "depth": 1,
-          "detail": "Sent to Chats with an approval card and a routine card"
+          "detail": "Sent to the task with an approval card and a routine card"
         }
       ]
     },
@@ -361,7 +361,7 @@
           "startSeconds": 0,
           "endSeconds": 6.8,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Read this morning's findings",
@@ -385,7 +385,7 @@
           "startSeconds": 6.6,
           "endSeconds": 6.8,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -404,7 +404,7 @@
           "startSeconds": 0,
           "endSeconds": 12.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Understood the question",
@@ -452,7 +452,7 @@
           "startSeconds": 12.2,
           "endSeconds": 12.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -471,7 +471,7 @@
           "startSeconds": 0,
           "endSeconds": 7.9,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Gorgias · newest jacket refund tickets",
@@ -511,7 +511,7 @@
           "startSeconds": 7.7,
           "endSeconds": 7.9,
           "depth": 1,
-          "detail": "Sent to Chats with a table"
+          "detail": "Sent to the task with a table"
         }
       ]
     },
@@ -530,7 +530,7 @@
           "startSeconds": 0,
           "endSeconds": 6.2,
           "depth": 0,
-          "detail": "Request in Chats"
+          "detail": "Request in the task"
         },
         {
           "label": "Shopify · Trail Shell Jacket product page",
@@ -562,7 +562,7 @@
           "startSeconds": 6,
           "endSeconds": 6.2,
           "depth": 1,
-          "detail": "Sent to Chats. Nothing was changed in Shopify"
+          "detail": "Sent to the task. Nothing was changed in Shopify"
         }
       ]
     },
@@ -581,7 +581,7 @@
           "startSeconds": 0,
           "endSeconds": 10.6,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · stock and sales by product",
@@ -613,7 +613,7 @@
           "startSeconds": 10.4,
           "endSeconds": 10.6,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -632,7 +632,7 @@
           "startSeconds": 0,
           "endSeconds": 5.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · bottle sales by color, last 30 days",
@@ -664,7 +664,7 @@
           "startSeconds": 5.2,
           "endSeconds": 5.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -683,7 +683,7 @@
           "startSeconds": 0,
           "endSeconds": 14,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Amazon · settlement for Oct 30 to Nov 12",
@@ -731,7 +731,7 @@
           "startSeconds": 13.8,
           "endSeconds": 14,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -750,7 +750,7 @@
           "startSeconds": 0,
           "endSeconds": 4.8,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Routines · Amazon payout check",
@@ -774,7 +774,7 @@
           "startSeconds": 4.6,
           "endSeconds": 4.8,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -849,7 +849,7 @@
           "startSeconds": 21.8,
           "endSeconds": 22,
           "depth": 1,
-          "detail": "Sent to Chats with a table"
+          "detail": "Sent to the task with a table"
         }
       ]
     },
@@ -868,7 +868,7 @@
           "startSeconds": 0,
           "endSeconds": 9.8,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · stock and sales for Ridge 30L",
@@ -916,7 +916,7 @@
           "startSeconds": 9.6,
           "endSeconds": 9.8,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -935,7 +935,7 @@
           "startSeconds": 0,
           "endSeconds": 8.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Meta Ads · campaign spend and return",
@@ -975,7 +975,7 @@
           "startSeconds": 7.9,
           "endSeconds": 8.1,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -994,7 +994,7 @@
           "startSeconds": 0,
           "endSeconds": 7.3,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "PO sheet · last 6 Kestrel orders",
@@ -1005,12 +1005,12 @@
           "detail": "Output: 13 to 16 days, 14 on average"
         },
         {
-          "label": "Email · replies from Mei Chen",
+          "label": "ShipBob · receiving log for Kestrel orders",
           "kind": "tool",
           "startSeconds": 1.1,
           "endSeconds": 2.2,
           "depth": 1,
-          "detail": "Output: answers within a day"
+          "detail": "Output: received 13 to 16 days after each order"
         },
         {
           "label": "Library · saved a chart",
@@ -1034,7 +1034,7 @@
           "startSeconds": 7.1,
           "endSeconds": 7.3,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1053,7 +1053,7 @@
           "startSeconds": 0,
           "endSeconds": 9.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · stock and sales by product",
@@ -1085,7 +1085,7 @@
           "startSeconds": 9,
           "endSeconds": 9.2,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1104,7 +1104,7 @@
           "startSeconds": 0,
           "endSeconds": 8.6,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Cin7 · open purchase orders",
@@ -1136,7 +1136,7 @@
           "startSeconds": 8.4,
           "endSeconds": 8.6,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1155,7 +1155,7 @@
           "startSeconds": 0,
           "endSeconds": 8.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · ran a query on orders, Nov 7 to 13",
@@ -1179,7 +1179,7 @@
           "startSeconds": 8.2,
           "endSeconds": 8.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1198,7 +1198,7 @@
           "startSeconds": 0,
           "endSeconds": 11.6,
           "depth": 0,
-          "detail": "Request in Chats"
+          "detail": "Request in the task"
         },
         {
           "label": "Understood the request",
@@ -1230,7 +1230,7 @@
           "startSeconds": 11.4,
           "endSeconds": 11.6,
           "depth": 1,
-          "detail": "Sent to Chats with a routine card"
+          "detail": "Sent to the task with a routine card"
         }
       ]
     },
@@ -1249,7 +1249,7 @@
           "startSeconds": 0,
           "endSeconds": 9.4,
           "depth": 0,
-          "detail": "Request in Chats"
+          "detail": "Request in the task"
         },
         {
           "label": "Understood the request",
@@ -1281,7 +1281,7 @@
           "startSeconds": 9.2,
           "endSeconds": 9.4,
           "depth": 1,
-          "detail": "Sent to Chats with a skill card"
+          "detail": "Sent to the task with a skill card"
         }
       ]
     },
@@ -1300,7 +1300,7 @@
           "startSeconds": 0,
           "endSeconds": 3.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Gorgias · couldn't sign in",
@@ -1316,7 +1316,7 @@
           "startSeconds": 2.9,
           "endSeconds": 3.1,
           "depth": 1,
-          "detail": "Sent to Chats with Retry"
+          "detail": "Sent to the task with Retry"
         }
       ]
     },
@@ -1335,7 +1335,7 @@
           "startSeconds": 0,
           "endSeconds": 1.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Looked for connected tools",
@@ -1351,7 +1351,7 @@
           "startSeconds": 1,
           "endSeconds": 1.2,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1370,7 +1370,7 @@
           "startSeconds": 0,
           "endSeconds": 1.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Checked the morning check",
@@ -1386,7 +1386,7 @@
           "startSeconds": 0.9,
           "endSeconds": 1.2,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1405,7 +1405,7 @@
           "startSeconds": 0,
           "endSeconds": 9.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · customers over $500 this year",
@@ -1445,7 +1445,7 @@
           "startSeconds": 9.2,
           "endSeconds": 9.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1464,7 +1464,7 @@
           "startSeconds": 0,
           "endSeconds": 6.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · order 4601",
@@ -1488,7 +1488,7 @@
           "startSeconds": 5.9,
           "endSeconds": 6.1,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1507,7 +1507,7 @@
           "startSeconds": 0,
           "endSeconds": 8.8,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · customers with 3 or more orders",
@@ -1547,7 +1547,7 @@
           "startSeconds": 8.6,
           "endSeconds": 8.8,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1566,7 +1566,7 @@
           "startSeconds": 0,
           "endSeconds": 7.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Using a tool",
@@ -1614,7 +1614,7 @@
           "startSeconds": 7.2,
           "endSeconds": 7.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1633,7 +1633,7 @@
           "startSeconds": 0,
           "endSeconds": 4.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · remove 900 units from item 8044",
@@ -1659,7 +1659,7 @@
           "startSeconds": 4.0,
           "endSeconds": 4.2,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1678,7 +1678,7 @@
           "startSeconds": 0,
           "endSeconds": 4.9,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · remove 40 units from item 8012",
@@ -1710,7 +1710,7 @@
           "startSeconds": 4.7,
           "endSeconds": 4.9,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1729,7 +1729,7 @@
           "startSeconds": 0,
           "endSeconds": 3.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · the tag on the order",
@@ -1753,7 +1753,7 @@
           "startSeconds": 2.9,
           "endSeconds": 3.1,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1772,7 +1772,7 @@
           "startSeconds": 0,
           "endSeconds": 5.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · order 4377",
@@ -1812,7 +1812,7 @@
           "startSeconds": 4.9,
           "endSeconds": 5.1,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1831,7 +1831,7 @@
           "startSeconds": 0,
           "endSeconds": 5.6,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · order 4512",
@@ -1871,7 +1871,7 @@
           "startSeconds": 5.4,
           "endSeconds": 5.6,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1890,7 +1890,7 @@
           "startSeconds": 0,
           "endSeconds": 4.8,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Slack · post to #ops-alerts",
@@ -1922,7 +1922,7 @@
           "startSeconds": 4.6,
           "endSeconds": 4.8,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -1941,7 +1941,7 @@
           "startSeconds": 0,
           "endSeconds": 8.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Planned catalog margin checks",
@@ -2072,7 +2072,7 @@
           "startSeconds": 310,
           "endSeconds": 312,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2091,7 +2091,7 @@
           "startSeconds": 0,
           "endSeconds": 10,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · sellable inventory across 48 SKUs",
@@ -2190,7 +2190,7 @@
           "startSeconds": 292,
           "endSeconds": 294,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2241,7 +2241,7 @@
           "startSeconds": 266,
           "endSeconds": 268,
           "depth": 1,
-          "detail": "Sent to Chats with a table and 2 sources"
+          "detail": "Sent to the task with a table and 2 sources"
         }
       ]
     },
@@ -2260,7 +2260,7 @@
           "startSeconds": 0,
           "endSeconds": 11.9,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Meta Ads · 90-day spend across 14 ad sets",
@@ -2292,7 +2292,7 @@
           "startSeconds": 11.7,
           "endSeconds": 11.9,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2346,7 +2346,7 @@
           "startSeconds": 0,
           "endSeconds": 15.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · Cairn Insulated Bottle price and stock",
@@ -2410,7 +2410,7 @@
           "startSeconds": 15.2,
           "endSeconds": 15.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2429,7 +2429,7 @@
           "startSeconds": 0,
           "endSeconds": 8.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · Cairn Insulated Bottle price",
@@ -2461,7 +2461,7 @@
           "startSeconds": 8.2,
           "endSeconds": 8.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2480,7 +2480,7 @@
           "startSeconds": 0,
           "endSeconds": 8.6,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · Cairn Insulated Bottle price",
@@ -2512,7 +2512,7 @@
           "startSeconds": 8.4,
           "endSeconds": 8.6,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2531,7 +2531,7 @@
           "startSeconds": 0,
           "endSeconds": 10.4,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Shopify · Cairn Insulated Bottle price",
@@ -2571,7 +2571,7 @@
           "startSeconds": 10.2,
           "endSeconds": 10.4,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2638,7 +2638,7 @@
           "startSeconds": 322,
           "endSeconds": 324,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2657,7 +2657,7 @@
           "startSeconds": 0,
           "endSeconds": 9.2,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Running a script",
@@ -2689,7 +2689,7 @@
           "startSeconds": 8.9,
           "endSeconds": 9.2,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     },
@@ -2708,7 +2708,7 @@
           "startSeconds": 0,
           "endSeconds": 8.1,
           "depth": 0,
-          "detail": "Question in Chats"
+          "detail": "Question in the task"
         },
         {
           "label": "Library · searched “price list”",
@@ -2719,7 +2719,7 @@
           "detail": "Output: kestrel-price-list-nov.pdf, uploaded 13 days ago"
         },
         {
-          "label": "Library · brought the file into the chat",
+          "label": "Library · brought the file into the task",
           "kind": "tool",
           "startSeconds": 0.9,
           "endSeconds": 1.6,
@@ -2748,7 +2748,7 @@
           "startSeconds": 7.9,
           "endSeconds": 8.1,
           "depth": 1,
-          "detail": "Sent to Chats"
+          "detail": "Sent to the task"
         }
       ]
     }
