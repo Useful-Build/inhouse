@@ -5,6 +5,7 @@ import type { AgentNotification } from '../agent'
 import { showHelpAndGuides } from '../lib/product-flow'
 import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
 import { useAgentData, useAgentState, useUi } from '../state/store'
+import { endSession } from '../state/store-session'
 import { listState, userName } from '../state/derive'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -130,7 +131,8 @@ export function AccountMenu({ children }: { children: ReactNode }) {
     ['logout', 'Sign out', () => {
       const out = signOutAction(agent.signOutUrl())
       // The chat socket closes first, so nothing is followed while the sign-in ends, and no chat page stays in memory for a page restored from the browser's back-forward cache.
-      if ('go' in out) { agent.disconnect(); useUi.getState().dropKeptChats(); window.location.assign(out.go); return }
+      // The saved session (drafts, view choices) goes from this browser; a storage that refuses still signs out, and its error is reported.
+      if ('go' in out) { agent.disconnect(); useUi.getState().dropKeptChats(); try { endSession() } finally { window.location.assign(out.go) } return }
       patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info', ms: 4000 })
     }],
   ]]

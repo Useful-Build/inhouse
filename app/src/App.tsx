@@ -125,8 +125,8 @@ const SCREENS: Record<Page, React.ComponentType> = {
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
-// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts,
-// chats) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
+// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts and
+// view choices) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
 // The stamp stops a loop: a second failure within 30 s is left to throw into the screen's error boundary (RouteBoundary), which offers Reload.
 const RELOAD_KEY = 'inhouse.preload-reload'
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
