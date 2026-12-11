@@ -122,6 +122,19 @@ test.describe('who sees it', () => {
     }
   })
 
+  test('Escape closes the dialog and leaves the Tools list as it was: its search kept and focus back on "Connect a tool"', async ({ page, context }) => {
+    await signedIn(page, context, 'admin', '#/tools')
+    await main(page).getByLabel('Search tools').fill('desk')
+    const opener = main(page).getByRole('button', { name: 'Connect a tool' })
+    await opener.click()
+    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(new URL(page.url()).hash).toBe('#/tools')
+    await expect(main(page).getByLabel('Search tools')).toHaveValue('desk')
+    await expect(opener).toBeFocused()
+  })
+
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/tools')
@@ -288,7 +301,7 @@ test.describe('a key', () => {
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
-    await expect(stepOf(page, 'connected')).toContainText(`Your agent can use ${reads.length + writes.length} ${name} tools, for the whole team.`)
+    await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can use ${reads.length + writes.length} ${name} tools, for the whole team.`)
     await expect(stepOf(page, 'connected').locator('[data-row="write"]')).toContainText('Always allowed')
     await expect(page.locator('[data-step]')).toHaveCount(1)
     await checkBothThemes(page, 'connect-connected')

@@ -100,7 +100,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
-  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 makes changes')
+  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 tool makes changes')
   await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('Ask each time')
   expect(await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })
 

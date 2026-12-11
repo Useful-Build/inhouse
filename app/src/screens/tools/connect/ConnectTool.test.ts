@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The connect page, rendered. Ways it could break, written first:
+// The connect dialog, rendered. Ways it could break, written first:
 //  - a refusal (each reason on the fixed list, a switch that's off, a route not built) shows nothing, or another sentence, or text from the server;
 //  - the sign-in step names its host after the button, or the button doesn't name it, or the browser leaves for a page that isn't https;
 //  - the key field can be revealed, shows what was typed again, or the key appears anywhere on the page after it's saved;
@@ -178,6 +178,17 @@ describe('who sees it', () => {
       expect(page().querySelector('[data-step]')).toBeNull()
     } finally { fake.demo = null }
   })
+  test('Escape closes the dialog back to the Tools list; with a question open over it, Escape is the question\'s', async () => {
+    await show()
+    expect(page().querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(useUi.getState().page).toBe('apps')
+    useUi.setState({ page: 'connect' })
+    const question = document.createElement('div'); question.setAttribute('role', 'dialog'); document.body.append(question)
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(useUi.getState().page).toBe('connect')
+    question.remove()
+  })
   test('an Admin gets the dialog on its address view, titled for connecting by address, with the website hint', async () => {
     await show()
     const steps = [...page().querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
@@ -309,6 +320,9 @@ describe('a sign-in', () => {
     // The dialog waits for the sign-in.
     expect([...page().querySelectorAll('[data-step]')].map(x => x.getAttribute('data-step'))).toEqual(['signin'])
     expect(page().querySelector('[data-waiting]')?.textContent).toContain('Opening auth.kestreldesk.com')
+    // The dialog is named as its heading reads.
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(page().querySelector('[role="dialog"] h2')?.textContent)
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Waiting for Kestreldesk')
     expect(text()).not.toContain('Signed in at')
     expect(text()).not.toContain('Reading its tools')
     expect(fake.tools).not.toHaveBeenCalled()
@@ -593,9 +607,10 @@ describe('review the tools', () => {
     expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
     expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['connected'])
     expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
-    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
-    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 readAllowed')
-    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 make changesAsk each time')
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Kestreldesk is connected')
+    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
+    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools make changesAsk each time')
     await press('Done')
     expect(useUi.getState().page).toBe('apps')
   })
@@ -942,8 +957,13 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
     const rows = [...step('connected').querySelectorAll('[data-row]')].map(r => [r.getAttribute('data-row'), r.textContent])
-    expect(rows).toEqual([['read', 'visibility2 readAllowed'], ['ask', 'edit1 makes changesAsk each time'], ['write', 'bolt1 makes changesAlways allowed'], ['off', 'block1 blockedBlocked']])
-    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(rows).toEqual([['read', 'visibility2 tools readAllowed'], ['ask', 'edit1 tool makes changesAsk each time'], ['write', 'bolt1 tool makes changesAlways allowed'], ['off', 'block1 tool is blockedBlocked']])
+    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
+    // A kind the connection hasn't got has no row.
+    act(() => root.unmount()); root = createRoot(host)
+    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'ask' })]))
+    await show()
+    expect([...step('connected').querySelectorAll('[data-row]')].map(r => r.getAttribute('data-row'))).toEqual(['ask'])
   })
   test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))

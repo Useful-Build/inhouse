@@ -186,11 +186,11 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
   test('the connected line counts every tool the agent can use (a blocked one is not), and says the whole team can only for a team connection', () => {
-    expect(usableLine('Desk', countModes(['read', 'read', 'ask', 'off']), false)).toBe('Your agent can use 3 Desk tools, for the whole team.')
-    expect(usableLine('Desk', countModes(['write']), true)).toBe('Your agent can use 1 Desk tool.')
+    expect(usableLine('Desk', countModes(['read', 'read', 'ask', 'off']), false)).toBe('Your Inhouse agent can use 3 Desk tools, for the whole team.')
+    expect(usableLine('Desk', countModes(['write']), true)).toBe('Your Inhouse agent can use 1 Desk tool.')
     // A server that marks nothing read-only is usable all the same: each use asks first.
-    expect(usableLine('Desk', countModes(['ask', 'ask']), false)).toBe('Your agent can use 2 Desk tools, for the whole team.')
-    expect(usableLine('Desk', countModes(['off']), false)).toBe("Your agent can't use any Desk tools yet.")
+    expect(usableLine('Desk', countModes(['ask', 'ask']), false)).toBe('Your Inhouse agent can use 2 Desk tools, for the whole team.')
+    expect(usableLine('Desk', countModes(['off']), false)).toBe("Your Inhouse agent can't use any Desk tools yet.")
     expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
   })
 })

@@ -184,6 +184,6 @@ export const countModes = (modes: readonly string[]): ModeCounts => ({
  */
 export function usableLine(name: string, c: ModeCounts, personal: boolean): string {
   const n = c.read + c.write + c.ask
-  if (n === 0) return `Your agent can't use any ${name} tools yet.`
-  return `Your agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
+  if (n === 0) return `Your Inhouse agent can't use any ${name} tools yet.`
+  return `Your Inhouse agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
 }

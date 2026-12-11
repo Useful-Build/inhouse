@@ -22,7 +22,7 @@ describe('who is looking', () => {
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
   })
-  test('a Member is never asked to do anything; an Admin is asked only to go to the ladder', () => {
+  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog', () => {
     for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1]) {
       expect(noticeOf('member', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none', `member ${state}`).toBe('none')
       expect(['admin', 'none'], `admin ${state}`).toContain(noticeOf('admin', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none')
@@ -58,7 +58,7 @@ describe('the one notice', () => {
     expect(n.text).toContain("can't read Ledgerline")
     expect(n.text).toContain("Add one from Ledgerline's settings")
   })
-  test('"Sign in again" says the sign-in ended and sends an Admin to the ladder', () => {
+  test('"Sign in again" says the sign-in ended and sends an Admin to the connect dialog', () => {
     const n = noticeOf('admin', conn('sign_in_again', 'signin'), name)!
     expect(n).toMatchObject({ title: "Ledgerline's sign-in ended", ask: 'admin', action: 'Sign in again' })
     expect(n.text).toContain('until someone signs in again')

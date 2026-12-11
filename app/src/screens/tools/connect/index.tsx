@@ -11,7 +11,6 @@ import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConn
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { Button, Icon } from '../../../ui'
-import { Tools } from '../../Tools'
 import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
@@ -31,7 +30,7 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -280,7 +279,7 @@ export function ConnectTool() {
       if ((await leaveToSignIn(c, () => { leaving.current = true; rememberDialogReturn(c.slug) })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
-      forgetPending()
+      forgetPending(); forgetDialogReturn()
       if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
       return false
     }
@@ -565,7 +564,7 @@ export function ConnectTool() {
     // On its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands.
     if (busy === 'signin') {
       return (
-        <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+        <ConnectWindow label={`Waiting for ${nm}`} onClose={close}>
           <View step="signin">
             <Head heading={heading} mark={mark} title={`Waiting for ${nm}`} sub={`Sign in at ${nm}. Your password stays with ${nm}.`} />
             <Waiting name={nm} host={loginHost} />
@@ -636,7 +635,7 @@ export function ConnectTool() {
   }
 
   return (
-    <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+    <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
           ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
@@ -657,9 +656,4 @@ export function ConnectTool() {
       </View>
     </ConnectWindow>
   )
-}
-
-/** The connect route: the dialog over the Tools page, so closing it leaves the person on the list. */
-export function ConnectPage() {
-  return <><Tools /><ConnectTool /></>
 }

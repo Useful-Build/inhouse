@@ -10,12 +10,13 @@ export function ConnectedStep({ heading, name, counts, personal, onReview, onTry
   onReview: () => void; onTry: () => void; onDone: () => void
 }) {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  // A row only for a kind of tool the connection has.
   const rows = [
-    { key: 'read', icon: 'visibility', text: <span className="font-strong text-foreground">{counts.read} read</span>, end: 'Allowed' },
-    { key: 'ask', icon: 'edit', text: <span className="font-strong text-foreground">{plural(counts.ask, 'makes changes', 'make changes')}</span>, end: 'Ask each time' },
-    ...(counts.write > 0 ? [{ key: 'write', icon: 'bolt', text: <span className="font-strong text-foreground">{plural(counts.write, 'makes changes', 'make changes')}</span>, end: 'Always allowed' }] : []),
-    ...(counts.off > 0 ? [{ key: 'off', icon: 'block', text: <span className="font-strong text-foreground">{counts.off} blocked</span>, end: 'Blocked' }] : []),
-  ]
+    { key: 'read', n: counts.read, icon: 'visibility', text: plural(counts.read, 'tool reads', 'tools read'), end: 'Allowed' },
+    { key: 'ask', n: counts.ask, icon: 'edit', text: plural(counts.ask, 'tool makes changes', 'tools make changes'), end: 'Ask each time' },
+    { key: 'write', n: counts.write, icon: 'bolt', text: plural(counts.write, 'tool makes changes', 'tools make changes'), end: 'Always allowed' },
+    { key: 'off', n: counts.off, icon: 'block', text: plural(counts.off, 'tool is blocked', 'tools are blocked'), end: 'Blocked' },
+  ].filter(r => r.n > 0).map(({ key, icon, text, end }) => ({ key, icon, end, text: <span className="font-strong text-foreground">{text}</span> }))
   return (
     <div data-connected>
       <Head heading={heading} mark={<IconMark icon="check" tone="done" />} title={`${name} is connected`} sub={usableLine(name, counts, personal)} />
