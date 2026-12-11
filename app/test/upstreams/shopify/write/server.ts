@@ -13,7 +13,10 @@
 //   Anything else is a GraphQL error (`GRAPHQL_PARSE_FAILED`, `GRAPHQL_VALIDATION_FAILED`) and is kept in
 //   `documentErrors`, so a test can say no request was malformed.
 // - Idempotent mutations (stock and refunds): the same `idempotencyKey` with the same variables answers the first
-//   answer again and changes nothing; with other variables it's an error and changes nothing.
+//   answer again and changes nothing. As Shopify does, every other request under a key it has seen changes nothing and
+//   is answered in the mutation's own user errors (`field: null`): other variables are IDEMPOTENCY_KEY_PARAMETER_MISMATCH;
+//   the same ones while the first request is still out (a `timeout` fault: it never finishes, as a stalled request
+//   stays in progress) are IDEMPOTENCY_CONCURRENT_REQUEST. Shopify forgets a key after 24 hours; the fake never does.
 // - scripts/check-hub-build.mjs proves SHOPIFY_WRITE_UPSTREAM_CANARY and this module are absent from the deployable bundle.
 // - Restartable: `snapshot()` holds what requests change (the issued tokens included) as plain data,
 //   stamped with a version; `restore()` puts a snapshot of the same version and the logs back (the code-owned values
@@ -147,7 +150,7 @@ const copyRefundOrders = () => new Map(INITIAL_REFUND_ORDERS.map(o => [o.id, {
 const copyStock = () => new Map(INITIAL_STOCK.map(l => [levelKey(l.item, l.location), l.available]))
 
 export type ShopifyWriteRequestLog = { path: string; method: string; operation?: string }
-/** A mutation the fake received. `replayed`: an idempotency key it had seen with the same variables (nothing ran again). */
+/** A mutation the fake received. `replayed`: an idempotency key it had seen (its first answer or an idempotency error; nothing ran). */
 export type ShopifyWriteCallLog = { operation: FakeWriteOperationKey; variables: Record<string, unknown>; outcome: WriteFault; replayed?: true }
 
 /** The operations' faults, keyed by operation key; a key not set here is 'succeed'. */
@@ -181,14 +184,17 @@ export type FakeShopifyWriteCore = {
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
-  idempotent: [string, { variables: string; data: Record<string, unknown> }][]
+  idempotent: [string, IdempotentEntry][]
   issuedTokens: string[]
   tokens: string[]
   issued: number
 }
 
+/** An idempotency key the fake has seen: the variables sent with it and its first answer (null: still in progress). */
+type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
+
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 1
+const WRITE_STATE_SCHEMA = 2
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -215,8 +221,8 @@ export class FakeShopifyWriteUpstream {
   reads: { operation: FakeWriteOperationKey; variables: Record<string, unknown> }[] = []
   /** Documents refused for not being exactly an operation's document. */
   documentErrors: string[] = []
-  /** Idempotency keys seen: the variables sent with each and the first answer. */
-  #idempotent = new Map<string, { variables: string; data: Record<string, unknown> }>()
+  /** Idempotency keys seen: the variables sent with each and the first answer (null while the first is in progress). */
+  #idempotent = new Map<string, IdempotentEntry>()
   issuedTokens: string[] = []
   scope: string[] = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES]
   credentials = { clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
@@ -392,19 +398,23 @@ export class FakeShopifyWriteUpstream {
     }
     const fault = this.faults[handler.key] ?? 'succeed'
     const logged = JSON.parse(JSON.stringify(variables)) as Record<string, unknown>
-    const seen = handler.idempotent && typeof variables.idempotencyKey === 'string' ? this.#idempotent.get(variables.idempotencyKey) : undefined
+    const key = handler.idempotent && typeof variables.idempotencyKey === 'string' ? variables.idempotencyKey : null
+    const seen = key === null ? undefined : this.#idempotent.get(key)
     if (handler.kind === 'query') this.reads.push({ operation: handler.key, variables: logged })
     else this.writes.push({ operation: handler.key, variables: logged, outcome: fault, ...(seen ? { replayed: true as const } : {}) })
     const headers = { 'X-Shopify-API-Version': this.apiVersion }
-    if (seen) {
-      // Shopify answers a repeated key with the first answer; another request under the same key is an error. Nothing runs.
-      if (seen.variables !== JSON.stringify(variables)) return gqlError('idempotency key reused with other input', 'IDEMPOTENCY_KEY_MISMATCH', this.apiVersion)
+    if (seen && handler.idempotent) {
+      // Shopify answers a repeated key with the first answer; any other request under it is a user error. Nothing runs.
+      if (seen.variables !== JSON.stringify(variables)) return json({ data: handler.idempotent.refused('IDEMPOTENCY_KEY_PARAMETER_MISMATCH') }, 200, headers)
+      if (seen.data === null) return json({ data: handler.idempotent.refused('IDEMPOTENCY_CONCURRENT_REQUEST') }, 200, headers)
       return json({ data: seen.data }, 200, headers)
     }
 
     if (fault === 'timeout') {
       // Hangs past the caller's deadline: answers only when the request's signal aborts, with the abort reason, as
-      // fetch does. The write was received (logged above), so the caller can't know whether it ran.
+      // fetch does. The write was received (logged above), so the caller can't know whether it ran, and its key stays in
+      // progress.
+      if (key !== null) this.#idempotent.set(key, { variables: JSON.stringify(variables), data: null })
       const signal = req.signal
       this.onChange?.()
       return new Promise<Response>((_, reject) => {
@@ -423,9 +433,7 @@ export class FakeShopifyWriteUpstream {
       }, 200, headers)
     }
     const data = handler.run(this, variables, fault === 'refuse')
-    if (handler.idempotent && typeof variables.idempotencyKey === 'string') {
-      this.#idempotent.set(variables.idempotencyKey, { variables: JSON.stringify(variables), data: JSON.parse(JSON.stringify(data)) as Record<string, unknown> })
-    }
+    if (key !== null) this.#idempotent.set(key, { variables: JSON.stringify(variables), data: JSON.parse(JSON.stringify(data)) as Record<string, unknown> })
     return json({ data }, 200, headers)
   }
 }

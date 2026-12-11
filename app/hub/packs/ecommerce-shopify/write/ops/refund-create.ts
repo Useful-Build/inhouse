@@ -18,11 +18,12 @@
 //    the currency, whether Shopify sends its own refund email (`notify`) and the idempotency key, so a later "try again"
 //    can't refund twice.
 // The answer is `ok` only when the refund came back with exactly the approved amount; a refund that came back with
-// another is unclear (`sent: 'unknown'`), never `ok` and never `'no'`.
+// another is unclear (`sent: 'unknown'`), never `ok` and never `'no'`. So is a user error not tied to an input field
+// (`field: null`), the shape of Shopify's idempotency errors: a refund under the same key may be running or done.
 import { z } from 'zod'
 import { hubError } from '../../../../index/errors'
 import { writeErr } from '../provider'
-import { CURRENCY_CODE, fromMinor, toMinor } from './money'
+import { CURRENCY_CODE, fromMinor, isKnownCurrency, toMinor } from './money'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
@@ -39,7 +40,7 @@ export const RefundCreateArgsSchema = z.strictObject({
   lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_ITEM_GID), quantity: z.int().min(1).max(1000) })).max(50)
     .refine(ls => new Set(ls.map(l => l.lineItemId)).size === ls.length, 'Each line once'),
   shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
-  amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(CURRENCY_CODE) }),
+  amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(CURRENCY_CODE).refine(isKnownCurrency) }),
   restock: z.boolean(),
   notifyCustomer: z.boolean(),
 })
@@ -213,7 +214,8 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
     const refund = obj(obj(data.refundCreate)?.refund)
     const num = typeof refund?.id === 'string' ? REFUND_GID.exec(refund.id)?.[1] : undefined
     const refunded = money(obj(refund?.totalRefundedSet)?.shopMoney, a.amount.currency)
-    const outcome = rootOutcome(data.refundCreate, 'refund', () => num !== undefined && refunded === a.amount.minor)
+    // `refundCreate`'s errors are plain `UserError`s, with no code: one with `field: null` may be an idempotency error.
+    const outcome = rootOutcome(data.refundCreate, 'refund', () => num !== undefined && refunded === a.amount.minor, 'null_field')
     if (outcome === 'done') {
       const order = ORDER_GID.exec(a.orderId)?.[1] ?? 'order'
       return { ok: true, value: { ref: `refund ${num} on order ${order}: ${fromMinor(a.amount.minor, a.amount.currency)} ${a.amount.currency}` } }

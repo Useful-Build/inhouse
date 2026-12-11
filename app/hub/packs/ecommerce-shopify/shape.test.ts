@@ -170,6 +170,9 @@ describe('money', () => {
 
   it('knows the exponents', () => {
     expect([currencyExponent('USD'), currencyExponent('JPY'), currencyExponent('KWD')]).toEqual([2, 0, 3])
+    // ISO 4217's, as the write side converts: the runtime's Intl data has HUF and IQD at 0.
+    expect([currencyExponent('HUF'), currencyExponent('IQD')]).toEqual([2, 3])
+    expect(money('4990.50', 'HUF')).toEqual({ minor: 499050, currency: 'HUF' })
   })
 
   it.each([

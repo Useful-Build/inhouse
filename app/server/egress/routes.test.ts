@@ -16,7 +16,8 @@ import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { SPEED_SWITCHES, type SpeedSwitch } from '../speed-switches.ts'
 import { handleEgress } from './index.ts'
 import { STORE_LOAD_MAX_BYTES } from './store.ts'
-import { egressRequest, FakeEgressRpc, GRANT, harness, TOKEN, NO_CAPTURE } from './testing/harness.ts'
+import { RUN_TOKEN_HEADER } from './http.ts'
+import { egressRequest, FakeEgressRpc, GRANT, harness, TOKEN, NO_CAPTURE, until } from './testing/harness.ts'
 
 const bucket = env.FILES
 const KEY = { projectKey: '/work/project', sessionId: GRANT.sessionId }
@@ -198,6 +199,38 @@ describe('a refused run token on the session and files routes (acceptance 6)', (
       expect(h.logs.map(l => [l.route, l.why])).toEqual([['store', 'unknown'], ['store', 'unknown'], ['files', 'unknown'], ['files', 'unknown']])
       // Chat B's store was never written.
       expect((await bucket.list({ prefix: `sessions/${chatB}/` })).objects).toEqual([])
+    })
+  })
+})
+
+// A requeue revokes the token while an append's body is still coming in: the part must not land, or an earlier attempt's
+// batch is written after the next attempt loaded the chat. The append checks the token again once the body is read.
+describe('an append whose token is revoked while its body is read', () => {
+  it('is refused before the write: 401, one egress_refused line at the write, nothing stored', async () => {
+    await runInDurableObject(env.BRAND_AGENT.getByName('store-recheck'), async (_i, state) => {
+      const now = 1_800_000_000_000
+      const tokens = createRunTokens(state.storage.sql, () => now)
+      const chatId = `recheck-${Date.now()}`
+      const sessionId = '00000000-0000-4000-8000-0000000000c1'
+      const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
+      const rpc = new FakeEgressRpc(tokens, () => now)
+      const h = await harness({ bucket, rpc })
+      const body = new TextEncoder().encode(JSON.stringify({ key: { projectKey: 'p', sessionId }, entries: [{ type: 'user', uuid: 'late' }], part: '000000000000001-000001' }))
+      const half = Math.floor(body.length / 2)
+      let push!: ReadableStreamDefaultController<Uint8Array>
+      const stream = new ReadableStream<Uint8Array>({ start: c => void (push = c) })
+      push.enqueue(body.slice(0, half))
+      const answer = handleEgress(new Request('http://egress.internal/store/append', { method: 'POST', headers: { [RUN_TOKEN_HEADER]: token }, body: stream }), h.deps, NO_CAPTURE)
+      // The token was good when the request came in; the requeue revokes it before the rest of the body arrives.
+      await until(() => rpc.callsOf('checkRunToken').length === 1, 'the first token check')
+      tokens.revokeTurn('t_rc', 'requeued')
+      push.enqueue(body.slice(half))
+      push.close()
+      const res = await answer
+      expect([res.status, await res.json()]).toEqual([401, { error: 'refused' }])
+      expect(rpc.callsOf('checkRunToken').map(c => c.args[1])).toEqual(['store', 'store'])
+      expect(h.logs).toEqual([{ event: 'egress_refused', route: 'store', why: 'revoked', at: 'write', runner: 'runner-0' }])
+      expect((await bucket.list({ prefix: `sessions/${chatId}/` })).objects).toEqual([])
     })
   })
 })
