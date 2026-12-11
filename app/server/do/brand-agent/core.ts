@@ -777,9 +777,6 @@ export class AgentCore extends AgentCoreIngest {
     for (const seed of this.d.taskSeeds) this.d.scheduler.ensure({ id: seed.id, kind: seed.kind, dueAtMs: now })
   }
 
-  /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
-  prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
-
   /** A person's page opened a new chat (`prepare`, chat v2): maybe its session starts ahead (prestart.ts). Never throws. */
   prepareChat(memberId: string, chatId: string, pickerId: string, read: Pick<PrestartDeps, 'ownerOf' | 'settings'>): Promise<PrestartOutcome> {
     return prepareChat({

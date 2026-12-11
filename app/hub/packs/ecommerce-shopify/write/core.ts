@@ -94,6 +94,8 @@ export function checkShopifyAccountState(status: HubResult<AccountStatus>, expec
 export class ShopifyWriteCore {
   readonly #d: ShopifyWriteDeps
   #inflight: Promise<{ ok: true } | { ok: false; code: HubErrorCode; detail?: string }> | null = null
+  /** Tokens saved so far (`#write`): a currency read that fails remembers it only while no newer token was saved. */
+  #tokensSaved = 0
 
   constructor(deps: ShopifyWriteDeps) {
     this.#d = deps
@@ -105,6 +107,7 @@ export class ShopifyWriteCore {
 
   #write(r: WriteTokenRecord): void {
     this.#d.store.put(WRITE_RECORD_KEY, r)
+    this.#tokensSaved++
     // A new token: a currency read that failed before it (no token, a refused grant) is tried again at once.
     this.#d.store.delete(CURRENCY_FAILED_KEY)
   }
@@ -251,7 +254,11 @@ export class ShopifyWriteCore {
     const failed = this.#d.store.get<CurrencyFailure>(CURRENCY_FAILED_KEY)
     const since = failed === undefined ? -1 : this.#d.now() - failed.atMs
     if (failed?.v === 2 && failed.cred === cred && since >= 0 && since < CURRENCY_RETRY_AFTER_MS) return null
+    // The token the read goes with: none yet, then the one `#acquire` gives (granted for this read or not).
+    let saved = this.#tokensSaved
     const unread = (): null => {
+      // A token saved since (another caller's grant) is a new token: this read's failure doesn't pause its reads.
+      if (this.#tokensSaved !== saved) return null
       // Only a pause for the next caller: a storage failure here is logged and never takes the place of the read's own
       // outcome (a thrown read still raises its own error).
       try {
@@ -267,6 +274,7 @@ export class ShopifyWriteCore {
       const upstream = await this.#d.upstream()
       const acquired = await this.#acquire(ring.ring, config, upstream, null)
       if (!acquired.ok) return unread()
+      saved = this.#tokensSaved
       const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
       if (!answer.ok) {
         if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
