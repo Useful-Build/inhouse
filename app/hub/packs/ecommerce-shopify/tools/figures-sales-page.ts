@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { FIGURES_SALES_PAGE, LIMITS, type Clause } from '../documents'
 import { DayTotals, localDate, rangeInstants, rangeVariables, zLocalDate, zZone } from '../figures'
-import { buildQuery } from '../search'
+import { buildQuery, minuteBound, rangeClauses } from '../search'
 import { fail, instant, money, nextCursor, runQuery, within, zCursor, zMoneyBag, zPage } from '../shape'
 
 const L = LIMITS.figures
@@ -26,10 +26,8 @@ type Data = z.infer<typeof figuresSalesPageParser>
 
 export function clausesFor(i: Input): Clause[] {
   const { startMs, endMs } = rangeInstants(i)
-  return [
-    { kind: 'range', field: 'processed_at', op: '>=', at: new Date(startMs).toISOString().replace(/\.\d{3}Z$/, 'Z') },
-    { kind: 'range', field: 'processed_at', op: '<', at: new Date(endMs).toISOString().replace(/\.\d{3}Z$/, 'Z') },
-  ]
+  // Whole-minute bounds, never narrower than asked (search.ts rangeClause); mapSales keeps the exact range.
+  return rangeClauses('processed_at', new Date(startMs).toISOString(), new Date(endMs).toISOString())
 }
 
 export function variablesFor(i: Input): Record<string, unknown> {
@@ -38,14 +36,19 @@ export function variablesFor(i: Input): Record<string, unknown> {
   return v
 }
 
-/** Each order not cancelled and not a test order adds its total price before returns to the local day it was processed. */
+/**
+ * Each order not cancelled and not a test order adds its total price before returns to the local day it was processed.
+ * Shopify was sent the range widened to whole minutes (clausesFor): an order outside that is a wrong answer and fails;
+ * one inside it but outside the exact range is skipped.
+ */
 export function mapSales(d: Data, i: Input, first: number) {
   const { startMs, endMs } = rangeInstants(i)
   const totals = new DayTotals()
   for (const o of within(d.orders.nodes, first)) {
     const at = instant(o.processedAt)
-    if (at.ms < startMs || at.ms >= endMs) fail('order outside the range')
+    if (at.ms < minuteBound('>=', startMs) || at.ms >= minuteBound('<', endMs)) fail('order outside the range')
     if (o.cancelledAt !== null) instant(o.cancelledAt) // malformed is upstream_unavailable
+    if (at.ms < startMs || at.ms >= endMs) continue
     if (o.test || o.cancelledAt !== null) continue
     totals.add(localDate(at.ms, i.tz), money(o.totalPriceSet.shopMoney.amount, o.totalPriceSet.shopMoney.currencyCode))
   }

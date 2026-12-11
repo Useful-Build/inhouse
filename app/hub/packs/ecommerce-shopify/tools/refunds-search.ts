@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, REFUNDS_SEARCH, type Clause } from '../documents'
-import { buildQuery, queryInstant } from '../search'
+import { buildQuery, rangeClause } from '../search'
 import { cap, capNullable, instant, money, nextCursor, runQuery, within, zCursor, zId, zInstantInput, zPage, zSku, type Cut } from '../shape'
 import { mapRefundLines, zRefund } from './order-get'
 
@@ -33,7 +33,9 @@ export function clausesFor(i: Input): Clause[] {
         { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
       ],
     },
-    { kind: 'range', field: 'updated_at', op: '>=', at: queryInstant(i.createdFrom) },
+    // A refund updates its order, so its order was updated at or after the refund was created. Floored to the minute
+    // (search.ts rangeClause); `map` keeps the refunds inside the exact window.
+    rangeClause('updated_at', '>=', i.createdFrom),
   ]
   if (i.sku !== undefined) c.push({ kind: 'eq', field: 'sku', value: i.sku })
   return c
@@ -99,7 +101,8 @@ export const refundsSearch: ToolDef<Input> = {
     `moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to ${L.scan} of an order's ` +
     `refunds. These tools read only an order's first ${L.scan} refunds: an order named in ordersWithUnreadRefunds has refunds ` +
     "they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as `after` with the " +
-    'same filters for more. Use it for refund spikes by product and reason.',
+    'same filters for more. A page can hold few refunds, even none; keep paging while nextCursor is set. Use it for refund ' +
+    'spikes by product and reason.',
   mode: 'read',
   input,
   run: (ctx, i) => {
