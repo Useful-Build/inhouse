@@ -120,3 +120,45 @@ describe('StepsLine from a stored summary', () => {
     expect(fake.getTrace).toHaveBeenCalledTimes(1)
   })
 })
+
+// A plain answer the view saw end `done` (no step came live): the turn ran the model, so its row is drawn the moment it
+// ends, before its trace is read, and the trace only fills in the time. One that popped in a read later pushed the answer down.
+describe('StepsLine for a turn this view saw end with no live steps', () => {
+  /** The row as the thread draws it at the turn's end: no summary, no live steps, its trace asked for (traceOf). */
+  const ended = (id: string, on = true) => act(async () => root.render(createElement(StepsLine, {
+    trace: traceOf(id), traceId: id, live: [], ended: on, workedMs: workedMsOf([id], x => traceOf(x)),
+  })))
+
+  test('shows "Worked" at once, and its trace arriving fills in the time in the same row', async () => {
+    const id = 't_EEEEEEEEEEEEEEEEEEEEEE'
+    let answer!: (t: Trace) => void
+    fake.getTrace.mockReturnValue(new Promise<Trace>(r => { answer = r }))
+    await ended(id)
+    const row = host.querySelector('[data-steps]')
+    expect(label(), 'drawn before the trace is read').toBe('Worked')
+    await act(async () => { answer({ ...trace, id }) })
+    await ended(id)
+    expect(label()).toBe('Worked for 12s')
+    expect(host.querySelector('[data-steps]'), 'the same row, never drawn again').toBe(row)
+  })
+
+  test('keeps its row when the read fails, with Retry once opened', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const id = 't_EFEFEFEFEFEFEFEFEFEFEF'
+    fake.getTrace.mockRejectedValue(new Error('offline'))
+    await ended(id)
+    await ended(id)
+    expect(traceOf(id, false)).toBeNull()
+    expect(label()).toBe('Worked')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-steps] button')!.click() })
+    await ended(id)
+    expect(host.querySelector('[data-steps-failed]')?.textContent).toBe("Couldn't load the steps.Retry")
+  })
+
+  test('a turn it saw end otherwise (stopped, failed) still waits for its trace', async () => {
+    const id = 't_ESESESESESESESESESESES'
+    fake.getTrace.mockReturnValue(new Promise<Trace>(() => {}))
+    await ended(id, false)
+    expect(host.querySelector('[data-steps]')).toBeNull()
+  })
+})
