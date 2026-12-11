@@ -378,7 +378,7 @@ test("another member can't see the card, answer it or open the chat it belongs t
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
   await expectAskAnswers(card)
-  await card.getByRole('button', { name: `Open the chat: ${TITLE}` }).click()
+  await card.getByRole('button', { name: `Open the task: ${TITLE}` }).click()
   await expect(page).toHaveURL(new RegExp(`#/chats/${chatId}$`))
   await expect(page.getByText(title).first()).toBeVisible()
   // Cleaned up: Dana says no; nothing went out.

@@ -244,6 +244,24 @@ describe('a connection\'s write in a script (N48, N49)', () => {
     expect(toolCalls(url).map(e => e.tool)).toEqual(['notes_search'])
   })
 
+  it('Shopify switched off for the turn: its reads and writes are refused inside a script; the trusted connection still answers', async () => {
+    const url = `${MODERN}/open/mcp`
+    await connect('opn', url, { reads: ['notes_search'], trusted: true })
+    const caught = (p: Promise<unknown>) => p.then(() => 'reached', (e: Error) => e.message)
+    const script = async (api: ScriptApi) => [
+      await caught(api.call('shopify', 'order_tag_add', tag(1))),
+      await caught(api.call('shopify', 'orders_search', { first: 1 })),
+      await caught(api.call('opn', 'notes_search', { query: 'fern' })),
+    ]
+    const r = await callReadyTool({ ...gateway(standIn(script)), off: new Set(['shopify:store']) }, run, 'code_run', { code: 'return 1' }, { propose: true })
+    expect(r.ok && r.value.proposals).toEqual([])
+    expect(r.ok && (r.value.data as { result: string[] }).result).toEqual([expect.stringMatching(/^unknown_tool: /), expect.stringMatching(/^not_configured: /), 'reached'])
+    expect(shopifyReads).toBe(0)
+    // The control: on, the same write is a proposal.
+    const on = await codeRun(async api => api.call('shopify', 'order_tag_add', tag(1)), { propose: true })
+    expect(on.ok && on.value.proposals).toEqual([{ tool: 'shopify_order_tag_add', args: tag(1) }])
+  })
+
   it('an untrusted connection\'s write is unknown and proposes nothing (trusted, the same call proposes: the control)', async () => {
     const url = `${MODERN}/untrusted/mcp`
     await connect('desk', url, { writes: ['notes_write'], trusted: false })

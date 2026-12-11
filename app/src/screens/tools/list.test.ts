@@ -28,6 +28,29 @@ function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & {
 }
 const keys = (rows: readonly { key: string }[]) => rows.map(r => r.key)
 
+describe('a connect by address that failed', () => {
+  test('an unfinished one says "Didn\'t connect" with the hub\'s reason and offers Try again; a Member reads it too', () => {
+    const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'unreachable' }) }
+    expect(list({ details }).notConnected).toEqual([
+      { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status: "Didn't connect", reason: "We couldn't reach the tool.", action: { label: 'Try again', does: 'resume' }, remove: true, offered: false },
+    ])
+    expect(list({ details }, { who: 'member' }).notConnected[0]).toMatchObject({ status: "Didn't connect", reason: "We couldn't reach the tool.", action: null, remove: false })
+  })
+  test('a sign-in the login server refused reads the same: "Didn\'t connect" with that reason and Try again', () => {
+    const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'signin_refused' }) }
+    expect(list({ details }).notConnected[0]).toMatchObject({
+      status: "Didn't connect", reason: "The tool's login server refused the sign-in.", action: { label: 'Try again', does: 'resume' },
+    })
+  })
+  test('a review that waits keeps its status and shows why beside it; one with no failure has no reason', () => {
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'needs_review', { lastError: 'list_unreadable' }) } }).notConnected[0]).toMatchObject({ status: 'Needs review', reason: "The tool answered, but we couldn't read its list of actions." })
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'waiting_signin') } }).notConnected[0]).toMatchObject({ status: 'Finish connecting', reason: null })
+  })
+  test('a connection that has worked stays Connected, whatever it recorded', () => {
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'live', { lastError: 'unreachable' }) } }).connected).toHaveLength(1)
+  })
+})
+
 describe('a connection by address', () => {
   // Every stored state, written out (a state added to the contract fails the type check here): its one section, and under
   // Not connected an Admin's status and button. A Member reads "Waiting on an admin" with no button and no Remove.
@@ -102,7 +125,7 @@ describe('a built-in tool, a channel and the catalog', () => {
   test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
     expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', working: false }])
     const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
-    expect([by('chat with your agent'), by("server's own")]).toEqual([1, 0])
+    expect([by('talk to your agent'), by("server's own")]).toEqual([1, 0])
   })
 
   test('a catalog entry is offered after every unfinished entry, and not at all once it has a connection of its own', () => {
@@ -122,7 +145,7 @@ describe('a built-in tool, a channel and the catalog', () => {
     const byLine = (needle: string) => list(builtIn, { listed: [notion], hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).notConnected
     expect(byLine('databases')).toEqual([])
     expect(byLine('docs').map(r => [r.kind, r.key])).toEqual([['catalog', 'notion']])
-    // Without the connect ladder (the demo) or for a Member, the offer has no button.
+    // Without the connect dialog (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
   })

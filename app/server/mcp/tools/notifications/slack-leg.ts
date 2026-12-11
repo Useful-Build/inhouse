@@ -18,7 +18,7 @@ import type { MemberRole } from '../../../../shared/contract/members.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { first, stmt } from '../../../db/sql.ts'
 import type { ListedChannel, SlackLeg, SlackLegAnswer } from '../../../notify-slack/send.ts'
-import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../../../outbox/facts.ts'
+import { operationSwitchedOff, outboxFacts } from '../../../outbox/facts.ts'
 import { PostArgsSchema } from '../../../outbox/operations/slack-channel-post.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import { REFUSAL_TEXT } from '../../../outbox/words.ts'
@@ -65,7 +65,8 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
       // no one to ask), so it can never reach a bell instead (send.ts `TO_BELL_INSTEAD` leaves `chat_deleted` out).
       if (await first(db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', scope.chatId))) return refused('chat_deleted', REFUSAL_TEXT.chat_deleted)
       // Slack switched off for the message: never a post (`TO_BELL_INSTEAD` takes the notice to the bell instead).
-      if (await slackSwitchedOff('slack.channel.post', () => wiring.hubAccounts(), scope.connectionsOff)) return refused('connection_off', SLACK_SWITCHED_OFF_TEXT)
+      const off = await operationSwitchedOff('slack.channel.post', () => wiring.hubAccounts(), scope.connectionsOff)
+      if (off !== null) return refused('connection_off', off)
       who ??= (async () => {
         const system = scope.memberId === SYSTEM_MEMBER_ID
         if (system) return { asker: await wiring.routineAsker(scope), origin: 'routine' as const, routine: wiring.routineRef ? await wiring.routineRef(scope) : null }

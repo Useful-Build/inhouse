@@ -119,6 +119,8 @@ export const accessMatrix: readonly AccessRow[] = [
   // Rows 88 and 89 stay P6a's spare numbers (86 is main's, below); line A holds 90 to 99.
   // Master plan decision 8: a routine's recent runs, read like route 52.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', class: 'baseline', allow: ['member', 'admin'] },
+  // A routine run's chat, read-only: the team's, like the routine and its last runs (Wasim's decision of 2026-12-10).
+  /* 175 */ { method: 'GET', pattern: '/api/routines/:id/runs/:chatId', class: 'baseline', allow: ['member', 'admin'] },
   // P8a F2: Shopify's privacy webhooks, the closed exception outside sign-in (routes.ts `webhookRoutes`): no principal
   // passes these rows; server/index.ts serves them before sign-in, authenticated by Shopify's HMAC.
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },

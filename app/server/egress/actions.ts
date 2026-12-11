@@ -29,7 +29,7 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { all, first, stmt } from '../db/sql.ts'
-import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../outbox/facts.ts'
+import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
@@ -369,8 +369,8 @@ export function listedWrites(connections: readonly ConnectionWriteTools[]) {
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
-  const [enabled, writes] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run)])
-  const compiled = enabled.map(k => {
+  const [enabled, writes, off] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff)])
+  const compiled = enabled.filter(k => !off.has(OPERATIONS[k].connector)).map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
@@ -506,8 +506,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
-  // A post to the brand's Slack while the person switched that Slack connection off for the message.
-  if (operation && await slackSwitchedOff(operation, () => d.rpc.hubAccounts(), grant.connectionsOff)) return refused('connection_off', SLACK_SWITCHED_OFF_TEXT)
+  // One hub read per call, so the switched-off check and the outbox always see the same accounts.
+  let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
+  const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
+  // A write to a tool (Slack, Shopify) the person switched off for the message.
+  const off = operation ? await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff) : null
+  if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
   const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
@@ -537,7 +541,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
     // A connected tool's write resolves from the hub's list this call read.
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => d.rpc.hubAccounts(), cardFacts: cardFactsReader(d.rpc, d.log),
+      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
       ...(connected ? { connections: async () => connected.connections } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
@@ -679,14 +683,15 @@ export async function approverName(db: D1Database, row: Pick<OutboxActionRow, 'a
 }
 
 /** Stage 1 M3 (card details): the outbox's reader of the store's facts, through BrandAgent (the egress holds no hub binding). */
-export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>, log: (e: Record<string, unknown>) => void): CardFactsReader => async req => {
+export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>): CardFactsReader => async req => {
   let facts: Awaited<ReturnType<BrandAgentRpc['cardFacts']>>
   try {
     facts = await rpc.cardFacts(req)
   } catch (err) {
     // The hop to BrandAgent itself failed (an object reset on deploy, an overload). The card is made with its ids
-    // only; the write is never refused for want of its facts. A closed reason only: no name, no id.
-    log({ event: 'card_facts_unread', why: 'rpc', error: safeError(err) })
+    // only; the write is never refused for want of its facts. A closed reason only: no name, no id. At error level, so
+    // a hop that keeps failing (a bug, not a reset) shows up rather than every card quietly losing its details.
+    console.error({ event: 'card_facts_unread', why: 'rpc', error: safeError(err) })
     return null
   }
   return facts === null ? null : factsView(facts)
@@ -696,7 +701,7 @@ export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>, log: (e: 
 export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
   return {
     hubAccounts: () => d.rpc.hubAccounts(),
-    cardFacts: cardFactsReader(d.rpc, d.log),
+    cardFacts: cardFactsReader(d.rpc),
     async admit(scope, input) {
       const a = await d.rpc.admitAction(scope.turnId, APPROVAL_REQUEST_TOOL, await auditInputSha256(input))
       if ('refused' in a) {

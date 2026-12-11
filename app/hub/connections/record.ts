@@ -14,7 +14,12 @@
 // - A tool's confirm holds for the connection's life (`confirmHolds`): a record's tools are only ever its own (a remove
 //   leaves a tombstone, a prepare starts empty), so a new sign-in, a new key, a disconnect and new sign-in details keep
 //   every tool's mode. Only a remove, then a new connect, starts the reviews afresh.
-// - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
+// - `policyRev` only rises: a confirm, a trust flip, pause or a settings change. Where each change landed is kept beside
+//   it, stamped by the one put (`withRevs`): `sharedRev` for trust, pause and the settings, and each tool's `rev` for its
+//   own mode and confirm. A write pinned to an older `policyRev` still goes when neither moved since (`pinHolds`), so a
+//   change to one tool never refuses another tool's held write. Absent (a record stored before them): the change is
+//   taken to be at `policyRev` now, which refuses every older pin, as before. A hub from before them still reads such a
+//   record (pins compare `policyRev` exactly) but refuses to write it (the strict schema) until it rolls forward.
 // - A changed binding is new sign-in details for the same server (signin/core-connections.ts `#rebind`): it drops every
 //   credential (a key, a sign-in's tokens, a client) and keeps the confirms. Another server is never a changed binding
 //   (`transition` refuses it): it is a new connection, which starts empty.
@@ -79,6 +84,8 @@ export type ConnectionToolRecord = {
    * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
    */
   added?: true
+  /** The `policyRev` its mode or confirm last changed at (`withRevs`). Absent: taken as the record's `policyRev`. */
+  rev?: number
 }
 
 export type ConnectionRecord = {
@@ -89,6 +96,8 @@ export type ConnectionRecord = {
   removed: false
   generation: number
   policyRev: number
+  /** The `policyRev` trust, pause or the settings last changed at (`withRevs`). Absent: taken as `policyRev`. */
+  sharedRev?: number
   binding: ConnectionBinding
   /** A key, sealed under field `key`. */
   key: Envelope | null
@@ -134,6 +143,13 @@ export type ConnectionRecord = {
    * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
    */
   stepUp?: string[]
+  /** The generation (sign-in) the last refusal was made under: the view asks for a new sign-in only while that one is current. */
+  stepUpGen?: number
+  /**
+   * When a read last succeeded (the answer of a `read` call), at most once a `LAST_READ_STEP_MS`: the tool page's "Last read".
+   * Absent: never read.
+   */
+  lastReadAtMs?: number
 }
 
 /**
@@ -191,6 +207,7 @@ const ToolSchema = z.strictObject({
   hidden: ConnectionToolHiddenSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.optional(),
   added: z.literal(true).optional(),
+  rev: gen.optional(),
 })
   // The mark is only ever Needs approval at a confirmed hash: a list can't set a tool to Always allow or On.
   .refine(t => t.added === undefined || (t.mode === 'ask' && t.confirmedHash !== null && t.confirmedGen !== null), 'an added tool asks')
@@ -207,6 +224,7 @@ export const ConnectionRecordSchema = z.strictObject({
   removed: z.literal(false),
   generation: gen,
   policyRev: gen,
+  sharedRev: gen.optional(),
   binding: BindingSchema,
   key: envelope,
   client: envelope,
@@ -226,9 +244,12 @@ export const ConnectionRecordSchema = z.strictObject({
   owner: MemberIdSchema.optional(),
   notStored: z.int().min(1).optional(),
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
+  stepUpGen: z.int().min(1).optional(),
+  lastReadAtMs: z.int().nonnegative().optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
+  .refine(r => (r.sharedRev ?? 0) <= r.policyRev && r.tools.every(t => (t.rev ?? 0) <= r.policyRev), 'a revision past policyRev')
 
 export const ConnectionTombstoneSchema = z.strictObject({
   v: z.literal(4),
@@ -277,6 +298,12 @@ export function checkRecord(r: StoredConnection): RecordCheck {
   return { ok: true }
 }
 
+/** The connection-wide half of `policyKey`: trust, pause and the settings. */
+const sharedKey = (r: ConnectionRecord) => JSON.stringify([r.trusted, r.paused, sortedEntries(r.binding.settings)])
+/** One tool's half of `policyKey`, or null for a tool no Admin reviewed (it holds no policy yet). */
+const toolKey = (t: ConnectionToolRecord): string | null =>
+  (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true ? JSON.stringify([t.mode, t.confirmedHash !== null, t.confirmedGen]) : null
+
 /**
  * What a policy change compares: trust, pause, the settings, and every tool an Admin reviewed. A tool a list added as
  * Needs approval (`added`) isn't an Admin's word yet, so its arrival is no policy change: no call or approved write that
@@ -285,8 +312,8 @@ export function checkRecord(r: StoredConnection): RecordCheck {
  */
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
-    r.trusted, r.paused, sortedEntries(r.binding.settings),
-    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash !== null, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    sharedKey(r),
+    r.tools.flatMap(t => { const k = toolKey(t); return k === null ? [] : [[t.name, k]] }).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
 
 /**
@@ -295,6 +322,37 @@ const policyKey = (r: ConnectionRecord) =>
  * call or approved write pinned to the revision is stopped by an update. A changed mode is a new policy.
  */
 export const samePolicy = (a: ConnectionRecord, b: ConnectionRecord): boolean => policyKey(a) === policyKey(b)
+
+/**
+ * The record the put stores: `sharedRev` and each tool's `rev` stamped from what is stored now (`prev`). A part that
+ * changed takes the new `policyRev`; one that didn't keeps its stamp, or, never stamped, the stored `policyRev` (it held
+ * then, and may have changed at it). A new record (nothing live before it) stamps every part at its `policyRev`. What
+ * `next` carries is ignored: only the change from the stored record decides.
+ */
+export function withRevs<T extends StoredConnection>(prev: unknown, next: T): T {
+  if (next.removed) return next
+  const before = prev !== undefined && isStoredConnection(prev) ? upgraded(prev) : null
+  const was = before !== null && !before.removed ? before : null
+  const sharedRev = was === null || sharedKey(was) !== sharedKey(next) ? next.policyRev : was.sharedRev ?? was.policyRev
+  const tools = next.tools.map(t => {
+    const old = was?.tools.find(x => x.name === t.name)
+    const rev = was === null || old === undefined || toolKey(old) !== toolKey(t) ? next.policyRev : old.rev ?? was.policyRev
+    return { ...t, rev }
+  })
+  return { ...next, sharedRev, tools } satisfies ConnectionRecord as T
+}
+
+/**
+ * Whether a write pinned to `pinned` (the `policyRev` its card or switch was made under) still holds for `tool`: no
+ * change since concerns it (its connection's trust, pause or settings, or the tool's own mode or confirm). A change to
+ * another tool doesn't. Unstamped parts count as changed at `policyRev` now (`withRevs`), which only an exact pin passes.
+ * The generation, the tool's being callable and its mode are the caller's own checks.
+ */
+export function pinHolds(r: ConnectionRecord, tool: string, pinned: number): boolean {
+  if (pinned > r.policyRev) return false
+  const own = r.tools.find(t => t.name === tool)?.rev ?? r.policyRev
+  return Math.max(r.sharedRev ?? r.policyRev, own) <= pinned
+}
 
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
@@ -421,7 +479,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, ...rest } = r
+  const { stepUp: _, stepUpGen: __, ...rest } = r
   return {
     ...rest,
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
@@ -446,10 +504,17 @@ export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 't
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
 }
 
-/** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
+/** How often a successful read is written to the record (`lastReadAtMs`): the page shows the minute, so one write a minute is enough. */
+export const LAST_READ_STEP_MS = 60_000
+
+/** Whether a read answered at `nowMs` should stamp the record: it has no stamp yet, or the stamp is a step old. */
+export const readStampDue = (r: Pick<ConnectionRecord, 'lastReadAtMs'>, nowMs: number): boolean => r.lastReadAtMs === undefined || nowMs >= r.lastReadAtMs + LAST_READ_STEP_MS
+
+/** The scopes a refused call named added to those remembered (`stepUp`), at most 40, stamped with the sign-in it was refused under; the same record when nothing changed. */
 export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): ConnectionRecord {
   const next = scopeTokens([...(r.stepUp ?? []), ...scopes])
-  return next.length === (r.stepUp?.length ?? 0) ? r : { ...r, stepUp: next }
+  if (next.length === 0 || (next.length === (r.stepUp?.length ?? 0) && r.stepUpGen === r.generation)) return r
+  return { ...r, stepUp: next, stepUpGen: r.generation }
 }
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
@@ -502,6 +567,9 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     state: r.state,
     list: r.list ? { ...r.list } : null,
     owner: r.owner ?? null,
+    lastError: r.lastError,
+    stepUp: r.stepUp !== undefined && r.stepUpGen === r.generation ? [...r.stepUp] : [],
+    lastReadAtMs: r.lastReadAtMs ?? null,
   }
 }
 

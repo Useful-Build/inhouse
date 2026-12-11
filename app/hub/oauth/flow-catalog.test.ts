@@ -7,7 +7,7 @@
 // setup, or its tokens revoked anywhere else; a sign-in started at a server the catalog marks closed to Inhouse.
 import { describe, expect, it } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf } from '../../test/upstreams/mcp/as'
-import { prepareConnection } from '../connections/gateway'
+import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { firstAdmin, server } from '../connections/testing/kit'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { parseKeyRing } from '../crypto/keyring'
@@ -106,6 +106,10 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     const s = started(await start(w, id))
     expect(codeOf(await complete(w, id, await authorize(fx, s.authorizeUrl)))).toBe('client_fault')
     expect(raw(w, id).client).toEqual(before)
+    // The connection keeps that refusal as itself, so the Tools list gives the same reason the connect dialog did.
+    expect(raw(w, id)).toMatchObject({ token: null, lastError: { code: 'client_fault' } })
+    // And that refusal is no list failure: the tools answer is no tools yet.
+    expect(await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })).toMatchObject({ ok: true, value: { tools: [] } })
   })
 })
 
@@ -150,7 +154,8 @@ describe('a login server that revokes at its token address (Notion, Klaviyo, Lin
     wd.w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : through(req))
     const before = raw(wd.w, id)
     expect(refusedWith(await complete(wd.w, id, cb))).toBe('credential_rejected')
-    expect(raw(wd.w, id)).toEqual(before)
+    // Nothing saved: only the refusal itself is kept (`lastError`).
+    expect(raw(wd.w, id)).toEqual({ ...before, lastError: { code: 'connect_refused', atMs: expect.any(Number) } })
     expect(wd.fx.as.revoked).toHaveLength(2)
     expect(revocations).toEqual([`${at}/token`, `${at}/token`])
   })

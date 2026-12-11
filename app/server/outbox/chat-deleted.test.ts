@@ -72,7 +72,7 @@ describe('a deleted chat withdraws its waiting and approved actions (failures 1,
       [[approved.id, ASKER, { actionId: approved.id, by: 'member' }], [waiting.id, ASKER, { actionId: waiting.id, by: 'member' }]].sort(),
     )
     // The card says why.
-    expect(cardOf((await rowOf(db, waiting.id))!, { memberId: ASKER, role: 'member' }, T0).lapsed).toBe('The chat it was asked in was deleted, so this was withdrawn.')
+    expect(cardOf((await rowOf(db, waiting.id))!, { memberId: ASKER, role: 'member' }, T0).lapsed).toBe('The task it was asked in was deleted, so this was withdrawn.')
   })
 
   it('a request from a chat already in the trash is refused (the window before BrandAgent ends its turns), writing nothing', async () => {
@@ -80,7 +80,7 @@ describe('a deleted chat withdraws its waiting and approved actions (failures 1,
     await chat(c)
     await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(c).run()
     const r = await outbox(db, () => T0).request(requestCtx({ nowMs: T0, chatId: c }), { operation: 'shopify.order.tag_add', args: tagArgs(9) }, { mode: 'tool' })
-    expect(r).toEqual({ outcome: 'refused', reason: 'chat_deleted', text: 'This chat was deleted, so nothing was asked or sent.' })
+    expect(r).toEqual({ outcome: 'refused', reason: 'chat_deleted', text: 'This task was deleted, so nothing was asked or sent.' })
     expect(await db.prepare('SELECT COUNT(*) AS n FROM outbox_actions WHERE chat_id = ?').bind(c).first<number>('n')).toBe(0)
   })
 
@@ -121,7 +121,7 @@ describe('M2-D round 2: the insert and the claim check the chat and the store th
         } },
       })
       const r = await port.request(requestCtx({ nowMs: T0, chatId: c }), { operation: 'shopify.order.tag_add', args: tagArgs(20) }, { mode: 'tool' })
-      expect(r, String(withGrant)).toEqual({ outcome: 'refused', reason: 'chat_deleted', text: 'This chat was deleted, so nothing was asked or sent.' })
+      expect(r, String(withGrant)).toEqual({ outcome: 'refused', reason: 'chat_deleted', text: 'This task was deleted, so nothing was asked or sent.' })
       expect(await db.prepare('SELECT COUNT(*) AS n FROM outbox_actions WHERE chat_id = ?').bind(c).first<number>('n')).toBe(0)
     }
     expect(await db.prepare('SELECT COUNT(*) AS n FROM permission_uses').first<number>('n')).toBe(0)

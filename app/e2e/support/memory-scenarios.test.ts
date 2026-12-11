@@ -111,7 +111,7 @@ describe('the P6a memory scenarios', () => {
     const first = await answer(await model.handle(request(name, [], [], null), name))
     expect(first.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'mcp__inhouse__memory_save', input: { scope: 'person', text: MEMORY_SAVE_TEXT } })])
     const call = { id: first.content[0]!.id!, name: 'mcp__inhouse__memory_save', input: first.content[0]!.input! }
-    const refused = { text: 'Not saved: this person turned off "Learn from my chats" in Settings, so don\'t save their preferences.', error: true }
+    const refused = { text: 'Not saved: this person turned off "Learn from my tasks" in Settings, so don\'t save their preferences.', error: true }
     expect((await answer(await model.handle(request(name, [call], [refused], null), name))).content).toEqual([{ type: 'text', text: LEARNING_OFF_ANSWER }])
     expect((await answer(await model.handle(request(name, [call], [{ text: 'Saved (memory_id: mem_x). It counts from now, for this person only.' }], null), name))).content).toEqual([{ type: 'text', text: LEARNING_SAVED_ANSWER }])
     // An unrelated tool error is neither branch and misses loudly quoting the error.
@@ -125,7 +125,7 @@ describe('the P6a memory scenarios', () => {
     const name = 'memory-save-reword-person'
     const first = await answer(await model.handle(request(name, [], [], null), name))
     const call = { id: first.content[0]!.id!, name: 'mcp__inhouse__memory_update', input: first.content[0]!.input! }
-    const off = { text: 'Not changed: this person turned off "Learn from my chats" in Settings.', error: true }
+    const off = { text: 'Not changed: this person turned off "Learn from my tasks" in Settings.', error: true }
     expect((await answer(await model.handle(request(name, [call], [off], null), name))).content).toEqual([{ type: 'text', text: MEMORY_REWORD_LEARNING_OFF_ANSWER }])
     expect((await answer(await model.handle(request(name, [call], [{ text: 'Changed.' }], null), name))).content).toEqual([{ type: 'text', text: MEMORY_REWORD_CHANGED_ANSWER }])
     // The refusal text without the error flag is not a refusal; an unrelated error is neither branch.

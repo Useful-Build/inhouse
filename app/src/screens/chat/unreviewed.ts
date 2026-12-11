@@ -151,3 +151,29 @@ export function argRows(lines: readonly string[]): ArgRow[] | null {
       : { label: visible(r.path), value: r.value, rawLabel: true, rawValue: r.rawValue }
   })
 }
+
+/**
+ * A row's label for the card itself: a nested path (`body.data[3].attributes.sku`) reads as its last plain name and the
+ * position of the item it sits in ("Sku 4"), so no field path is on the card. The full path stays on the row in the full
+ * view (`label`). Two rows that would read alike keep their full path, so no two rows on a card look the same.
+ */
+export function shortLabels(rows: readonly ArgRow[]): string[] {
+  const short = rows.map(r => {
+    if (!r.rawLabel) return r.label
+    const steps = [...r.label.matchAll(/(?:^|\.)([A-Za-z_][A-Za-z0-9_-]*)|\[(\d+)\]/g)]
+    const names = steps.filter(s => s[1] !== undefined)
+    const last = names.at(-1)
+    if (!last || r.label.startsWith('[')) return r.label
+    const item = steps.filter(s => s[2] !== undefined).at(0)
+    return `${humanize(last[1]!)}${item ? ` ${Number(item[2]) + 1}` : ''}`
+  })
+  // "Sku 1" stands for items of one list only: rows that share a short name but differ once item numbers are removed
+  // (`from.email` and `to[0].email`) are different fields, so they keep their full paths.
+  const stripped = (r: ArgRow) => r.label.replace(/\[\d+\]/g, '[]')
+  const name = (s: string) => s.replace(/ \d+$/, '')
+  return short.map((s, i) => {
+    const same = rows.filter((_, j) => name(short[j]!) === name(s))
+    const oneShape = new Set(same.map(stripped)).size === 1
+    return oneShape && short.indexOf(s) === i && short.lastIndexOf(s) === i ? s : rows[i]!.label
+  })
+}

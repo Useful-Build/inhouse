@@ -67,15 +67,15 @@ test('Inhouse agent: Which websites it can read switches between the list and an
 test('Data and privacy: retention is saved, survive a reload and Reset demo clears them; Next cleanup shows; Export downloads a sample and delete answers', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-data')
   await expect(h1(page, 'Data and privacy')).toBeVisible()
-  await expect(combo(page, 'Chats: 12 months')).toBeVisible()
+  await expect(combo(page, 'Tasks: 12 months')).toBeVisible()
   await expect(combo(page, 'Activity history: 12 months')).toBeVisible()
   // One door: there is no support access to give, so no Inhouse team access switch.
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
 
-  await combo(page, 'Chats: 12 months').click()
-  await expect(page.getByRole('listbox', { name: 'Chats' }).getByRole('option')).toHaveText([/^3 months(\s*check)?$/, /^6 months(\s*check)?$/, /^12 months(\s*check)?$/, /^24 months(\s*check)?$/, /^Until deleted(\s*check)?$/])
+  await combo(page, 'Tasks: 12 months').click()
+  await expect(page.getByRole('listbox', { name: 'Tasks' }).getByRole('option')).toHaveText([/^3 months(\s*check)?$/, /^6 months(\s*check)?$/, /^12 months(\s*check)?$/, /^24 months(\s*check)?$/, /^Until deleted(\s*check)?$/])
   await page.getByRole('option', { name: '6 months' }).click()
-  await expect(combo(page, 'Chats: 6 months')).toBeVisible()
+  await expect(combo(page, 'Tasks: 6 months')).toBeVisible()
   await combo(page, 'Activity history: 12 months').click()
   await page.getByRole('option', { name: 'Until deleted' }).click()
   await expect(combo(page, 'Activity history: Until deleted')).toBeVisible()
@@ -83,13 +83,13 @@ test('Data and privacy: retention is saved, survive a reload and Reset demo clea
   // The row: the innermost block holding its label and the 12 months (no styling classes), not the card around every row.
   // (Its line says "12 months" too, so the row is the block holding the value itself, not just the words.)
   const audit = main(page).locator('div').filter({ has: page.getByText('Audit log', { exact: true }) }).filter({ has: page.getByText('12 months', { exact: true }) }).last()
-  await expect(audit).not.toContainText('Chats')
+  await expect(audit).not.toContainText('Tasks')
   await expect(audit).toContainText('Record of changes to settings, rules and members. Always kept for 12 months.')
   await expect(audit.getByText('12 months', { exact: true })).toBeVisible()
   await expect(audit.getByRole('combobox')).toHaveCount(0)
 
   await page.reload()
-  await expect(combo(page, 'Chats: 6 months')).toBeVisible()
+  await expect(combo(page, 'Tasks: 6 months')).toBeVisible()
   await expect(combo(page, 'Activity history: Until deleted')).toBeVisible()
 
   // Next cleanup says when the nightly cleanup runs next (03:30 UTC, in the brand's time).
@@ -113,7 +113,7 @@ test('Data and privacy: retention is saved, survive a reload and Reset demo clea
 
   await resetDemo(page)
   await goTo(page, 'team-data')
-  await expect(combo(page, 'Chats: 12 months')).toBeVisible()
+  await expect(combo(page, 'Tasks: 12 months')).toBeVisible()
   await expect(combo(page, 'Activity history: 12 months')).toBeVisible()
 })
 
@@ -131,7 +131,7 @@ test('Audit log: pausing the agent adds a row at the top that survives a reload,
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused' })).toBeVisible()
   await goTo(page, 'team-audit')
   await expect(paused).toBeVisible()
-  await expect(main(page).getByText(/^Chats, routines and jobs stopped\s·\s/)).toBeVisible()
+  await expect(main(page).getByText(/^Tasks, routines and jobs stopped\s·\s/)).toBeVisible()
   const top = async (loc: typeof paused) => (await loc.boundingBox())!.y
   expect(await top(paused)).toBeLessThan(await top(seeded))
 

@@ -173,7 +173,7 @@ export class ChatEngine {
 
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const base = this.h.chatBase(id) ?? this.h.read().chat.chats.find(c => c.id === id)
-    if (!base) return this.h.rejected(NOT_FOUND, "That chat isn't available. It may have been deleted.", true)
+    if (!base) return this.h.rejected(NOT_FOUND, "That task isn't available. It may have been deleted.", true)
     await this.keepLoaded(id)
     const all = this.allMessages(id)
     let below = all.length
@@ -195,7 +195,7 @@ export class ChatEngine {
   }
 
   resetSession(chatId: string): Promise<void> {
-    if (!this.h.knownChat(chatId)) return this.h.rejected(NOT_FOUND, "That chat isn't available. It may have been deleted.", true)
+    if (!this.h.knownChat(chatId)) return this.h.rejected(NOT_FOUND, "That task isn't available. It may have been deleted.", true)
     this.damaged.delete(chatId)
     return Promise.resolve()
   }
@@ -228,7 +228,7 @@ export class ChatEngine {
   }
 
   send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
-    if (!this.h.knownChat(chatId) || this.h.state.chatDeleted[chatId]) return this.h.rejected(NOT_FOUND, "That chat isn't available. It may have been deleted.", true)
+    if (!this.h.knownChat(chatId) || this.h.state.chatDeleted[chatId]) return this.h.rejected(NOT_FOUND, "That task isn't available. It may have been deleted.", true)
     const bad = this.sendRefusal(input)
     if (bad) return bad
     // The same key and payload answers the same turn; the same key with another payload is refused. Checked before any other rule.
@@ -236,10 +236,10 @@ export class ChatEngine {
     const keyed = this.sendKeys.get(`${chatId}/${input.clientTurnKey}`)
     if (keyed) return keyed.hash === hash ? Promise.resolve(keyed.result) : this.h.rejected(CONFLICT, 'That key was already used for another message.', true, { reason: REASON.keyReused })
     if (this.h.state.paused !== null) return this.h.rejected(FORBIDDEN, 'Your Inhouse agent is paused.', true, { reason: REASON.paused })
-    if (this.damaged.has(chatId)) return this.h.rejected(CONFLICT, "This chat's memory couldn't be saved. Start it fresh to go on.", true, { reason: REASON.sessionDamaged })
+    if (this.damaged.has(chatId)) return this.h.rejected(CONFLICT, "This task's memory couldn't be saved. Start it fresh to go on.", true, { reason: REASON.sessionDamaged })
     const live = [...this.h.mockRuns.values()].find(r => r.live && r.chatId === chatId)
     const waiting = [...this.h.mockRuns.values()].flatMap(r => r.turns).filter(t => t.chatId === chatId && t.state === 'queued').length
-    if (waiting >= 10) return this.h.rejected(RATE_LIMITED, 'Too many messages are waiting in this chat.', true, { reason: REASON.queueFull })
+    if (waiting >= 10) return this.h.rejected(RATE_LIMITED, 'Too many messages are waiting in this task.', true, { reason: REASON.queueFull })
     const priority = input.priority ?? 'next'
     const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
     const turn: MockTurn = {
@@ -410,8 +410,8 @@ export class ChatEngine {
       ? {
           thinking: seededFollowUp.isFollowUp ? ['TodoWrite'] : ['ToolSearch'],
           delayMs: this.h.k.THINKING_STEP_MS,
-          trace: this.h.k.traceKey(seededFollowUp.trace),
-          parts: seededFollowUp.parts,
+          trace: this.h.k.traceKey(seededFollowUp.trace), parts: seededFollowUp.parts,
+          ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
       : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId)
     let info: RunInfo = { trace: s.trace }
@@ -574,7 +574,7 @@ export class ChatEngine {
   ) {
     const myEpoch = this.epoch
     const jobs = await this.h.loadJobs()
-    if (this.epoch !== myEpoch || rootTurn.hard.signal.aborted || rootTurn.interrupt.signal.aborted || this.h.state.paused !== null || this.h.state.chatDeleted[run.chatId]) return
+    if (this.epoch !== myEpoch || rootTurn.hard.signal.aborted || rootTurn.interrupt.signal.aborted || this.h.state.paused !== null || this.h.state.chatDeleted[run.chatId] || !jobs.shown) return
     const { job, controller } = jobs.startJob(run.chatId, rootTurn.turnId, plan.progressLabel, 2)
     const active: { run: MockRun; controller: AbortController; contTurn?: MockTurn; wakeNow?: AbortController; fenced?: 'paused' | 'deleted' | 'reset' } = { run, controller }
     this.activeJobRuns.set(job.jobId, active)

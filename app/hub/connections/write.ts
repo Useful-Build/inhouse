@@ -23,7 +23,7 @@ import { WriteToolInfoSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
-import type { ConnectionRecord } from './record'
+import { pinHolds, type ConnectionRecord } from './record'
 import { callable } from './snapshot'
 import { shownNow } from './defaults'
 import { writeModeRefusal } from './drift'
@@ -45,7 +45,7 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   const { record: r, request: req } = ctx
   if (r.paused) return { ok: false, error: hubError('paused'), sent: 'no' }
   if (r.state !== 'live') return { ok: false, error: hubError('not_configured'), sent: 'no' }
-  if (req.expect.generation !== r.generation || req.expect.policyRev !== r.policyRev) {
+  if (req.expect.generation !== r.generation || !pinHolds(r, req.tool, req.expect.policyRev)) {
     return { ok: false, error: hubError('definition_changed'), sent: 'no' }
   }
   const tool = r.tools.find(t => t.name === req.tool)

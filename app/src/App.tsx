@@ -22,7 +22,7 @@ import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
-import { chatConnectFor, rememberReturnRefusal, takePending } from './screens/tools/connect/pending'
+import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
@@ -55,7 +55,7 @@ const Routines = lazyRoute(routinesChunk, m => m.Routines)
 const Activity = lazyRoute(activityChunk, m => m.Activity)
 const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
-// Connecting a tool by address (an Admin's page). Loads on first use; Today's first load never carries it.
+// Connecting a tool (an Admin's dialog over the Tools page). Loads on first use; Today's first load never carries it.
 const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
@@ -110,9 +110,18 @@ const closeProblem = () => useUi.getState().closeProblem()
 const closeHelp = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
+/**
+ * The Tools list, with the connect dialog over it on the connect route. One screen for both, so opening and closing the
+ * dialog keeps the list as it was (its scroll, its search, and focus back on the button that opened it).
+ */
+function ToolsWithConnect() {
+  const connecting = useUi(s => s.page === 'connect')
+  return <><Tools />{connecting && <Suspense fallback={null}><ConnectTool /></Suspense>}</>
+}
+
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: Tools, app: ToolPage, connect: ConnectTool, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
@@ -181,7 +190,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
 const SETTINGS_TABS = settingsTabs(demo === null)
 /** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
 const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', usage: 'usage' }
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -207,7 +216,7 @@ function fromHash(hash: string): Route | null {
   const [slug, rawSub, rawThird] = hash.replace(/^#\/?/, '').split('/')
   if (!slug) return null
   const sub = slug === 'chats' ? chatIdFrom(rawSub) : rawSub
-  // `#/tools/connect` is the connect page, `#/tools/connect/<slug>` a connection already prepared.
+  // `#/tools/connect` is the connect dialog, `#/tools/connect/<slug>` a connection already prepared.
   if (slug === 'tools' && sub === 'connect') return { page: 'connect', connectKey: rawThird ?? '' }
   if (slug === 'tools') return sub ? { page: 'app', appKey: sub } : { page: 'apps' }
   if (slug === 'skills') return sub ? { page: 'skill', skillKey: sub } : { page: 'skills' }
@@ -241,18 +250,20 @@ const MCP_RETURN = 'mcp'
 const connectReturn = parseConnectReturn(location.pathname, location.search)
 // The return's own route wins over any hash in the same address: one consistent place, and the hash is rewritten to it.
 // A tool connected by address comes back to `/tools/mcp`: the callback names a connector by what comes before the
-// colon of its account id, so the slug is the one the connect page (or the tool's own page, for an Admin) left in the session
-// before it went to sign in. The return lands on the tool's own page: it says what happens next, by who is looking.
+// colon of its account id, so the slug is the one the connect dialog (or the tool's own page, for an Admin) left in the session
+// before it went to sign in. A sign-in the connect dialog started opens the dialog again where the connection stands; one
+// the tool's page started lands back on that page, which says what happens next, by who is looking.
 const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
+const toDialog = returnedTo !== null && takeDialogReturn(returnedTo)
 // A sign-in a chat's connect card started goes back to that chat (a catalog tool: the card finishes it) or to the connect
 // page's review (an address Inhouse doesn't know).
 const fromChat = returnedTo ? chatConnectFor(returnedTo) : null
-// A refused sign-in goes back to the connect page, which says why beside its "Sign in" step (a toast would pass unread).
+// A refused sign-in goes back to the connect dialog, which says why beside its "Sign in" step (a toast would pass unread).
 const returnError = connectReturn?.error ?? null
 const refused = returnError !== null && returnedTo !== null && fromChat?.kind !== 'catalog'
 if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
-  : returnedTo ? (refused ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
+  : returnedTo ? (refused || toDialog ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
@@ -260,7 +271,8 @@ if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
-  if (!refused) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  // The dialog says what the return did itself (it opens on the connection), so only a return elsewhere gets the toast.
+  if (!refused && !(toDialog && fromChat === null)) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)
@@ -304,11 +316,15 @@ function useHashRoute() {
   const chatIsNew = started.some(c => c.id === chatKey)
   const skillKnown = !!skillBySlug(data, agentState, skillKey)
   const skillsStatus = data.resources.skills.status
+  // The cleanups below judge the route the app is on; one that read a hash the person has since replaced must not rewrite it.
+  // They stand aside while a newer hash waits, and run again (this tick) once the listener has read it.
+  const [readTick, setReadTick] = useState(0)
   useEffect(() => {
     const apply = () => {
       const r = fromHash(location.hash)
       const ui = useUi.getState()
       hashBar.adopt()
+      setReadTick(t => t + 1)
       if (r) { applyRoute(r, false); return }
       const named = hasSlug(location.hash)
       hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey))
@@ -324,17 +340,18 @@ function useHashRoute() {
   // A chat id that doesn't exist (a stale or typed link, a deleted chat, or a chat from before a reload) opens the newest
   // chat left, or a new chat when every chat was deleted, replacing the entry.
   useEffect(() => {
-    if (chatUnknown) {
+    if (chatUnknown && !hashBar.pending()) {
       // Said only for a link that named the chat, not for `#/chats` once the newest chat was deleted, nor for a chat
       // that exists but isn't in this scenario (First day or Loading picked from the demo switches).
       const named = fromHash(location.hash)?.chat
-      if (named && named !== 'all' && named !== 'new' && (!agent.allChatIds().includes(named) || agent.getSnapshot().chatDeleted[named])) useUi.getState().showToast("That chat isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
+      if (named && named !== 'all' && named !== 'new' && (!agent.allChatIds().includes(named) || agent.getSnapshot().chatDeleted[named])) useUi.getState().showToast("That task isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
       hashBar.replace(toHash('chats', appKey, setTab, fallbackChat ?? 'new'))
       if (fallbackChat) useUi.getState().openChat(fallbackChat) // restores what was added to it, if anything
       else useUi.getState().newChat()
     }
-  }, [chatUnknown, appKey, setTab, fallbackChat])
+  }, [chatUnknown, appKey, setTab, fallbackChat, readTick])
   useEffect(() => {
+    if (hashBar.pending()) return
     // An unknown tool or settings tab (a stale or typed link) is replaced in place, so it adds no history entry.
     // Not before the tools read has answered: a link to a tool (the sign-in's return among them) is judged on what the
     // server says, not on the empty list the app starts with.
@@ -361,7 +378,7 @@ function useHashRoute() {
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
     hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone])
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
 function Shell() {
@@ -422,7 +439,8 @@ function Shell() {
 
   // On load: a link to a page that doesn't exist says so.
   useEffect(() => {
-    if (bootUnknownPage) notFound(PAGE_LABEL[useUi.getState().page])
+    // A newer link followed while loading is judged by the hash sync itself.
+    if (bootUnknownPage && !hashBar.pending()) notFound(PAGE_LABEL[useUi.getState().page])
   }, [])
 
   // Esc closes any panel, window or menu.
@@ -455,14 +473,16 @@ function Shell() {
     return () => mq.removeEventListener('change', on)
   }, [])
 
-  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [page])
+  // The connect dialog sits over the Tools list: the same screen, so it neither scrolls nor refocuses the page.
+  const screenPage: Page = page === 'connect' ? 'apps' : page
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [screenPage])
 
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
   const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(SETTINGS_TABS.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
-  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'connect' ? '/connect' : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
+  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 
   // An unknown tool key shows the Tools list until `useHashRoute` has moved the route there.
   // While the tools are still being read, the tool page itself says so (it knows nothing of the key yet).
@@ -493,7 +513,7 @@ function Shell() {
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's. */}
-            <RouteBoundary key={`${page}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
+            <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
               <Suspense fallback={<PageFallback />}>
                 <Screen />
                 <RouteFocus slug={focusKey} />

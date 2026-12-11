@@ -9,7 +9,7 @@
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { CONNECT, ConnectProposeInputSchema, NOT_NOW, PROPOSAL_REFUSAL_TEXT, activeAdmin, appliedModes, connectedText, proposalName, proposalOf } from '../../../questions/connect.ts'
 import { questionStore } from '../../../questions/store.ts'
-import { QuestionAskInputSchema, connectOf } from '../../../questions/types.ts'
+import { QuestionAskInputSchema, connectOf, optionsOf } from '../../../questions/types.ts'
 import type { QuestionRow } from '../../../questions/types.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler, ToolResult } from '../../server/tool.ts'
@@ -24,6 +24,7 @@ export const EXPIRED_TEXT =
 export const CLOSED_TEXT =
   'The question was withdrawn before anyone answered it, so there is no answer. Carry on without it, or stop and say what '
   + "you'd need. Don't ask it again unless the person brings it up."
+export const OWN_WORDS_TEXT = "The person didn't pick one of your options. They answered in their own words, quoted here exactly:"
 export const NOT_YET_TEXT = "The question has no answer yet. Don't ask it again: end your reply and say you're waiting for the answer."
 
 export const ADMIN_ONLY_TEXT = "Only an Admin can connect tools. No card was shown: tell the person an Admin can connect it in Tools, and don't propose it again."
@@ -33,8 +34,14 @@ export const NOT_SHOWN_TEXT =
   + "(never a long job), and once for each message the person sends. If it was beside another tool call, call it again on its own; "
   + "otherwise don't call it again for this message, and tell the person an Admin can connect the tool in Tools."
 
-/** What the call returns for its stored question. */
+/**
+ * What the call returns for its stored question. An answer that isn't one of the options is the person's own words: said
+ * so, and quoted as JSON so its line breaks and quotes can't blur where it ends.
+ */
 function result(row: QuestionRow): ToolResult {
+  if (row.answer !== null && !optionsOf(row).includes(row.answer)) {
+    return answer(`${OWN_WORDS_TEXT} ${JSON.stringify(row.answer)}`, { question_id: row.id, state: row.state, answer: row.answer, own_words: true })
+  }
   const data = { question_id: row.id, state: row.state, answer: row.answer }
   if (row.answer !== null) return answer(`The person chose: "${row.answer}".`, data)
   if (row.state === 'expired') return refusal('question_expired', EXPIRED_TEXT)

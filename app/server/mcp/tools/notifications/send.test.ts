@@ -256,7 +256,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     await person(db, OWNER, 'member', 'removed')
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'gone', format: 'message' }, scope, wiring().deps)
     // A person's chat is private to them, Admins included: with its owner gone the notice has no bell to go to.
-    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
+    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This task’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
     expect(await adminsBell('gone')).toBe(0)
   })
 
@@ -274,7 +274,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     const { scope } = await setup()
     const w = wiring()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'slack switched off', format: 'message' }, { ...scope, connectionsOff: ['mcp:teamslack'] }, w.deps)
-    expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): Slack is switched off for this message in the chat’s tools, so it went to the bell, not Slack.')
+    expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): Slack is switched off for this message in the task’s tools, so it went to the bell, not Slack.')
     expect(await actions()).toEqual([])
     expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ? AND body LIKE '%slack switched off%'").bind(OWNER).first<number>('n'))).toBe(1)
     // Another connection switched off leaves Slack's post as it was: a card.
@@ -288,7 +288,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(scope.chatId).run()
     const w = wiring({ hub: [{ accountId: 'mcp:teamslack', connector: 'slack', paused: true, label: 'Slack' }] })
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'deleted paused', format: 'message' }, scope, w.deps)
-    expect(text(r)).toBe('#ops-alerts: refused: chat_deleted (This chat was deleted, so nothing was asked or sent.)')
+    expect(text(r)).toBe('#ops-alerts: refused: chat_deleted (This task was deleted, so nothing was asked or sent.)')
     expect(await actions()).toEqual([])
     expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE body LIKE '%deleted paused%'").first<number>('n'))).toBe(0)
   })
@@ -300,7 +300,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     const chatId = `c_${uniq()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES (?, ?, 'T', 1, 1, 5)").bind(chatId, IH).run()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'inhouse deleted', format: 'message' }, { ...scope, memberId: IH, chatId }, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: refused: chat_deleted (This chat was deleted, so nothing was asked or sent.)')
+    expect(text(r)).toBe('#ops-alerts: refused: chat_deleted (This task was deleted, so nothing was asked or sent.)')
     expect(await adminsBell('inhouse deleted')).toBe(0)
   })
 
@@ -311,7 +311,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     const chatId = `c_${uniq()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'T', 1, 1)").bind(chatId, IH).run()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'inhouse chat', format: 'message' }, { ...scope, memberId: IH, chatId }, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
+    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This task’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
     expect(await actions()).toEqual([])
     expect(await adminsBell('inhouse chat')).toBe(0)
   })
@@ -337,7 +337,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     const items = rows.map(r => ({ template: r.template, personId: r.person_id, who: renderNotice(r, names).who }))
     expect(items).toEqual([
       { template: 'notify_routine_report', personId: null, who: 'Sent by your Inhouse agent during a routine' },
-      { template: 'notify_chat_message', personId: OWNER, who: "Sent by your Inhouse agent in Dana's chat" },
+      { template: 'notify_chat_message', personId: OWNER, who: "Sent by your Inhouse agent in Dana's task" },
     ])
   })
 })

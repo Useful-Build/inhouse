@@ -182,7 +182,6 @@ test('Activity lists the action, and "Stop allowing this" removes the permission
   await expect(card).toContainText('You took it back. Nothing went out.')
 
   await open(page, 'admin', '#/activity')
-  await expect(page.getByRole('heading', { name: 'Actions', exact: true })).toBeVisible()
   const row = page.locator('[data-activity-action]').filter({ hasText: `${TITLE}. You took it back. Nothing went out.` }).first()
   await expect(row).toBeVisible()
   await checkBothThemes(page, 'activity-actions')

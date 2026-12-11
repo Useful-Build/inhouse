@@ -1,13 +1,16 @@
-// What a template's fields may hold: counts and fixed codes, never a name or a member
-// id, so a stored line or notice can't carry a person's name and a person deletion needs no UPDATE of the tables.
+// What a template's fields may hold: counts, fixed codes and routine ids (read as the routine's current name), never a
+// name or a member id, so a stored line or notice can't carry a person's name and a person deletion needs no UPDATE of the
+// tables.
 // Shared by the Activity and notice writers.
 
-export type FieldType = 'number' | 'code'
+export type FieldType = 'number' | 'code' | 'routine'
 export type FieldSpec = Readonly<Record<string, FieldType>>
 export type FieldValues = Readonly<Record<string, string | number>>
 
 /** A fixed code: lowercase letters, digits and `_ . : | -`, 1 to 64 characters. Free text, a name and spaces don't match. */
 const CODE = /^[a-z0-9][a-z0-9_.:|-]{0,63}$/
+/** A routine's id (`rt_` and its random part, or a pack routine's fixed id): the reader looks its name up. */
+const ROUTINE = /^(rt_[A-Za-z0-9_-]{1,61}|routine-[a-z0-9-]{1,56})$/
 
 export class TemplateError extends Error {
   constructor(message: string) {
@@ -26,6 +29,8 @@ export function checkFields(templateId: string, spec: FieldSpec, fields: FieldVa
     if (v === undefined) throw new TemplateError(`template ${templateId} needs field ${key}`)
     if (type === 'number') {
       if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new TemplateError(`field ${key} of ${templateId} must be a count`)
+    } else if (type === 'routine') {
+      if (typeof v !== 'string' || !ROUTINE.test(v)) throw new TemplateError(`field ${key} of ${templateId} must be a routine's id`)
     } else if (typeof v !== 'string' || !CODE.test(v) || v.startsWith('m_')) {
       throw new TemplateError(`field ${key} of ${templateId} must be a fixed code, never a name or a member id`)
     }

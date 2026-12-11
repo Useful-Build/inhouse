@@ -11,7 +11,7 @@ import { SendPrioritySchema } from './requests.ts'
 import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
-import { ConnectionIdSchema } from './connections.ts'
+import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -301,10 +301,11 @@ export const SendTurnInputSchema = z.object({
   replacesRun: RunIdSchema.optional(),
   attachments: AttachmentRefSchema.array().max(10).default([]),
   /**
-   * The tools connected by address the person switched off for this message (the composer's "Tools read in this chat"):
-   * the turn's run neither lists nor calls them, nor their writes. At most the hub's 20 per brand. Absent: none.
+   * The tools the person switched off for this message (the composer's "Tools read in this chat"), by hub account id:
+   * a connection's (`mcp:<slug>`) or a built-in tool's (`shopify:store`). The turn's run neither lists nor calls them
+   * (code mode's script included), nor a connection's writes. Absent: none.
    */
-  connectionsOff: ConnectionIdSchema.array().max(20).optional(),
+  connectionsOff: ToolAccountIdSchema.array().max(TOOLS_OFF_MAX).optional(),
 }).refine(v => composeTurnPrompt(v).length <= SEND_PROMPT_MAX_CHARS, { path: ['text'], message: 'Too long' })
   // The runner refuses a RunStart that names an attachment twice: refused here, at the send, instead.
   .refine(v => new Set(v.attachments.map(a => a.fileId)).size === v.attachments.length, { path: ['attachments'], message: 'An attachment is named twice' })

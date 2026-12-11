@@ -76,6 +76,8 @@ export interface PermRow {
 }
 /** A tool the agent can't use at all: it left the list, or it's outside our bounds. Never set. */
 export interface NotUsedRow { name: string; title: string; reason: string; tool: ConnectionTool }
+/** Whether a row offers the way into the review: an Admin, on a tool still waiting for its first one. */
+export const offersReview = (row: Pick<PermRow, 'status'>, admin: boolean): boolean => admin && row.status === 'Waiting for review'
 export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow[] }
 
 /** What a row says while the connection can't be read: the tool is held, not blocked. */
@@ -121,7 +123,7 @@ export function shownRows<R extends Noted>(rows: readonly R[], all: boolean): re
 }
 
 /**
- * The review in the connect ladder (on connect, and again after it for a new or changed tool): an Admin's levels, each
+ * The review in the connect dialog (on connect, and again after it for a new or changed tool): an Admin's levels, each
  * kept with the definition it was picked for. Until a tool is picked it stands where Confirm would leave it untouched
  * (`reviewStart`), and a pick made on another definition counts for nothing.
  */
@@ -131,12 +133,14 @@ type Mode4 = 'read' | 'write' | 'ask' | 'off'
 /**
  * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
  * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed at this definition keeps its mode (a
- * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); a new
- * tool or a changed text needs approval. So a review never turns a write On, or a blocked tool back on, by itself.
+ * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); an
+ * Admin's Blocked stays Blocked whatever its text now; any other new tool or changed text needs approval. So a review
+ * never turns a write On, or a blocked tool back on, by itself.
  */
 export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
   if (t.hidden !== null && t.hidden !== 'changed') return null
   if (fresh) return t.start
+  if (t.mode === 'off' && t.confirmedHash !== null) return 'off'
   if (t.confirmedHash === t.defHash && t.mode !== 'new') return t.mode
   return 'ask'
 }
@@ -264,3 +268,6 @@ export function unchangedToast(missed: readonly Change[]): string {
     ? `${names[0]} didn't change. The page shows how it's set now.`
     : `These didn't change: ${listOf(names)}. The page shows how they're set now.`
 }
+
+/** What a change shows when Shopify isn't on: its own tag (Paused, Not yet), else Off; null when Shopify is on and the switch shows. */
+export const heldOf = (readTag: string): string | null => (readTag === 'On' ? null : readTag === 'Paused' ? 'Paused' : readTag === 'Not yet' ? 'Not yet' : 'Off')

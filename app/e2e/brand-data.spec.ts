@@ -34,12 +34,12 @@ test('another brand without a channel: its name shows in the chrome, and no page
     await expect(side(page), hash).not.toContainText('Northline')
   }
 
-  // Usage: rows name chats alone.
+  // Usage: rows name tasks alone.
   await go(page, '#/usage')
   await page.getByRole('radiogroup', { name: 'Break down by' }).getByRole('radio', { name: 'Job', exact: true }).click()
   const answering = page.locator('[data-usage-row]').filter({ hasText: 'Answering questions' })
-  await expect(answering).toContainText('Chats')
-  await expect(answering).not.toContainText('Chats and')
+  await expect(answering).toContainText('Tasks')
+  await expect(answering).not.toContainText('Tasks and')
 })
 
 test('a chat answer\'s menu has no send-to-channel item without a channel', async ({ page }) => {

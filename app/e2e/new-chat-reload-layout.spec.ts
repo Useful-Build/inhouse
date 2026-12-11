@@ -58,7 +58,7 @@ function assertLayout(frames: Frame[]) {
   expect(onNew.length, 'enough frames were sampled (rAF not throttled)').toBeGreaterThan(30)
 
   for (const f of withComposer) {
-    expect(f.docked, 'blank New chat never docks the composer at the bottom').toBe(false)
+    expect(f.docked, 'blank New task never docks the composer at the bottom').toBe(false)
     // A docked composer sits near 0.85-0.9 of the viewport.
     expect(f.composerTop!, `composer top stays in the middle band (viewport ${f.vh})`).toBeLessThan(0.7 * f.vh)
     if (f.headingTop !== null) expect(f.headingTop, 'the heading is above the composer').toBeLessThan(f.composerTop!)

@@ -4,7 +4,7 @@
 // schemas, so each is defined once. What stays here: the client interface, its inputs, the error class and constants.
 import type { Stage, StageIndex, Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
 import type { RoutineRun } from '../../shared/contract/routine'
-import type { RoutineRunHistory } from '../../shared/contract/routines'
+import type { RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
 import type { Trace } from '../../shared/contract/trace'
 import type { ModelMode } from '../../shared/contract/model'
 import type { LibraryFile } from '../../shared/contract/library'
@@ -53,7 +53,7 @@ export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../.
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
-export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
+export type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
 import type { BrandSkillVisibility } from '../../shared/contract/skill'
 export type { StepOutcome, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
@@ -315,6 +315,11 @@ export interface AgentClient {
   runRoutine(id: string): Promise<RoutineRun>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
   routineRunHistory(id: string): Promise<RoutineRunHistory>
+  /**
+   * One run's chat (a line's `chatId`), newest first from `cursor`: read-only, the team's to read. Rejects (not found) for
+   * a chat that isn't a started run of that routine.
+   */
+  routineRunChat(id: string, chatId: string, cursor?: string): Promise<RoutineRunChat>
   deleteRoutine(id: string): Promise<void>
   /** Undo a routine delete. */
   restoreRoutine(id: string): Promise<void>
@@ -433,11 +438,12 @@ export interface AgentClient {
    */
   settledQuestion(id: string): Promise<Question | null>
   /**
-   * Route 141: answers a question with one of its options, exactly. Resolves to the answered question. Answered by someone
+   * Route 141: answers a question with one of its options, exactly (a string), or with the person's own words (`text`,
+   * cleaned with `ownWords` first; never on a connect card). Resolves to the answered question. Answered by someone
    * else, expired or withdrawn: `conflict` with the question as it is now; `unavailable` when the answer is kept but the
    * waiting turn couldn't be reached (the same answer again goes on).
    */
-  answerQuestion(id: string, choice: string): Promise<Question>
+  answerQuestion(id: string, answer: string | { text: string }): Promise<Question>
 
   // ---------- Actions and limits ----------
   // Plain calls like the ones above. Admins read and change them; a member is refused both (`forbidden`).

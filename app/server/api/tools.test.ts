@@ -12,7 +12,8 @@ import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/index.ts'
 import type { HandlerContext } from '../routes.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
-import { CONNECT_STATE_TTL_MS, buildToolsData, toolsHandlers } from './tools.ts'
+import { HubConnectionSchema } from '../db/tool-connections.ts'
+import { CONNECT_STATE_TTL_MS, buildToolsData, failureReason, toolsConnectionsOf, toolsHandlers } from './tools.ts'
 import type { AccountSummary, ConnectionView, HubError } from '../../hub/index/contract.ts'
 import type { ConnectorAccountRow, RuntimeConnection, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
 
@@ -339,6 +340,43 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
 describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
     id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, owner: null, ...over,
+  })
+  it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [
+      runtime('mcp:desk', { lastError: 'unreachable', stepUp: true, lastReadAtMs: NOW - MIN }), runtime('mcp:notes'),
+    ] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ lastError: 'unreachable', stepUp: true, lastRead: { ms: NOW - MIN, iso: new Date(NOW - MIN).toISOString() } })
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('lastError')
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('stepUp')
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('lastRead')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
+  it('the sync carries the hub\'s lastError (as a connect reason), stepUp and lastReadAtMs through, and a shape it can\'t read costs that line only', async () => {
+    const hub = (over: Record<string, unknown>) => ({
+      accountId: 'mcp:desk', slug: 'desk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
+      state: 'waiting_signin', list: null, tools: [], owner: null, ...over,
+    })
+    const run = async (over: Record<string, unknown>) => {
+      const store = { sync: async () => ({ ok: true as const, listed: [{ hub: HubConnectionSchema.parse(hub(over)), text: { name: 'Desk', about: '' } }] }) }
+      const r = await toolsConnectionsOf({}, store as never).sync({ requestId: 'r', now: () => NOW })
+      if (!r.ok) throw new Error('sync failed')
+      return r.listed[0]!
+    }
+    expect(await run({ lastError: { code: 'upstream_unavailable', atMs: 5 }, stepUp: ['read:orders'], lastReadAtMs: 9 })).toMatchObject({ lastError: 'unreachable', stepUp: true, lastReadAtMs: 9 })
+    const plain = await run({ lastError: null, stepUp: [], lastReadAtMs: null })
+    expect(plain).not.toHaveProperty('lastError'); expect(plain).not.toHaveProperty('stepUp'); expect(plain).not.toHaveProperty('lastReadAtMs')
+    const odd = await run({ lastError: 'x', stepUp: 'y', lastReadAtMs: 'z' })
+    expect(odd).toMatchObject({ id: 'mcp:desk', name: 'Desk' })
+    expect(odd).not.toHaveProperty('lastError')
+  })
+  it('each hub failure code maps to a connect reason where one fits and to "other" where none does', () => {
+    expect(failureReason('upstream_unavailable')).toBe('unreachable')
+    expect(failureReason('upstream_malformed')).toBe('list_unreadable')
+    expect(failureReason('credentials_rejected')).toBe('credential_rejected')
+    expect(failureReason('client_fault')).toBe('client_not_accepted')
+    expect(failureReason('connect_refused')).toBe('signin_refused')
+    expect(failureReason('internal')).toBe('other')
+    expect(failureReason('something_new')).toBe('other')
   })
   it('each is in details by its account id with the hub\'s word, and nowhere else', () => {
     const d = buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, connections: [runtime('mcp:desk'), runtime('mcp:notes', { state: 'live', path: 'none', paused: false, trusted: true, changed: 0, name: 'notes', about: '' })] })

@@ -21,7 +21,8 @@ import { withSpan } from '../trace/span.ts'
 
 /** What sign-in answers: a principal, or the refusal the API sends (the 401 body never says why). */
 export type AuthOutcome =
-  | { principal: Principal }
+  /** `bound`: this sign-in bound its invite (a person's first), so the request path tells the open tabs Members changed. */
+  | { principal: Principal; bound?: true }
   | { refused: 'unauthorized' }
   | { refused: 'forbidden'; reason: 'not_invited' | 'removed' | 'bad_origin' }
   | { refused: 'unavailable' }
@@ -158,7 +159,7 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
     }
     const signIn = { subject: sub, email: email.trim().toLowerCase(), requestId, nowMs }
     const found = await stores.members.resolvePerson(signIn)
-    if ('ok' in found) return { principal: { ...found.ok, expMs } }
+    if ('ok' in found) return { principal: { ...found.ok, expMs }, ...(found.bound ? { bound: true as const } : {}) }
     return refuse({ refused: 'forbidden', reason: found.refused }, found.refused, requestId)
   } catch (err) {
     console.error({ event: 'auth_store_failed', requestId, error: err instanceof Error ? err.name : 'unknown' })

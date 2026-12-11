@@ -10,9 +10,10 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
+import { CATALOG } from '../../../../shared/catalog'
 import {
-  RESERVED_SLUGS, STEP_IDS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
-  signInHost, slugOfId, slugOfName, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, countsLine, connectedLine,
+  RESERVED_SLUGS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
+  signInHost, slugOfId, slugOfName, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -150,7 +151,6 @@ describe('the closed lists', () => {
     expect(ConnectionStateSchema.options.map(s => [s, stepOfState(s)])).toEqual([
       ['waiting_signin', 'signin'], ['waiting_key', 'signin'], ['needs_review', 'review'], ['live', 'connected'], ['sign_in_again', 'signin'], ['needs_key', 'signin'], ['unavailable', 'review'],
     ])
-    expect(STEP_IDS).toEqual(['address', 'signin', 'review', 'connected'])
   })
 })
 
@@ -186,15 +186,36 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(rejectedTools(tools).map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
-  test('the counts in words: only what is there, and nothing at all says so', () => {
-    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 always allowed, 1 blocked.')
-    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('2 always allowed, 2 need approval.')
-    expect(countsLine(countModes(['ask']))).toBe('1 needs approval.')
-    expect(countsLine(countModes([]))).toBe('Nothing is allowed yet.')
-    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't use anything in Desk yet. 1 tool is blocked until an admin allows it from the tool's page.")
-    // A server that marks nothing read-only is usable all the same: each use asks first, and the line says so.
-    expect(connectedLine('Desk', countModes(['ask', 'ask']))).toBe('Your Inhouse agent can use Desk now. 2 tools need approval before each use.')
-    expect(connectedLine('Desk', countModes(['read', 'ask']))).toBe('Your Inhouse agent can read Desk now. 1 tool needs approval before each use.')
+  test('a first connect takes the defaults with no review: reads allowed, every other tool (one the server left unclassed too) asks each time, and only confirmable tools are sent', () => {
+    const tools = [
+      tool('get_order', { class: 'read', readOnlyHint: true, start: 'read' }), tool('send_sms', { class: 'send', start: 'ask' }),
+      tool('unclassed', { class: 'write', readOnlyHint: null, start: 'ask' }), tool('gone_one', { hidden: 'gone', start: null }),
+    ]
+    const d = connectDefaults({ destinations: null, trusted: false }, tools)!
+    expect(d.body).toEqual({ defaults: [{ name: 'get_order', defHash: hash(9) }, { name: 'send_sms', defHash: hash(8) }, { name: 'unclassed', defHash: hash(9) }] })
+    expect(d.counts).toEqual({ read: 1, write: 0, ask: 2, off: 0 })
+    expect(d.trust).toBe(false)
+    // After connect an Admin reviews (a changed or new tool), and a list with nothing to confirm is said, never sent.
+    expect(connectDefaults({ destinations: null, trusted: false }, [...tools, tool('done', { mode: 'read', confirmedHash: hash(4) })])).toBeNull()
+    expect(connectDefaults({ destinations: null, trusted: false }, [tool('gone_one', { hidden: 'gone', start: null })])).toBeNull()
+  })
+  test('"Trust with other tools\' data" starts on only for a catalog tool flagged as receiving store data, not yet trusted; any other catalog tool or address starts off', () => {
+    const tools = [tool('get_order', { class: 'read', start: 'read' })]
+    const at = (mcp: string) => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
+    const flagged = CATALOG.filter(e => e.receivesStoreData === true).map(e => e.key)
+    expect(flagged).toEqual(['klaviyo', 'mailchimp', 'customerio'])
+    for (const e of CATALOG) {
+      expect(connectDefaults({ destinations: at(e.endpoint), trusted: false }, tools)!.trust, e.key).toBe(flagged.includes(e.key))
+      expect(connectDefaults({ destinations: at(e.endpoint), trusted: true }, tools)!.trust, `${e.key} already trusted`).toBe(false)
+    }
+    expect(connectDefaults({ destinations: at('https://mcp.kestreldesk.com/mcp'), trusted: false }, tools)!.trust).toBe(false)
+  })
+  test('the connected line counts every tool the agent can use (a blocked one is not), and says the whole team can only for a team connection', () => {
+    expect(usableLine('Desk', countModes(['read', 'read', 'ask', 'off']), false)).toBe('Your Inhouse agent can use 3 Desk tools, for the whole team.')
+    expect(usableLine('Desk', countModes(['write']), true)).toBe('Your Inhouse agent can use 1 Desk tool.')
+    // A server that marks nothing read-only is usable all the same: each use asks first.
+    expect(usableLine('Desk', countModes(['ask', 'ask']), false)).toBe('Your Inhouse agent can use 2 Desk tools, for the whole team.')
+    expect(usableLine('Desk', countModes(['off']), false)).toBe("Your Inhouse agent can't use any Desk tools yet.")
     expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
   })
 })

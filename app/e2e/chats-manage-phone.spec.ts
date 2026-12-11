@@ -8,12 +8,12 @@ test('Phone: the chat row menu opens from the drawer and renames in place; Escap
   const side = page.getByRole('complementary', { name: 'Sidebar' })
   await page.getByRole('button', { name: 'Menu' }).click()
   const row = side.locator('[data-chat-row]').filter({ has: page.getByRole('button', { name: 'Why did refunds jump?', exact: true }) })
-  const trigger = row.getByRole('button', { name: 'Chat actions' })
+  const trigger = row.getByRole('button', { name: 'Task actions' })
   // No hover on a phone: the trigger is there from the start.
   await expect(trigger).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('phone-chat-row-menu-trigger.png') })
   await trigger.click()
-  const menu = page.getByRole('menu', { name: 'Chat actions' })
+  const menu = page.getByRole('menu', { name: 'Task actions' })
   await expect(menu).toBeVisible()
   const box = await menu.boundingBox()
   expect(box && box.x >= 0 && box.x + box.width <= 390, 'menu fits 390 px').toBe(true)
@@ -21,7 +21,7 @@ test('Phone: the chat row menu opens from the drawer and renames in place; Escap
 
   // Escape cancels a rename and leaves the drawer open.
   await menu.getByRole('menuitem', { name: 'Rename' }).click()
-  const field = side.getByRole('textbox', { name: 'Chat title' })
+  const field = side.getByRole('textbox', { name: 'Task title' })
   await expect(field).toBeFocused()
   await field.fill('Not this one')
   await page.keyboard.press('Escape')
@@ -44,7 +44,7 @@ test('Phone: the chat row menu opens from the drawer and renames in place; Escap
 
   // On a phone the top bar's title opens the chat's menu (no "···" there, so the title keeps its room), Export included.
   await page.getByRole('banner').getByRole('button', { name: 'Refunds after the price change' }).click()
-  const barMenu = page.getByRole('menu', { name: 'Chat actions' })
+  const barMenu = page.getByRole('menu', { name: 'Task actions' })
   const names = ['Rename', 'Pin', 'Copy link', 'Export', 'Delete']
   await expect(barMenu.getByRole('menuitem')).toHaveCount(names.length)
   for (const [i, n] of names.entries()) await expect(barMenu.getByRole('menuitem').nth(i)).toHaveAccessibleName(n)
@@ -56,12 +56,12 @@ test('Phone: the chat row menu opens from the drawer and renames in place; Escap
   await expect(barMenu).toHaveCount(0)
 
   // The title button says what it opens, and Escape in the top bar's rename field puts focus back on it.
-  const title = page.getByRole('banner').getByRole('button', { name: 'Chat actions, Refunds after the price change' })
+  const title = page.getByRole('banner').getByRole('button', { name: 'Task actions, Refunds after the price change' })
   const titleBox = await title.boundingBox()
   expect(titleBox && titleBox.height >= 44, 'title button is 44 px tall').toBe(true)
   await title.click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
-  const barField = page.getByRole('banner').getByRole('textbox', { name: 'Chat title' })
+  const barField = page.getByRole('banner').getByRole('textbox', { name: 'Task title' })
   await expect(barField).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(title).toBeFocused()

@@ -13,30 +13,33 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
-  Path:     Today or New chat -> ask a question -> the chat's top bar
-  Selector: `[data-topbar-title]`, the chat's row in Recent chats
-  Expected: a new chat's title is its first question whole, on one line (spaces and line breaks folded), so the top bar
-            shows all of it and cuts it with an ellipsis only where its room ends; only a question longer than 200
-            characters (the most a title may be, `ChatTitleSchema`) is cut, at a word break and never on a little word,
-            with "…"; the sidebar's row and the lists show the same title, each cut by its own width. That first question
-            is a placeholder: once the first answer is in, the chat takes a short topic title (2 to 6 words, no quotes or
-            trailing stop) in the top bar and the sidebar with no reload. In the demo it's the question itself when it's
+  Path:     Today or New task -> ask a question -> the chat's top bar
+  Selector: `[data-topbar-title]`, the chat's row in Recent tasks
+  Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
+            whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
+            is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
+            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. Once
+            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
+            trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
+            at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
             the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
             the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
-            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a later message
-            never names the chat again; a failed or unusable answer keeps the first question (logged:
-            `chat_title_failed`, `chat_title_unusable`)
+            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a failed or
+            unusable answer keeps the first question (logged: `chat_title_failed`, `chat_title_unusable`), and the
+            chat's second turn asks once more with the first question (an answer cut after `TITLE_GRACE_MS` included;
+            `turns.titled` marks a title asked and come); after that no message names the chat again
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
-            chat-title.test.ts (only a chat's first turn asks; a rename is never replaced; an unusable answer or an
+            chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
-            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows
-            whole on one line, then its short title), e2e/real/live-updates.spec.ts (the product's title replaces the
+            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
+            never the question, then its short title), src/state/started-chat.test.ts (a long question's chat is made with its cut and
+            shows the bar until its run ends), e2e/real/live-updates.spec.ts (the product's title replaces the
             placeholder in the open top bar and sidebar, no reload; `@remote`)
   Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
             before the short titles keep their first question; a chat whose first turn was stopped before it started
@@ -116,24 +119,55 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
-            every note before the answer folds into "N updates · M steps" ("1 update · M steps" for a single note, so
-            the answer card stands alone) (the count from the live steps, shown at once, and the opened list shows those
-            same steps even once the trace is read; a turn that showed no step live takes its row from the trace, so
-            Details stay reachable), which opens to each note with the steps it led to, then Details; a draft or action
+            every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
+            which says how long the turn worked ("Worked for 1m 28s"; every finished turn's row, from its runs' traces,
+            "Worked" until they are all read, or for good when one can't be, so live and a reload say the same; the opened list's foot says the mode) (the
+            row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
+            no step live takes its row from the trace, so Details stay reachable), which opens to each note with the
+            steps it led to, then Details; a draft or action
             card after the answer's words stays its own card (never inside the answer card) and keeps its element and
             state across the turn's end; the answer card's Sources cover every table of the turn; Copy, Reply and Report
             a wrong answer take the answer card's words, not the folded notes; on a new chat's first question the card
             slides into place (no room is added above the question); reduced motion skips the slide; the question bubble
             and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
             note joins the log once
-  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words; property: every
-            part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
+            "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
             handed to the reader right after its move), src/screens/chat/view.test.ts (`turnSteps`),
             src/state/chat-run.test.ts (the demo's table between notes), e2e/chat-bubbles.spec.ts (per-frame sampler:
             three bubbles live, card top constant, same nodes, each note added once, reduced motion; no room above a new
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
+
+Chat: answered questions and settled approvals fold into the steps (#1398)
+  Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
+            (the demo's question) -> an option
+  Selector: `[data-steps][data-folded]`, `[data-fold-card]`, `[data-fold-outcome]`, `[data-action-card]`,
+            `[data-question]`
+  Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
+            check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
+            where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
+            out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
+            said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
+            its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
+            "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
+            batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
+            draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
+            shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
+            and then pulled), as is a card open when last read on returning to a chat, until it is read again; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
+  Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
+            a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
+            keeps the card, an open card read again per thread mount),
+            src/screens/chat/ask-card.test.ts (a partly failed batch's words),
+            src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
+            hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
+            the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
+            composer or on Approvals folds into its turn's steps)
+  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
+            whose state is sent but some of whose items failed folds like any sent card
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image, or a table
@@ -299,9 +333,9 @@ Chat: side panel (desktop)
             file saved after this tab joined: telling live frames from the attach's replay needs the attach's last seq
             in the client, not done; a long job's continuation turns are the server's, so a page one of them saves never
             opens by itself (its card does); the outside-load note is read from the saved text in the browser, not
-            marked at save; a plain link with no `target` sends the frame itself to the address, which the app's
-            `frame-src` refuses (the frame shows the browser's refusal until the page is opened again), and no browser
-            test opens a new tab from a page yet (the demo page has no link); with `allow-popups` a page can open an
+            marked at save; the preview route adds a rule after the page's stamp (`HTML_PREVIEW_LINKS`, never stored) so a link
+            with no `target` opens in a new tab and an in-page `#` link stays (e2e/file-download.spec.ts); the demo's
+            page is a static file and has no link; with `allow-popups` a page can open an
             outside address in a new tab after a click, carrying what the page itself shows in the address (no cookie,
             storage or app data: the frame's origin stays opaque)
 
@@ -331,7 +365,7 @@ Chat: a deck's PDF preview in the side panel (desktop)
             only downloads
 
 Lists while read, after a failed read (U-03, U-04, U-05)
-  Path:     Today, Approvals, Skills, Routines, Activity, Library, All chats, the bell, a chat, a routine, the trace
+  Path:     Today, Approvals, Skills, Routines, Activity, Library, All tasks, the bell, a chat, a routine, the trace
             window
   Selector: `[data-list-loading]`, `role=alert` "Couldn't load …" with Retry, `[data-chat-loading]`,
             `[data-runs-loading]`
@@ -371,9 +405,10 @@ Chat: near and at the spending cap (S-45)
             money (it waits for the sibling at admission)
 
 Chat: empty chat tool status
-  Path:     New chat with no messages
+  Path:     New task with no messages
   Selector: copy and action under "What should we look into?"
-  Expected: if tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
+  Expected: "Connected to ..." names the tools the composer's menu lists (built-in, then connected by address). If
+            tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
             offers Manage tools. Connect tools is only for when no tools have been connected.
   Covered:  src/screens/Chats.test.ts
 
@@ -476,7 +511,8 @@ Chat: answer actions
             figure as `svg[role=img]` named `Diagram N` (numbered on down the whole chat, across turns and across a
             turn's notes and card: the second answer's first figure after one figure is Diagram 2) inside a
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
-            and only a wider one scrolls sideways), Show source and Copy, a quiet "Drawing diagram…" line while its
+            and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
+            figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
             fence is open or the frame draws, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
@@ -757,7 +793,7 @@ Chat: steps, sources and the answer's own cards
   Expected: a finished answer has a collapsed Chain of Thought steps line above its card ("Checked Shopify and ShipBob ·
             6 steps", or "3 steps" with no check when no connected tool was read; a step that saved or sent something is
             not "checked") that opens, in place, nested `Trace` rows with tool logos or kind icons and durations, ending
-            with Details and `[data-steps-meta]` (mode and duration only, no timestamp), the list growing from zero and
+            with Details and `[data-steps-meta]` (the mode only, such as "Smart"; the duration is on the row), the list growing from zero and
             never drawn at full height before its opening animation starts; while streaming, `[data-thinking]` is one
             `Trace` row under the newest item with `AgentMark` and the newest step's words, shimmering (U-02); the card
             ends with one quiet Sources pill ("{N} sources", chevron) that opens a list of internal tool records (no
@@ -767,7 +803,7 @@ Chat: steps, sources and the answer's own cards
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
             one-tap approve; both open the review window), and once approved the card shows the approved line with Undo
             while it can be undone (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
-            Today and blank New chat (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
+            Today and blank New task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
             from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
@@ -799,7 +835,8 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             holds while the answer streams and shows Jump to latest, which goes to the end (pressed from the keyboard,
             focus moves to the composer as the button goes); any move the reader makes (a wheel, touch, a scroll key
             with the focus in the thread or on the page, a press in the scrollbar, a drag or a script moving the view
-            off the pinned question) lets go of the question, so the answer's growth never takes the view back to it,
+            off the pinned question, or up off the very end at rest, as an overlay scrollbar's drag does, which ends
+            following) lets go of the question, so the answer's growth never takes the view back to it,
             and the room held under the question goes as far as the view leaves it or the answer fills it (the view
             doesn't move, and none is left once the thread fills the view, so the end of the thread is the answer's
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
@@ -885,9 +922,10 @@ Chat: time markers
   Selector: `[data-thread-marker="time"]` (a Marker separator inside the row it heads)
   Expected: a centred line with the time ("Today 8:03 AM", "Yesterday 8:03 AM", "Mon, Nov 16, 8:03 AM", "Nov 2, 8:03
             AM", through `fmtMarkerTime`) before the first message with a time, before any block that starts an hour or
-            more after the last time, and at a day change; the person's message time comes from the `turn.queued` frame
-            (live), `at` on the stored message (history) or the chat's time (sample chats); answers' work rows show no
-            time of their own
+            more after the last time, and at a day change; a turn the server wrote takes its marker above the note it
+            opens with ("Your Inhouse agent carried on with this task by itself."), not under it; the person's message
+            time comes from the `turn.queued` frame (live), `at` on the stored message (history) or the chat's time
+            (sample chats); answers' work rows show no time of their own
   Covered:  src/screens/chat/markers.test.ts (rules and properties: only before a block, never twice in a row, a day
             change always marks), src/screens/chat/view.test.ts (the question's time), e2e/conversation.spec.ts (one
             marker heads a new chat, none for a question a minute later), e2e/memory.spec.ts (the marker reads the
@@ -980,13 +1018,17 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
-            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer;
+            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
+            where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
+            chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
+            a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
+            src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
             100 and 101 answered by the spec; axe in light and dark, desktop and phone), e2e/api/jobs.spec.ts (sandbox
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
@@ -1116,7 +1158,7 @@ Chat: a follow-up reuses the chat's session process
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
 
 Chat: a new chat's session starts before its first message
-  Path:     New chat (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+  Path:     New task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,

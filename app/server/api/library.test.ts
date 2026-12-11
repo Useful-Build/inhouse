@@ -24,7 +24,7 @@ import { libraryStore } from '../files/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
+import { HTML_PREVIEW_LINKS, HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
@@ -370,17 +370,17 @@ describe('the chat-title rule (test 5, OC 2)', () => {
     const chat = await newChat(A, 'Refunds for Ann only')
     const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')
     const find = async (p: Principal) => (await listAll(p)).find(f => f.id === x)!
-    expect(await find(personPrincipal(A, 'member'))).toMatchObject({ from: 'Chat: Refunds for Ann only', link: { to: 'chat', id: chat }, by: 'Inhouse agent', madeByAgent: true, place: 'chats' })
+    expect(await find(personPrincipal(A, 'member'))).toMatchObject({ from: 'Task: Refunds for Ann only', link: { to: 'chat', id: chat }, by: 'Inhouse agent', madeByAgent: true, place: 'chats' })
     for (const p of [personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const f = await find(p)
-      expect(f.from).toBe('From a chat by Ann Lee')
+      expect(f.from).toBe('From a task by Ann Lee')
       expect(f.link).toBeUndefined()
       expect(JSON.stringify(f)).not.toContain('Refunds for Ann only')
     }
     // The chat deleted: the output stays, and the owner has no link to open.
     await db.prepare('UPDATE chats SET deleted_at_ms = 9 WHERE id = ?').bind(chat).run()
     const own = await find(personPrincipal(A, 'member'))
-    expect(own.from).toBe('Chat: Refunds for Ann only')
+    expect(own.from).toBe('Task: Refunds for Ann only')
     expect(own.link).toBeUndefined()
     expect((await download(personPrincipal(C, 'member'), x)).status).toBe(200)
   })
@@ -617,7 +617,7 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
       expect(Object.fromEntries(res.headers)).toEqual({
         'content-type': 'text/html; charset=utf-8',
-        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),
+        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}${HTML_PREVIEW_LINKS}`).length + PAGE.length - '<!DOCTYPE html>'.length),
         'x-content-type-options': 'nosniff',
         'content-security-policy': csp,
         'cache-control': 'private, no-store',
@@ -631,6 +631,13 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       expect(out.headers.get('content-disposition')).toBeNull()
       expect(await out.text()).toContain(HTML_STAMP)
     }
+  })
+
+  it('the HTML preview adds the new-tab rule for links right after the stamp, and the download never has it', async () => {
+    const file = (await (await upload(personPrincipal(A, 'member'), 'links.html', enc.encode(PAGE))).json()) as LibraryFile
+    const shown = await (await preview(personPrincipal(A, 'member'), file.id)).text()
+    expect(shown).toBe(`<!DOCTYPE html>${HTML_STAMP}${HTML_PREVIEW_LINKS}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
+    expect(await (await download(personPrincipal(A, 'member'), file.id)).text()).not.toContain(HTML_PREVIEW_LINKS)
   })
 
   it('the SVG preview: image/svg+xml with a script-free sandboxing CSP', async () => {

@@ -86,8 +86,8 @@ describe('route 43, GET /api/memory (failure 1)', () => {
   it('a line carries its key, rev, scope and where it came from', async () => {
     const r = await send(person(A, 'member'), 'GET', '/api/memory')
     expect(r.body).toEqual({
-      team: [{ group: 'Shared with the team', lines: [{ key: F.team, text: 'We restock on Fridays', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand' }] }],
-      personal: [{ key: F.aOwn, text: 'Ada likes tables sorted by date', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'person' }],
+      team: [{ group: 'Shared with the team', lines: [{ key: F.team, text: 'We restock on Fridays', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand' }] }],
+      personal: [{ key: F.aOwn, text: 'Ada likes tables sorted by date', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'person' }],
     })
   })
 })

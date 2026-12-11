@@ -1,19 +1,16 @@
-// The two quiet controls around an answer: the Chain of Thought steps line above its card ("Checked Shopify and ShipBob · 3 steps")
+// The two quiet controls around an answer: the Chain of Thought steps line above its card ("Worked for 1m 28s")
 // and the Sources row at the foot of the card, built on Trace primitives from src/ui/agent. What each opens to loads on
 // demand (StepsLists.tsx): at idle once the shell has painted (App.tsx), and on a header's hover or focus; a header opens
 // only once it's here, so its list never shows empty and the header never changes size.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { MessagePart, Trace as TraceData } from '../../agent/types'
-import { fmtDuration } from '../../lib/format'
-import { display } from '../../state/display'
-import { listNames } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
-import { Icon, LogoCount, LogoTile } from '../../ui'
+import { LogoCount, LogoTile } from '../../ui'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { sourcesOf, stepRows, stepsShown, toolNames } from './step-data'
-import { foldLabel, type AgentMsg } from './bubbles'
+import { sourcesOf, stepsShown } from './step-data'
+import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import type { TurnStep } from './view'
 
@@ -32,45 +29,38 @@ function useListOpen(onToggle: (() => void) | undefined) {
 }
 
 /**
- * The finished steps, collapsed above the answer's card as Chain of Thought. Opening it lists each step with its tool
- * logo or kind icon and duration; at its foot, Details (opens the trace window), the mode that answered and total duration.
+ * The finished steps, collapsed above the answer's card as Chain of Thought: "Worked for 1m 28s", how long the turn's runs
+ * took (`workedMs`, from their traces, so a reload says the same; "Worked" until they are read). Opening it lists each step
+ * with its tool logo or kind icon and duration; at its foot, Details (opens the trace window) and the mode that answered.
  *
- * U-02: the row shows the moment the turn ends, its words from the steps the view saw live (`live`, never waiting for the
- * trace, so it never pops in later and moves the answer). A turn from history counts its trace once that is read. With notes
- * folded (`notes`, option B) it says "4 updates · 9 steps" and opens to each note with the steps that followed it.
+ * The row shows the moment the turn ends, its steps from the ones the view saw live (`live`, never waiting for the
+ * trace, so it never pops in later and moves the answer). A turn from history lists its trace's steps once that is read. With
+ * notes folded (`notes`, option B) it opens to each note with the steps that followed it; a question answered or an approval
+ * settled in the turn (`cards`) is a step of its own there, with how it ended.
  */
-export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }: {
-  trace: TraceData | null | undefined; traceId: string; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; model?: string; onToggle?: () => void
+export function StepsLine({ trace, traceId, live, notes = [], cards = [], workedMs, model, onToggle }: {
+  trace: TraceData | null | undefined; traceId: string; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
+  workedMs: number | null | undefined; model?: string; onToggle?: () => void
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const [open, setOpen] = useListOpen(onToggle)
-  const rows = trace ? stepRows(ctx.data, trace) : null
-  // The steps listed, live ones while the view has any (the trace adds only its meta): a turn with none and no notes has no line.
+  // The steps listed, live ones while the view has any (the trace adds only its meta): a turn with none, no notes and no
+  // settled card has no line.
   const { n, tree } = stepsShown(ctx.data, trace, live)
-  if (n === 0 && notes.length === 0) return null
-  const names = rows ? toolNames(ctx.data, rows) : []
-  const count = `${n} ${n === 1 ? 'step' : 'steps'}`
-  const meta = trace ? [model, fmtDuration(trace.durationMs, display())].filter(Boolean).join(' · ') : ''
+  if (n === 0 && notes.length === 0 && cards.length === 0) return null
   const Lists = listsChunk.get()
-  const folded = notes.length > 0
+  const folded = notes.length > 0 || cards.length > 0
 
   return (
     // The list spans the column (its rows' durations line up at the right); the trigger stays its own width.
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger onPointerEnter={preload} onFocus={preload}
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-        {folded
-          ? <><Icon name="check" size={16} className="flex-none" /><span data-steps-label className="ellipsis min-w-0 tabular-nums">{foldLabel(notes.length, n)}</span></>
-          : <>
-              {/* The check and "Checked" only when the run read from a tool; the count never gets cut, the tool names do. */}
-              {names.length > 0 && <Icon name="check" size={16} className="flex-none" />}
-              {names.length > 0 && <span className="ellipsis min-w-0">Checked {listNames(names)}</span>}
-              <span className="flex-none whitespace-pre tabular-nums">{names.length > 0 ? ` · ${count}` : count}</span>
-            </>}
+        <span data-steps-label className="ellipsis min-w-0 tabular-nums">{workedLabel(workedMs)}</span>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="max-w-answer-measure pr-0">
-        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} traceId={traceId} meta={meta} />}
+        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} traceId={traceId} meta={model ?? ''} />}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )
