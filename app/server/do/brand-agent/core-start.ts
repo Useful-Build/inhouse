@@ -21,7 +21,7 @@ import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
-import { AgentCoreState } from './core-state.ts'
+import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { once, type Read, type StartPrompt } from './start-read.ts'
@@ -251,9 +251,6 @@ export class AgentCoreStart extends AgentCoreState {
 
   // ---------- start (4.4) ----------
 
-  /** Testing seam: runs before each awaited step of a start (a barrier, or a reset injected there). */
-  beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
-
   /** Whether the start's reads run side by side (`START_PARALLEL`); a test sets it to compare with the reads in a row. */
   startParallel: boolean = SPEED_SWITCHES.START_PARALLEL
   /** One check per model call (`ADMIT_ONE_CALL`): the model check settles the turn's models and web search, before the mint. */
@@ -305,15 +302,26 @@ export class AgentCoreStart extends AgentCoreState {
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)),
     }
+    // The start hold. Side by side, it is asked for as soon as the files and model checks pass (the same answers judged
+    // below), so it runs beside the prompt build and is part of the join; a check that fails still ends the turn before
+    // any hold. In a row it is asked for where it is judged. Either way it is judged after the prompt.
+    let holding: Promise<ReserveAnswer | null> | undefined
     if (this.startParallel) {
+      const holdOnceChecked = async () => {
+        const [files, model] = await Promise.all([atts.length > 0 ? reads.files() : null, reads.model()])
+        const now = this.current(turnId, gen, 'starting')
+        if (now && (files === null || files.ok && !('missing' in files.value)) && model.ok && model.value[0][0]) await (holding = this.askHold(now, gen, reads.facts))
+      }
       // The actions read only counts when the prompt has no word on acting, which a fixed prompt never has; a built one
       // gives it (connected.ts), so the read starts below only if a builder left it out.
       const joinedAt = this.d.now()
       await Promise.all([
         atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(),
-        typeof builder === 'string' ? reads.actions() : null, reads.skills(),
+        typeof builder === 'string' ? reads.actions() : null, reads.skills(), holdOnceChecked(),
       ])
-      this.timings.joined(turnId, ['files', 'model_check', 'prompt', 'facts', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : [])], this.d.now() - joinedAt)
+      this.timings.joined(turnId, [
+        'files', 'model_check', 'prompt', 'facts', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : []), ...(holding === undefined ? [] : ['reserve' as const]),
+      ], this.d.now() - joinedAt)
     }
 
     // The attachments are checked again when a queued turn starts (4.9).
@@ -385,35 +393,15 @@ export class AgentCoreStart extends AgentCoreState {
       if (on.ok) actions = on.value
       else console.error({ event: 'turn_actions_unreadable', turnId, error: safeError(on.error) })
     }
-    // The fence once more after the reads: a stop, a pause or a reset during any of them ends the start here.
+    // The fence once more after the reads: a stop, a pause or a reset during any of them ends the start here (a hold
+    // asked for already gives itself back: `askHold`).
     t = this.current(turnId, gen, 'starting')
     if (!t) return
-
-    // The start hold (section 9). `reserved = 1` before the await: a cancel during it gives the hold back.
-    this.sql.exec('UPDATE turns SET reserved = MAX(reserved, 1) WHERE turn_id = ?', turnId)
-    await this.beforeStep?.('reserve', turnId)
-    const reserve = {
-      turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, model: t.model, nowMs: this.d.now(),
-      ...(t.job_id === null ? {} : { jobId: t.job_id }),
-    }
     // The start hold's amount, or the ledger's refusal (a cap or a budget: the ledger doing its job, not an error).
-    const reserveSince = this.d.now()
-    const r = await withSpan('usage.reserve', { 'inhouse.turn_id': turnId }, async span => {
-      const a = await this.d.ports.usage.reserve(reserve)
-      if ('refused' in a) markOutcome(span, a.refused, false)
-      else span.setAttribute('inhouse.reserved_micro', a.reservedMicro)
-      return a
-    })
-    this.timed(turnId, 'reserve', reserveSince)
+    const r = await (holding ?? this.askHold(t, gen, reads.facts))
+    if (r === null) return
     t = this.current(turnId, gen, 'starting')
-    if (!t) {
-      // Fenced while the reservation was in flight: it may have landed after the hold was given back, so give it back
-      // again once the turn has ended (a turn back in the queue keeps it: the next attempt's reserve finds the same one).
-      const now_ = this.turn(turnId)
-      if (now_ && (now_.state === 'ended' || now_.state === 'cancelled')) this.queueSettle(turnId, true)
-      else if (now_ && now_.state === 'ending') this.sql.exec('UPDATE turns SET settled = 0 WHERE turn_id = ?', turnId)
-      return
-    }
+    if (!t) return
     if ('refused' in r) {
       if (r.refused === 'cap_reached') {
         this.emit(t.run_id, null, { type: 'notice', code: 'cap_reached' })
