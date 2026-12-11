@@ -31,6 +31,10 @@
 // Raised to 304 on 2026-12-11 (Wasim's standing OK for the Smooth UI milestone): its PRs start at 301.3 to 301.6 KB
 // (the saved session's member check and sign-out cleanup alone measure 301.6), and the open path still has to start the
 // chat read at boot and keep a view memory. The final fleet PR tightens it to the measured size plus 1 KB.
+// Raised to 306 on 2026-12-11 (Wasim's standing OK for the Smooth UI milestone): F measures 304.0 KB in CI, and the
+// session fix after it, the fleet review's fixes, the milestone review's must-fix and G each add a little. It is the real
+// UX code of the Smooth UI items loading with Today. The fleet's final PR tightens it to the measured size plus 1 KB
+// before it merges to main.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -39,7 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 304)
+const budgetKb = Number(process.env.BUDGET_KB ?? 306)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

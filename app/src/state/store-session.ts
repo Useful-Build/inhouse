@@ -250,6 +250,7 @@ export function afterChatsRead(then: (listed: Set<string>) => void): void {
   let done = false
   const check = () => {
     const res = agent.read().resources
+    // A failed `/api/me` never reaches 'ready': recovery waits for the next load, never runs for an unknown account.
     if (done || res.chat.status === 'loading' || res.meta.status !== 'ready') return
     done = true
     off()

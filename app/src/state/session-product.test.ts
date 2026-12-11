@@ -290,6 +290,19 @@ describe('the saved session is the signed-in member\'s', () => {
     expect(storage.has(KEY), 'pagehide saved it again').toBe(false)
   })
 
+  test('Sign out leaves its signed-out time before the session goes, so another tab\'s save never lands between them', async () => {
+    const page = await load()
+    page.store.useUi.setState({ todayDraft: 'saved' })
+    page.leave()
+    const order: string[] = []
+    const set = localStorage.setItem.bind(localStorage), remove = localStorage.removeItem.bind(localStorage)
+    vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => { order.push(`set ${k}`); set(k, v) })
+    vi.spyOn(localStorage, 'removeItem').mockImplementation(k => { order.push(`remove ${k}`); remove(k) })
+    const { endSession } = await import('./store-session')
+    endSession()
+    expect(order.filter(x => x === 'set inhouse.ui.signedOut' || x === `remove ${KEY}`)).toEqual(['set inhouse.ui.signedOut', `remove ${KEY}`])
+  })
+
   test('a Sign out in another tab is not undone by this tab\'s next save; a page loaded after it saves again', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
     const page = await load()
