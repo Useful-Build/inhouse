@@ -7,7 +7,7 @@ import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, InhouseMark } from '../ui'
-import { DemoButton } from './DevSwitcher'
+import { DemoButton } from './DemoButton'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
 
