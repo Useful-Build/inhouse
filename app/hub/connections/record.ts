@@ -18,8 +18,8 @@
 //   it, stamped by the one put (`withRevs`): `sharedRev` for trust, pause and the settings, and each tool's `rev` for its
 //   own mode and confirm. A write pinned to an older `policyRev` still goes when neither moved since (`pinHolds`), so a
 //   change to one tool never refuses another tool's held write. Absent (a record stored before them): the change is
-//   taken to be at `policyRev` now, which refuses every older pin, as before. A hub from before them refuses a record
-//   that has them (the strict schema), so the connection is unavailable there until it rolls forward (fails closed).
+//   taken to be at `policyRev` now, which refuses every older pin, as before. A hub from before them still reads such a
+//   record (pins compare `policyRev` exactly) but refuses to write it (the strict schema) until it rolls forward.
 // - A changed binding is new sign-in details for the same server (signin/core-connections.ts `#rebind`): it drops every
 //   credential (a key, a sign-in's tokens, a client) and keeps the confirms. Another server is never a changed binding
 //   (`transition` refuses it): it is a new connection, which starts empty.
