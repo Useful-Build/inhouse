@@ -124,11 +124,13 @@ function remainderStmts(p: {
        WHERE action_id = ? AND n > ? AND state = 'pending' AND EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND stamp = ?)`,
       p.newId, p.upTo, p.from.id, p.nowMs, p.from.id, p.upTo, p.newId, p.stamp,
     ),
+    // The new card's request line, with no guardrail when its batch ran under a grant (as a stopped batch's, send.ts).
     stmt(
       `INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)
-       SELECT ?, ?, 'action.requested', 'action', a.id, json_object('actionId', a.id, 'operation', a.operation, 'verdict', 'exact',
-         'guardrail', a.guardrail, 'origin', a.origin, 'records', a.records, 'units', a.units), ?
-       FROM outbox_actions a WHERE a.id = ? AND a.stamp = ? AND a.guardrail IS NOT NULL`,
+       SELECT ?, ?, 'action.requested', 'action', a.id,
+         json_remove(json_object('actionId', a.id, 'operation', a.operation, 'verdict', 'exact', 'guardrail', a.guardrail, 'origin', a.origin,
+           'records', a.records, 'units', a.units), CASE WHEN a.guardrail IS NULL THEN '$.guardrail' ELSE '$.none' END), ?
+       FROM outbox_actions a WHERE a.id = ? AND a.stamp = ?`,
       p.nowMs, p.actorId, p.requestId, p.newId, p.stamp,
     ),
   ]
