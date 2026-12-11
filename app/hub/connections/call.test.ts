@@ -452,6 +452,15 @@ describe('each check of the call is pinned (#732)', () => {
     expect(sent).toEqual([])
   })
 
+  for (const cls of ['refresh_token', 'client_secret', 'code', 'revocation'] as const) {
+    it(`a credential of class ${cls} (past the hook's type) is refused at the start, before any request: it may not go to the mcp address`, async () => {
+      await prepare(KEYED, 'key')
+      w.hooks.credentialFor = async () => ({ ok: true, value: { credential: { header: 'X-Api-Key', value: MODERN_KEY }, cls: cls as 'key' } })
+      expect(await w.core(ID).connectionCall(ID, LIST)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: destination_class' }, sent: 'no' })
+      expect(fx.log.entries).toEqual([])
+    })
+  }
+
   it('beforeCall is asked at the last check: a refusal that turns on during the address check\'s await stops the hop', async () => {
     await prepare()
     let refuse = false
