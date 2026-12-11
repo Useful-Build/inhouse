@@ -7,10 +7,18 @@
 
 export const HOME_REGION = 'enam'
 
+/** The location hints an object may be made under: the home region, and the far ones the hub's `place` test op uses. */
+export const REGIONS = ['wnam', HOME_REGION, 'weur', 'eeur', 'apac', 'oc'] as const
+export type Region = (typeof REGIONS)[number]
+
 /** The one shape `homeObject` needs of a Durable Object namespace (structural, so the browser build can typecheck it). */
 interface Namespace<Stub> {
-  getByName(name: string, options: { locationHint: typeof HOME_REGION }): Stub
+  getByName(name: string, options: { locationHint: Region }): Stub
 }
 
-/** The named object's stub, created in the brand's home region if this is its first reach. */
-export const homeObject = <Stub>(namespace: Namespace<Stub>, name: string): Stub => namespace.getByName(name, { locationHint: HOME_REGION })
+/**
+ * The named object's stub, created in the brand's home region if this is its first reach. Only the hub's test-control
+ * `place` op passes another `region`, to make a connection's object far away on purpose.
+ */
+export const homeObject = <Stub>(namespace: Namespace<Stub>, name: string, region: Region = HOME_REGION): Stub =>
+  namespace.getByName(name, { locationHint: region })
