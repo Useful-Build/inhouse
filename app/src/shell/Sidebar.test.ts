@@ -178,6 +178,6 @@ describe('the Pinned group while the chat list is read', () => {
     await act(async () => { await agent.pause() })
     const pins = host.querySelectorAll('[aria-labelledby="side-pinned"] [data-chat-row]').length
     expect(host.querySelectorAll('[data-chat-skeleton]')).toHaveLength(0)
-    expect(JSON.parse(store.get(PINNED_HINT_KEY) ?? 'null')?.count ?? 0).toBe(pins)
+    expect(JSON.parse(store.get(PINNED_HINT_KEY) ?? 'null')?.count).toBe(pins)
   })
 })
