@@ -14,6 +14,8 @@ export type TestUsersOpts = {
   onAllocate?: (sessionKey: string, dir: string) => Promise<void> | void
   /** Runs inside release. */
   onRelease?: (sessionKey: string, user: SessionUser) => Promise<void> | void
+  /** Runs inside wipeShared (a kept turn's end), before it is counted; a throw is its failure. */
+  onWipeShared?: (sessionKey: string, user: SessionUser) => Promise<void> | void
   /** The uid a session key gets (default: its own, from 20000 up, as production gives each session its own user). */
   uidFor?: (sessionKey: string) => number
   /** The gid a session key gets (default: yours). */
@@ -25,6 +27,8 @@ export type TestUsers = SessionUsers & {
   uids: Map<string, number>
   allocated: string[]
   released: string[]
+  /** Each kept turn's wipe of the shared temp folders, by session key, in order. */
+  wipedShared: string[]
   /** The brand skills each run was given, by session key, in order. */
   brandSkills: Map<string, (readonly BrandSkillFile[])[]>
 }
@@ -36,6 +40,7 @@ export function testSessionUsers(opts: TestUsersOpts = {}): TestUsers {
   const uids = new Map<string, number>()
   const allocated: string[] = []
   const released: string[] = []
+  const wipedShared: string[] = []
   const brandSkills = new Map<string, (readonly BrandSkillFile[])[]>()
   return {
     kind: 'test',
@@ -44,7 +49,12 @@ export function testSessionUsers(opts: TestUsersOpts = {}): TestUsers {
     uids,
     allocated,
     released,
+    wipedShared,
     brandSkills,
+    async wipeShared(sessionKey, user) {
+      await opts.onWipeShared?.(sessionKey, user)
+      wipedShared.push(sessionKey)
+    },
     async writeBrandSkills(sessionKey, _user, skills) {
       brandSkills.set(sessionKey, [...(brandSkills.get(sessionKey) ?? []), skills])
     },

@@ -474,6 +474,29 @@ describe('the wipe', () => {
     expect(err?.message).toBe(`home:Error; tmp:Error; ${SHARED_WRITABLE[0]}:Error`)
   })
 
+  // Ways it could fail, written first: a kept process's wipe between turns empties its own home or temp folder (its
+  // live CLI's state and the sandbox's sockets), or misses a shared place or its SysV objects, or swallows a leftover.
+  it("wipeShared (a live process's): every shared folder and the SysV wipe, never the uid's own folders; every failure thrown", async () => {
+    const k = sysvKernel([{ kind: 'shm', id: 7, uid: user.uid, cuid: user.uid }])
+    const calls: string[][] = []
+    const looked: string[] = []
+    const h = createSessionHost({
+      workRoot: root,
+      poolUids: new Set(),
+      procDir: join(dir, 'proc'),
+      runAsUser: async (u, cmd, args) => (calls.push([cmd, ...args]), k.run(u, cmd, args)),
+      runAsRoot: async (_cmd, args) => (looked.push(args[0]!), { code: 0, stdout: looked.length === 1 ? `${args[0]}/stuck\n` : '' }),
+    })
+    const err = await h.wipeShared(user).then(() => null, (e: Error) => e)
+    const own = userPaths(user.user)
+    expect(looked).toEqual(SHARED_WRITABLE)
+    for (const d of SHARED_WRITABLE) expect(calls.some((c) => c[0] === 'find' && c[1] === d && c.includes('-delete') && c.includes(String(user.uid))), d).toBe(true)
+    expect(calls.filter((c) => c.some((a) => a.startsWith(own.home) || a.startsWith(own.tmp)))).toEqual([])
+    expect(k.left.size).toBe(0)
+    expect(err?.message).toBe(`${SHARED_WRITABLE[0]}:Error`)
+    await expect(h.wipeShared(user)).resolves.toBeUndefined()
+  })
+
   it("a row that only names the uid as owner never fails its wipe; a row it created does, whoever owns it now (the kernel's own text)", async () => {
     // 30002 made segment 7, named 30001 its owner (IPC_SET) and stays attached. Either uid's removal only marks it
     // (perms 1600, key 0): it lives until 30002 detaches.

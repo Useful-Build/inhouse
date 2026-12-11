@@ -910,6 +910,32 @@ describe('the run lifecycle', () => {
     expect(egress.files.get('outputs/answer.txt')?.contentType).toBe('text/plain')
   })
 
+  // Ways it could fail, written first: a fresh process on a warm container's folder for the chat (what its last run
+  // there left) still finds a file the person deleted from the chat since, or one that was never saved.
+  it('files: a fresh process\'s first turn sees only the chat\'s files in a folder an earlier run left', async () => {
+    const egress = fakeEgress()
+    egress.files.set('inputs/brief.txt', { body: new TextEncoder().encode('brief') })
+    const cwd = mkdtempSync(join(tmpdir(), 'runner-parked-'))
+    for (const [rel, text] of [['inputs/brief.txt', 'brief'], ['inputs/deleted.txt', 'gone'], ['outputs/old/deleted.txt', 'gone'], ['scratch.txt', 'S']]) {
+      mkdirSync(join(cwd, rel, '..'), { recursive: true })
+      writeFileSync(join(cwd, rel), text)
+    }
+    const seen: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      seen.push(readdirSync(join(options.cwd!, 'inputs')), readdirSync(join(options.cwd!, 'outputs', 'old')), existsSync(join(options.cwd!, 'scratch.txt')))
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress, cwd })
+    try {
+      h.deliver({ type: 'run', config: config() })
+      await h.done
+      expect(seen).toEqual([['brief.txt'], [], true])
+      expect(h.logs).toContainEqual({ type: 'files_swept', removed: 2 })
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+
   // Ways it could fail, written first: a deck is previewed for a Worker that didn't say it takes previews (the root says
   // so with the run, from v8), or not previewed for one that did.
   it.each([

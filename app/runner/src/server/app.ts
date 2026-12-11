@@ -31,7 +31,7 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
-import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
+import { createKeptTable, wipeForKeep, type KeptProcess, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
 import { createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
@@ -647,10 +647,11 @@ export function createRoot(deps: RootDeps): Root {
     if (how === 'idle') {
       live.idle = true
       // A clean turn on a process that may be kept: its audit entries are stored (its `finished` waited for them) and
-      // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
-      await live.auditSender?.flush()
+      // what its uid left in the shared temp folders is wiped (`wipeForKeep`), both while a call still ends it; then its
+      // token goes, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
+      const [, wiped] = await Promise.all([live.auditSender?.flush(), wipeForKeep(deps.users, config.chatId, user, live.runId, deps.log)])
       live.token = null
-      if (park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
+      if (wiped && park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
       handle.kill()
       await handle.exited
     }

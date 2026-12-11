@@ -36,7 +36,9 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
    Anything its query says after the next run came and before that run's message went in fails the run. Each turn has its own run token, swapped in by the root for
    the process's user, as today.
 4. **Each turn is still a turn.** The file restore (and on a later turn, first, the regular files in `inputs/` and
-   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (below), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
+   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused; amended 2026-12-11: on every
+   turn's restore, a fresh process's first too, as a warm container's folder for the chat holds what its last run there
+   left), the tool servers' check (below), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
    files count, the turn's tool calls, the deadline) all run per turn. The store checkpoint checks and reports only the
    turn's own entries, and with the delta check its base moves to the last part the turn before saw. The SDK resets
    `maxTurns` per message, and reports each result's `usage` and `num_turns` for that message alone, so both stay per
@@ -82,7 +84,10 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 - State in the process (the CLI's memory of the turn) lives on between messages of the same chat and person (Y5). The
   chat's history and files already did. So does the shell's folder: a `cd` on one turn holds on the next, where a fresh
   process starts in the work folder (checked on the real CLI). Scratch files outside `inputs/` and `outputs/` also stay
-  until the process ends.
+  until the process ends, in the work folder and the user's own home and temp folder (the live CLI's state and the
+  sandbox's sockets are there; no other session can read them). Amended 2026-12-11: what the user left where another
+  user can reach it (its files in the shared temp folders, its SysV objects) goes at each kept turn's end, before the
+  turn's `released`; a wipe that fails ends the process, and its release wipes the user whole.
 - A kept process holds its user and about 190 to 260 MB until it is taken or ended. The cap of 8 bounds that per
   container.
 - A kept process is ended by a group kill, never a graceful input end: with no token, the CLI's closing appends
