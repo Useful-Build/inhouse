@@ -30,6 +30,8 @@ The test map (where each kind runs; decision 0028). Catch each bug at the lowest
 | C. Browser and API | Demo app projects (`desktop`, `phone-smoke`, `visual-desktop`, `a11y`, `product`; the phone projects are frozen, set `PHONE=1` to run them) and the test build (`api`, `real-desktop`, `smoke`, the contract suite on the real client) | CI |
 | D. Real world | Sandbox deploy, deploy smoke, hourly monitor, nightly live checks, evals (fake target free; paid needs Wasim's OK on the cap) | Cloud |
 
+**Bundle budget:** it guards against creep and libraries sneaking in, not single bytes. Set it at the measured size plus 1 to 2 KB. A feature that needs a little more raises it with a one-line reason in `check-bundle.mjs`, with no trimming rounds under 1 KB. Investigate only jumps of 5 KB or more, which usually mean a new library came in with the first load.
+
 ## 3. Booting and driving Inhouse
 
 The build, preview and Playwright commands below run in CI and on cloud runners (`AGENTS.md` §4). Run all commands in `app/`. Override `E2E_PORT` (default 5193), `E2E_PRODUCT_PORT` (5194), or `E2E_TEST_BUILD_PORT` (8787) in parallel worktrees so ports never clash. Note that `vite build --mode product*` skips `tsc`, so always run `npm run typecheck` too. Never run a demo build and a product build (or a preview) concurrently in the same checkout.
