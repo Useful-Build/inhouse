@@ -54,13 +54,15 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 let root: ReturnType<typeof createRoot>
-let host: HTMLDivElement
+let host: HTMLElement
 beforeEach(() => {
   store.clear()
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   demo!.reset()
-  host = document.createElement('div')
+  // The page's main region, as the shell has it: the chat-open speed mark's watcher (settle-watch.ts) watches it.
+  host = document.createElement('main')
+  host.id = 'main'
   document.body.append(host)
   root = createRoot(host)
 })
