@@ -213,7 +213,8 @@ describe('an append whose token is revoked while its body is read', () => {
       const chatId = `recheck-${Date.now()}`
       const sessionId = '00000000-0000-4000-8000-0000000000c1'
       const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
-      const h = await harness({ bucket, rpc: new FakeEgressRpc(tokens, () => now) })
+      const rpc = new FakeEgressRpc(tokens, () => now)
+      const h = await harness({ bucket, rpc })
       const body = new TextEncoder().encode(JSON.stringify({ key: { projectKey: 'p', sessionId }, entries: [{ type: 'user', uuid: 'late' }], part: '000000000000001-000001' }))
       const half = Math.floor(body.length / 2)
       let push!: ReadableStreamDefaultController<Uint8Array>
@@ -221,13 +222,13 @@ describe('an append whose token is revoked while its body is read', () => {
       push.enqueue(body.slice(0, half))
       const answer = handleEgress(new Request('http://egress.internal/store/append', { method: 'POST', headers: { [RUN_TOKEN_HEADER]: token }, body: stream }), h.deps, NO_CAPTURE)
       // The token was good when the request came in; the requeue revokes it before the rest of the body arrives.
-      await until(() => h.rpc.callsOf('checkRunToken').length === 1, 'the first token check')
+      await until(() => rpc.callsOf('checkRunToken').length === 1, 'the first token check')
       tokens.revokeTurn('t_rc', 'requeued')
       push.enqueue(body.slice(half))
       push.close()
       const res = await answer
       expect([res.status, await res.json()]).toEqual([401, { error: 'refused' }])
-      expect(h.rpc.callsOf('checkRunToken').map(c => c.args[1])).toEqual(['store', 'store'])
+      expect(rpc.callsOf('checkRunToken').map(c => c.args[1])).toEqual(['store', 'store'])
       expect(h.logs).toEqual([{ event: 'egress_refused', route: 'store', why: 'revoked', at: 'write', runner: 'runner-0' }])
       expect((await bucket.list({ prefix: `sessions/${chatId}/` })).objects).toEqual([])
     })
