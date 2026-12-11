@@ -19,7 +19,7 @@ import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/i
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
-import { HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
+import { HUB_CONNECT_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
@@ -674,13 +674,16 @@ describe('the turn cache', () => {
   // read that value less than 5 minutes ago (by this clock) is not on record, and the acting member every call carries
   // is its own grant's.
   const grantArb = fc.record({ turn: fc.constantFrom('t_a', 't_b'), run: fc.constantFrom('r_a', 'r_b'), member: fc.constantFrom('m_alice', 'm_bea'), off: fc.constantFrom<string[]>([], ['mcp:desk'], ['mcp:notes', 'mcp:desk'], ['mcp:desk', 'mcp:notes']) })
-  const stepArb = fc.record({ grant: grantArb, tool: fc.constantFrom('orders_search', 'products_get'), listed: fc.boolean(), advance: fc.integer({ min: -60_000, max: 4 * 60_000 }) })
+  const stepArb = fc.record({ grant: grantArb, method: fc.constantFrom('tools/call', 'initialize', 'tools/list'), tool: fc.constantFrom('orders_search', 'products_get'), listed: fc.boolean(), advance: fc.integer({ min: -60_000, max: 4 * 60_000 }) })
   it.prop([fc.array(stepArb, { minLength: 1, maxLength: 30 })], { numRuns: runs('default') })(
     'never serves one turn\'s listing or acting member to another turn, run, person or switched-off set, and nothing past 5 minutes',
     async steps => {
       const clock = { now: 1_800_000_000_000 }
       const { f, lists, acting, listed } = cached(clock)
       const read = new Map<string, number>()
+      // What each grant's last connect read, until a list takes it.
+      const connects = new Map<string, { at: number; names: string[] }>()
+      const listedNow = () => TOOLS.filter(t => listed.has(t.name)).map(t => t.name)
       const key = (g: RunGrant, what: string) => JSON.stringify([g.turnId, g.runId, g.memberId, [...(g.connectionsOff ?? [])].sort(), what])
       // A lookup that finds a value too old (or from the clock's future) forgets it, as the cache does.
       const fresh = (k: string) => {
@@ -697,6 +700,25 @@ describe('the turn cache', () => {
         const g: RunGrant = { ...GRANT, turnId: s.grant.turn, runId: s.grant.run, memberId: s.grant.member, ...(s.grant.off.length > 0 ? { connectionsOff: s.grant.off } : {}) }
         const [actingBefore, listsBefore, callsBefore] = [acting.length, lists.length, f.calls.length]
         const actingFresh = fresh(key(g, 'acting'))
+        if (s.method !== 'tools/call') {
+          const k = key(g, 'connect')
+          const kept = connects.get(k)
+          const r = await call(f, s.method === 'initialize' ? { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } } : { jsonrpc: '2.0', id: 1, method: 'tools/list' }, undefined, g)
+          expect(acting.length - actingBefore).toBe(actingFresh ? 0 : 1)
+          if (!actingFresh) read.set(key(g, 'acting'), clock.now)
+          if (s.method === 'initialize') {
+            // A connect always reads the list now, and keeps it for its grant's next list.
+            expect(lists.length - listsBefore).toBe(1)
+            connects.set(k, { at: clock.now, names: listedNow() })
+          } else {
+            // A list takes its own grant's connect read once (when young enough), else reads now.
+            connects.delete(k)
+            const taken = kept !== undefined && clock.now >= kept.at && clock.now - kept.at < HUB_TURN_CACHE_MS
+            expect(lists.length - listsBefore).toBe(taken ? 0 : 1)
+            expect((r.body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)).toEqual(taken ? kept.names : listedNow())
+          }
+          continue
+        }
         const entryFresh = fresh(key(g, `tool:${s.tool}`))
         const r = await call(f, callBody(s.tool), undefined, g)
         expect(acting.length - actingBefore).toBe(actingFresh ? 0 : 1)
@@ -731,6 +753,32 @@ describe('the turn cache', () => {
     expect(c.size).toBe(HUB_TURN_CACHE_MAX)
     expect(c.get('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
     expect(c.get('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
+  })
+
+  it(`keeps at most ${HUB_CONNECT_KEEP_MAX} connect reads whose list never came: the expired go on every connect, then the oldest`, () => {
+    const c = new HubTurnCache()
+    c.keepConnect('old', 1, 0)
+    for (let i = 0; i < HUB_CONNECT_KEEP_MAX; i++) c.keepConnect(`k${i}`, i, HUB_TURN_CACHE_MS)
+    expect(c.connectSize).toBe(HUB_CONNECT_KEEP_MAX)
+    expect(c.takeConnect('old', HUB_TURN_CACHE_MS)).toBeUndefined()
+    c.keepConnect('new', 'n', HUB_TURN_CACHE_MS)
+    expect(c.connectSize).toBe(HUB_CONNECT_KEEP_MAX)
+    expect(c.takeConnect('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
+    expect(c.takeConnect('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
+    // Not only at the cap: a connect drops every expired read.
+    c.keepConnect('later', 'l', 2 * HUB_TURN_CACHE_MS)
+    expect(c.connectSize).toBe(1)
+    // Apart from the turn's other values: connect reads never push those out.
+    expect(c.size).toBe(0)
+  })
+
+  it('connects whose tools/list never comes leave no more than the bound in the isolate', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f } = cached(clock)
+    // The cap as written in hub.ts: a whole tool list each, so it stays small.
+    expect(HUB_CONNECT_KEEP_MAX).toBe(64)
+    for (let i = 0; i < 84; i++) expect((await call(f, INIT, undefined, { ...GRANT, turnId: `t_left${i}` })).status).toBe(200)
+    expect(f.deps.turnCache!.connectSize).toBe(64)
   })
 
   it('the real route\'s deps share one cache in the isolate while HUB_TURN_CACHE is on, and have none while it is off', () => {
