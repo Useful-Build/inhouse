@@ -731,7 +731,20 @@ describe('egress hosts', () => {
   })
   test('a host moved between lines is not new', () => expect(egress(["  'api.stripe.com', 'b.example.com',"], ["  'api.stripe.com',", "  'b.example.com',"])).toEqual([]))
   test('a host in an egress test is not an egress host', () => expect(egress([], ["  'evil.example.com',"], 'app/server/egress/deny.test.ts')).toEqual([]))
-  test('a host outside egress code is not a ledger item', () => expect(egress([], ["  'api.stripe.com',"], 'app/server/other/x.ts')).toEqual([]))
+  test('a host outside egress code is not a ledger item', () => {
+    for (const path of ['app/shared/x.ts', 'app/src/x.ts', 'app/e2e/x.ts', 'app/runner/harness/x.ts']) expect(egress([], ["  'api.stripe.com',"], path), path).toEqual([])
+  })
+  test('every server folder and the runner source are egress code', () => {
+    for (const path of ['app/server/trace/a.ts', 'app/server/other/x.ts', 'app/server/routines/a.ts', 'app/hub/connections/destinations.ts', 'app/runner/src/proxy/server.ts']) {
+      expect(egress([], ["  'https://x.example.com',"], path), path).toEqual([{ path, reason: 'adds an egress host: x.example.com' }])
+      expect(egress([], ['  allowedHosts: [A],'], path), path).toEqual([{ path, reason: 'changes a host list line (allowedHosts, hosts or HOSTS)' }])
+    }
+  })
+  test('tests, testing kits and fixtures in the newly covered folders are not egress code', () => {
+    for (const path of ['app/server/trace/a.test.ts', 'app/server/testing/connectors/x.ts', 'app/runner/src/proxy/server.test.ts', 'app/server/trace/testing/fx.ts']) {
+      expect(egress([], ["  'https://x.example.com',", '  allowedHosts: [A],'], path), path).toEqual([])
+    }
+  })
   test('hub connectors are egress code too', () => {
     expect(egress([], ["    allowedHosts: ['mcp.slack.com', 'slack.com', 'files.slack.com'],"], 'app/hub/connectors/mcp/slack/route.ts')).toEqual([
       { path: 'app/hub/connectors/mcp/slack/route.ts', reason: 'adds an egress host: files.slack.com, mcp.slack.com, slack.com' },
