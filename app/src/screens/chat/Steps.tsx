@@ -4,7 +4,7 @@
 // only once it's here, so its list never shows empty and the header never changes size.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { MessagePart, Trace as TraceData } from '../../agent/types'
+import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
 import { LogoCount, LogoTile } from '../../ui'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } from '../../ui/agent'
@@ -12,16 +12,29 @@ import { TAP } from '../../ui/fields'
 import { sourcesOf, stepsShown } from './step-data'
 import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
+import { loadTrace } from './traces'
 import type { TurnStep } from './view'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
 const preload = () => { listsChunk.load().catch(() => {}) }
 
-/** A header's open: at once when the lists are here, else once they are (never an empty list that fills in). */
-function useListOpen(onToggle: (() => void) | undefined) {
+/**
+ * A header's open: at once when the lists are here, else once they are (never an empty list that fills in). `traceId`:
+ * the trace the list is drawn from, when it isn't read yet (a stored answer's row shows from its summary): read first,
+ * and a failed read says so and opens nothing, so the list never shows without its steps.
+ */
+function useListOpen(onToggle: (() => void) | undefined, traceId: string | null) {
   const [open, setOpen] = useState(false)
+  const opened = () => { onToggle?.(); setOpen(true) }
   const change = (o: boolean) => {
-    if (o && listsChunk.get() === undefined) { void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true) }); return }
+    if (o && traceId !== null) {
+      void loadTrace(traceId).then(ok => {
+        if (ok) return listsChunk.get() === undefined ? openWhenLoaded(listsChunk, opened) : opened()
+        useUi.getState().showToast("Couldn't load these steps. Try again.", { icon: 'error', key: 'steps-load' })
+      })
+      return
+    }
+    if (o && listsChunk.get() === undefined) { void openWhenLoaded(listsChunk, opened); return }
     onToggle?.()
     setOpen(o)
   }
@@ -30,24 +43,28 @@ function useListOpen(onToggle: (() => void) | undefined) {
 
 /**
  * The finished steps, collapsed above the answer's card as Chain of Thought: "Worked for 1m 28s", how long the turn's runs
- * took (`workedMs`, from their traces, so a reload says the same; "Worked" until they are read). Opening it lists each step
- * with its tool logo or kind icon and duration; at its foot, Details (opens the trace window) and the mode that answered.
+ * took (`workedMs`, from their summaries or traces, so a reload says the same; "Worked" until they are known). Opening it
+ * lists each step with its tool logo or kind icon and duration; at its foot, Details (opens the trace window) and the mode
+ * that answered.
  *
  * The row shows the moment the turn ends, its steps from the ones the view saw live (`live`, never waiting for the
- * trace, so it never pops in later and moves the answer). A turn from history lists its trace's steps once that is read. With
- * notes folded (`notes`, option B) it opens to each note with the steps that followed it; a question answered or an approval
- * settled in the turn (`cards`) is a step of its own there, with how it ended.
+ * trace, so it never pops in later and moves the answer). A turn from history shows from its stored summary (`summary`)
+ * in the chat's first frame, and its trace is read when the row opens. With notes folded (`notes`, option B) it opens to
+ * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
+ * of its own there, with how it ended.
  */
-export function StepsLine({ trace, traceId, live, notes = [], cards = [], workedMs, model, onToggle }: {
-  trace: TraceData | null | undefined; traceId: string; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
+export function StepsLine({ trace, traceId, summary, live, notes = [], cards = [], workedMs, model, onToggle }: {
+  trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
   workedMs: number | null | undefined; model?: string; onToggle?: () => void
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const [open, setOpen] = useListOpen(onToggle)
-  // The steps listed, live ones while the view has any (the trace adds only its meta): a turn with none, no notes and no
-  // settled card has no line.
-  const { n, tree } = stepsShown(ctx.data, trace, live)
+  const fromLive = live !== undefined && live.length > 0
+  const [open, setOpen] = useListOpen(onToggle, !fromLive && trace === undefined ? traceId : null)
+  // The steps listed, live ones while the view has any (the trace adds only its meta), else the trace's, else as many as
+  // the summary counts until the trace is read: a turn with none, no notes and no settled card has no line.
+  const { n: shown, tree } = stepsShown(ctx.data, trace, live)
+  const n = fromLive || trace !== undefined ? shown : summary?.count ?? 0
   if (n === 0 && notes.length === 0 && cards.length === 0) return null
   const Lists = listsChunk.get()
   const folded = notes.length > 0 || cards.length > 0
@@ -68,12 +85,14 @@ export function StepsLine({ trace, traceId, live, notes = [], cards = [], worked
 
 /**
  * The answer's sources, on shadcn's Sources pattern: one quiet pill trigger with overlapping tool logos, count and
- * chevron, opening a plain list of internal tool records (no links). No row when there are none.
+ * chevron, opening a plain list of internal tool records (no links). No row when there are none. The trigger is drawn
+ * from the answer's tables alone, so it is final before the trace is read.
  */
-export function SourcesRow({ parts, trace, onToggle }: { parts: readonly MessagePart[]; trace: TraceData | null | undefined; onToggle?: () => void }) {
+export function SourcesRow({ parts, trace, traceId, onToggle }: { parts: readonly MessagePart[]; trace: TraceData | null | undefined; traceId: string; onToggle?: () => void }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const [open, setOpen] = useListOpen(onToggle)
+  // Each source's read and its time come from the trace: read before the list opens.
+  const [open, setOpen] = useListOpen(onToggle, trace === undefined ? traceId : null)
   const sources = sourcesOf(ctx.data, parts, trace)
   if (sources.length === 0) return null
   const tools = [...new Set(sources.flatMap(s => (s.logo === null ? [] : [s.logo])))]

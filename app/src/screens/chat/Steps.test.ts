@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+// A stored answer's steps row is final in the chat's first frame: drawn from the steps summary route 24 sends with the page
+// (its label and whether it shows), with no trace read. The trace is read when the row opens, and the list opens only
+// once it is here.
+import { createElement } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Trace } from '../../agent/types'
+
+const fake = vi.hoisted(() => ({ getTrace: vi.fn(), toasts: [] as string[] }))
+vi.mock('../../agent', () => ({ agent: { getTrace: fake.getTrace } }))
+vi.mock('../../state/store', () => {
+  const ui = { phone: false, scenario: 'Normal', showToast: (text: string) => { fake.toasts.push(text) } }
+  const useUi = Object.assign((pick: (s: typeof ui) => unknown) => pick(ui), { getState: () => ui })
+  return { useUi, useCtx: () => ({ data: { tools: { details: {} } } }) }
+})
+// The lists' chunk, here at once: what is under test is when the row opens, not the chunk's load.
+vi.mock('./lists-chunk', () => {
+  const lists = { StepsList: () => createElement('div', { 'data-list': '' }), SourcesList: () => null }
+  return { listsChunk: { get: () => lists, load: () => Promise.resolve(lists) }, openWhenLoaded: async (_c: unknown, open: () => void) => { open() } }
+})
+const { StepsLine } = await import('./Steps')
+const { workedMsOf } = await import('./bubbles')
+const { peekTrace } = await import('./traces')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const ID = 't_SSSSSSSSSSSSSSSSSSSSSS'
+const trace: Trace = {
+  id: ID, title: 'q', durationMs: 12_400, cost: { minor: 0, currency: 'USD' }, tokens: '1k',
+  steps: [
+    { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 12_400, depth: 0, detail: '1 question' },
+    { label: 'Shopify · orders', kind: 'tool', startMs: 100, endMs: 100, depth: 1, detail: '' },
+    { label: 'claude-sonnet-5-5', kind: 'model', startMs: 0, endMs: 12_000, depth: 1, detail: '1 in · 1 out' },
+  ],
+}
+const summary = { count: 2, durationMs: 12_400 }
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  fake.getTrace.mockReset(); fake.toasts = []
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove() })
+
+/** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
+const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
+  trace: peekTrace(id), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)),
+})))
+const label = () => host.querySelector('[data-steps-label]')?.textContent
+
+describe('StepsLine from a stored summary', () => {
+  test('shows its final label in the first render, with no trace read', async () => {
+    await show(summary)
+    expect(label()).toBe('Worked for 12s')
+    expect(fake.getTrace).not.toHaveBeenCalled()
+  })
+
+  test('a turn whose summary counts no steps has no row (nothing to pop in later)', async () => {
+    await show({ count: 0, durationMs: 900 })
+    expect(host.querySelector('[data-steps]')).toBeNull()
+    expect(fake.getTrace).not.toHaveBeenCalled()
+  })
+
+  test('opening it reads the trace once, then opens the list with the same label', async () => {
+    let answer!: (t: Trace) => void
+    fake.getTrace.mockReturnValue(new Promise<Trace>(r => { answer = r }))
+    await show(summary, 't_OOOOOOOOOOOOOOOOOOOOOO')
+    const trigger = host.querySelector<HTMLButtonElement>('[data-steps] button')!
+    await act(async () => { trigger.click() })
+    expect(fake.getTrace).toHaveBeenCalledTimes(1)
+    expect(fake.getTrace).toHaveBeenCalledWith('t_OOOOOOOOOOOOOOOOOOOOOO')
+    // Not open while the trace is on its way: the list never shows without its steps.
+    expect(host.querySelector('[data-list]')).toBeNull()
+    await act(async () => { answer({ ...trace, id: 't_OOOOOOOOOOOOOOOOOOOOOO' }) })
+    await show(summary, 't_OOOOOOOOOOOOOOOOOOOOOO')
+    expect(host.querySelector('[data-list]')).not.toBeNull()
+    expect(label()).toBe('Worked for 12s')
+  })
+
+  test('a trace that fails to read says so and opens nothing; the next click asks again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fake.getTrace.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...trace, id: 't_FFFFFFFFFFFFFFFFFFFFFF' })
+    await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')
+    const trigger = () => host.querySelector<HTMLButtonElement>('[data-steps] button')!
+    await act(async () => { trigger().click() })
+    expect(fake.toasts).toEqual(["Couldn't load these steps. Try again."])
+    expect(host.querySelector('[data-list]')).toBeNull()
+    await act(async () => { trigger().click() })
+    await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')
+    expect(fake.getTrace).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[data-list]')).not.toBeNull()
+  })
+})

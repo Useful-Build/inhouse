@@ -222,7 +222,8 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   if (typeof before === 'object' && before !== null) return before.error
   const stores = storesOf(c)
   if (!await stores.routines.isRunChat(id, chatId.data, viewer.memberId)) return apiError('not_found')
-  const owner = await stores.chats.ownerOf(chatId.data)
-  if (owner?.ownerId !== SYSTEM_MEMBER_ID) return apiError('not_found')
-  return apiJson(RoutineRunChatSchema.parse(await historyPage(stores, chatId.data, before)))
+  // A routine run's chat is the routine principal's: any other chat reads as none.
+  const page = await historyPage(stores, chatId.data, SYSTEM_MEMBER_ID, before)
+  if (!page) return apiError('not_found')
+  return apiJson(RoutineRunChatSchema.parse({ messages: page.messages, files: page.files, nextCursor: page.nextCursor }))
 }

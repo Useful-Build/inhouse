@@ -6,6 +6,7 @@ import { draftTimes, loadSkillBodies } from './data'
 import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
+import { stepsSummaryOf } from '../../shared/steps-summary'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
@@ -348,7 +349,15 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
-  async getChat(id: string, cursor?: string): Promise<ChatPage> { return (await this.loadEngine()).getChat(id, cursor) }
+  async getChat(id: string, cursor?: string): Promise<ChatPage> {
+    // The engine loads with the traces (mock-core.ts `loadEngine`), so `traceOf` reads them here.
+    const page = await (await this.loadEngine()).getChat(id, cursor)
+    // As route 24: each stored answer carries its turn's steps summary, from the trace its steps row opens to.
+    return { ...page, messages: page.messages.map(m => {
+      const trace = m.role === 'agent' ? this.traceOf(m.trace) : null
+      return trace === null ? m : { ...m, steps: stepsSummaryOf(trace) }
+    }) }
+  }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()
