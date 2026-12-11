@@ -178,7 +178,9 @@ describe('claim before await (4.2.1, 4.4)', () => {
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }))
 
-  it('a stop while the prompt is built (P5): the hold asked for beside it goes back, nothing placed, the turn ended stopped with no start', () => inAgent(async h => {
+  it('a stop while the prompt is built (P5): no reserve, nothing placed, the turn ended stopped with no start', () => inAgent(async h => {
+    // The reads in a row: the hold is asked for after the prompt. Side by side it is asked for beside it (below).
+    h.core.startParallel = false
     const gate = deferred()
     h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
     const a = ok(await h.submit('c1', 'key-bar05'))
@@ -189,12 +191,12 @@ describe('claim before await (4.2.1, 4.4)', () => {
     await h.tick(0)
     expect(h.placed()).toEqual([])
     expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped', start_json: null })
-    // The checks had passed, so the hold was asked for beside the build: the ledger's last word is its release.
-    expect(h.usage.calls.map(c => c.method)).toEqual(['reserve', 'release'])
+    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
 
-  it('a pause while the prompt is built (P5): the hold asked for beside it goes back, nothing placed, the turn cancelled cleanly', () => inAgent(async h => {
+  it('a pause while the prompt is built (P5): no reserve, nothing placed, the turn cancelled cleanly', () => inAgent(async h => {
+    h.core.startParallel = false
     const gate = deferred()
     h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
     const a = ok(await h.submit('c1', 'key-bar06'))
@@ -205,9 +207,28 @@ describe('claim before await (4.2.1, 4.4)', () => {
     await h.tick(0)
     expect(h.placed()).toEqual([])
     expect(h.turn(a.turnId).state).toBe('cancelled')
-    expect(h.usage.calls.map(c => c.method)).toEqual(['reserve', 'release'])
+    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
+
+  for (const end of ['stop', 'pause'] as const) {
+    it(`a ${end} while the prompt is built, the reads side by side: the hold asked for beside it goes back, nothing placed`, () => inAgent(async h => {
+      const gate = deferred()
+      h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
+      const a = ok(await h.submit('c1', `key-bar-${end}`))
+      await settle()
+      if (end === 'stop') expect(h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+      else h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      gate.resolve()
+      await settle()
+      await h.tick(0)
+      expect(h.placed()).toEqual([])
+      expect(h.turn(a.turnId)).toMatchObject(end === 'stop' ? { state: 'ended', outcome: 'stopped', start_json: null } : { state: 'cancelled' })
+      // The checks had passed, so the hold was asked for beside the build: the ledger's last word is its release.
+      expect(h.usage.calls.map(c => c.method)).toEqual(['reserve', 'release'])
+      expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
+    }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
+  }
 
   it('a prompt builder that rejects (P5): logged, the static v2 prompt goes and the turn is placed', () => inAgent(async h => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})

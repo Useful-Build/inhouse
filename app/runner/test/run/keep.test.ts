@@ -96,7 +96,7 @@ describe('the kept session process', () => {
   it.each<[string, Partial<RunStart>, string]>([
     ['a changed setting', { model: 'claude-opus-5-5' }, 'model'],
     ['another per-turn ceiling', { maxBudgetUsd: 3 }, 'maxBudgetUsd'],
-  ])('%s starts a fresh process; the kept one ends, its user is released first and the timing names the field', async (_what, change, fields) => {
+  ])('%s starts a fresh process; the kept one ends and its user is released first', async (_what, change, fields) => {
     const root = await keepRoot()
     const t = await firstTurn(root)
     const events = await postRun(root, t.next(change))
