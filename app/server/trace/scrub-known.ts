@@ -52,15 +52,15 @@ function utf8Escaped(value: string): string[] {
 }
 
 /**
- * `known` as the strings to find in the decoded text: each value raw, its UTF-8 escapes as decoding leaves them,
- * JSON-escaped one to three times, and with `+` for spaces (a form body).
+ * `known` as the strings to find in the decoded text: each value raw, its UTF-8 escapes as decoding leaves them (unless
+ * `utf8` is false), JSON-escaped one to three times, and with `+` for spaces (a form body).
  */
-export function knownNeedles(known: readonly string[]): string[] {
+export function knownNeedles(known: readonly string[], utf8 = true): string[] {
   const needles = new Set<string>()
   for (const value of known) {
     if (typeof value !== 'string' || value.length < MIN_KNOWN_LENGTH) continue
     const decoded = percentDecoded(value)
-    for (const form of [...(decoded === null ? [value] : [value, decoded.text]), ...utf8Escaped(value)]) {
+    for (const form of [...(decoded === null ? [value] : [value, decoded.text]), ...(utf8 ? utf8Escaped(value) : [])]) {
       const forms = [form]
       // JSON in JSON in JSON is common in agent traces (a tool result quoting a request body), so three levels deep.
       let escaped = form
@@ -177,6 +177,18 @@ export function knownWordSpans(text: string, reach: Int32Array): { start: number
     while (i < text.length && WORD_CHAR.test(text[i]!)) i++
     out.push({ start, end: i })
     i--
+  }
+  return out
+}
+
+/** `spans` in order and apart: by start, a hit before a known value it covers; overlapping spans join under the hit's kind. */
+export function merged<S extends { start: number; end: number; kind: string }>(spans: S[]): S[] {
+  spans.sort((a, b) => a.start - b.start || (a.kind === 'known' ? 1 : 0) - (b.kind === 'known' ? 1 : 0) || b.end - a.end)
+  const out: S[] = []
+  for (const h of spans) {
+    const last = out.at(-1)
+    if (last !== undefined && h.start < last.end) last.end = Math.max(last.end, h.end)
+    else out.push({ ...h })
   }
   return out
 }

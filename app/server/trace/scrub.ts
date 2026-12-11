@@ -29,7 +29,7 @@
 // or can only start where the character before it can't continue its body, the value readers read each character
 // once, and a hit is reread from at most `OVERRUN_REACH` characters back and `TAIL` on.
 
-import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, MARKER_START, needleIndex, needleReach } from './scrub-known.ts'
+import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, MARKER_START, merged, needleIndex, needleReach } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
 import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
@@ -238,6 +238,7 @@ function scannerFor(known: readonly string[]): Scanner {
   if (cached?.key !== key) {
     const needles = knownNeedles(known)
     const needleSource = `(?:${needles.map(escapeRe).join('|')})`
+    const written = knownNeedles(known, false)
     cached = {
       key,
       scanner: {
@@ -245,8 +246,9 @@ function scannerFor(known: readonly string[]): Scanner {
         afterHit: new RegExp(source(needles, false), 'y'),
         afterHitSearch: new RegExp(source(needles, false), 'g'),
         afterKnown: new RegExp(source(needles, false, true), 'y'),
-        // A marker is matched to be skipped whole, as the scan reads it: a known value inside one is not there.
-        known: needles.length > 0 ? new RegExp(`${MARKER_SOURCE}|${needleSource}[A-Za-z0-9_-]*`, 'g') : null,
+        // A marker is matched to be skipped whole, as the scan reads it: a known value inside one is not there. Without
+        // the UTF-8 escapes: the decoded scan finds those as they stand, and reads what is around them as it is.
+        known: written.length > 0 ? new RegExp(`${MARKER_SOURCE}|(?:${written.map(escapeRe).join('|')})[A-Za-z0-9_-]*`, 'g') : null,
         needles: needles.length > 0 ? new RegExp(needleSource, 'g') : null,
         index: needles.length > 0 ? needleIndex(needles) : null,
         cutNeedles: needles.map((needle) => ({ needle, fail: failureTable(needle) })),
@@ -637,7 +639,9 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
     // Where the head starts in the text the scan reads: inside a marker, at that marker.
     marked.push(pre[j] !== undefined && pre[j]!.start <= h.start ? pre[j]!.start - saved : h.start - saved)
   }
-  return merged([...inWritten(pre, textHits(render(written, pre), scanner, marked)), ...heads])
+  // A match's word tail may hold the start of another value (`p%C3%A4...-secret` then `pässwörd-secret`), which the
+  // matching, resuming past it, misses: every one goes too, overlapping ones included.
+  return merged([...inWritten(pre, textHits(render(written, pre), scanner, marked)), ...heads, ...knownWords(written, scanner)])
 }
 
 /**
@@ -669,18 +673,6 @@ function inWritten(pre: readonly Hit[], hits: readonly Hit[]): Hit[] {
     return p.end + (t - markerEnd)
   }
   return merged([...hits.map((h) => ({ start: at(h.start, false), end: at(h.end, true), kind: h.kind })), ...pre])
-}
-
-/** `spans` in order and apart: by start, a hit before a known value it covers; overlapping spans join under the hit's kind. */
-function merged(spans: Hit[]): Hit[] {
-  spans.sort((a, b) => a.start - b.start || (a.kind === 'known' ? 1 : 0) - (b.kind === 'known' ? 1 : 0) || b.end - a.end)
-  const out: Hit[] = []
-  for (const h of spans) {
-    const last = out.at(-1)
-    if (last !== undefined && h.start < last.end) last.end = Math.max(last.end, h.end)
-    else out.push({ ...h })
-  }
-  return out
 }
 
 /** `text` with each hit, in order and apart, replaced by its marker. */

@@ -213,6 +213,22 @@ const PINNED: [text: string, known: string[], once: string][] = [
   ['said%20K#Ab%41%42%4', ['K#Ab%41%42%43%44'], 'said%20[secret:known]'],
   ['/go?next=said%20K%23abcd%254', ['K#abcd%41xyz12'], '/go?next=said%20[secret:known]'],
   ['x=p%C3%A4ssw%C3%B6rd-secret&y=1', ['pässwörd-secret'], 'x=[secret:known]&y=1'],
+  // One past ASCII, percent-encoded, glued to the next one, plain or encoded: the first one's word tail doesn't hide it.
+  ['p%c3%a4ssw%c3%b6rd-secretpässwörd-secret x', ['pässwörd-secret'], '[secret:known] x'],
+  ['p%C3%A4ssw%C3%B6rd-secretpässwörd-secret%x', ['pässwörd-secret'], '[secret:known]%x'],
+  ['a p%c3%a4ssw%c3%b6rd-secretpässwörd-secret x', ['pässwörd-secret'], 'a [secret:known] x'],
+  ['p%C3%A4ssw%C3%B6rd-secretp%C3%A4ssw%C3%B6rd-secret x', ['pässwörd-secret'], '[secret:known] x'],
+  // One past ASCII, percent-encoded, read with the text around it as the baseline read it: inside a credential, after a
+  // name and its separator, before a Bearer token.
+  ['password%3Dp%C3%A4ssw%C3%B6rd-secret%25C3%25A4ssw x', ['pässwörd-secret'], 'password%3D[secret:credential] x'],
+  ['a=xxxxxxxx-token%253a%2520Gr%C3%BC%C3%9Fe-t%C3%B6k%E2%82%ACn9The+request+failed', ['xxxxxxxx-token: ', 'Grüße-tök€n9'], 'a=[secret:known]'],
+  ['XvA0Y%C3%A4%C3%9FONS%25Bearer YPDGbEOl4vdYfhWy1bJvJ7tmYUow4Cag3o4f', ['XvA0YäßONS%'], '[secret:known]'],
+  // A key block starting in the word tail of a value found inside another's.
+  ['"{\\"log\\":\\"K#!0_\\\\\\"!+bpNsS_OooS:F:-----BEGIN PRIVATE KEY-----7ujKaVOL0B2LgnqrPOAKIAARYDDJ8P42FR7ZA7 K%23!0_%22!%2B\\"}"', ['K#!0_"!+', 'bpNsS_OooS:F:'], '"{\\"log\\":\\"[secret:known]'],
+  ['p@ss-word1p@ss-word1 %20', ['p@ss-word1'], '[secret:known] %20'],
+  // A key block glued after one past ASCII, percent-encoded, or after a value found inside another's word tail.
+  [`xjl%F0%9F%98%80%D0%BA%C3%B6xN${BEGIN}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY----- ok`, ['xjl😀кöxN'], '[secret:known] ok'],
+  [`tokenG3pVxo%L7kXp7A1VFx3qvlz#5${BEGIN}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY----- ok`, ['G3pVxo%L7k', '7A1VFx3qvlz#5'], 'token[secret:known][secret:known] ok'],
   ['a=1&b=eyJabcd.eyJabcd.authorization%3A%22Basic+connect+https%3A%2F%2Fu%3A!*0*a~~.%40db.example.com%2Fx+now', [], 'a=1&b=[secret:jwt]%3A%22[secret:bearer]'],
   // A `-u` or cookie line that starts more than 128 characters before the end of a `state` value it runs past.
   [

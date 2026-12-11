@@ -33,6 +33,12 @@ it.each([
   ['the word after a known value, through a Bearer token', 'sv73DebcF%2BUD.Gsv73DebcF%2BUD.G-Bearer%20vr1R3xNiK6fS6eyJ', ['sv73DebcF+UD.G'], '[secret:known]'],
   ['the word after a known value, through a key block', `Bearer eQly1clw1Usi0Bm1%5CfF${PEM}`, ['Usi0Bm1\\f'], '[secret:bearer]'],
   ['the word after a known value, through the next one', 'Jwg9FJ9"Jwg9FJ9"RJwg9FJ9""', ['Jwg9FJ9"'], '[secret:known]"'],
+  // A percent-encoded value past ASCII takes the rest of its word, which may be the start of the next one: that one goes too.
+  ['an encoded value glued to its plain text', 'p%c3%a4ssw%c3%b6rd-secretpässwörd-secret x', ['pässwörd-secret'], '[secret:known] x'],
+  ['an encoded value glued to its plain text, in upper case', 'p%C3%A4ssw%C3%B6rd-secretpässwörd-secret%x', ['pässwörd-secret'], '[secret:known]%x'],
+  ['an encoded value glued to its plain text, after a word', 'a p%c3%a4ssw%c3%b6rd-secretpässwörd-secret x', ['pässwörd-secret'], 'a [secret:known] x'],
+  ['an encoded value glued to itself', 'p%C3%A4ssw%C3%B6rd-secretp%C3%A4ssw%C3%B6rd-secret x', ['pässwörd-secret'], '[secret:known] x'],
+  ['a value whose word tail takes the next one\'s start', 'p@ss-word1p@ss-word1 %20', ['p@ss-word1'], '[secret:known] %20'],
   // A known value that is a marker's own word is never found inside the marker the first scrub left.
   ['a known value that is a marker word', 'password=hunter2 credential x', ['credential'], 'password=[secret:credential] [secret:known] x'],
   ['a known value that is a marker word, in encoded text', 'password=hunter2 credential x%20', ['credential'], 'password=[secret:credential] [secret:known] x%20'],
