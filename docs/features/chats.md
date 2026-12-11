@@ -170,8 +170,11 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
             note joins the log once
             A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
-            answer card from that moment.
+            answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
+            options, a work row): its words say what it does. Only icon-only ones do (a message's actions, Download,
+            Close, the composer's buttons, Jump to latest).
   Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
+            src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
