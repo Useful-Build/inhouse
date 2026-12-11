@@ -7,7 +7,7 @@
 //  - any frame after the click shows none of the chat's rows (blank) or the thread's skeleton;
 //  - a row moves more than 2 px once the chat shows.
 // A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
-// Not covered yet: answers the reader had opened (steps, Show more) still open; the item that keeps them open adds it.
+// Answers the reader had opened (steps, Show more) coming back open: e2e/chat-return.spec.ts.
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import type { Page } from '@playwright/test'
 import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames } from '../support/frames.js'
@@ -16,10 +16,11 @@ import { MARKS_JS, budget, ms, px, report } from './budget.js'
 
 /**
  * The return budgets this flow misses today. The item that fixes one sets it to false. Baseline (5 runs each way,
- * 2026-12-11): the chat comes back at its last question, the reader's row 1,200 to 1,224 px from where they left it.
+ * 2026-12-11): the chat came back at its last question, the reader's row 1,200 to 1,224 px from where they left it. The
+ * chat now comes back where the reader left it (src/ui/agent/view-memory.ts), so that line is checked.
  */
 export const MISSED_TODAY = {
-  readerRowFirstFrame: true,
+  readerRowFirstFrame: false,
   noBlankFrames: false,
   noSkeletonFrames: false,
   rowsHold: false,

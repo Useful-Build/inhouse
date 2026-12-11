@@ -48,7 +48,7 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 /** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
 const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
-  trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)),
+  trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)), keep: `steps:${id}`,
 })))
 const label = () => host.querySelector('[data-steps-label]')?.textContent
 
