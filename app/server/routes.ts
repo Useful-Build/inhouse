@@ -54,7 +54,7 @@ import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 import { getCeiling, putCeiling } from './api/ceiling.ts'
 import { getShopifyTools } from './api/tool-list.ts'
 // Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
-import { getConnection, prepareConnection, removeConnection, updateConnection } from './api/tool-connections/registry.ts'
+import { getConnection, prepareConnection, removeConnection, removeLeftConnections, updateConnection } from './api/tool-connections/registry.ts'
 import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
 import { setConnectionTrusted } from './api/tool-connections/trusted.ts'
 import { startConnectionSignIn } from './api/tool-connections/signin.ts'
@@ -149,7 +149,7 @@ export async function reportClientError(request: Request): Promise<Response> {
 /** P5 W3's Tools handlers: the hub's `HUB_CONNECT` binding (route C's read carrying the test shop in test and eval builds, #337) and W1's connector store. */
 const tools = toolsHandlers(c => ({
   ...toolsDepsOf(c.env), accounts: toolsAccounts(storesOf(c).connectors, storesOf(c).permissions),
-  connections: toolsConnectionsOf(c.env, storesOf(c).toolConnections),
+  connections: { ...toolsConnectionsOf(c.env, storesOf(c).toolConnections), removeLeft: removeLeftConnections },
 }))
 
 /** One route per access-matrix row, in the table's order (the row numbers of p2-design section 3). */

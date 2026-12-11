@@ -618,7 +618,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
             removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
-            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is removed on the next load of route C by an Admin, which finds a listed connection whose owner is a removed member (a Member's load, or an owner re-invited since, changes nothing); a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator

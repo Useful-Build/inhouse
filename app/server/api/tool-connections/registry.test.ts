@@ -16,7 +16,7 @@ import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
-import { getConnection, prepareConnection, removeConnection, updateConnection } from './registry.ts'
+import { getConnection, prepareConnection, removeConnection, removeLeftConnections, updateConnection } from './registry.ts'
 import { MEMBERS_APPROVE_SETTING } from '../../../shared/contract/settings-table.ts'
 import { membersApproveMark } from '../../permissions/members-approve.ts'
 import { argGuard } from '../../egress/arg-guard.ts'
@@ -617,6 +617,30 @@ describe('removing a member removes their personal connections, as route 171 doe
     expect(gone).toHaveLength(1)
     expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connection_left', memberId: f.leaverId }))
     err.mockRestore()
+  })
+
+  it('a removal whose hub call failed is finished by the next Admin read of the list; a Member\'s read and an active owner change nothing', async () => {
+    const f = await setUp()
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down: ConnectionsGateway = { ...f.hub, removeConnection: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'down' } }) }
+    expect((await removeAs(down, f.leaverId)).status).toBe(200)
+    expect(f.held.has(f.theirs)).toBe(true)
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connection_left', memberId: f.leaverId }))
+    err.mockRestore()
+    const listed = [{ owner: f.leaverId }, { owner: mid(firstAdmin) }, { owner: null }]
+    const get = { method: 'GET', path: '/api/tools' }
+    await removeLeftConnections(call(f.hub, personPrincipal(mid(firstAdmin), 'member'), get), listed)
+    expect(f.held.has(f.theirs)).toBe(true)
+    const since = await lastLineId(db)
+    await removeLeftConnections(call(f.hub, firstAdmin, get), listed)
+    expect(f.held.has(f.theirs)).toBe(false)
+    expect(await row(f.theirs)).toMatchObject({ removed: 'removed' })
+    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true }]])
+    // Their own and the brand's stay, and a pass with nothing left calls the hub for no removal.
+    expect(f.held.has(f.others) && f.held.has(f.team)).toBe(true)
+    const calls = f.calls.length
+    await removeLeftConnections(call(f.hub, firstAdmin, get), listed)
+    expect(f.calls.slice(calls).filter(c => c.method === 'removeConnection')).toEqual([])
   })
 
   it('a hub that can\'t list still answers the removal, and says so at error level', async () => {
