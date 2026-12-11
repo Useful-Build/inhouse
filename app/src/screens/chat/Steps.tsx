@@ -79,18 +79,17 @@ export function StepsLine({ trace, traceId, summary, live, notes = [], cards = [
   return (
     // The list spans the column (its rows' durations line up at the right); the trigger stays its own width.
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
-      <div className="flex min-w-0 max-w-full items-center gap-3">
-        <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
-          className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-          <span data-steps-label className="ellipsis min-w-0 tabular-nums">{workedLabel(workedMs)}</span>
-        </TraceCollapsibleTrigger>
-        {failed && unread && (
-          <span role="alert" data-steps-failed className="flex min-w-0 items-center gap-3 text-sm text-foreground-2">
-            <span className="ellipsis min-w-0">Couldn't load the steps.</span>
-            <button type="button" className={cn('rounded-xs font-medium text-foreground focus-visible:-outline-offset-2', phone && TAP)} onClick={retry}>Retry</button>
-          </span>
-        )}
-      </div>
+      <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
+        className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
+        <span data-steps-label className="ellipsis min-w-0 tabular-nums">{workedLabel(workedMs)}</span>
+      </TraceCollapsibleTrigger>
+      {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
+      {failed && unread && (
+        <span role="alert" data-steps-failed className="flex min-w-0 max-w-full items-center gap-3 text-sm text-foreground-2">
+          <span className="ellipsis min-w-0">Couldn't load the steps.</span>
+          <button type="button" className={cn('rounded-xs font-medium text-foreground focus-visible:-outline-offset-2', phone && TAP)} onClick={retry}>Retry</button>
+        </span>
+      )}
       <TraceCollapsibleContent className="max-w-answer-measure pr-0">
         {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} traceId={traceId} meta={model ?? ''} />}
       </TraceCollapsibleContent>

@@ -4,13 +4,13 @@
 //  - a chat opened by its link before the chat list names it (a reload) shows an empty title, then the title pops in;
 //  - a chat started in this browser shows the words it was made with (its first message) on a reload, until the list
 //    brings the server's title;
-//  - a chat whose list failed to read keeps a loading bar for good;
+//  - a chat whose list, or whose own read, failed (deleted, not found) keeps a loading bar for good;
 //  - a listed chat, or a new one, shows the bar instead of its title.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AgentData, ResourceStatus } from '../agent/types'
-import type { ChatEntry } from '../state/store'
+import type { ChatEntry, UiState } from '../state/store'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -33,11 +33,11 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); docum
 beforeEach(() => { store.clear(); demo!.reset() })
 
 /** The bar on chat `id`, with the chat list as `chats` (its status) and `listed` (whether it names the chat), and `started` the chats started in this browser. */
-async function barOn(id: string, chats: ResourceStatus['status'], listed: boolean, started: ChatEntry[] = [], meta: ResourceStatus['status'] = 'ready') {
+async function barOn(id: string, chats: ResourceStatus['status'], listed: boolean, started: ChatEntry[] = [], meta: ResourceStatus['status'] = 'ready', history: UiState['history'] = {}) {
   const data = agent.read()
   const seen: AgentData = { ...data, chat: { ...data.chat, chats: listed ? data.chat.chats : [] }, resources: { ...data.resources, chat: { status: chats }, meta: { status: meta } } }
   vi.spyOn(agent, 'read').mockReturnValue(seen)
-  act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: id, phone: false, started }))
+  act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: id, phone: false, started, history }))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await act(async () => root!.render(createElement(TooltipProvider, null, createElement(TopBar))))
   return host.querySelector<HTMLElement>('[data-topbar-title]')!
@@ -81,4 +81,11 @@ test("while the app doesn't know who is signed in (the shell's frame), no chat's
     expect(host.querySelector('[aria-haspopup="menu"]'), id).toBeNull()
     act(() => root?.unmount()); host.remove(); vi.restoreAllMocks()
   }
+})
+
+test("a chat the list doesn't name whose own read failed (deleted, not found) keeps no bar going", async () => {
+  const id = agent.read().chat.chats[0]!.id
+  const title = await barOn(id, 'ready', false, [], 'ready', { [id]: { messages: [], files: [], next: null, state: 'error' } })
+  expect(title.hasAttribute('data-naming')).toBe(false)
+  expect(title.className).not.toContain('animate-pulse')
 })
