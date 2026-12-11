@@ -17,11 +17,12 @@ import { heldChat } from './held-chat.js'
 
 /**
  * The reload budgets this flow misses today. The item that fixes one sets it to false. Baseline (5 runs, 2026-12-11): the
- * new-task hero shows for 2 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows).
+ * new-task hero showed for 2 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows). The
+ * address's chat is now read with the first reads and is never the new-task screen, so both lines are checked.
  */
 export const MISSED_TODAY = {
-  forwardOnly: true,
-  noHero: true,
+  forwardOnly: false,
+  noHero: false,
   noRawMarkdown: false,
   noShiftAfterRows: false,
 }
