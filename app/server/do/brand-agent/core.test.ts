@@ -178,7 +178,7 @@ describe('claim before await (4.2.1, 4.4)', () => {
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }))
 
-  it('a stop while the prompt is built (P5): no reserve, nothing placed, the turn ended stopped with no start', () => inAgent(async h => {
+  it('a stop while the prompt is built (P5): the hold asked for beside it goes back, nothing placed, the turn ended stopped with no start', () => inAgent(async h => {
     const gate = deferred()
     h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
     const a = ok(await h.submit('c1', 'key-bar05'))
@@ -189,11 +189,12 @@ describe('claim before await (4.2.1, 4.4)', () => {
     await h.tick(0)
     expect(h.placed()).toEqual([])
     expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped', start_json: null })
-    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
+    // The checks had passed, so the hold was asked for beside the build: the ledger's last word is its release.
+    expect(h.usage.calls.map(c => c.method)).toEqual(['reserve', 'release'])
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
 
-  it('a pause while the prompt is built (P5): no reserve, nothing placed, the turn cancelled cleanly', () => inAgent(async h => {
+  it('a pause while the prompt is built (P5): the hold asked for beside it goes back, nothing placed, the turn cancelled cleanly', () => inAgent(async h => {
     const gate = deferred()
     h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
     const a = ok(await h.submit('c1', 'key-bar06'))
@@ -204,7 +205,7 @@ describe('claim before await (4.2.1, 4.4)', () => {
     await h.tick(0)
     expect(h.placed()).toEqual([])
     expect(h.turn(a.turnId).state).toBe('cancelled')
-    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
+    expect(h.usage.calls.map(c => c.method)).toEqual(['reserve', 'release'])
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
 

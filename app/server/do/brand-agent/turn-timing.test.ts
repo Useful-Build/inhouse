@@ -26,7 +26,8 @@ const CONTAINER: RunTiming = {
 
 /**
  * Each step moves the clock by its own amount (reserve 30, mint 5, place 200), and each test seam by 1000, which no
- * step may count. The model check, the skills read and the actions read don't move it: 0 each.
+ * step may count as its own. The model check, the skills read and the actions read don't move it: 0 each, but for the
+ * skills read, which is still in flight while the start hold beside it takes its seam and its call: 1030.
  */
 function clocked(h: Harness): void {
   const reserve = h.usage.reserve.bind(h.usage)
@@ -58,7 +59,7 @@ describe('the start chain on turn.live', () => {
     await liveTurn(h)
     const attrs = rec.one('turn.live').attrs
     expect(attrs).toMatchObject({
-      'inhouse.t.model_check_ms': 0, 'inhouse.t.actions_ms': 0, 'inhouse.t.reserve_ms': 30, 'inhouse.t.skills_ms': 0,
+      'inhouse.t.model_check_ms': 0, 'inhouse.t.actions_ms': 0, 'inhouse.t.reserve_ms': 30, 'inhouse.t.skills_ms': 1_030,
       'inhouse.t.mint_ms': 5, 'inhouse.t.place_ms': 200,
     })
     // No attachments, a fixed prompt and no time line's facts: those steps never ran.
@@ -79,14 +80,15 @@ describe('the record on turn.finished', () => {
     // Claimed at submit; five seams (model, prompt, reserve, mint, place) at 1000 each plus 235 of steps until live.
     expect(timing).toEqual({
       turn_ms: 7_735, start_ms: 5_235,
-      start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 0, mint_ms: 5, place_ms: 200 },
+      start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 1_030, mint_ms: 5, place_ms: 200 },
       container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }], reconnects: 1, tools_removed: 'tool_changed' },
       model_calls: [CALL],
       // A chat's first start says what became of its `prepare`: no signal reached the object.
       prestart: 'none',
-      // 7735 less the steps (the model and prompt reads side by side, with their two seams: 2000 of wall time; reserve,
-      // mint and place in a row: 235) less the container's run from user to end (1990): the trip back.
-      unaccounted_ms: 3_510,
+      // 7735 less the steps (the model and prompt reads and the start hold side by side, with their three seams and the
+      // hold's 30: 3030 of wall time; mint and place in a row: 205) less the container's run from user to end (1990):
+      // the trip back.
+      unaccounted_ms: 2_510,
     })
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
     // Numbers only, but for fixed codes (here the kept process's fresh-start reason and the prepare's outcome): no other string in the record.
@@ -106,7 +108,7 @@ describe('the record on turn.finished', () => {
     await settle()
     const timing = recordOf(h, a.runId)
     expect(timing).not.toHaveProperty('container')
-    expect(timing).toMatchObject({ turn_ms: 7_735, model_calls: [], unaccounted_ms: 7_735 - 2_000 - 235 })
+    expect(timing).toMatchObject({ turn_ms: 7_735, model_calls: [], unaccounted_ms: 7_735 - 3_030 - 205 })
     const json = h.sql.exec<{ json: string }>("SELECT json FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.id') = 'tu_1'", a.turnId).one().json
     expect(JSON.parse(json)).not.toHaveProperty('ms')
   }))
