@@ -247,7 +247,7 @@ test('Approvals: Needs your answer, Needs your approval and Waiting on your team
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('New chat: blank chat shows three questions and the routine; Search is 20px; the keys show on hover and keyboard focus only', async ({ fx, page }) => {
+test('New task: blank task shows three questions and the routine; Search is 20px; the keys show on hover and keyboard focus only', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('things need you today')
   const side = page.getByRole('complementary', { name: 'Sidebar' })

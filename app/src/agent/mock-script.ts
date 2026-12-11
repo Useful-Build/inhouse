@@ -726,7 +726,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const found = p.found.map(([t]) => t).join('')
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'generic', parts: [text(`${found} Suggested next step: ${p.next}.`)] }
   }
-  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are Inhouse's to change.
+  // A skill's page's "Edit in a task": the brand's own skill is changed (dated now); ours are Inhouse's to change.
   const edit = /^change the "([^"]+)" skill\b/i.exec(q.trim())
   if (edit) {
     const name = edit[1]!

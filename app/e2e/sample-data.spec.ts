@@ -144,7 +144,7 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   await expect(menu).toHaveCount(12)
 })
 
-test('Chats: there is no Chats item in the nav; New chat and Recent chats stay', async ({ page, fx }) => {
+test('Chats: there is no Chats item in the nav; New task and Recent tasks stay', async ({ page, fx }) => {
   await start(fx)
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Chats' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
@@ -153,7 +153,7 @@ test('Chats: there is no Chats item in the nav; New chat and Recent chats stay',
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })
 
-test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
+test('Chats: Recent tasks lists every task and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
   await start(fx)
   const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   const sample = json('chats.json').chats as unknown[]
