@@ -7,7 +7,7 @@
 //  - the status line still shows over the words;
 //  - the stored part is a second copy, drawn in another element: at the frame it takes over, the block's first text node is
 //    another node, or (for an answer the check doesn't change, `stream-plain`: words and a code block) the block's height
-//    changes by more than 4 px. This answer's own links do change: the checked text prints a blocked link's address (S-26),
+//    changes by more than 4 px. This answer's own links do change: the checked text prints a blocked link's address,
 //    which the unchecked words never show.
 // A turn needs a container, so this runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE) and skips on the local test
 // build. No real model is called.
