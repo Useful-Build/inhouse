@@ -134,7 +134,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await expect(main(page).getByRole('button', { name: /Amazon payout gap/ })).toHaveAttribute('aria-pressed', 'true')
   await shot(page, 'chats-manage-select')
   await bar.getByRole('button', { name: 'Delete' }).click()
-  await expect(toast(page)).toContainText('Deleted 2 chats')
+  await expect(toast(page)).toContainText('Deleted 2 tasks')
   await expect(bar).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /Amazon payout gap/ })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /Kestrel delivery times/ })).toHaveCount(0)

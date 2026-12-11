@@ -96,13 +96,24 @@ test.describe('paging', () => {
     const whole = (await call(request, admin, 'GET', '/api/audit?limit=100')).json
     expect(whole.items.length).toBeGreaterThan(6)
     const total = readSql<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log')[0].n
+    const stored = readSql<{ id: number; at_ms: number; actor_id: string; action: string; args_json: string }>('SELECT id, at_ms, actor_id, action, args_json FROM audit_log ORDER BY id DESC')
+    const accountOf = (r: { args_json: string }) => (JSON.parse(r.args_json) as { accountId?: unknown }).accountId
     for (const limit of [1, 2, 3, 7, 100]) {
       const { items, pages } = await allPages<{ id: number }>(request, admin, '/api/audit', limit)
       const ids = items.map(i => i.id)
       expect(new Set(ids).size, `limit ${limit}: no line twice`).toBe(ids.length)
       expect(ids, `limit ${limit}: newest first`).toEqual([...ids].sort((a, b) => b - a))
       expect(pages, `limit ${limit}: at least one page per ${limit} lines`).toBeGreaterThanOrEqual(Math.ceil(ids.length / limit))
-      expect(ids.length, `limit ${limit}: every stored line is paged`).toBe(total)
+      // A page joins one refresh's tool changes on one connection into the line of its newest: any stored line not paged
+      // on its own is such a change, of the same refresh (time, actor and connection) as the stored line just newer.
+      const paged = new Set(ids)
+      const joined = stored.flatMap((r, i) => (paged.has(r.id) ? [] : [{ r, newer: stored[i - 1] }]))
+      for (const { r, newer } of joined) {
+        expect(r.action, `limit ${limit}: line ${r.id} is paged, or joined into its refresh`).toBe('connection.tool_changed')
+        expect(newer && [newer.action, newer.at_ms, newer.actor_id, accountOf(newer)], `limit ${limit}: line ${r.id} joins the same refresh`)
+          .toEqual(['connection.tool_changed', r.at_ms, r.actor_id, accountOf(r)])
+      }
+      expect(ids.length + joined.length, `limit ${limit}: every stored line is paged`).toBe(total)
       expect(ids.slice(0, whole.items.length), `limit ${limit}: the first lines are the same`).toEqual(whole.items.map((i: { id: number }) => i.id))
     }
     // Page size and cursor are checked.

@@ -129,7 +129,8 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
       expect((await call(request, dana, 'POST', `/api/actions/${actionId}/withdraw`, { json: { ifRev: c.json.rev } })).status).toBe(200)
       return
     }
-    await card.getByRole('button', { name: 'Approve', exact: true }).click()
+    // The panel is still open over the card: Approve there, as the person would.
+    await panel.locator('[data-sheet-actions]').getByRole('button', { name: 'Approve', exact: true }).click()
     await expect.poll(async () => (await call(request, admin, 'GET', `/api/actions/${actionId}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')
     // What reached the tool is what the card showed, byte for byte.
     const sent = await writesOf(request, text)

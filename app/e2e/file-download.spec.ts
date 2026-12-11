@@ -497,19 +497,20 @@ test('Chat title: while the short title is being made the bar and the row draw a
   const title = page.locator('[data-topbar-title]')
   const recent = page.getByRole('group', { name: 'Recent tasks' })
   // The answer is still coming: a bar where the title goes (its words only for a screen reader), in the bar and the row.
-  await expect(title).toHaveAttribute('data-naming', '')
+  await expect(title).toHaveAttribute('data-naming')
   await expect(recent.locator('[data-chat-open] [data-naming]')).toBeVisible()
   // Once the answer is in, the chat takes its short title in both places, with no reload (the demo's own, from the
   // question; the product's agent names it with its side model).
   await expect(title).toHaveText('Create a nice dashboard', { timeout: 30_000 })
-  await expect(title).not.toHaveAttribute('data-naming', '')
+  await expect(title).not.toHaveAttribute('data-naming')
   await expect(recent.getByText('Create a nice dashboard', { exact: true })).toBeVisible()
   await expect(recent.getByText(question)).toHaveCount(0)
 })
 
 // Plain test: a page that stands in for a saved one, with the rule the preview route adds to it.
 plainTest('Side panel: a link in a page with no target opens a new tab and leaves the page where it is; a link to a place in the page stays', async ({ page }) => {
-  await page.route('https://links.example.test/**', r => r.fulfill({ contentType: 'text/html', body: 'there' }))
+  // On the context, not the page: a page's routes don't reach the tab it opens.
+  await page.context().route('https://links.example.test/**', r => r.fulfill({ contentType: 'text/html', body: 'there' }))
   await page.setContent(`<!doctype html>${HTML_PREVIEW_LINKS}<a id="out" href="https://links.example.test/a">out</a><a id="own" href="https://links.example.test/b" target="_self">own</a><a id="in" href="#end">in</a><h1 id="end" style="margin-top:2000px">End</h1>`)
   const [tab] = await Promise.all([page.waitForEvent('popup'), page.locator('#out').click()])
   expect(tab.url()).toBe('https://links.example.test/a')

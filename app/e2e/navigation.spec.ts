@@ -308,16 +308,18 @@ test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps i
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {
   await start(page, fx)
   const bell = side(page).getByRole('button', { name: /^Notifications/ })
+  // The count badge sits on the bell's corner, beside the button (its name already says the count).
+  const badge = bell.locator('xpath=..').locator('[data-count-badge]')
   // Unread: Klaviyo, the drafts line, two approval notices (the demo catch-up's PR 1) and a question that waits.
   await expect(bell).toHaveAccessibleName('Notifications, 5 unread')
-  await expect(bell.locator('[data-count-badge]')).toHaveText('5')
+  await expect(badge).toHaveText('5')
   await bell.click()
   const pop = page.getByRole('dialog', { name: 'Notifications' })
   await expect(pop.getByText('Unread')).toHaveCount(5)
   await pop.getByRole('button', { name: /drafts are waiting for your approval/ }).click()
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
-  await expect(bell.locator('[data-count-badge]')).toHaveText('4')
+  await expect(badge).toHaveText('4')
 
   await bell.click()
   await expect(pop.getByText('Unread')).toHaveCount(4)
@@ -326,7 +328,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(pop.getByText("You're all caught up")).toHaveCount(0)
   await expect(pop.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
   await expect(bell).toHaveAccessibleName('Notifications')
-  await expect(bell.locator('[data-count-badge]')).toHaveCount(0)
+  await expect(badge).toHaveCount(0)
   await shot(page, 'notifications-caught-up')
   await page.keyboard.press('Escape')
   await page.reload()

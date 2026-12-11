@@ -302,6 +302,19 @@
           "at": "-3d 15:52",
           "turnId": "t_demoOrderTags000000003",
           "runId": "r_demoOrderTags000000003"
+        },
+        {
+          "id": "t_demoOrderTags000000003.3",
+          "role": "agent",
+          "part": {
+            "type": "question",
+            "questionId": "q_demoWholesaleHeadsUp00"
+          },
+          "trace": "order-tags-post",
+          "model": "sonnet",
+          "at": "-3d 15:52",
+          "turnId": "t_demoOrderTags000000003",
+          "runId": "r_demoOrderTags000000003"
         }
       ]
     },

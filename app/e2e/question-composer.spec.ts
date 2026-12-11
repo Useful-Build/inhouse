@@ -3,7 +3,7 @@
 // the field, the field didn't take the person's own words as the answer ("Something else…"), a digit typed in the field
 // didn't stay text, ArrowUp didn't move into the rows or a digit there didn't pick, Skip
 // didn't leave it waiting on Approvals, an answer from Approvals left it in the composer, the thread didn't say how it
-// ended, or axe (WCAG 2.1 A and AA) found anything, at 1440 and 1100 px. Units: src/screens/chat/ComposerQuestion.test.ts
+// ended (folded into its turn's steps), or axe (WCAG 2.1 A and AA) found anything, at 1440 and 1100 px. Units: src/screens/chat/ComposerQuestion.test.ts
 // (keys, Send, conflicts, a retry) and src/screens/chat/ChatQuestion.test.ts (the thread's part).
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
@@ -23,6 +23,21 @@ const asking = (page: Page) => page.locator('[data-composer] [data-composer-ques
 const field = (page: Page) => page.locator('[data-composer] textarea')
 /** The thread's own part for the question (the composer's panel is not one). */
 const threadQuestion = (page: Page) => page.locator('[data-question]')
+/** The heads-up post's turn (its Post card still waits there): the question was asked in it. */
+const turnSteps = (page: Page) => page.getByRole('log', { name: 'Conversation' }).locator('[data-answer]')
+  .filter({ has: page.locator('[data-action-card]').filter({ hasText: 'Post to #ops-alerts in Slack' }) }).locator('[data-steps]')
+
+/** How the thread says it ended: not in the thread itself, but folded into its turn's steps with the answer. */
+async function answeredInSteps(page: Page, answer: string) {
+  await expect(threadQuestion(page)).toHaveCount(0)
+  const row = turnSteps(page)
+  await expect(row).toHaveAttribute('data-folded', 'true')
+  const trigger = row.getByRole('button', { name: /^Worked for/ })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  const step = row.locator('[data-fold-card]').filter({ hasText: `Asked you: ${QUESTION}` })
+  await expect(step).toHaveCount(1)
+  await expect(step.locator('[data-fold-outcome]')).toContainText(`You answered: ${answer}`)
+}
 
 async function checked(page: Page, name: string) {
   await settleAnimations(page)
@@ -54,7 +69,7 @@ test("the person's own words answer it: the composer goes back to normal, and th
   await expect(asking(page)).toHaveCount(0)
   await expect(field(page)).toHaveValue('')
   await expect(field(page)).toHaveAttribute('placeholder', 'Message Inhouse')
-  await expect(threadQuestion(page).filter({ hasText: `You answered: ${words}` })).toHaveAttribute('data-question', 'answered')
+  await answeredInSteps(page, words)
   await go(page, '#/approvals')
   await expect(page.locator('main [data-question]')).toHaveCount(1)
   await expect(page.locator('main').getByText(QUESTION, { exact: true })).toHaveCount(0)
@@ -72,7 +87,7 @@ test('a digit in the field is text; ArrowUp moves into the options, where a digi
   await page.keyboard.press('2')
   await expect(asking(page)).toHaveCount(0)
   await expect(field(page)).toBeFocused()
-  await expect(threadQuestion(page).filter({ hasText: `You answered: ${OPTIONS[1]}` })).toHaveAttribute('data-question', 'answered')
+  await answeredInSteps(page, OPTIONS[1])
 })
 
 test('Skip leaves it waiting on Approvals; answered there, the chat says so', async ({ page }) => {
@@ -85,6 +100,6 @@ test('Skip leaves it waiting on Approvals; answered there, the chat says so', as
   await card.getByRole('button', { name: OPTIONS[0], exact: true }).click()
   await expect(card).toContainText(`You answered: ${OPTIONS[0]}`)
   await go(page, '#/chats/order-tags')
-  await expect(threadQuestion(page).filter({ hasText: `You answered: ${OPTIONS[0]}` })).toHaveAttribute('data-question', 'answered')
+  await answeredInSteps(page, OPTIONS[0])
   await expect(asking(page)).toHaveCount(0)
 })

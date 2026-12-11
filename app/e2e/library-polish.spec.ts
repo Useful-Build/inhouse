@@ -221,8 +221,8 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
     else expect(nav.y + nav.height, 'places above the files').toBeLessThanOrEqual(h1.y + 1)
     await expect.poll(() => noSideways(page)).toBe(true)
 
-    // The selected place has the selected fill. The sidebar's selected row has none: the sidebar marks it with its
-    // marker line and ink (Sidebar.tsx), so the two no longer share a look.
+    // The selected place has the selected fill, and so does the sidebar's selected row (one soft fill for a selected
+    // row, DESIGN.md's sidebar).
     if (!phone) {
       const sideItem = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Library/ })
       await page.mouse.move(0, 0)
@@ -241,7 +241,7 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
       expect(selectedFill).not.toBe('rgba(0, 0, 0, 0)')
       expect(await bg(place(page, 'All files'))).toBe(selectedFill)
       await expect(sideItem).toHaveAttribute('aria-current', 'page')
-      expect(await bg(sideItem)).toBe('rgba(0, 0, 0, 0)')
+      expect(await bg(sideItem)).toBe(selectedFill)
     }
 
     // A list: whole names, however narrow. Phone: one list, no pictures.
