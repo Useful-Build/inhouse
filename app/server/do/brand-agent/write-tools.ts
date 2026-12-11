@@ -49,24 +49,31 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
 ])
 
-/** The hub's confirmed write tools now, by connection (module header). */
-export async function hubWriteTools(d: {
+type WriteToolsDeps = {
   connect: Pick<ConnectGateway, 'listWriteTools'>; db: D1Database; requestId: string; log(e: Record<string, unknown>): void
   /** The run's acting member (routines/acting.ts): the hub lists their personal connections' writes, no one else's. Null: none. */
   actingMemberId: string | null
-}): Promise<ConnectionWriteTools[]> {
+}
+
+/** The hub's confirmed write tools now, by connection (module header). */
+export async function hubWriteTools(d: WriteToolsDeps): Promise<ConnectionWriteTools[]> {
+  return (await readHubWriteTools(d)) ?? []
+}
+
+/** hubWriteTools, with an answer that can't be read as null (logged), so a copy of it can keep its last good one. */
+export async function readHubWriteTools(d: WriteToolsDeps): Promise<ConnectionWriteTools[] | null> {
   const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId, ...(d.actingMemberId !== null ? { actingMemberId: d.actingMemberId } : {}) }
   let raw: unknown
   try {
     raw = await settledAnswer(d.connect.listWriteTools(scope))
   } catch (err) {
     d.log({ event: 'actions_write_tools_unreadable', why: 'threw', error: safeError(err) })
-    return []
+    return null
   }
   const parsed = WriteToolsAnswer.safeParse(raw)
   if (!parsed.success || !parsed.data.ok) {
     d.log({ event: 'actions_write_tools_unreadable', why: parsed.success ? 'hub_error' : 'malformed' })
-    return []
+    return null
   }
   const tools = parsed.data.value
   const ids = [...new Set(tools.map(t => t.accountId))]

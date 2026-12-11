@@ -77,11 +77,11 @@ describe('the rules (failures 1 to 4)', () => {
     expect(deletionRules.questions).toEqual(expect.objectContaining({ action: 'custom', deletes: ['asked_of'], kept: ['answered_by'] }))
   })
 
-  it('accounts for the BrandAgent\'s nine person-key paths and both of memories\' person columns', () => {
+  it('accounts for the BrandAgent\'s ten person-key paths and both of memories\' person columns', () => {
     const agent = deletionRules.BrandAgent
     expect(agent.action).toBe('custom')
     expect([...acted(entry('BrandAgent'), agent), ...keptOf(agent)].sort()).toEqual([...entry('BrandAgent').personKeys].sort())
-    expect(entry('BrandAgent').personKeys).toHaveLength(9)
+    expect(entry('BrandAgent').personKeys).toHaveLength(10)
     expect(deletionRules.memories).toEqual(expect.objectContaining({ action: 'delete_rows', column: 'owner_id', kept: ['created_by'] }))
   })
 

@@ -1,0 +1,163 @@
+// The prompt's answers from the hub, kept in BrandAgent's own SQLite (`prompt_copy`), so a turn's prompt never waits on
+// the hub (prompt/connected.ts `PromptHubReads`): the brand's accounts, and for each acting member whether the hub
+// lists a connected write tool they may ask for. A slow hub used to cost a turn its prompt (past the read's deadline it
+// got the fallback, whose different launch ended the chat's kept session, twice).
+// - A turn reads the copy. Only a read with nothing kept yet asks the hub, under the prompt's own deadline as before,
+//   and keeps what it got.
+// - The copy is refreshed beside every turn's start, when a socket opens (with that person's answer) and when a list of
+//   tools changes (a route's `tools` notice, or a connections sync that wrote). A refresh that fails or takes longer
+//   than `REFRESH_READ_TIMEOUT_MS` keeps the last good answer (logged).
+// - After a change a turn waits for that change's refresh, so a tool just connected or removed is in its prompt, for at
+//   most `CHANGE_WAIT_MS`, under the prompt's deadline: a slow hub then gives the last good answer, never the fallback.
+// The copy is never the authority: the hub decides every call and the `actions` server lists from the hub.
+import type { AccountSummary, CallerScope } from '../../../hub/index/contract.ts'
+import { PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
+import { plainAnswer } from '../../../shared/rpc-answer.ts'
+import { safeError } from '../../safe-error.ts'
+
+export const PROMPT_COPY_TABLE = `CREATE TABLE IF NOT EXISTS prompt_copy (kind TEXT NOT NULL CHECK (kind IN ('accounts', 'writes')),
+  member_id TEXT NOT NULL, value_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (kind, member_id))`
+
+/** The longest one refresh read may take (a read that never answers must not hold every later refresh). */
+export const REFRESH_READ_TIMEOUT_MS = 10_000
+/** The longest a turn waits for a change's refresh: under the prompt's deadline, so the copy still answers in time. */
+export const CHANGE_WAIT_MS = PROMPT_READ_DEADLINE_MS - 500
+
+type Kind = 'accounts' | 'writes'
+type Values = { accounts: AccountSummary[]; writes: boolean }
+/** Why a refresh ran, for its log line. */
+export type RefreshWhy = 'run_start' | 'socket' | 'changed'
+/** The accounts row is the brand's: no member. A run with no acting member is keyed `''` (a member id is never empty). */
+const BRAND = ''
+
+export class PromptCopy {
+  readonly #sql: SqlStorage
+  readonly #now: () => number
+  readonly #hub: PromptHubReads
+  #running: Promise<void> | null = null
+  #queued: Promise<void> | null = null
+  /** Members whose answer the next refresh reads: those a turn read since the last one, and a socket's person. */
+  readonly #members = new Set<string>()
+  /** The refresh the last change asked for, until it settles: a turn reads after it. */
+  #changed: Promise<void> | null = null
+
+  constructor(d: { sql: SqlStorage; now: () => number; hub: PromptHubReads }) {
+    this.#sql = d.sql
+    this.#now = d.now
+    this.#hub = d.hub
+    d.sql.exec(PROMPT_COPY_TABLE)
+  }
+
+  /** What a turn's prompt reads in place of the hub (connected.ts `turnPromptDeps`'s `kept`). */
+  reads(): PromptHubReads {
+    const gateway = this.#hub.gateway
+    return {
+      gateway: gateway === null ? null : {
+        listAccounts: async (scope: CallerScope) => {
+          await this.#afterChange()
+          const kept = this.#get('accounts', BRAND)
+          if (kept !== undefined) return { ok: true as const, value: kept }
+          // Copied and released at once (shared/rpc-answer.ts): the answer is kept, and BrandAgent must not hold the call.
+          const r = plainAnswer(await gateway.listAccounts(scope))
+          if (r.ok) this.#fill('accounts', BRAND, r.value)
+          return r
+        },
+      },
+      writes: async acting => {
+        await this.#afterChange()
+        const key = acting ?? BRAND
+        this.#members.add(key)
+        const kept = this.#get('writes', key)
+        if (kept !== undefined) return kept
+        const read = await this.#hub.writes(acting)
+        if (read !== null) this.#fill('writes', key, read)
+        return read
+      },
+    }
+  }
+
+  /**
+   * Reads the accounts from the hub again, with the writes of the members a turn read since the last refresh and
+   * `member`'s (after a change, every kept member's). One runs at a time; asked while one runs, one more runs after it.
+   * Never rejects: a read that fails keeps the last good answer.
+   */
+  refresh(why: RefreshWhy, member?: string | null): Promise<void> {
+    if (member !== undefined) this.#members.add(member ?? BRAND)
+    if (this.#queued !== null) return this.#queued
+    if (this.#running === null) {
+      this.#running = this.#refreshNow(why).finally(() => { this.#running = null })
+      return this.#running
+    }
+    this.#queued = this.#running.then(() => {
+      this.#queued = null
+      return this.refresh(why)
+    })
+    return this.#queued
+  }
+
+  /** The sockets' notice of changed lists: a change to the tools refreshes the copy, and the next turn reads after it. */
+  listsChanged(lists: readonly string[]): void {
+    if (!lists.includes('tools')) return
+    const changed = this.refresh('changed')
+    this.#changed = changed
+    void changed.then(() => { if (this.#changed === changed) this.#changed = null })
+  }
+
+  /** The last change's refresh, waited for at most `CHANGE_WAIT_MS`. */
+  async #afterChange(): Promise<void> {
+    const changed = this.#changed
+    if (changed === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([changed, new Promise<void>(resolve => { timer = setTimeout(resolve, CHANGE_WAIT_MS) })])
+    clearTimeout(timer)
+  }
+
+  async #refreshNow(why: RefreshWhy): Promise<void> {
+    // A change may touch anyone's writes; otherwise only the members read since the last refresh (each is a hub read).
+    const kept = why === 'changed' ? this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id) : []
+    const members = new Set([...kept, ...this.#members])
+    this.#members.clear()
+    const gateway = this.#hub.gateway
+    await Promise.all([
+      gateway === null ? null : this.#refreshOne('accounts', BRAND, why, async () => {
+        const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
+        return r.ok ? { value: r.value } : { code: r.error.code }
+      }),
+      ...[...members].map(m => this.#refreshOne('writes', m, why, async () => {
+        const w = await this.#hub.writes(m === BRAND ? null : m)
+        return w === null ? { code: 'unreadable' } : { value: w }
+      })),
+    ])
+  }
+
+  async #refreshOne<K extends Kind>(kind: K, member: string, why: RefreshWhy, read: () => Promise<{ value: Values[K] } | { code: string }>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const timeout = new Promise<{ code: string }>(resolve => { timer = setTimeout(() => resolve({ code: 'timeout' }), REFRESH_READ_TIMEOUT_MS) })
+      const r = await Promise.race([read(), timeout])
+      if ('value' in r) this.#put(kind, member, r.value)
+      else console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
+    } catch (err) {
+      console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'threw', error: safeError(err) })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  #get<K extends Kind>(kind: K, member: string): Values[K] | undefined {
+    const row = this.#sql.exec<{ value_json: string }>('SELECT value_json FROM prompt_copy WHERE kind = ? AND member_id = ?', kind, member).toArray()[0]
+    return row === undefined ? undefined : JSON.parse(row.value_json) as Values[K]
+  }
+
+  /** A refresh's answer, newer than any kept. */
+  #put<K extends Kind>(kind: K, member: string, value: Values[K]): void {
+    this.#sql.exec(
+      'INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO UPDATE SET value_json = excluded.value_json, at_ms = excluded.at_ms',
+      kind, member, JSON.stringify(value), this.#now())
+  }
+
+  /** A turn's own read with nothing kept: kept only while still nothing is (a refresh that answered meanwhile is newer). */
+  #fill<K extends Kind>(kind: K, member: string, value: Values[K]): void {
+    this.#sql.exec('INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO NOTHING', kind, member, JSON.stringify(value), this.#now())
+  }
+}

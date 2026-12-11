@@ -4,7 +4,7 @@
 // 34's socket (`fetch`, then the hibernation handlers) runs on the socket hub (sockets.ts, 4.10).
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
-import { turnPromptDeps, turnSystemPrompt, type UnfilledMemo } from '../../prompt/connected.ts'
+import { promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
@@ -18,6 +18,7 @@ import { createInvocationTables, keepScriptRun, readScriptRun, recordInvocation,
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
+import { PromptCopy } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
@@ -77,8 +78,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   private hub!: SocketHub
   /** When this instance was constructed (the test build's observe control reports it). */
   private readonly constructedAtMs = Date.now()
-  /** The unfilled connection rows each turn's prompt already synced for, and until when (prompt/connected.ts). */
-  private readonly unfilled: UnfilledMemo = new Map()
+  /** The prompt's answers from the hub, kept so a turn's prompt never waits on it (prompt-copy.ts). */
+  private promptCopy!: PromptCopy
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -107,6 +108,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         hooks: { retryPlacement: id => this.core.retryPlacement(id), placementExpired: id => this.core.placementExpired(id) },
       }
       this.ports = composePorts(env, parts)
+      this.promptCopy = new PromptCopy({ sql, now, hub: promptHubReads(env) })
       this.hub = new SocketHub({
         sql, now,
         sockets: tag => (tag === undefined ? ctx.getWebSockets() : ctx.getWebSockets(tag)) as HubSocket[],
@@ -116,9 +118,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
           settings: id => resolveTurnSettings(openStores(env).settings, id),
         })),
+        listsChanged: lists => this.promptCopy.listsChanged(lists),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null, this.unfilled), turnId, web), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
@@ -130,8 +133,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         live: this.hub,
         // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
-        // The connections' copy, synced beside each turn's start.
-        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null))),
+        // The connections' copy and the prompt's, refreshed beside each turn's start.
+        onTurnStart: () => ctx.waitUntil(Promise.all([syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null)), this.promptCopy.refresh('run_start')])),
         chatGone: async chatId => {
           const c = await chatStore({ db: env.DB }).ownerOf(chatId)
           return c === null || c.deleted
@@ -215,6 +218,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     } else {
       this.ctx.acceptWebSocket(server, opened.tags)
       this.hub.accepted(server, opened.accept)
+      // A person's page is open: their next turn's prompt reads a copy read from the hub now.
+      if (opened.accept.p.kind === 'person') this.ctx.waitUntil(this.promptCopy.refresh('socket', opened.accept.p.memberId))
     }
     return new Response(null, { status: 101, webSocket: client })
   }

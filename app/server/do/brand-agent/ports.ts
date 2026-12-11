@@ -353,6 +353,8 @@ export const PERSON_DATA_TABLES = [
   'jobs',
   // An admitted script's stored set, by its turn (it may hold what the script read).
   'script_runs',
+  // The prompt's copy of whether the hub lists a write tool for a member (prompt-copy.ts).
+  'prompt_copy',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
 /** `refused: invalid` for the system member (`m_system`): its rows are every routine's, never one person's. */
