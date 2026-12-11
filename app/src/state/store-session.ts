@@ -116,6 +116,8 @@ let ended = false
 const SIGNED_OUT_KEY = 'inhouse.ui.signedOut'
 /** When this page read its session: a sign-out after it ends this tab's saves. */
 let loadedAt = 0
+/** The product: the member the session this page read was saved for (`owner` moves on to whoever signs in). */
+let loadedFor: string | null = null
 const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'masonry', answering: [], queued: {} }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -159,7 +161,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 /**
  * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
  * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
- * (`made`); a queued message only the person's words and model (no quoted answer, no file details).
+ * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words.
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const chats = Object.entries(isRec(v.chats) ? v.chats : {}).flatMap(([id, c]) => {
@@ -169,7 +171,8 @@ function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const started = (Array.isArray(v.started) ? v.started : []).flatMap(c => (isRec(c) && c.made !== true ? [{ id: c.id, title: c.title, at: c.at }] : []))
   const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
     [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
-  return { ...v, started, answering: [], chats: Object.fromEntries(chats), queued: Object.fromEntries(queued) }
+  const drafts = Object.entries(isRec(v.drafts) ? v.drafts : {}).flatMap(([k, d]) => (isRec(d) && isStr(d.text) && d.text ? [[k, { text: d.text, atts: [] }]] : []))
+  return { ...v, started, answering: [], chats: Object.fromEntries(chats), drafts: Object.fromEntries(drafts), queued: Object.fromEntries(queued) }
 }
 /** The member a stored session (unread JSON) belongs to. */
 const memberOf = (stored: unknown) => (isRec(stored) ? stored.member : undefined)
@@ -206,8 +209,9 @@ export function endSession(): void {
   ended = true
   // The next load shows the plain loading screen, not the shell's frame for someone who signed out.
   forgetSignedIn()
-  forgetSession()
+  // Before the session goes, so another tab's save can't write it back in between.
   localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
+  forgetSession()
 }
 
 /**
@@ -238,14 +242,18 @@ export function followMember(onOther: () => void): void {
   })
 }
 
-/** The product: runs `then` once, when the first chat list is read (or failed), with the chat ids the agent holds then. */
+/**
+ * The product: runs `then` once, when the first chat list is read (or failed) and the member is known, with the chat ids
+ * the agent holds then; never when the member signed in isn't the one the session was saved for (their chats are theirs).
+ */
 export function afterChatsRead(then: (listed: Set<string>) => void): void {
   let done = false
   const check = () => {
-    if (done || agent.read().resources.chat.status === 'loading') return
+    const res = agent.read().resources
+    if (done || res.chat.status === 'loading' || res.meta.status !== 'ready') return
     done = true
     off()
-    then(new Set(agent.allChatIds()))
+    if (agent.me()?.memberId === loadedFor) then(new Set(agent.allChatIds()))
   }
   const off = agent.subscribe(check)
   check()
@@ -267,6 +275,7 @@ export function loadSession(): SavedSession | null {
     loaded = null
   }
   owner = loaded?.member ?? null
+  loadedFor = owner
   loadedAt = Date.now()
   base = loaded ?? NOTHING
   return loaded

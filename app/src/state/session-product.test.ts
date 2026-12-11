@@ -1,7 +1,7 @@
 // The product's saved session (store-session.ts), on the real client over a fake server. It keeps ids, drafts and view
 // choices only, and only for the member signed in. Ways it could fail, written first:
-//  1. a chat's messages (seen live or added here), the title of a chat the server has, a message sent into a run, or a
-//     queued message's quote or file details reach the saved session, from this tab's state or from what another tab
+//  1. a chat's messages (seen live or added here), the title of a chat the server has, a message sent into a run, a
+//     queued message's quote or file details, or a draft's file details reach the saved session, from this tab's state or from what another tab
 //     (or an older build) left in storage;
 //  2. a session saved before sessions had a member (it may hold chat text) is read, or stays in storage;
 //  3. a reload loses the drafts, the model pick, the Library view or the messages the person deleted;
@@ -10,7 +10,8 @@
 //  6. a Sign out in another tab is undone by this tab's next save, or ends the saves of a tab loaded after it;
 //  7. every live part schedules a save (the whole session written to storage while an answer streams);
 //  8. a chat started before a reload whose create wasn't confirmed is lost, or one the server lists is created again
-//     or stays in `started` (where the chat screen treats it as new).
+//     or stays in `started` (where the chat screen treats it as new);
+//  9. a chat one member started is created in the account of the next member signed in on this browser.
 // The demo's own session (everything, until Reset demo) is session.property.test.ts; started-chat.test.ts proves a
 // reload creates no chat the server has, and keeps one whose create was held.
 import { fc } from '@fast-check/vitest'
@@ -53,8 +54,9 @@ class IdleSocket implements SocketLike {
   close() {}
 }
 
-/** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs). */
-async function load(member = ME_ID, listed: string[] = []) {
+/** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs).
+ *  `meAfterChats` holds `/api/me` until the chat list is read (the two leave together; either may answer first). */
+async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false } = {}) {
   for (const fn of listeners.pagehide.splice(0)) fn()
   vi.resetModules()
   const be = server({
@@ -63,7 +65,14 @@ async function load(member = ME_ID, listed: string[] = []) {
   })
   vi.doMock('@client', async () => {
     const { HttpAgent } = await import('../agent/http/client')
-    const agent = new HttpAgent({ fetch: be.fetch, origin: '', openSocket: () => new IdleSocket() })
+    let chatsRead = () => {}
+    const listRead = new Promise<void>(resolve => { chatsRead = resolve })
+    const fetch: typeof be.fetch = async (input, init) => {
+      if (meAfterChats && String(input).endsWith('/api/me')) await listRead
+      return be.fetch(input, init)
+    }
+    const agent = new HttpAgent({ fetch, origin: '', openSocket: () => new IdleSocket() })
+    agent.subscribe(() => { if (agent.read().resources.chat.status !== 'loading') chatsRead() })
     return { default: { agent, demo: null, now: () => Date.now() } }
   })
   const store = await import('./store')
@@ -92,6 +101,7 @@ function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(s!.member).toBe(member)
   for (const c of s!.started as object[]) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'title'])
   for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) expect(Object.keys(q).sort()).toEqual(['id', 'model', 'text'])
+  for (const d of Object.values(s!.drafts as Record<string, { atts: unknown[] }>)) expect(d.atts).toEqual([])
   expect(s!.answering).toEqual([])
   for (const c of Object.values(s!.chats as Record<string, { extras: unknown[]; hidden: unknown }>)) {
     expect(c.extras).toEqual([])
@@ -119,10 +129,10 @@ const thread = fc.array(fc.oneof({ weight: 4, arbitrary: message }, { weight: 1,
 const adds = fc.record({ extras: thread, hidden: fc.dictionary(id, fc.constant(true as const), { maxKeys: 2 }) })
 const chatId = fc.constantFrom(CHAT, 'c_Other', `${STARTED_CHAT_PREFIX}x1`)
 const at = fc.constant({ iso: new Date(1000).toISOString(), ms: 1000 })
-/** A queued message: the person's words, with a quoted answer and files whose details are not theirs to keep. */
-const queuedMsg = (text: fc.Arbitrary<string>) => fc.record({
-  id, text, model: fc.constant(null), quote: marked, atts: fc.array(fc.record({ name: marked, meta: marked, icon: fc.constant('description') }), { maxLength: 2 }),
-})
+/** Files whose details (name, size, stored id) are not the person's words to keep. */
+const files = fc.array(fc.record({ name: marked, meta: marked, icon: fc.constant('description'), fileId: marked }), { maxLength: 2 })
+/** A queued message: the person's words, with a quoted answer and files. */
+const queuedMsg = (text: fc.Arbitrary<string>) => fc.record({ id, text, model: fc.constant(null), quote: marked, atts: files })
 const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId' | 'runs' | 'drafts' | 'queued' | 'todayDraft'>> = fc.record({
   // A chat the server confirmed is never saved (its title carries MARK); one whose create is unconfirmed stays, its
   // title a cut of the person's own question.
@@ -135,7 +145,7 @@ const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId
   chatId: fc.option(chatId, { nil: null }),
   runs: fc.dictionary(chatId, fc.record({ runId: fc.constant('r_x'), turnId: fc.constant(null), token: fc.nat(), sent: fc.array(queuedMsg(marked), { maxLength: 2 }), sends: fc.constant(0), asked: fc.constant(null) }), { maxKeys: 2 }),
   // The person's own unsent words: drafts and the words of their paused queue are theirs to keep.
-  drafts: fc.dictionary(chatId, fc.record({ text: fc.string(), atts: fc.constant([]) }), { maxKeys: 2 }),
+  drafts: fc.dictionary(fc.oneof(chatId, fc.constant('today')), fc.record({ text: fc.string(), atts: files }), { maxKeys: 2 }),
   queued: fc.dictionary(chatId, fc.array(queuedMsg(fc.string()), { minLength: 1, maxLength: 2 }), { maxKeys: 2 }),
   todayDraft: fc.string(),
 })
@@ -212,6 +222,20 @@ describe('a chat started before a reload', () => {
     expect(page.ui().drafts[`${STARTED_CHAT_PREFIX}held`]?.text, 'its question waits as its draft').toBe('its question')
     page.leave()
     expect(saved()?.started, 'both confirmed: none is saved').toEqual([])
+  })
+
+  test('another member signed in: the chat is not created in their account, even when the list answers before who they are', async () => {
+    const entry = { id: `${STARTED_CHAT_PREFIX}theirs`, title: 'the first member\'s question', at: { iso: new Date(1000).toISOString(), ms: 1000 } }
+    storage.set(KEY, JSON.stringify({ member: 'm_Before', started: [entry] }))
+    const page = await load('m_After', [], { meAfterChats: true })
+    await page.until(u => u.started.length === 0)
+    // The same member, the same way round: their chat is created (and by then a create the first page sent has been too).
+    page.leave()
+    storage.set(KEY, JSON.stringify({ member: 'm_Before', started: [entry] }))
+    const same = await load('m_Before', [], { meAfterChats: true })
+    await same.until(u => u.started.length === 0)
+    expect(same.creates()).toEqual([entry.id])
+    expect(page.creates(), 'nothing created for the member signed in after').toEqual([])
   })
 })
 

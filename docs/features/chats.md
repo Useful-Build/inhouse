@@ -20,7 +20,7 @@ Chat: its title in the top bar
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
             words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. A
             chat opened by its link before the chat list names it shows the same bar in the top bar, never an empty
-            title, unless the list failed to read; on a reload every open chat shows the bar until the list is in, so a
+            title, unless the list or the chat's own read failed (deleted, not found); on a reload every open chat shows the bar until the list is in, so a
             chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
             its cut. Once
             the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
@@ -174,7 +174,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
             it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
-            this tab (and the action's loading card holds a usual card's height, 320 px); an approval drawn that way
+            this tab (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
+            holds its answers until its read lands; an approval drawn that way
             keeps its buttons in place but they send nothing until that read lands (it may have been decided anywhere
             since), and a read that fails says so where its buttons were, with Try again; the card takes the thread's
             read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a

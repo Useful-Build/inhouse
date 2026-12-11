@@ -5,6 +5,7 @@ import { capStatus, flags, lostTool, toolDetail } from '../state/derive'
 import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
+import { own } from '../state/store-types'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, InhouseMark } from '../ui'
 import { DemoButton } from './DevSwitcher'
@@ -34,6 +35,7 @@ export function TopBar() {
   const paused = !!agentState.paused
   const openKey = openChatKey({ fresh, chatId }, ctx.data)
   const openChat = openKey === null ? undefined : chatEntries(ctx.data, started, agentState).find(c => c.id === openKey)
+  const openReadFailed = useUi(s => openKey !== null && own(s.history, openKey)?.state === 'error')
   // Every other page shows its own h1 (All chats too), so the bar names only Today and the open chat, on a phone too.
   const title = page === 'today' ? 'Today' : page === 'chats' && !chatList ? (fresh ? 'New task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
@@ -54,11 +56,12 @@ export function TopBar() {
   // A quiet bar where the title goes, never an empty title or the first message: while the chat's short title is made
   // (`naming`); while the chat list is read, since until then a chat started in this browser has only the words it was
   // made with, and the server's title (the side model's) comes with the list; and while the open chat isn't listed yet
-  // (the read of an older chat is on its way). A list that failed to read keeps no bar going: the chat's page says so.
+  // (the read of an older chat is on its way). A list, or the open chat's own read, that failed (a chat deleted or not
+  // found) keeps no bar going: the chat's page says so.
   // And while the app doesn't know who is signed in (the shell's frame): no chat's title shows before then.
   const chatsRead = ctx.data.resources.chat.status
   const titlePending = page === 'chats' && !chatList && !fresh
-    && (!memberKnown || chatsRead === 'loading' || (openChat ? !!openChat.naming : openKey !== null && chatsRead !== 'error'))
+    && (!memberKnown || chatsRead === 'loading' || (openChat ? !!openChat.naming : openKey !== null && chatsRead !== 'error' && !openReadFailed))
   const titleEl = titlePending
     ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill">{memberKnown && openChat?.naming && <span className="sr-only">{title}</span>}</span>
     : <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>

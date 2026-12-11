@@ -3,9 +3,13 @@
 # uploads the videos and the per-frame JSON as the motion artifact, even when the check fails. Same image as ci.yml.
 # The frame scenarios in app/e2e/motion/ run here too: switch and return on the demo (the `motion` job), cold open and
 # reload on the test build with the chat's read held (`motion-real`, the *.real.spec.ts files, artifact motion-real).
+# Every night on main too, so the frame checks guard main: a failure there opens or updates one issue (as deep.yml does;
+# github.token opens or updates it, nothing else). Only main's runs open an issue.
 name: motion
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       phone:
@@ -81,3 +85,39 @@ jobs:
             app/e2e-artifacts/results/**/frames-*.json
           if-no-files-found: warn
           retention-days: 14
+
+  notify:
+    needs: [motion, motion-real]
+    # Main's runs only; a timeout or cancel counts too.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      TITLE: Motion frame checks failing
+      LABEL: motion
+      # Assigned on every new issue, so a failure always reaches a person.
+      ASSIGNEE: wasimjalali
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MOTION: ${{ needs.motion.result }}
+          MOTION_REAL: ${{ needs.motion-real.result }}
+        run: |
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+          open=$(head -n 1 <<< "$numbers")
+          body=$(printf 'The motion frame checks failed at %s (motion: %s, motion-real: %s).\n\nRun (videos and per-frame JSON in the motion and motion-real artifacts): %s\n' \
+            "$(date -u '+%Y-%m-%d %H:%M UTC')" "$MOTION" "$MOTION_REAL" "$RUN_URL")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the nightly motion run"
+            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+          fi
