@@ -356,7 +356,7 @@ test.describe('desktop', () => {
 
     // A new chat mid-edit: no reply bar either.
     await replyThenEdit()
-    await page.getByRole('button', { name: 'New chat' }).click()
+    await page.getByRole('button', { name: 'New task' }).click()
     await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
     await expect(editing).toHaveCount(0)
     await expect(replying).toHaveCount(0)
@@ -444,9 +444,9 @@ test.describe('desktop', () => {
 
     // Deleted while it answers: the app moves to another chat.
     await expect(stop(page)).toBeVisible()
-    await page.getByRole('banner').getByRole('button', { name: 'Chat actions' }).click()
-    await page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: 'Delete' }).click()
-    const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 chat' })
+    await page.getByRole('banner').getByRole('button', { name: 'Task actions' }).click()
+    await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Delete' }).click()
+    const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 task' })
     await expect(toast).toBeVisible()
     await expect.poll(() => page.evaluate(() => location.hash)).not.toBe(mine)
     await expect(queued(page)).toHaveCount(0)
@@ -648,7 +648,7 @@ test.describe('desktop', () => {
     const before = await edge()
     expect(before).toBeLessThanOrEqual(24)
     await main.getByRole('button', { name: 'Select', exact: true }).click()
-    await expect(page.getByRole('toolbar', { name: 'Selected chats' })).toBeVisible()
+    await expect(page.getByRole('toolbar', { name: 'Selected tasks' })).toBeVisible()
     expect(await edge()).toBe(before)
     await main.getByRole('button', { name: 'Done', exact: true }).click()
     expect(await edge()).toBe(before)
@@ -737,7 +737,7 @@ if (phoneOn) test.describe('phone', () => {
     await start(page, '#/chats/all')
     const main = page.locator('main')
     await main.getByRole('button', { name: 'Select', exact: true }).click()
-    const bar = page.getByRole('toolbar', { name: 'Selected chats' })
+    const bar = page.getByRole('toolbar', { name: 'Selected tasks' })
     await expect(bar).toBeVisible()
     await main.evaluate(el => { el.scrollTop = el.scrollHeight })
     const last = main.locator('[data-chat-row]').last()

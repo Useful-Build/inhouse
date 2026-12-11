@@ -27,7 +27,6 @@ async function attach(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
-const header = (page: Page) => page.getByRole('banner')
 const account = (page: Page) => side(page).getByRole('button', { name: /account and settings/ })
 /** The open tooltip with this text (one that is closing can still be in the page for a moment). */
 const tip = (page: Page, text: string | RegExp) => page.getByRole('tooltip').filter({ hasText: text })
@@ -106,7 +105,7 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   await escapeTo(page, help, account(page))
 
   // Notifications, from the bell: Escape closes only the pop-up.
-  const bell = header(page).getByRole('button', { name: /^Notifications/ })
+  const bell = side(page).getByRole('button', { name: /^Notifications/ })
   await press(bell)
   const notices = page.getByRole('dialog', { name: 'Notifications' })
   await expect(notices.getByText('Mark all as read')).toBeVisible()
@@ -212,7 +211,7 @@ test('Skip to content is the first Tab stop and moves focus into main; the top b
   expect(await page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true)
   await expect(page.getByRole('banner')).toHaveCount(1)
   await expect(page.locator('main').getByRole('banner')).toHaveCount(0)
-  await expect(page.getByRole('banner').getByRole('button', { name: /^Notifications/ })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Notifications/ })).toBeVisible()
 })
 
 test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothing, does nothing over a modal, and the toast still times out', async ({ fx, page }) => {

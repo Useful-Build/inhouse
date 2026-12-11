@@ -34,7 +34,7 @@ export const LibraryFileSchema = z.object({
   kind: LibraryKindSchema,
   /** A LibraryPlace id. */
   place: z.string(),
-  /** Shown on the card: "Chat: Stuck orders over 3 days", "Routine: Morning check", "Uploaded by Priya Shah". */
+  /** Shown on the card: "Task: Stuck orders over 3 days", "Routine: Morning check", "Uploaded by Priya Shah". */
   from: z.string(),
   link: LibraryLinkSchema.optional(),
   by: z.string(),

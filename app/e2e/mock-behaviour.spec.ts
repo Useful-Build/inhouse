@@ -220,7 +220,7 @@ test("Links: an unknown page, tool, settings tab or chat lands where it did and 
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
 
   await page.evaluate(() => { location.hash = '#/chats/no-such-chat' })
-  await expect(page.locator('[data-toast]').filter({ hasText: "That chat isn't available. It may have been deleted." })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: "That task isn't available. It may have been deleted." })).toBeVisible()
   await shot(page, 'links-unknown-chat')
 
   // A plain #/chats is the newest chat, not an error: the toasts so far are dismissed and no new one comes.

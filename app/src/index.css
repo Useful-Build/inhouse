@@ -204,7 +204,7 @@
   --app-side-hover: #ededf0;                           /* a hovered sidebar row. Solid, so a chat row's "···" button covers the title with it; it reads on the page and on the Skyspace wall */
   --app-side-rule: rgba(15, 15, 20, .09);              /* the one line between the sidebar and the page */
   --app-count: #dde5f7;                                /* the sidebar's waiting count: the agent's sapphire as a tint (8:1 under --brand-text) */
-  --app-side-ease: cubic-bezier(.2, .8, .2, 1);        /* the sidebar's moves: its marker, and its width on a collapse */
+  --app-side-ease: cubic-bezier(.2, .8, .2, 1);        /* the sidebar's width on a collapse */
   --app-popup-fill: var(--fill);                       /* soft fills inside a menu or pop-up (the same as on a card in light) */
   --app-popup-fill-hover: var(--fill-hover);
   --app-popup-divider: var(--divider);                 /* a separator inside a menu or pop-up */
@@ -603,19 +603,6 @@
 
 /* ---------- the sidebar ----------
  * It has no surface of its own: it sits on the page's wall, behind one hairline (side-rule, on the main column). */
-/* The selection marker: a short ink line on the sidebar's edge, level with the selected row, that glides between rows.
- * The Sidebar sets where the row is (--side-marker-y, --side-marker-h); until then the line has no height. It sits on
- * the column itself, clear of the rows (they keep 12px from that edge), so it rides the edge through a collapse.
- * It glides only once placed (data-ready, set by the Sidebar after a first place, a return from off or a scroll):
- * before that its place is set at once, so it never slides in from the top. */
-@utility side-marker {
-  position: absolute; top: 0; right: 0; pointer-events: none;
-  width: 2px; height: calc(var(--side-marker-h, 0px) - 14px); transform: translateY(calc(var(--side-marker-y, 0px) + 7px));
-  border-radius: 2px 0 0 2px; background: var(--foreground);
-  transition: opacity .12s linear;
-  &[data-ready] { transition: transform .26s var(--app-side-ease), height .26s var(--app-side-ease), opacity .12s linear; }
-  @media (prefers-reduced-motion: reduce) { &, &[data-ready] { transition: none; } }
-}
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
 /* A slim, light scrollbar on no track, for quiet lists (the sidebar, the notifications pop-up): the browser's default
@@ -640,13 +627,6 @@
     mask-image: linear-gradient(transparent, black 96px, black calc(100% - 96px), transparent);
   }
 }
-/* A glyph whose fill changes with its row's state (the sidebar's selected row): the fill is an axis of the icon font,
- * so it fills in rather than swaps. */
-@utility icon-fill-ease {
-  transition: font-variation-settings .2s linear;
-  @media (prefers-reduced-motion: reduce) { transition: none; }
-}
-
 /* Code (src/lib/highlight.ts): Shiki's token kinds on the tag palette, so code follows light and dark with one theme.
  * The text's own colour is the block's. */
 [data-tok="keyword"] { color: var(--tag-violet-text); }

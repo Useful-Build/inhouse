@@ -37,7 +37,7 @@ test('Memory: the lines, Forget and the learn switch are available, and privacy 
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
   await expect(forgets).toHaveCount(3)
   for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
-  await expect(sw(page, 'Learn from my chats')).toBeEnabled()
+  await expect(sw(page, 'Learn from my tasks')).toBeEnabled()
   // Privacy is a fact, not a control.
   await expect(main(page).getByText('Private', { exact: true })).toBeVisible()
 })
@@ -45,7 +45,7 @@ test('Memory: the lines, Forget and the learn switch are available, and privacy 
 test('Memory: Forget (with Undo) and the learn switch work, survive a reload and Reset demo clears them', async ({ fx, page }) => {
   await start(page, fx, '#/settings/you-memory')
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
-  const learn = sw(page, 'Learn from my chats')
+  const learn = sw(page, 'Learn from my tasks')
   await expect(forgets).toHaveCount(3)
   await expect(learn).toBeChecked()
 

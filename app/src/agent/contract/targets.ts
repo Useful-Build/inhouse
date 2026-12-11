@@ -327,7 +327,7 @@ function mockTarget(): ContractTarget {
     async seedAction() { return (await mockAgent.actions({ states: ['waiting'] })).find(a => a.kind === 'ask' && a.can.allowOnce && !a.nudgeAlways)!.id },
     async seedWaitingMemory(texts) {
       const inner = mockAgent as unknown as MockInternals
-      const lines = texts.map((text, i) => ({ key: `mem_contractWaiting${String(i).padStart(7, '0')}`, text, source: 'Sam told your Inhouse agent in a chat', rev: 1, scope: 'brand' as const }))
+      const lines = texts.map((text, i) => ({ key: `mem_contractWaiting${String(i).padStart(7, '0')}`, text, source: 'Sam told your Inhouse agent in a task', rev: 1, scope: 'brand' as const }))
       inner.server = { ...(inner.server as Record<string, unknown>), memoryWaiting: lines }
       storage.set(MOCK_STORAGE_KEY, inner.saved())
       inner.listeners.forEach(l => l())

@@ -143,15 +143,31 @@ Library: the agent reads a Library file (S-38)
 Chat: the agent's question and the routine it made (product build)
   Path:     a chat -> the agent asks a question (`question_ask`), or creates or changes a routine (`routine_create`,
             `routine_update`)
-  Selector: `[data-question]` and the question card's option buttons; `[data-routine-card]`, its switch and Open
-  Expected: a question the agent asks is a card in the asking turn, once (also after a reload: the history read adds it
-            for a turn that ended before the question was stored); the person answers it there (route 141) or on
-            Approvals, and the other place settles too (`question.updated`); a card for a question that is no longer
+  Selector: the composer's question `[data-composer] [data-composer-question]` (its option rows carry
+            `aria-keyshortcuts`, its field the placeholder "Something else…"); `[data-question]` for the thread's part;
+            `[data-routine-card]`, its switch and Open
+  Expected: while a question waits in the open chat, the composer is the question (#1185): "Your Inhouse agent asks"
+            and Skip, the question, its options as numbered rows (a click picks; from an empty field ArrowUp moves into
+            the rows, where 1 to 9 pick, the arrows move, Enter picks, and Escape or a typed character goes back to the
+            field; every key in the field is text, so own words can start with a digit), a divider, then the field
+            (focused again once the question leaves; a screen reader hears "Your Inhouse agent asks: …" and how many
+            options), whose words are the "Something else…" answer, the person's own words (Send or Enter; cleaned of
+            hidden characters and runs of joiners, at most 1000 characters, the field capped there and longer words
+            refused with "Your answer is too long: 1000 characters at most.", the server takes only clean words and
+            stores them as typed; words that are exactly an option are
+            that option); the agent reads own words marked as the person's own, quoted exactly. Skip leaves the
+            question waiting on Approvals and the composer back to normal for this tab; answered here, on Approvals, in
+            another tab or by someone else, the composer goes back to normal live (a refused answer says how it ended
+            and keeps the words typed). The thread shows nothing of an open question; a connect card stays a card in the
+            thread (it takes no words). A question's part sits in the asking turn, once (also after a reload: the
+            history read adds it for a turn that ended before the question was stored); the person answers it in the
+            composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
             open, also after a reload, says how it ended, read by its id (route 140 `?settled=<id>`, only a question
             asked of the reader, not open, in a chat not in the trash): "You answered: Blue" for the reader's own answer
             (`answeredBy` is them), "Someone answered first: Green", expired or withdrawn; one that can't be read that
             way says it isn't waiting, and a failed read offers Try again. The demo keeps the questions its agent asked in
-            a chat, open and answered, across a reload; a routine's question (the system's chat) stays on Approvals. A created or
+            a chat, open and answered, across a reload, asks the order-tags chat's sample question in its composer and
+            takes own words the way the server does; a routine's question (the system's chat) stays on Approvals. A created or
             changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
             on/off switch and Open, and the routine's instruction (at most 3 lines); a routine the agent created in the
             person's own chat reads on with its next run, and one click on the switch turns it off (Wasim's decision of
@@ -167,12 +183,19 @@ Chat: the agent's question and the routine it made (product build)
             id"), src/agent/mock.chat-question.test.ts ("a reload keeps the questions asked in chats"),
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
+            src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry),
+            e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
+            Approvals), shared/question-answers.test.ts (own words' cleaning, property),
+            server/questions/questions.property.test.ts and server/mcp/tools/questions/questions.test.ts (own words
+            stored once and read back marked as the person's own), src/agent/mock.questions-ceiling.test.ts (the demo's
+            own words),
             src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,
             src/screens/approvals/question-words.test.ts, src/agent/http/actions.test.ts,
             src/state/session.upgrade.test.ts, e2e/api/questions.spec.ts (the card in the history, once, before and
             after the answer), e2e/api/routines.spec.ts (the created card)
-  Gaps:     the demo's chats don't hold a question part (its sample question stays on Approvals), and the demo's routine
-            card gets the live switch, so the `act-chat-stuck` baseline shows it; a question whose hook finishes after its
-            turn ended joins the run's stream as `<turnId>.q` (the history's id for it) before `run.finished`, the run
-            waiting for the hook's first try; an answer made on Approvals resumes the open chat once its `run.started`
-            arrives; no real-browser spec of either card yet
+  Gaps:     a digit typed first into the empty field picks that option, so own words can't start with one of the
+            option numbers (a space typed first makes it the field's); Approvals takes options only (own words are the composer's);
+            a Skip lasts for the tab, not across a reload; the demo's routine card gets the live switch, so the
+            `act-chat-stuck` baseline shows it; a question whose hook finishes after its turn ended joins the run's stream as
+            `<turnId>.q` (the history's id for it) before `run.finished`, the run waiting for the hook's first try; an answer
+            made on Approvals resumes the open chat once its `run.started` arrives; no real-browser spec of either card yet

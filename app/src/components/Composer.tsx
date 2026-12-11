@@ -1,7 +1,8 @@
 // The ask box on Today and in Chats, built on InputGroup (the card, the field and its addons): attach (also by paste and drop), tools chip, model picker, dictate (use-dictation.ts), send or stop.
-// In a chat it also queues a message while the answer streams, and shows "Editing" while a sent question is changed.
+// In a chat it also queues a message while the answer streams, shows "Editing" while a sent question is changed, and
+// becomes the agent's waiting question (ComposerQuestion.tsx): its options above the field, the field its "Something else…".
 // On a phone both boxes keep attach and send: the tools and the model move into "+", the logo stack and dictate leave (M27).
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
@@ -22,6 +23,17 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { ToolTile } from './ToolTile'
+import { chunk } from '../lib/lazy-route'
+import type { QuestionControl } from '../screens/chat/ComposerQuestion'
+import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
+
+// A question waiting in the chat turns the composer into it (ComposerQuestion.tsx). It loads when a chat's composer
+// first shows, outside Today's first load.
+const questionChunk = chunk(() => import('../screens/chat/ComposerQuestion'))
+const LazyQuestion = lazy(async () => {
+  const m = await questionChunk.load()
+  return m === undefined ? new Promise<never>(() => {}) : { default: m.ComposerQuestion }
+})
 
 // The tooltip shows for keyboard focus only, not when a menu closes and puts focus back on its button.
 function Tip({ label, children }: { label: string; children: ReactElement }) {
@@ -34,7 +46,7 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 }
 
 type Pop = null | 'attach' | 'tools' | 'model'
-const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 const MAX_LOGOS = 3
 /** A chat with no tool switched off. */
 const NONE_OFF: Readonly<Record<string, boolean>> = {}
@@ -128,6 +140,16 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const below = variant === 'today' && !docked
+  // The chat's waiting question, while the composer asks it: its keys and Send go to the question (not while editing).
+  const openKey = useUi(s => (variant === 'chat' ? openChatKey(s, ctx.data) : null))
+  const question = useRef<QuestionControl | null>(null)
+  // What a screen reader hears of the question while it's asked (ComposerQuestion's `onAsking`), null while it isn't.
+  const [asking, setAsking] = useState<string | null>(null)
+  const answering = asking !== null && !editing
+  const toField = useCallback((typed?: string) => {
+    if (typed !== undefined) patch({ chatDraft: useUi.getState().chatDraft + typed })
+    if (inputRef.current) focusAtEnd(inputRef.current)
+  }, [patch])
 
   // A new chat's session starts ahead (state/prestart.ts): said when a new chat's page opens and on the first key typed
   // into a composer whose question starts a chat (Today's, or a new chat's). A model picked later isn't said again.
@@ -216,6 +238,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const canSend = !!draft.trim() && !noModel && !modelsLoading
   const send = () => {
     if (!canSend || dictation.phase === 'transcribing') return
+    // Words typed under a waiting question are the person's own answer to it.
+    if (answering && question.current) { question.current.send(draft); return }
     setRejected([])
     // Editing goes first: it replaces the old question (and stops an answer to it). Over a running answer a message
     // waits above the box for its turn.
@@ -239,7 +263,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data, tools.connected) : null
   const claimNone = emptyTools?.kind === 'none'
   const toolsLabel = tools.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
-    : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this chat`
+    : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this task`
       : tools.reading < tools.connected ? `${tools.reading} of ${tools.connected} tools connected` : `${tools.reading} tools connected`
   // The logos and their +N already say how many tools are read, so the plain "6 tools connected" isn't shown; the label
   // shows only when it says what the logos can't: none connected, some turned off in this chat, or some not read yet.
@@ -257,7 +281,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   // The tools switches for this chat and Manage tools: the tools menu, or "+" on a phone.
   const toolItems = (
     <>
-      <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this chat</DropdownMenuLabel>
+      <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this task</DropdownMenuLabel>
       {/* The list scrolls under the fixed label and Manage tools, so every switch stays in reach however many tools. */}
       <DropdownMenuGroup aria-labelledby={toolsHead} data-tools-scroll className="max-h-list-cap min-h-0 overflow-y-auto overscroll-contain scrollbar-soft">
       {emptyTools && (
@@ -293,6 +317,13 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
       onDragOver={e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
       onDragLeave={e => { if (!hasFiles(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) }}
       onDrop={e => { if (!hasFiles(e)) return; e.preventDefault(); endDrag(); takeFiles(Array.from(e.dataTransfer.files)) }}>
+      {openKey !== null && !editing && (
+        <Suspense fallback={null}>
+          <LazyQuestion chatId={openKey} draft={draft} control={question} onAsking={setAsking} toField={toField} />
+        </Suspense>
+      )}
+      {/* Always mounted, so a screen reader hears a question as it arrives. */}
+      <div role="status" className="sr-only">{answering ? asking : ''}</div>
       {editing && (
         <InputGroupAddon align="block-start" className={NOTE_BAR} {...ADDON}>
           <Icon name="edit" size={15} />
@@ -348,16 +379,20 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         </InputGroupAddon>
       )}
       <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => setDraft(e.target.value)} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
-        aria-describedby={editing ? editNote : undefined}
+        aria-describedby={editing ? editNote : undefined} aria-keyshortcuts={answering ? 'ArrowUp' : undefined}
+        // The server takes at most this many characters of own words (ComposerQuestion.tsx says so past it).
+        maxLength={answering ? QUESTION_ANSWER_MAX_CHARS : undefined}
         data-scrolled={scrolled || undefined} onScroll={e => setScrolled(e.currentTarget.scrollTop > 0)}
         onKeyDown={e => {
           // Escape leaves editing, the old question untouched.
           if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); cancelEdit(); return }
+          if (answering && question.current?.key(e)) return
           // Safari ends an IME composition with a keydown of keyCode 229 and isComposing false: that Enter isn't a send.
           if (e.key !== 'Enter' || e.shiftKey || touch || e.nativeEvent.isComposing || e.keyCode === 229) return
           e.preventDefault(); send()
         }}
-        placeholder={variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'} aria-label={variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
+        placeholder={answering ? 'Something else…' : variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'}
+        aria-label={answering ? 'Something else: your own answer' : variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
         className="block max-h-composer-input min-h-8.5 flex-none resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-md text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)" />
 
       <InputGroupAddon align="block-end" className="relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground" {...ADDON}>
@@ -411,9 +446,9 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           </DropdownMenuContent>
         </DropdownMenu>
         {!slim && <DropdownMenu modal={false} open={pop === 'tools'} onOpenChange={onOpen('tools')}>
-          <Tip label="Tools read in this chat">
+          <Tip label="Tools read in this task">
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={toolsName ? `Tools read in this chat: ${toolsName}` : 'Tools read in this chat'}
+              <button type="button" aria-label={toolsName ? `Tools read in this task: ${toolsName}` : 'Tools read in this task'}
                 className={cn('flex h-8.5 min-w-0 items-center gap-2.5 rounded-full pr-2.5 pl-1.5 hover:bg-accent', pop === 'tools' && 'bg-accent')}>
                 <span className="flex flex-none">
                   {logosOn.map(k => (
@@ -472,8 +507,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
             </InputGroupButton>
           </Tip>
         ) : (
-          <Tip label={noModel ? NO_MODEL_YET : 'Send'}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
+          <Tip label={noModel ? NO_MODEL_YET : answering ? 'Send your answer' : 'Send'}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
               <Icon name="arrow_upward" size={19} weight={400} />
             </InputGroupButton>
           </Tip>

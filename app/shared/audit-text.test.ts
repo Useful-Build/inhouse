@@ -73,6 +73,7 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'connection.credential': { action: 'connection.credential', accountId: 'mcp:helpdesk', kind: 'key', outcome: 'ok' },
   'connection.tools_confirmed': { action: 'connection.tools_confirmed', accountId: 'mcp:helpdesk', generation: 1, policyRev: 3, read: 2, write: 1, off: 0 },
   'connection.tool_changed': { action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'changed' },
+  'connection.tools_updated': { action: 'connection.tools_updated', accountId: 'mcp:helpdesk', count: 3 },
   'connection.removed': { action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: false },
 }
 const names = (id: string) => ({ m_a: 'Ada Example' } as Record<string, string>)[id] ?? null
@@ -232,8 +233,8 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'inhouse.first_sign_in' })
   })
   it('says what happened to a brand skill, never which one', () => {
-    expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })
-    expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a chat', detail: '' })
+    expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a task', detail: '' })
+    expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a task', detail: '' })
     expect(auditText(sample['brand_skill.deleted'], names)).toEqual({ what: 'deleted a skill', detail: '' })
     expect(auditText(sample['brand_skill.shared'], names)).toEqual({ what: 'shared a skill with the whole team', detail: '' })
     expect(auditText(sample['brand_skill.unshared'], names)).toEqual({ what: 'stopped sharing a skill with the team', detail: '' })
@@ -274,7 +275,7 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     // A count card is also a connected tool's cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
     expect(auditText({ ...sample['action.requested'], guardrail: 'count' } as typeof sample['action.requested'], names).detail).toBe('Add tags to orders in Shopify: needs an exact approval, it’s past an auto-approval limit')
-    expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the chat' })
+    expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })
 })
@@ -313,10 +314,12 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     expect(auditText(sample['connection.tools_confirmed'], names)).toEqual({ what: 'reviewed a connected tool’s tools', detail: 'Connected tool helpdesk: 2 to read, 1 to write, 0 off' })
     expect(auditText(sample['connection.tool_changed'], names)).toEqual({ what: 'a connected tool changed a tool', detail: 'Connected tool helpdesk: helpdesk_search' })
     expect(auditText({ action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'updated' }, names)).toEqual({ what: 'a connected tool updated a tool', detail: 'Connected tool helpdesk: helpdesk_search' })
+    expect(auditText(sample['connection.tools_updated'], names)).toEqual({ what: 'a connected tool updated 3 tools', detail: 'Connected tool helpdesk' })
+    expect(auditText({ action: 'connection.tools_updated', accountId: 'mcp:helpdesk', count: 1 }, names).what).toBe('a connected tool updated 1 tool')
     expect(auditText(sample['connection.removed'], names)).toEqual({
       what: 'removed a connected tool', detail: 'Connected tool helpdesk: its login wasn’t removed on the tool’s side, so remove the app there too',
     })
-    for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.removed'] as const) {
+    for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.tools_updated', 'connection.removed'] as const) {
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/[0-9a-f]{16}|mcp:|—/)
     }

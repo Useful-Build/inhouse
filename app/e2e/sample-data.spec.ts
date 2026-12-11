@@ -129,8 +129,8 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   await search.fill('retention')
   await expect(menu).toHaveCount(1)
   await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Next cleanup')
-  await search.fill('Chats older than this')
-  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Chats')
+  await search.fill('Tasks older than this')
+  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Tasks')
   await menu.filter({ hasText: /Data and privacy/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   await shot(page, 'settings-search')
@@ -148,14 +148,14 @@ test('Chats: there is no Chats item in the nav; New chat and Recent chats stay',
   await start(fx)
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Chats' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: 'New chat' })).toBeVisible()
-  await expect(side(page).getByText('Recent chats')).toBeVisible()
+  await expect(side(page).getByRole('button', { name: 'New task' })).toBeVisible()
+  await expect(side(page).getByText('Recent tasks')).toBeVisible()
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })
 
 test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
   await start(fx)
-  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   const sample = json('chats.json').chats as unknown[]
   expect(sample.length).toBeGreaterThan(5)
   await expect(rows).toHaveCount(sample.length)
@@ -269,7 +269,7 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
 test('Chats: See all lists every chat, search filters by title, picking one opens it', async ({ page, fx }) => {
   await start(fx)
   await side(page).getByRole('button', { name: 'See all' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   const main = page.locator('main')
   for (const t of ['Full catalog margin review', 'Stuck orders over 3 days', 'Why did refunds jump?', "What to feature in Friday's email", 'Amazon payout gap', 'Weekly numbers, Nov 7 to 13', 'Ridge 30L reorder quantity', 'Meta Ads on low-stock products', 'Kestrel delivery times', 'Wholesale and gift tags', 'Winter restock plan across stores', 'Multi-channel ad spend audit', 'Competitor bottle pricing']) {
     await expect(main.getByRole('button', { name: new RegExp(t.replace(/[?']/g, '.')) })).toBeVisible()
@@ -278,12 +278,12 @@ test('Chats: See all lists every chat, search filters by title, picking one open
   await expect(main.getByRole('region', { name: 'Earlier' })).toBeVisible()
   await shot(page, 'chats-see-all')
 
-  const search = main.getByRole('searchbox', { name: 'Search chats' })
+  const search = main.getByRole('searchbox', { name: 'Search tasks' })
   await search.fill('kestrel')
   await expect(main.getByRole('button', { name: /Kestrel delivery times/ })).toBeVisible()
   await expect(main.getByRole('button', { name: /Amazon payout gap/ })).toHaveCount(0)
   await search.fill('nothing like this')
-  await expect(main.getByText('No chats match "nothing like this".')).toBeVisible()
+  await expect(main.getByText('No tasks match "nothing like this".')).toBeVisible()
   await search.fill('RIDGE')
   await main.getByRole('button', { name: /Ridge 30L reorder quantity/ }).click()
   await expect(page.getByRole('banner')).toContainText('Ridge 30L reorder quantity')

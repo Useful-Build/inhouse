@@ -9,7 +9,7 @@ const RAW = /`|\*\*|^#{1,4} |^-{3,}$|<\/?[a-z_]+>|[❌✅]/m;
 // [hash, its h1 (null: Today's greeting changes)]; the demo's Shopify page and one demo chat stand
 // in for every tool page and chat.
 const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["library", "All files"],
-  ["routines", "Routines"], ["skills", "Skills"], ["tools", "Tools"], ["tools/shopify", "Shopify"], ["chats/all", "All chats"]];
+  ["routines", "Routines"], ["skills", "Skills"], ["tools", "Tools"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"]];
 
 for (const [width, height] of [[1440, 900], [1100, 800]]) {
   await pg.setViewportSize({ width, height });
@@ -22,7 +22,7 @@ for (const [width, height] of [[1440, 900], [1100, 800]]) {
     });
   }
   await qa.step(`A chat at ${width}`, async () => {
-    const chat = pg.getByRole("group", { name: "Recent chats" }).getByRole("button").first();
+    const chat = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").first();
     await qa.click(chat, "The first recent chat");
     const log = pg.getByRole("log", { name: "Conversation" });
     await qa.waitFor(log, "The chat", { timeout: 10000 });

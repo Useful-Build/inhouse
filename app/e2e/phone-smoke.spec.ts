@@ -26,7 +26,7 @@ test('Phone smoke: opens on Today with no sideways scroll, the drawer opens and 
 
   // Reopen, tap New chat: the drawer closes and the new chat's composer shows.
   await menu.click()
-  await drawer.getByRole('button', { name: 'New chat' }).click()
+  await drawer.getByRole('button', { name: 'New task' }).click()
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/new')
   await expect(drawer).toHaveCount(0)
   await expect(nav).toHaveCount(0)

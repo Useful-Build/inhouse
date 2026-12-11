@@ -17,7 +17,7 @@ const NOW = 10_000
 /** A support grant live at NOW (route 16's shape). */
 const F = (k: string) => `f_${k.padEnd(22, 'x')}`
 const file = (k: string) => ({
-  id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a chat by Ann Lee', by: 'Inhouse agent', madeByAgent: true,
+  id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a task by Ann Lee', by: 'Inhouse agent', madeByAgent: true,
   size: '4 B', at: iso(1000), rev: 1, canDelete: true,
 })
 const card = (id: string) => ({

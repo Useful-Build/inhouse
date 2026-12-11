@@ -32,7 +32,7 @@ test('Skills: sharing asks first and names the saved version; turning it off nee
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only Priya')
   await expect(share).not.toBeChecked()
   // Another person's skill: an admin may share it, but the agent only edits one in its maker's own chat.
-  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
 
   await share.click()
   const ask = page.getByRole('dialog', { name: 'Share with the whole team?' })
@@ -56,24 +56,24 @@ test('Skills: sharing asks first and names the saved version; turning it off nee
 test('Skills: your own team skill has no "Edit in a chat" until you take sharing back, and then it reads "Only you"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/stuck-order-nudge')
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
-  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await main(page).getByRole('switch', { name: 'Share Stuck order nudge with the whole team', exact: true }).click()
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
-  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toBeVisible()
 })
 
 test('Skills: your own private skill reads "Only you", keeps "Edit in a chat", and sharing names the version saved today', async ({ fx, page }) => {
   await start(page, fx, '#/skills/wholesale-order-summary')
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
-  await expect(main(page)).toContainText('Only your chats use it.')
-  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toBeVisible()
+  await expect(main(page)).toContainText('Only your tasks use it.')
+  await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toBeVisible()
   await main(page).getByRole('switch', { name: 'Share Wholesale order summary with the whole team', exact: true }).click()
   const ask = page.getByRole('dialog', { name: 'Share with the whole team?' })
   await expect(ask).toContainText('as saved today at')
   await expect(ask).toContainText('(back to "Only you")')
   await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
-  await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
 })
 
 test('Spending cap: the bar shows this month against the cap alone, and a new cap shows in it once saved', async ({ fx, page }) => {

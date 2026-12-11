@@ -36,6 +36,12 @@ describe('a connect by address that failed', () => {
     ])
     expect(list({ details }, { who: 'member' }).notConnected[0]).toMatchObject({ status: "Didn't connect", reason: "We couldn't reach the tool.", action: null, remove: false })
   })
+  test('a sign-in the login server refused reads the same: "Didn\'t connect" with that reason and Try again', () => {
+    const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'signin_refused' }) }
+    expect(list({ details }).notConnected[0]).toMatchObject({
+      status: "Didn't connect", reason: "The tool's login server refused the sign-in.", action: { label: 'Try again', does: 'resume' },
+    })
+  })
   test('a review that waits keeps its status and shows why beside it; one with no failure has no reason', () => {
     expect(list({ details: { 'mcp:canva': mcp('Canva', 'needs_review', { lastError: 'list_unreadable' }) } }).notConnected[0]).toMatchObject({ status: 'Needs review', reason: "The tool answered, but we couldn't read its list of actions." })
     expect(list({ details: { 'mcp:canva': mcp('Canva', 'waiting_signin') } }).notConnected[0]).toMatchObject({ status: 'Finish connecting', reason: null })
@@ -119,7 +125,7 @@ describe('a built-in tool, a channel and the catalog', () => {
   test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
     expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', working: false }])
     const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
-    expect([by('chat with your agent'), by("server's own")]).toEqual([1, 0])
+    expect([by('talk to your agent'), by("server's own")]).toEqual([1, 0])
   })
 
   test('a catalog entry is offered after every unfinished entry, and not at all once it has a connection of its own', () => {

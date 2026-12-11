@@ -38,7 +38,7 @@ async function skyspaceBehind(page: Page, mode: 'hero' | 'subtle', selectors: st
 
 test('Phone: All chats has the plain background, Today has full-shell Skyspace and no logo row, started chat dims Skyspace', async ({ page }) => {
   await start(page, '#/chats/all')
-  await expect(page.getByRole('heading', { name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible()
   await expect(page.locator('[data-skyspace]')).toHaveCount(0)
   await shot(page, 'all-chats-390')
 
@@ -48,7 +48,7 @@ test('Phone: All chats has the plain background, Today has full-shell Skyspace a
   await expect(page.getByText(/Inhouse agent checked your 6 tools/)).toHaveCount(0)
   await skyspaceBehind(page, 'hero', ['.today-card', '[data-composer]'])
   // A phone's box has no logo stack: the tools are in "+".
-  await expect(page.getByRole('button', { name: /Tools read in this chat/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Tools read in this task/ })).toHaveCount(0)
   await shot(page, 'today-390')
 
   // A chat with messages dims Skyspace softly behind messages.

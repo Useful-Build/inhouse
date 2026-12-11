@@ -41,7 +41,7 @@ for (const scenario of ['First day', 'Loading']) {
         if (hash === '#/usage') await expect(page.locator('main')).toContainText('$0.00')
         if (hash === '#/chats') await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
         // U-03: while the chats are read (Loading) the list shows its skeleton, not "No chats yet".
-        if (hash === '#/chats/all') await expect(scenario === 'Loading' ? page.locator('main [data-list-loading]') : page.getByText('No chats yet', { exact: true })).toBeVisible()
+        if (hash === '#/chats/all') await expect(scenario === 'Loading' ? page.locator('main [data-list-loading]') : page.getByText('No tasks yet', { exact: true })).toBeVisible()
         if (hash === '#/activity') await expect(page.locator('button[data-activity-row]')).toHaveCount(0)
       }
       await go(page, '#/today')
@@ -56,7 +56,7 @@ for (const scenario of ['First day', 'Loading']) {
 const toolsCount = (page: Page) => page.getByRole('heading', { name: /^Connected/ })
 const toolRow = (page: Page, name: string) => page.locator('[data-tool-row]').filter({ hasText: name })
 const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
-const composerTools = (page: Page) => page.getByRole('button', { name: /^Tools read in this chat:/ })
+const composerTools = (page: Page) => page.getByRole('button', { name: /^Tools read in this task:/ })
 
 test('Tools: pausing a tool and a disconnected tool change the count, the tool page and the composer alike', async ({ page }) => {
   await start(page, 'Normal', '#/tools/shopify')
@@ -72,7 +72,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(toolsCount(page)).toContainText('6 of 7')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
   // The composer: Shopify isn't among the tools read, and the count agrees with Tools' (Larkdesk too).
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/6 of 7 tools connected$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
   await expect(page.locator('main')).not.toContainText('Connected to Shopify')
@@ -112,16 +112,16 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await expect(page.locator('main')).not.toContainText(/\bNov 2\b/)
   await shot(page, 'first-day-tool-page')
   // No chats yet: no Recent chats heading over an empty list.
-  await expect(side(page).getByText('Recent chats')).toHaveCount(0)
+  await expect(side(page).getByText('Recent tasks')).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'See all' })).toHaveCount(0)
 })
 
 test('First day: one chat in Recent chats has See all under it and the account row at the foot of the sidebar', async ({ page }) => {
   await start(page, 'First day', '#/today')
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Where is order 4821?')
   await page.keyboard.press('Enter')
-  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   await expect(rows).toHaveCount(1)
   const row = (await rows.boundingBox())!
   const seeAll = (await side(page).getByRole('button', { name: 'See all' }).boundingBox())!

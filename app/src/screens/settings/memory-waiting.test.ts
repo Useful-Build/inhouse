@@ -10,7 +10,7 @@ const { settingsPage } = await import('./content')
 type Env = Parameters<typeof settingsPage>[1]
 
 const at = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10) }
-const fact = (key: string, text: string) => ({ key, text, source: 'Priya told your Inhouse agent in a chat', at, rev: 2, scope: 'brand' as const, waiting: true as const, kind: 'memory' as const })
+const fact = (key: string, text: string) => ({ key, text, source: 'Priya told your Inhouse agent in a task', at, rev: 2, scope: 'brand' as const, waiting: true as const, kind: 'memory' as const })
 const WAITING = [fact('mem_one', 'Kestrel wants PDFs'), fact('mem_two', '**Ship** [heavy](https://example.test) orders by courier')]
 type W = NonNullable<Env['waiting']>
 const list = (facts: typeof WAITING, o: { status?: W['state']['status']; deciding?: string[]; reading?: boolean; decide?: W['decide']; retry?: () => void } = {}): W => ({
@@ -41,7 +41,7 @@ it('an approver sees "Pending approval" first, one row per fact with its text, w
     ['Kestrel wants PDFs', 'button', 'Approve', 0, 'approveMemory'],
     ['**Ship** [heavy](https://example.test) orders by courier', 'button', 'Approve', 0, 'approveMemory'],
   ])
-  expect(rows[0].desc).toMatch(/^Priya told your Inhouse agent in a chat, /)
+  expect(rows[0].desc).toMatch(/^Priya told your Inhouse agent in a task, /)
   expect(rows.map(r => r.also?.label)).toEqual(['Reject', 'Reject'])
   // Each button says which rule it acts on; Reject asks first.
   expect(rows.map(r => [r.ariaLabel, r.also?.ariaLabel])).toEqual([
@@ -86,7 +86,7 @@ it('a failed read says so, with Retry, in the section', () => {
 it('a waiting fact with a review note shows the note before the source', () => {
   const noted = { ...fact('mem_contact', 'Support is help@brand.example'), note: "Has contact details. Approve only if they are the business's own." }
   const rows = page({ waiting: list([noted]) }).sections[0].rows
-  expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a chat, /)
+  expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a task, /)
 })
 
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {

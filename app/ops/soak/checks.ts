@@ -38,7 +38,7 @@ export function bellNotices(e: DayEvidence): CheckResult {
 export function memory(e: DayEvidence): CheckResult {
   const m = e.memory
   if (m === null) return missing('the memories could not be read')
-  if (m.learnOffSaves > 0) return unclean(`${m.learnOffSaves} fact${m.learnOffSaves === 1 ? '' : 's'} saved while Learn from my chats was off`)
+  if (m.learnOffSaves > 0) return unclean(`${m.learnOffSaves} fact${m.learnOffSaves === 1 ? '' : 's'} saved while Learn from my tasks was off`)
   if (m.teamFactsUnapproved === null) return { status: 'pending', detail: 'waits for P6a\'s memory approval table' }
   if (m.teamFactsUnapproved > 0) return unclean(`${m.teamFactsUnapproved} team fact${m.teamFactsUnapproved === 1 ? '' : 's'} active without approval`)
   return clean('no fact saved against the setting, team facts waited for approval')

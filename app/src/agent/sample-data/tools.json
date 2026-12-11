@@ -211,7 +211,7 @@
         "path": "signin",
         "trusted": false,
         "changed": 0,
-        "lastError": "unreachable"
+        "lastError": "signin_refused"
       }
     }
   },

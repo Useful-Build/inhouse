@@ -64,7 +64,7 @@ const hostOf = (a: InstanceType<typeof MockAgent>, runInfo = new Map<string, { t
   } as unknown as ScriptHost
 }
 const textOf = (parts: MessagePart[]) => parts.map(p => (p.type === 'text' ? p.text : '')).join('\n')
-const extra = (n: string, maker = 'Sam Mercer') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a chat`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private' })
+const extra = (n: string, maker = 'Sam Mercer') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a task`, used: 'New today', mine: true, canChange: true, madeByMe: true, visibility: 'private' })
 
 describe('issue 917: the private-skill cap, checked when the answer is shown and not counting the skill it replaces', () => {
   const ASK = 'Create a skill that summarizes wholesale orders every week'

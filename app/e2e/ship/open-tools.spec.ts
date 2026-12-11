@@ -152,7 +152,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
   const who = page.getByRole('group', { name: 'Who uses it' })
   await expect(who.getByRole('radio', { name: 'Everyone', exact: true })).toBeChecked()
   await who.getByRole('radio', { name: 'Only me', exact: true }).click()
-  await expect(page.locator('[data-step="address"]')).toContainText('Only your chats and routines can use it.')
+  await expect(page.locator('[data-step="address"]')).toContainText('Only your tasks and routines can use it.')
   await shot(page, 'S3-address')
   await page.getByRole('button', { name: 'Check address' }).click()
 
