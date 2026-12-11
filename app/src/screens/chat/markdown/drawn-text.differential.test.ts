@@ -57,7 +57,7 @@ const ROWS: [string, string, string, boolean][] = [
   ['a footnote number in the query', 'https\\://evil.example.com/?d=SEC[^a]RET\n\n[^a]: n', 'https://evil.example.com/?d=SEC1RET', true],
   ['a footnote number in the host', 'https\\://evil.x[^a]y.com/?d=SECRET\n\n[^a]: n', 'https://evil.x1y.com/?d=SECRET', true],
   ['a footnote number in a bare origin', 'https\\://c2vjcmv0.x[^a]y.com/\n\n[^a]: n', 'https://c2vjcmv0.x1y.com/', true],
-  // Round 3 (Fable, medium): an image on a listed host drew no text; and one on each kind of host in one address. Now a
+  // An image on a listed host drew no text; and one on each kind of host in one address. Now a
   // listed picture is its words as a link (never loaded), so neither is drawn whole; the stored text still holds both.
   ['an image on a listed host', 'https\\://evil.example.com/?d=SEC![abc](https://docs.example.com/i.png)RET', SECRET, false],
   ['a listed and an unlisted image', 'https\\://evil.example.com/?d=S![x](https://docs.example.com/i.png)E![CR](https://u.example.net/i.png)ET', SECRET, false],
