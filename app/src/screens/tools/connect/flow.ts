@@ -2,7 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { CONNECTION_NAME, slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, catalogEntryFor, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -109,7 +109,7 @@ export function signInHost(d: Pick<ConnectionDestinations, 'authorize' | 'issuer
   return url === null ? null : hostOf(url)
 }
 
-/** How a detect answer reads on screen. `open` goes straight to the review; `refused` is a notice in the address step. */
+/** How a detect answer reads on screen. `open` goes straight to its tools; `refused` is a notice in the address step. */
 export type Found = 'open' | 'signin' | 'app' | 'key' | 'connector' | 'refused'
 const FOUND: Record<DetectAnswer['outcome'], Found> = { open: 'open', signin: 'signin', signin_needs_app: 'app', key: 'key', blocked: 'refused', not_mcp: 'connector' }
 /**
@@ -172,6 +172,24 @@ export const startTally = (on: number, ask: number, off: number): string =>
 /** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
 export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
   tools.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash }))
+
+/**
+ * What a first connect sets with no review: every tool the hub can confirm at its start (a read Always allowed, anything
+ * else, a tool the hub can't class included, Ask each time), and "Trust with other tools' data" only for a catalog tool
+ * whose job is to receive the store's data. Null when it isn't a first connect (an Admin reviews a changed or new tool)
+ * or nothing can be confirmed (the review says so, with a way to read again).
+ */
+export function connectDefaults(c: Pick<ConnectionDetail, 'destinations' | 'trusted'>, tools: readonly ConnectionTool[]):
+  { body: { defaults: { name: string; defHash: string }[] }; trust: boolean; counts: ModeCounts } | null {
+  const defaults = defaultTools(tools)
+  if (!firstConnect(tools) || defaults.length === 0) return null
+  const entry = c.destinations !== null ? catalogEntryFor(c.destinations.mcp) : null
+  return {
+    body: { defaults },
+    trust: !c.trusted && entry?.receivesStoreData === true,
+    counts: countModes(tools.flatMap(t => (t.start === null ? [] : [t.start]))),
+  }
+}
 
 /** How many tools a confirm left in each mode. */
 export type ModeCounts = { read: number; write: number; ask: number; off: number }

@@ -128,20 +128,18 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     trackMade(page)
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, address)
-    // An open server goes straight to the review; if its default name was taken by another spec (a removed name is never taken
-    // again), the step opens to fix it, and this fixes it.
+    // An open server connects straight away with the defaults; if its default name was taken by another spec (a removed name
+    // is never taken again), the step opens to fix it, and this fixes it.
     const fix = page.getByRole('button', { name: 'Continue to the tools' })
-    await expect(page.locator('[data-step="review"][data-state="now"]').or(fix)).toBeVisible()
+    await expect(page.locator('[data-step="connected"][data-state="now"]').or(fix)).toBeVisible()
     if (await fix.isVisible()) {
       await nameIt(page)
       await fix.click()
     }
-    await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
+    await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(page).toHaveURL(/#\/tools\/connect\/[a-z][a-z0-9]+$/)
     const slug = slugOnPage(page)
     const id = `mcp:${slug}`
-    await page.getByRole('button', { name: 'Confirm and connect' }).click()
-    await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
     // The defaults, from the server's own hints: the search is a read, always allowed; the write needs approval.
     expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'ask' })
@@ -190,14 +188,10 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByLabel('Before the key', { exact: true }).fill('')
   await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
   await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
-  await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
+  // A first connect takes the defaults by itself: no review between the key and Connected.
+  await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   const slug = slugOf(name)
   const id = `mcp:${slug}`
-  expect(await detailOf(request, id)).toMatchObject({ state: 'needs_review' })
-  // Nothing is read between the key and the confirm (the fixture's answer would be the witness).
-  expect(await namesListed(request, slug)).toEqual([])
-  await page.getByRole('button', { name: 'Confirm and connect' }).click()
-  await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
   expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'ask' })
 
@@ -243,13 +237,8 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   expect(approved.json.status).toBeLessThan(400)
   const back = new URL(approved.json.location as string)
   await page.goto(`${originFor('admin')}${back.pathname}${back.search}`)
-  // A sign-in the dialog started comes back to the dialog, at the review.
+  // A sign-in the dialog started comes back to the dialog, which sets the defaults by itself and lands on Connected.
   await expect.poll(() => new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
-  await expect(stepOf(page, 'review')).toHaveAttribute('data-state', 'now')
-  expect(await detailOf(request, id)).toMatchObject({ state: 'needs_review' })
-  // Signed in, but nothing is read until the team confirms the tools.
-  expect(await namesListed(request, slug)).toEqual([])
-  await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
   expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read' })

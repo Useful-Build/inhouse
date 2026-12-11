@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { agent, now } from '../../../agent'
+import { agent, demo, now } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
@@ -17,7 +17,7 @@ import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, Secti
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { leaveToSignIn } from '../connect/signin'
-import { forgetPending } from '../connect/pending'
+import { forgetPending, rememberDialogReturn } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -105,12 +105,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
 
   // "Sign in again": the connect page's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  // A connect left before its sign-in comes back to the connect dialog, which finishes it; a sign-in again, to this page.
   const [signingIn, setSigningIn] = useState(false)
-  async function signInAgain(): Promise<void> {
+  async function signInAgain(toDialog = false): Promise<void> {
     if (conn === null) return
     setSigningIn(true)
     try {
-      if ((await leaveToSignIn(conn)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+      if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
     } catch {
       forgetPending()
       if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
@@ -189,11 +190,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </section>
       )}
 
-      {notice === null && setup !== null && (
+      {notice === null && setup?.slim === true && (
+        <section data-tool-setup="signin" aria-label="Being connected" className={cn(CARD, 'mt-6 flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-4.5 py-3')}>
+          <Icon name="hourglass_empty" size={18} className="flex-none text-warning-text" />
+          <p className="min-w-0 flex-1 text-sm text-pretty text-foreground-2"><span className="font-strong text-foreground">{setup.title}</span> {setup.text}</p>
+          <Button disabled={signingIn || conn === null} onClick={() => { if (demo !== null) goConnect(); else void signInAgain(true) }}>Sign in to {name}</Button>
+        </section>
+      )}
+
+      {notice === null && setup !== null && setup.slim !== true && (
         <section data-tool-setup className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="Being connected">
           <h2 className="text-md font-strong text-pretty">{setup.title}</h2>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{setup.text}</p>
-          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
+          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Finish connecting' : 'Continue connecting'}</Button></div>}
         </section>
       )}
 

@@ -43,6 +43,11 @@ export type CatalogEntry = {
   brandWide: true
   /** The sign-in sees what one person sees, and the brand shares it: the card says so (`SEES_AS_ONE_LINE`). */
   seesAsOne: boolean
+  /**
+   * The tool's job is to receive what the store knows (a customer's email, an order): on its first connect it starts
+   * trusted with other tools' data, so the agent can send it there. Every other tool starts untrusted.
+   */
+  receivesStoreData?: true
   /** The vendor page that names this endpoint, or null when none does (the metadata alone was read), and the day read. */
   source: { url: string | null; read: string; note?: string }
   /** The day the live proof passed on house, or null: not listed until then. */
@@ -63,7 +68,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'klaviyo', name: 'Klaviyo', line: 'Email and SMS campaigns, flows, lists and profiles.',
     endpoint: 'https://mcp.klaviyo.com/mcp',
     signIn: { issuer: 'https://mcp.klaviyo.com', authorize: 'https://mcp.klaviyo.com/authorize', token: 'https://mcp.klaviyo.com/token', registration: 'https://mcp.klaviyo.com/register' },
-    client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false, receivesStoreData: true,
     source: { url: 'https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server', read: READ, note: 'Owner, Admin or Manager role only.' },
     proven: null,
   },
@@ -115,7 +120,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'mailchimp', name: 'Mailchimp', line: 'Audiences, campaigns and reports.',
     endpoint: 'https://mcp.mailchimp.com/mcp',
     signIn: { issuer: 'https://oauth.mailchimp.com', authorize: 'https://oauth.mailchimp.com/oauth2/authorize', token: 'https://oauth.mailchimp.com/oauth2/token', registration: 'https://oauth.mailchimp.com/oauth2/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false, receivesStoreData: true,
     source: { url: 'https://mailchimp.com/developer/mcp', read: READ },
     proven: null,
   },
@@ -159,7 +164,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'customerio', name: 'Customer.io', line: 'Customers, segments, campaigns and messages.',
     endpoint: 'https://mcp.customer.io/mcp',
     signIn: { issuer: 'https://mcp.customer.io', authorize: 'https://mcp.customer.io/oauth2/authorize', token: 'https://mcp.customer.io/oauth2/token', registration: 'https://mcp.customer.io/oauth2/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, brandWide: true, seesAsOne: false, receivesStoreData: true,
     source: { url: 'https://docs.customer.io/ai/mcp/get-started/', read: READ, note: 'An account admin turns it on first, in Settings > AI.' },
     proven: null,
   },

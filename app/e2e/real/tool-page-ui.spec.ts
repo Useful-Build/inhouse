@@ -316,17 +316,16 @@ test.describe('who sees what', () => {
     await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
-    // The key is given (here through the API: the dialog's key view is U1's), and the page offers the review.
+    // The key is given (here through the API: the dialog's key view is U1's), and the page offers to finish.
     const given = await call(request, actor('admin'), 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
     expect(given.status, given.text).toBe(204)
     await open(page, 'admin', `#/tools/${id}`)
     await page.reload()
     await expect(status(page)).toHaveText('Needs review')
-    await expect(page.locator('[data-tool-setup]')).toContainText('Review the tools to finish')
+    await expect(page.locator('[data-tool-setup]')).toContainText(`${name} is signed in`)
     await checkBothThemes(page, 'tool-page-needs-review-admin')
-    await page.getByRole('button', { name: 'Review the tools' }).click()
-    await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
-    await page.getByRole('button', { name: 'Confirm and connect' }).click()
+    // Finish connecting opens the dialog, which sets the defaults by itself: no review on a first connect.
+    await page.getByRole('button', { name: 'Finish connecting' }).click()
     await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
     await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)

@@ -142,7 +142,7 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
   await shot(page, 'S2-tool-member')
 })
 
-test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what each tool starts as, and a tool for only you is listed only to you', async ({ page, context }) => {
+test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
   await openAs(page, context, 'admin', '#/tools')
   await main(page).getByRole('button', { name: 'Connect a tool' }).click()
   await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
@@ -166,14 +166,12 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
   await page.getByRole('button', { name: 'Continue to the tools' }).click()
   made.push(id)
 
-  // Step 3: the review says what each tool starts as before anything is saved.
-  const review = page.locator('[data-step="review"]')
-  await expect(review).toHaveAttribute('data-state', 'now')
-  await expect(review).toContainText(new RegExp(`Review the \\d tools ${name} offers`))
-  await expect(review).toContainText('Choose when your Inhouse agent can use each tool.')
-  await expect(review).toContainText(/2 always allowed, \d needs? approval, 0 blocked/)
-  await shot(page, 'S3-review')
-  await page.getByRole('button', { name: 'Confirm and connect' }).click()
+  // Step 3: a first connect takes the defaults with no review: Connected says what each kind of tool is set to.
+  const connected = page.locator('[data-step="connected"]')
+  await expect(connected).toHaveAttribute('data-state', 'now')
+  await expect(connected.locator('[data-row="read"]')).toContainText('2 read')
+  await expect(connected).not.toContainText('for the whole team')
+  await shot(page, 'S3-connected')
 
   // Step 4: connected, and its page says only you use it.
   await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
