@@ -10,14 +10,18 @@ export const SETTLE_GIVE_UP_MS = 10_000
 export interface SettleMark { live(): boolean; set(startTime: number): void; after: string }
 
 /**
- * Watches `root` for the moment it stops changing: a first paint (`after`) can come long before the rows stop moving (a
- * re-read, a card or a font that lands later), and that later moment is what a person feels. Every DOM change in `root`,
- * every change of its log's size (`[role="log"]`, found again when the log is replaced) and every scroll in it is a
- * change. Once `after` is set and nothing changed for SETTLE_QUIET_MS, the mark is set at the time of the last change, or
- * at `after` when nothing changed after it, so it is never before the paint. Returns the stop; a newer action of the
- * mark's family (`live` false), or SETTLE_GIVE_UP_MS, stops it too.
+ * Watches the page's main region (`#main`, the pages' column: not the sidebar, a hover there isn't the thread moving) for
+ * the moment it stops changing: a first paint (`after`) can come long before the rows stop moving (a re-read, a card or a
+ * font that lands later), and that later moment is what a person feels. Every DOM change in it, every change of its log's
+ * size (`[role="log"]`, found again when the log is replaced) and every scroll in it is a change. Once `after` is set and
+ * nothing changed for SETTLE_QUIET_MS, the mark is set at the time of the last change, or at `after` when nothing changed
+ * after it, so it is never before the paint. A newer action of the mark's family (`live` false) or SETTLE_GIVE_UP_MS stops
+ * it. Returns the stop.
  */
-export function watchSettled(m: SettleMark, root: Element): () => void {
+export function watchSettled(m: SettleMark): () => void {
+  const found = document.getElementById('main')
+  if (!found) throw new Error('settle-watch: the page has no #main to watch')
+  const root: HTMLElement = found
   let last = performance.now()
   let log: Element | null = null
   let timer: ReturnType<typeof setTimeout> | undefined

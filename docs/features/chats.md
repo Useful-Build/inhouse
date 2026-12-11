@@ -1083,8 +1083,8 @@ Chat: speed marks and the speed bench
   Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen
   Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
             start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
-            `chat-painted`, `chat-settled` (a chat asked for; settled is the thread's last DOM, size or scroll change
-            before 150 ms of quiet after the paint, none when it keeps changing for 10 s), `nav-start`, `nav-painted` (a
+            `chat-painted`, `chat-settled` (a chat asked for; settled is the last DOM, size or scroll change in the page's
+            main region before 150 ms of quiet after the paint, none when it keeps changing for 10 s), `nav-start`, `nav-painted` (a
             page asked for), `app-shell`, `app-ready` (a load). A mark is set once per action by the first thing that
             qualifies, one entry per name, and sends nothing. The bench prints one JSON line per scenario (S1 to S10) of
             numbers and scenario names only, with a settled number beside each painted one for the chat opens
