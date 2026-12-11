@@ -1,22 +1,32 @@
 // Reading a file for the side panel's views.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-export type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed' }
+/** A failed read offers `retry`, which reads it again from the loading state. */
+export type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed'; retry: () => void }
+type Got<T> = { state: 'ready'; value: T } | { state: 'failed' }
 
-/** Reads `read(key)` once per key; a read that settles after the panel moved on is dropped. `read` is a module function. */
+/**
+ * Reads `read(key)` once per key, and again on `retry`; a read that settles after the panel moved on is dropped. `read`
+ * is a module function. A read that never answers ends at the client's own time limit (agent/http/transport.ts), so the
+ * panel always comes to the file or to the failure with its retry.
+ */
 export function useRead<T>(key: string, read: (key: string, signal: AbortSignal) => Promise<T>): Load<T> {
-  const [got, setGot] = useState<{ key: string; load: Load<T> }>({ key, load: { state: 'loading' } })
+  // `tries` counts the retries: each one starts a read of its own, and only its answer is shown.
+  const [tries, setTries] = useState(0)
+  const [got, setGot] = useState<{ key: string; tries: number; load: Got<T> } | null>(null)
   useEffect(() => {
     const ctl = new AbortController()
     read(key, ctl.signal).then(
-      value => { if (!ctl.signal.aborted) setGot({ key, load: { state: 'ready', value } }) },
+      value => { if (!ctl.signal.aborted) setGot({ key, tries, load: { state: 'ready', value } }) },
       e => {
         if (ctl.signal.aborted) return
         console.warn('Inhouse: could not read a file for the side panel.', e)
-        setGot({ key, load: { state: 'failed' } })
+        setGot({ key, tries, load: { state: 'failed' } })
       },
     )
     return () => ctl.abort()
-  }, [key, read])
-  return got.key === key ? got.load : { state: 'loading' }
+  }, [key, read, tries])
+  const retry = useCallback(() => setTries(n => n + 1), [])
+  if (got === null || got.key !== key || got.tries !== tries) return { state: 'loading' }
+  return got.load.state === 'failed' ? { state: 'failed', retry } : got.load
 }
