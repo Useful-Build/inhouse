@@ -809,7 +809,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
-            tool: an Admin's Review button opens the connect dialog at that connection, a Member gets none; the review it opens on
+            tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which

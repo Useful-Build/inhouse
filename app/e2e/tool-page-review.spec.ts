@@ -1,8 +1,8 @@
 // The tool page's Review button in the demo: Larkdesk has a tool nobody has reviewed yet, so an Admin's Permissions tab offers "Review" on it
-// and the button opens the connect dialog at that connection (the demo's says connecting isn't part of the demo; the review
-// view itself is the product's, e2e/real/tool-page-ui.spec.ts). The rules are src/screens/tools/page/levels.test.ts (`offersReview`). It would fail if:
+// and the button opens the connect dialog at that connection, on its review of the tools (the product's review on the real
+// Worker is e2e/real/tool-page-ui.spec.ts). The rules are src/screens/tools/page/levels.test.ts (`offersReview`). It would fail if:
 //  - the unreviewed tool's row had no Review button for an Admin, or a Member got one;
-//  - the button led anywhere but the connect dialog at that connection.
+//  - the button led anywhere but the connect dialog's review at that connection.
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 
@@ -20,7 +20,9 @@ test('an Admin reviews a waiting tool from its page: Permissions, Review, the co
   await expect(review).toHaveAccessibleName('Review List ticket tags')
   await review.click()
   await expect(page).toHaveURL(/#\/tools\/connect\/larkdesk$/)
-  await expect(page.locator('[data-connect-dialog]')).toContainText("Connecting a tool isn't part of this demo.")
+  const dialog = page.locator('[data-connect-dialog]')
+  await expect(dialog).toContainText('Review the 5 tools Larkdesk offers')
+  await expect(dialog).toContainText('List ticket tags')
 })
 
 test('a Member sees the waiting tool but gets no Review button', async ({ page }) => {
