@@ -68,4 +68,13 @@ describe('the return to the connect dialog', () => {
     expect(takeDialogReturn('kestreldesk'), 'another connection lands on its page').toBe(false)
     expect(takeDialogReturn('larkdesk'), 'the mark is taken by any read').toBe(false)
   })
+  test('a sign-in started without the dialog (the tool page\'s) drops a mark an earlier one left, so its return goes to the tool page', async () => {
+    start('https://login.larkdesk.example/authorize?x=1', 'login.larkdesk.example')
+    rememberDialogReturn('larkdesk')
+    expect(await leaveToSignIn(conn())).toBe('left')
+    expect(takeDialogReturn('larkdesk')).toBe(false)
+    // The dialog's own sign-in sets it again as it leaves.
+    expect(await leaveToSignIn(conn(), () => rememberDialogReturn('larkdesk'))).toBe('left')
+    expect(takeDialogReturn('larkdesk')).toBe(true)
+  })
 })

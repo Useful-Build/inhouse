@@ -22,7 +22,7 @@ describe('who is looking', () => {
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
   })
-  test('a Member is never asked to do anything; an Admin is asked only to go to the ladder', () => {
+  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog', () => {
     for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1]) {
       expect(noticeOf('member', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none', `member ${state}`).toBe('none')
       expect(['admin', 'none'], `admin ${state}`).toContain(noticeOf('admin', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none')
@@ -58,7 +58,7 @@ describe('the one notice', () => {
     expect(n.text).toContain("can't read Ledgerline")
     expect(n.text).toContain("Add one from Ledgerline's settings")
   })
-  test('"Sign in again" says the sign-in ended and sends an Admin to the ladder', () => {
+  test('"Sign in again" says the sign-in ended and sends an Admin to the connect dialog', () => {
     const n = noticeOf('admin', conn('sign_in_again', 'signin'), name)!
     expect(n).toMatchObject({ title: "Ledgerline's sign-in ended", ask: 'admin', action: 'Sign in again' })
     expect(n.text).toContain('until someone signs in again')
@@ -96,14 +96,16 @@ describe('the one notice', () => {
 
 describe('while it is being set up', () => {
   test('everyone is told what happens, and an Admin how to go on', () => {
-    expect(settingUp('member', conn('waiting_signin', 'signin'), 'Kestrel Desk')!.title).toBe('An admin is setting this up')
-    expect(settingUp('member', conn('waiting_key', 'key'), 'Kestrel Desk')!.text).toContain('nothing for you to do')
-    expect(settingUp('admin', conn('waiting_key', 'key'), 'Kestrel Desk')).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
-    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk')).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.' })
-    expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('An admin finishes connecting it next')
+    expect(settingUp('member', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin is setting this up')
+    expect(settingUp('member', conn('waiting_key', 'key'), 'Kestrel Desk', true)!.text).toContain('nothing for you to do')
+    expect(settingUp('admin', conn('waiting_key', 'key'), 'Kestrel Desk', true)).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.' })
+    // A re-review (a tool confirmed before) or a list not read yet: what finishing sets isn't the defaults, so no promise.
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', false)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting.' })
+    expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin finishes connecting it next')
     // A connect left before its sign-in is one slim line for an Admin, not the card.
-    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk')).toEqual({ title: 'Sign-in not finished.', text: 'Kestrel Desk connects as soon as someone signs in.', slim: true })
-    expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk')).toBeNull()
+    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Sign-in not finished.', text: 'Kestrel Desk connects as soon as someone signs in.', slim: true })
+    expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk', true)).toBeNull()
   })
 })
 
@@ -118,12 +120,12 @@ describe('a try the hub recorded as failed', () => {
     expect(statusOf('admin', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('member', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
-    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk')).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
-    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk')!.text).toBe('The last try stopped before it finished. An admin can try again.')
+    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk', true)).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
+    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk', true)!.text).toBe('The last try stopped before it finished. An admin can try again.')
   })
   test('a review that waits stays a review, whatever the list said', () => {
     expect(statusOf('admin', failed('needs_review', 'unreachable'), false)).toBe('Needs review')
-    expect(settingUp('admin', failed('needs_review', 'unreachable'), 'Kestrel Desk')!.title).toBe('Kestrel Desk is signed in')
+    expect(settingUp('admin', failed('needs_review', 'unreachable'), 'Kestrel Desk', true)!.title).toBe('Kestrel Desk is signed in')
   })
 })
 

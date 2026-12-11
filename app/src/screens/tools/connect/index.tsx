@@ -11,7 +11,6 @@ import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConn
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { Button, Icon } from '../../../ui'
-import { Tools } from '../../Tools'
 import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
@@ -31,7 +30,7 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -96,7 +95,10 @@ export function ConnectTool() {
   const [picks, setPicks] = useState<Picks>({})
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
-  const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
+  // `trusted`: this confirm trusted the tool with the other tools' data, so Connected says so.
+  const [done, setDone] = useState<(ModeCounts & { atMs: number | null; trusted?: true }) | null>(null)
+  // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
+  const [defaultsSent, setDefaultsSent] = useState<string | null>(null)
   // A live connection whose tools changed or grew (the tool page's "Review the change"): it opens at the review again, with those tools in the lists.
   const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
@@ -113,6 +115,8 @@ export function ConnectTool() {
   const confirming = useRef(false)
   // The tools a first connect's defaults were last sent for (connection and list generation): sent once on their own, then by Try again.
   const autoFor = useRef<string | null>(null)
+  // The connection this dialog trusted with the other tools' data (a retry after a failed confirm sends no trust again).
+  const trustedHere = useRef<string | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
@@ -130,7 +134,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null); setRenewed(null)
+    setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -170,7 +174,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setPicks({}); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -277,7 +281,7 @@ export function ConnectTool() {
       if ((await leaveToSignIn(c, () => { leaving.current = true; rememberDialogReturn(c.slug) })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
-      forgetPending()
+      forgetPending(); forgetDialogReturn()
       if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
       return false
     }
@@ -417,6 +421,7 @@ export function ConnectTool() {
     const body = plan !== null ? plan.body : reviewConfirm(snap.tools, picks)
     const counts = plan !== null ? plan.counts : countModes('defaults' in body ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : body.tools.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
+    if (plan !== null) setDefaultsSent(conn.id)
     try {
       // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
       // value again (a retry after a failed confirm) leaves the revision where it is.
@@ -424,6 +429,7 @@ export function ConnectTool() {
       let ifRev = snap.rev
       if (plan !== null && plan.trust) {
         ifRev = (await agent.connections.setTrusted(conn.id, { trusted: true, ifRev: snap.rev })).rev
+        trustedHere.current = conn.id
         // Held as the hub now holds it, so a retry after a failed confirm goes at the revision the trust moved to.
         if (alive.current) {
           setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev }))
@@ -438,7 +444,7 @@ export function ConnectTool() {
       connRef.current = now
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
-      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now, counts) }
+      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now(), ...(trustedHere.current === now.id ? { trusted: true as const } : {}) }); void agent.retry('tools'); answerCard(now, counts) }
       else {
         // Saved, but not live: the list on screen is a revision behind now. Read it again (as after a conflict), so the next
         // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
@@ -577,7 +583,7 @@ export function ConnectTool() {
     // On its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands.
     if (busy === 'signin') {
       return (
-        <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+        <ConnectWindow label={`Waiting for ${nm}`} onClose={close}>
           <View step="signin">
             <Head heading={heading} mark={mark} title={`Waiting for ${nm}`} sub={`Sign in at ${nm}. Your password stays with ${nm}.`} />
             <Waiting name={nm} host={loginHost} />
@@ -630,7 +636,9 @@ export function ConnectTool() {
   }
 
   // A first connect, its defaults on their way (or refused, with Try again): no lists to read through.
-  if (step === 'review' && defaultsPlan !== null) {
+  // After they were sent (saved but not live yet, or refused) the list now has its levels, so it's no longer a first connect,
+  // but nothing in it is new to review: the slim screen stays, with what failed and its way on.
+  if (step === 'review' && conn !== null && (defaultsPlan !== null || (defaultsSent === conn.id && done === null))) {
     return (
       <ConnectWindow label={`Connect ${nm}`} onClose={close}>
         <View step="review">
@@ -638,7 +646,9 @@ export function ConnectTool() {
           {notice?.at === 'review'
             ? <>
                 {here('review')}
-                <Button className="mt-5 w-full" size="lg" disabled={working} onClick={() => { setNotice(null); void confirm() }}>Try again</Button>
+                {snap === null
+                  ? <Button className="mt-5 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>
+                  : conn.state !== 'unavailable' && <Button className="mt-5 w-full" size="lg" disabled={working} onClick={() => { setNotice(null); void confirm() }}>Try again</Button>}
               </>
             : <>
                 <PromiseBox reads={null} />
@@ -668,10 +678,10 @@ export function ConnectTool() {
   }
 
   return (
-    <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+    <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
-          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
+          ? <ConnectedStep heading={heading} name={nm} counts={done} trusted={done.trusted === true} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
               onTry={() => newChat(`In ${nm}, `)} onDone={close} />
           : <>
               <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
@@ -689,9 +699,4 @@ export function ConnectTool() {
       </View>
     </ConnectWindow>
   )
-}
-
-/** The connect route: the dialog over the Tools page, so closing it leaves the person on the list. */
-export function ConnectPage() {
-  return <><Tools /><ConnectTool /></>
 }

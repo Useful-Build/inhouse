@@ -169,7 +169,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   // Step 3: a first connect takes the defaults with no review: Connected says what each kind of tool is set to.
   const connected = page.locator('[data-step="connected"]')
   await expect(connected).toHaveAttribute('data-state', 'now')
-  await expect(connected.locator('[data-row="read"]')).toContainText('2 read')
+  await expect(connected.locator('[data-row="read"]')).toContainText('2 tools read')
   await expect(connected).not.toContainText('for the whole team')
   await shot(page, 'S3-connected')
 

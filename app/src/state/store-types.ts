@@ -155,7 +155,7 @@ export interface UiState {
   // navigation
   page: Page
   appKey: string
-  /** The connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
+  /** The connection the connect dialog (`connect`) opens, by its slug; empty for a new one (the address step). */
   connectKey: string
   /** A catalog entry (its key) whose Connect opened the connect dialog: the dialog takes it and clears it; '' for none. */
   connectEntry: string

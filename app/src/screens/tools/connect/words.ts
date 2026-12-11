@@ -141,7 +141,7 @@ const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: stri
 }
 
 /**
- * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect page): the tool's name, why
+ * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect dialog): the tool's name, why
  * from the fixed lists (a listed reason first), and what to do next. A code or reason off the lists reads as a plain failure.
  */
 export function returnNoticeOf(code: string, reason: string | null, name: string, vendor: VendorError | null = null): Notice {

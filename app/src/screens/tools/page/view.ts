@@ -88,14 +88,15 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
 
 /**
  * What the page says while the connection is being set up. Null when a notice speaks instead. `slim`: an Admin's connect
- * left before its sign-in, said in one line with a way to sign in, not a card.
+ * left before its sign-in, said in one line with a way to sign in, not a card. `first`: its tools are read and none was
+ * ever confirmed, so finishing takes the defaults; a re-review (or a list not read yet) promises no levels.
  */
-export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, name: string): { title: string; text: string; slim?: true } | null {
+export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, name: string, first: boolean): { title: string; text: string; slim?: true } | null {
   const s = STATE[c.state]
   const why = failedWhy(c)
   if (s.review) {
     return who === 'admin'
-      ? { title: `${name} is signed in`, text: 'Your Inhouse agent reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.' }
+      ? { title: `${name} is signed in`, text: `Your Inhouse agent reads nothing until you finish connecting.${first ? ' Its reads are then allowed, and its changes ask first.' : ''}` }
       : { title: 'An admin finishes connecting it next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin finishes connecting it.` }
   }
   if (s.first && why !== null) {

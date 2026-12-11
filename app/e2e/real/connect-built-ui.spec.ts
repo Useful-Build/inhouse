@@ -92,8 +92,8 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   // The defaults: the connector's two read-marked tools Always allowed, its write-marked tool Ask each time.
   await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
-  await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText('2 read')
-  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 makes changes')
+  await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText('2 tools read')
+  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 tool makes changes')
   await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('Ask each time')
   const modes = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
   expect(Object.fromEntries(modes.tools.map(t => [t.name, t.mode]))).toMatchObject({ orders_find: 'read', order_note_add: 'ask' })

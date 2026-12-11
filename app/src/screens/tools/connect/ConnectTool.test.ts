@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The connect page, rendered. Ways it could break, written first:
+// The connect dialog, rendered. Ways it could break, written first:
 //  - a refusal (each reason on the fixed list, a switch that's off, a route not built) shows nothing, or another sentence, or text from the server;
 //  - the sign-in step names its host after the button, or the button doesn't name it, or the browser leaves for a page that isn't https;
 //  - the key field can be revealed, shows what was typed again, or the key appears anywhere on the page after it's saved;
@@ -180,6 +180,17 @@ describe('who sees it', () => {
       expect(page().querySelector('[data-step]')).toBeNull()
     } finally { fake.demo = null }
   })
+  test('Escape closes the dialog back to the Tools list; with a question open over it, Escape is the question\'s', async () => {
+    await show()
+    expect(page().querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(useUi.getState().page).toBe('apps')
+    useUi.setState({ page: 'connect' })
+    const question = document.createElement('div'); question.setAttribute('role', 'dialog'); document.body.append(question)
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(useUi.getState().page).toBe('connect')
+    question.remove()
+  })
   test('an Admin gets the dialog on its address view, titled for connecting by address, with the website hint', async () => {
     await show()
     const steps = [...page().querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
@@ -311,6 +322,9 @@ describe('a sign-in', () => {
     // The dialog waits for the sign-in.
     expect([...page().querySelectorAll('[data-step]')].map(x => x.getAttribute('data-step'))).toEqual(['signin'])
     expect(page().querySelector('[data-waiting]')?.textContent).toContain('Opening auth.kestreldesk.com')
+    // The dialog is named as its heading reads.
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(page().querySelector('[role="dialog"] h2')?.textContent)
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Waiting for Kestreldesk')
     expect(text()).not.toContain('Signed in at')
     expect(text()).not.toContain('Reading its tools')
     expect(fake.tools).not.toHaveBeenCalled()
@@ -514,9 +528,10 @@ describe('a first connect takes the defaults', () => {
     expect(page().querySelector('[data-permission]')).toBeNull()
     expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['connected'])
     expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
-    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
-    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 readAllowed')
-    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 make changesAsk each time')
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Kestreldesk is connected')
+    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
+    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools make changesAsk each time')
     expect(step('connected').querySelector('[data-row="write"]')).toBeNull()
     expect(fake.setTrusted).not.toHaveBeenCalled()
     await press('Done')
@@ -543,7 +558,7 @@ describe('a first connect takes the defaults', () => {
     fake.tools.mockResolvedValue(snapshot([...TICKETS, tool('held_back', { class: 'write', start: 'off' }), tool('wide_one', { hidden: 'rejected', rejectedWhy: 'schema_too_wide' }), tool('gone_one', { hidden: 'gone' })]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    expect(step('connected').querySelector('[data-row="off"]')?.textContent).toContain('1 blockedBlocked')
+    expect(step('connected').querySelector('[data-row="off"]')?.textContent).toContain('1 tool is blockedBlocked')
     expect(fake.confirmTools.mock.calls[0]![1].defaults.map((t: { name: string }) => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'held_back', 'list_tickets', 'send_reply'])
   })
   test('a list that changed meanwhile (a conflict) is read again and says so; Try again sends the defaults for what is there now', async () => {
@@ -563,16 +578,23 @@ describe('a first connect takes the defaults', () => {
   test("defaults that saved but aren't live yet read the tools again, so Try again carries the saved revision, never a conflict", async () => {
     fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
-    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 4 })
+    // Read again, the list has the levels the defaults saved: no longer a first connect, but nothing new to review either.
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot(confirmed(TICKETS)), rev: 4 })
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(notice()?.textContent).toContain("The tools were saved, but the connection isn't live yet. Try again in a moment.")
+    // The slim screen stays: no list of tools and no Confirm, just what failed and Try again.
+    expect(step('review').textContent).toContain('Kestreldesk is signed in.')
+    expect(page().querySelector('[data-permission]')).toBeNull()
+    expect([...page().querySelectorAll('button')].map(b => label(b))).not.toContain('Confirm and connect')
     fake.confirmTools.mockResolvedValue({ rev: 5 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Try again')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 3 })
-    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ ifRev: 4 })
+    // The saved levels again, at the saved revision.
+    expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 2, ifRev: 4, tools: confirmed(TICKETS).map(t => ({ name: t.name, defHash: t.defHash, mode: t.mode })) })
     expect(step('connected').textContent).toContain('Kestreldesk is connected')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
   })
   test("defaults that saved while the server isn't answering say what the connection waits for, never to try again", async () => {
     fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
@@ -583,6 +605,8 @@ describe('a first connect takes the defaults', () => {
     expect(notice()?.textContent).toContain("Kestreldesk isn't answering")
     expect(notice()?.textContent).toContain("The tools were saved. The connection goes live once Kestreldesk's tools can be read again. We try each time your agent needs it.")
     expect(notice()?.textContent).not.toContain('again in a moment')
+    expect(page().querySelector('[data-permission]')).toBeNull()
+    expect([...page().querySelectorAll('button')].map(b => label(b))).not.toContain('Try again')
   })
   test("when that second read fails, the read's own failure shows with a way to read again, and nothing is sent again", async () => {
     fake.confirmTools.mockResolvedValueOnce({ rev: 2 })
@@ -777,6 +801,24 @@ describe("trust with other tools' data on a first connect", () => {
     expect(fake.setTrusted.mock.invocationCallOrder[0]!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
     expect(step('connected').getAttribute('data-state')).toBe('now')
   })
+  test("Connected says the tool is now trusted with the other tools' data and where to change that; a connect that trusted nothing says nothing", async () => {
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+      .mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', trusted: true }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(step('connected').querySelector('[data-connected-trust]')?.textContent).toBe("Klaviyo is trusted with your other tools' data. Change it on the tool page.")
+    act(() => root.unmount()); root = createRoot(host)
+    fake.read.mockReset()
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: NOTION, name: 'Notion', slug: 'notion', id: 'mcp:notion' }))
+      .mockResolvedValue(conn({ state: 'live', destinations: NOTION, name: 'Notion', slug: 'notion', id: 'mcp:notion' }))
+    useUi.setState({ connectKey: 'notion' })
+    await show()
+    expect(step('connected').textContent).toContain('Notion is connected')
+    expect(step('connected').querySelector('[data-connected-trust]')).toBeNull()
+  })
   test('any other catalog tool (Notion), a tool by address and one already trusted get no trust call: the defaults alone', async () => {
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     for (const [d, o] of [[NOTION, {}], [SIGNIN, {}], [KLAVIYO, { trusted: true }]] as const) {
@@ -814,6 +856,8 @@ describe("trust with other tools' data on a first connect", () => {
     expect(fake.setTrusted).toHaveBeenCalledTimes(1)
     expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ generation: 2, ifRev: 4 })
     expect(step('connected').getAttribute('data-state')).toBe('now')
+    // The retry sent no trust, but this connect did trust it: Connected still says so.
+    expect(step('connected').querySelector('[data-connected-trust]')).not.toBeNull()
   })
   test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, it connects", async () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
@@ -959,8 +1003,13 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
     const rows = [...step('connected').querySelectorAll('[data-row]')].map(r => [r.getAttribute('data-row'), r.textContent])
-    expect(rows).toEqual([['read', 'visibility2 readAllowed'], ['ask', 'edit1 makes changesAsk each time'], ['write', 'bolt1 makes changesAlways allowed'], ['off', 'block1 blockedBlocked']])
-    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(rows).toEqual([['read', 'visibility2 tools readAllowed'], ['ask', 'edit1 tool makes changesAsk each time'], ['write', 'bolt1 tool makes changesAlways allowed'], ['off', 'block1 tool is blockedBlocked']])
+    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
+    // A kind the connection hasn't got has no row.
+    act(() => root.unmount()); root = createRoot(host)
+    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'ask' })]))
+    await show()
+    expect([...step('connected').querySelectorAll('[data-row]')].map(r => r.getAttribute('data-row'))).toEqual(['ask'])
   })
   test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))

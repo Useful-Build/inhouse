@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The connect page's "Who uses it", rendered. Ways it could break, written first:
+// The connect dialog's "Who uses it", rendered. Ways it could break, written first:
 //  - "Just me" is picked by default, or the hub is asked for a personal connection when Whole team was picked;
 //  - "Just me" is picked but the prepare doesn't say so (the connection would be everyone's);
 //  - the Library note is missing with Just me (the person isn't told the team sees its files), or shows with Whole team;

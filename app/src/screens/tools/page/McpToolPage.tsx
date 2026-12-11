@@ -15,9 +15,9 @@ import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
-import { hostOf, shortAddress, signInHost } from '../connect/flow'
+import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
 import { leaveToSignIn } from '../connect/signin'
-import { forgetPending, rememberDialogReturn } from '../connect/pending'
+import { forgetDialogReturn, forgetPending, rememberDialogReturn } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -84,7 +84,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const status = statusOf(who, connection, paused)
   const attention = needsAttention(connection)
   const notice = noticeOf(who, connection, name)
-  const setup = settingUp(who, connection, name)
+  const setup = settingUp(who, connection, name, snap !== null && firstConnect(snap.tools))
   const loginHost = conn?.destinations != null ? signInHost(conn.destinations) : null
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
@@ -104,7 +104,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
-  // "Sign in again": the connect page's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
   // A connect left before its sign-in comes back to the connect dialog, which finishes it; a sign-in again, to this page.
   const [signingIn, setSigningIn] = useState(false)
   async function signInAgain(toDialog = false): Promise<void> {
@@ -113,7 +113,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     try {
       if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
     } catch {
-      forgetPending()
+      forgetPending(); forgetDialogReturn()
       if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
     }
   }
@@ -143,7 +143,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
   }
   // These two need no read of the connection, so a Member's Overview has them too.
-  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
+  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Whole team'])
   if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))

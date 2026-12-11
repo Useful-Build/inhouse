@@ -260,7 +260,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
   Expected: the entry shows to an Admin alone (`me().can.editTechnical`) and never in the demo; a Member who opens the
             link is told "Ask an admin to connect tools." and gets no field; in the demo the link says "Connecting a
             tool isn't part of this demo.". An Admin runs every step (routes 160 to 171), and an Admin's sign-in comes
-            back to the brand's host. The dialog shows one view at a time and Escape, the scrim or Close leave it. Step 1 takes an address (a bare
+            back to the brand's host. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password is refused,
             `address_secret_query`, with advice to add the key in the next step), asks it with no login and says in one
@@ -332,8 +332,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             judges each tool. Confirm sends once however fast it is clicked; a
             confirm that saved but didn't go live says so ("The tools were saved, but the connection isn't live yet.
             Try again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
-            for, never "again in a moment") and reads the tools again first, so the next Confirm carries the saved revision
-            and isn't a conflict. The defaults
+            for, never "again in a moment", and no Try again) and reads the tools again first, so the next Try again carries the saved revision
+            and isn't a conflict; after a first connect's defaults the dialog stays the slim "<name> is signed in" screen
+            through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
+            last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
+            ("<n> tools read" Allowed, "<n> tools make changes" Ask each time or Always allowed, "<n> tools are
+            blocked" Blocked; a kind with none has no row), and, when this connect trusted a catalog tool with the
+            other tools' data (Klaviyo, Mailchimp, Customer.io), "<name> is trusted with your other tools' data. Change
+            it on the tool page." `[data-connected-trust]`. The defaults
             send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
@@ -374,7 +380,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             server offers the built connector choice only when detect named a built connector the hub carries for that
             host (`connector` in the answer, only on `not_mcp`; with none named the address is refused as "Nothing at
             that address speaks MCP"): Start prepares that connector by the id detect named (never one made from the
-            name), and the connect dialog is then a key server's (Add the key with no "Only sent to" line, since the connector's
+            name), and the connect dialog is then a key server's (the API key field and Connect, with no "Only sent to" line, since the connector's
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
             Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
@@ -580,7 +586,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             is made; with Just me, the Library line ("Files your Inhouse agent saves from this tool are in Library,
             where your team can see them."); Connected's line says "for the whole team" only on a team connection; a
             catalog entry's "Everyone in the brand can use what this sign-in can see." only while Whole team is picked; the list
-            row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Who uses it" ("Everyone" on a team
+            row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Who uses it" ("Whole team" on a team
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, and the hub keeps the connecting Admin as the record's
@@ -624,10 +630,10 @@ only)
             the tool's page (`#/tools/mcp:<slug>`). The same page is where the admins' bell notice for a changed tool
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
-            connect page instead (`#/tools/connect/<slug>`), whose "Sign in" step says "<name> didn't connect", why (the
+            connect dialog over the Tools list instead (`#/tools/connect/<slug>`), whose Sign in step says "<name> didn't connect", why (the
             listed reason's sentence, or the code's own line: "<name> didn't finish the sign-in. It may have been
             cancelled on <name>'s page.", "<name> gave Inhouse different permissions than the ones it needs.") and what
-            to do, with "Sign in at <host>" right there; when the login server sent the person back with its own error,
+            to do, with "Continue to <name>" right there; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
@@ -640,7 +646,7 @@ only)
             `[data-tool-status]` by the name, "Ask about <name>" (a live tool), then one of: the one notice
             `[data-tool-notice]` (with an Admin's button to the connect dialog), or the "being connected" card
             `[data-tool-setup]`; then, on a tool that has worked, two tabs (`role="tab"`): Overview (opens first:
-            "Connection" with Sign-in or API key, Address or Only sent to, Who uses it ("Everyone" on a team tool, "Only
+            "Connection" with Sign-in or API key, Address or Only sent to, Who uses it ("Whole team" on a team tool, "Only
             you." with the Library line on a personal one), Tools checked, and Pause access and Disconnect for an Admin;
             then "Data from your other tools" `[data-tool-trust=trusted|untrusted]` with an Admin's switch "Trust <name>
             with your other tools' data") and Permissions (`[data-permissions]`: groups
@@ -777,7 +783,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
             failed (it couldn't be reached): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
-            connect page says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
+            connect dialog says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
             connect dialog (no Connect a tool): its detect, prepare and confirm calls are refused. A script's work shows

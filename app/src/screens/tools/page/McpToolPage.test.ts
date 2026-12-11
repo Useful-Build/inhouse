@@ -3,7 +3,7 @@
 //  - a Member gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
+//  - an Admin's button doesn't open the connect dialog at this connection, or one tool's answers show under another.
 // The connected tools members may use the changes of (`t:mcp_member_approve`, a set):
 //  - an Admin gets no switch, or the switch writes another key or value, drops the set's other tools, or doesn't take
 //    this one out; a Member gets a switch, or no plain words for where it stands; a tool that isn't connected yet shows
@@ -157,7 +157,7 @@ describe('a Member', () => {
 })
 
 describe('an Admin', () => {
-  test('gets the connect ladder: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
+  test('gets the connect dialog: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -467,8 +467,8 @@ describe('the Permissions tab', () => {
   })
 })
 
-describe('an Admin on the connect ladder', () => {
-  test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
+describe('an Admin and the connect dialog', () => {
+  test('is sent to the dialog at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -619,7 +619,7 @@ describe('the connection\'s lines', () => {
   })
   test('who uses it: everyone for a team tool, only you for a personal one', async () => {
     await show({ state: 'live' })
-    expect(row('Who uses it')).toBe('Everyone')
+    expect(row('Who uses it')).toBe('Whole team')
     await show({ state: 'live', personal: true })
     expect(row('Who uses it')).toMatch(/^Only you\. /)
   })
