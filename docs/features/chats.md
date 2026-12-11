@@ -175,8 +175,11 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
             it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
             this tab (and the action's loading card holds a usual card's height, 320 px); an approval drawn that way
-            keeps its buttons in place but they send nothing until that read lands (it may have been decided anywhere
-            since), and a read that fails says so where its buttons were, with Try again; the card takes the thread's
+            keeps its buttons in place but they send nothing until a read sent after the last change heard (an
+            `action.updated` for it, Approvals changed) lands (it may have been decided anywhere since), and a read that
+            fails says so where its buttons were, with Try again, in a row of the same height (what Always allow covers
+            stays in place, unseen); a card with nothing to press (failed, expired, a sent batch) holds nothing and keeps
+            its words through a failed read again; the card takes the thread's
             read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
             newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
             one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
@@ -188,7 +191,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
             the tab, an older card never replacing a newer one, 500 of each kind),
             src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
-            render and reads again, its buttons held until then; a failed read again says so with Try again; an open
+            render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
+            read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
             e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
@@ -339,6 +343,8 @@ Chat: side panel (desktop)
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
             view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
+            src/screens/chat/FileCard.test.ts (a touch going down on a file card starts no read, its tap does; a mouse's
+            main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
