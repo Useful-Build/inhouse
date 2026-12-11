@@ -22,6 +22,7 @@ import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
+import { homeObject } from '../../shared/home-region.ts'
 import { mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
@@ -218,7 +219,7 @@ export function usesScriptedModel(env: Pick<EgressEnv, 'INHOUSE_TEST_BUILD'>, co
 /** The real deps from the Worker's env (the test build's model is the scripted one, and only there). */
 export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressProps): EgressDeps {
   // W1's BrandAgent implements BrandAgentRpc; the stub is typed by that interface.
-  const rpc = env.BRAND_AGENT.getByName('brand') as unknown as EgressRpc
+  const rpc = homeObject(env.BRAND_AGENT, 'brand') as unknown as EgressRpc
   // The write tools' route; the hub's word on the accounts comes from BrandAgent (`rpc.hubAccounts`).
   const actions: ActionsRouteDeps = {
     db: env.DB, rpc,
@@ -232,7 +233,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     rpc,
     runner: props.runner,
     touchRunner: async runner => {
-      await (env.RUNNER.getByName(runner) as unknown as { touch(): Promise<void> }).touch()
+      await (homeObject(env.RUNNER, runner) as unknown as { touch(): Promise<void> }).touch()
     },
     upstream: usesScriptedModel(env) ? scriptedUpstream() : gatewayUpstream(env),
     settings: () => brandSettings(env.DB),

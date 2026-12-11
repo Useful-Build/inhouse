@@ -12,6 +12,7 @@
 // The test upstream seam (hub/testing/) is reached only from signin/signin.ts and this file's shopFor (the test shop
 // override, test-shop.ts), each inside the guarded branch
 // `__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1'`; wrangler.hub.jsonc defines it "false", so esbuild drops it.
+import { homeObject } from '../../shared/home-region'
 import { tracing, WorkerEntrypoint } from 'cloudflare:workers'
 import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
 import { err } from './errors'
@@ -55,7 +56,7 @@ export default {
 const scopeFields = (scope: CallerScope) =>
   scope.kind === 'run' ? { runId: scope.runId, requestId: scope.requestId } : { requestId: scope.requestId }
 
-const signInFor = (env: Env, accountId: string) => env.SIGNIN.get(env.SIGNIN.idFromName(accountId))
+const signInFor = (env: Env, accountId: string) => homeObject(env.SIGNIN, accountId)
 
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
 
