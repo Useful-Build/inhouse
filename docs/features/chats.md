@@ -141,7 +141,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             turn this tab saw end from its runs' traces, "Worked" until they are all read, or for good when one can't
             be, so live and a reload say the same; the opened list's foot says the mode) (the
             row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
-            no step live takes its row from the trace, so Details stay reachable), which opens to each note with the
+            no step live and ended done (a plain answer) shows its row at once too, "Worked" until its trace is read,
+            so the answer never moves, and its list comes from the trace, so Details stay reachable), which opens to each note with the
             steps it led to, then Details; a draft or action
             card after the answer's words stays its own card (never inside the answer card) and keeps its element and
             state across the turn's end; the answer card's Sources cover every table of the turn; Copy, Reply and Report
@@ -152,7 +153,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
   Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
-            or ahead on hover or press with no second read; a failed read keeps the row, with Retry),
+            or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
+            this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
+            in every frame from its turn's end with route 33 held, the answer card 0 px moved),
             src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
             (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room

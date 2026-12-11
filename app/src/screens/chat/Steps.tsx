@@ -54,14 +54,16 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * that answered.
  *
  * The row shows the moment the turn ends, its steps from the ones the view saw live (`live`, never waiting for the
- * trace, so it never pops in later and moves the answer). A turn from history shows from its stored summary (`summary`)
+ * trace, so it never pops in later and moves the answer). One the view saw end `done` with none live (`ended`: a plain
+ * answer) ran the model, a step of its own, so its row shows then too, "Worked" until the trace says for how long. A turn
+ * from history shows from its stored summary (`summary`)
  * in the chat's first frame, and its trace is read when the row is hovered, pressed or opened. A read that fails leaves
  * the row as it was, with "Couldn't load the steps." and Retry beside it. With notes folded (`notes`, option B) it opens to
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
  * of its own there, with how it ended.
  */
-export function StepsLine({ trace, traceId, summary, live, notes = [], cards = [], workedMs, model, keep, onToggle }: {
-  trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
+export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], workedMs, model, keep, onToggle }: {
+  trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
   workedMs: number | null | undefined; model?: string
   /** Its name in its chat, for coming back to it open (useListOpen). */
   keep: string
@@ -69,18 +71,19 @@ export function StepsLine({ trace, traceId, summary, live, notes = [], cards = [
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  // Not read yet, or a summarised turn's read failed (`null`): the row stays as its summary drew it.
-  const unread = !live?.length && (trace === undefined || (trace === null && summary !== undefined))
+  // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
+  const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)
   const [open, openList] = useListOpen(onToggle, unread ? traceId : '', keep, () => setFailed(true))
   const setOpen = (o: boolean) => { setFailed(false); openList(o) }
   const retry = () => setOpen(true)
   const warm = preload(unread ? traceId : '')
   // The steps listed, live ones while the view has any (the trace adds only its meta), else the trace's, else as many as
-  // the summary counts until the trace is read: a turn with none, no notes and no settled card has no line.
+  // the summary counts until the trace is read: a turn with none, no notes and no settled card has no line. An `ended`
+  // turn keeps its row whatever its trace says: drawn at the turn's end, it never leaves and moves the answer back up.
   const { n: shown, tree } = stepsShown(ctx.data, trace, live)
   const n = unread ? summary?.count ?? 0 : shown
-  if (n === 0 && notes.length === 0 && cards.length === 0) return null
+  if (n === 0 && !ended && notes.length === 0 && cards.length === 0) return null
   const Lists = listsChunk.get()
   const folded = notes.length > 0 || cards.length > 0
 
