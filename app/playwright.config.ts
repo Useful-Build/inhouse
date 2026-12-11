@@ -16,8 +16,10 @@ const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const port = Number(process.env.E2E_PORT ?? 5193)
 const regression = /(visual|a11y)\.spec/
 // The 30 fps motion check has its own project, added only when MOTION=1 (the `motion` workflow sets it), so
-// `npm run test:e2e` and CI never run it.
-const motion = /motion\.spec/
+// `npm run test:e2e` and CI never run it: e2e/motion.spec.ts and the frame scenarios in e2e/motion/. Those named
+// *.real.spec.ts run on the test build, in `motion-real` (MOTION=1 with E2E_TEST_BUILD).
+const motion = /motion\.spec|e2e[\\/]motion[\\/]/
+const motionReal = /e2e[\\/]motion[\\/].*\.real\.spec\.ts$/
 // The visual baselines are Linux only (-linux.png). On macOS outside a container the visual projects match no test, so
 // nothing is compared and no -darwin.png is written. `npm run test:visual:linux` runs them in the Playwright image.
 const noVisual = process.platform === 'darwin'
@@ -94,8 +96,12 @@ const shipProjects: PlaywrightTestProject[] = process.env.SHIP
   : []
 // BASE_URL: run against a deployed preview. No local server then.
 const baseURL = process.env.BASE_URL || `http://localhost:${port}`
+const motionUse = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, trace: 'off' as const, screenshot: 'off' as const, video: 'on' as const }
 const motionProject: PlaywrightTestProject[] = process.env.MOTION
-  ? [{ name: 'motion', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, trace: 'off', screenshot: 'off', video: 'on' }, testMatch: motion, testIgnore: testBuild }]
+  ? [
+      { name: 'motion', use: motionUse, testMatch: motion, testIgnore: [testBuild, motionReal] },
+      ...(testBuildOn ? [{ name: 'motion-real', use: motionUse, testMatch: motionReal }] : []),
+    ]
   : []
 const productProject: PlaywrightTestProject[] = process.env.E2E_PRODUCT
   ? [{ name: 'product', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, baseURL: productURL }, testMatch: /e2e[\\/]product[\\/].*\.spec\.ts$/ }]
@@ -212,7 +218,8 @@ export default defineConfig({
     { name: 'visual-phone', use: phoneUse, ...visualMatch, ...phoneGate },
     { name: 'a11y', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /a11y\.spec/, testIgnore: [ship, product, testBuild] },
     ...engineProjects,
-    // Videos and the per-frame JSON go to <out>/results. Run: MOTION=1 npx playwright test --project=motion.
+    // Videos and the per-frame JSON go to <out>/results. Run: MOTION=1 npx playwright test --project=motion, and on the
+    // test build MOTION=1 E2E_TEST_BUILD=1 E2E_PREBUILT=1 npx playwright test --project=motion-real.
     ...motionProject,
     // Run: SHIP=1 BASE_URL=<preview> npx playwright test --project=ship-desktop (PHONE=1 makes --project=ship-phone run tests).
     ...shipProjects,

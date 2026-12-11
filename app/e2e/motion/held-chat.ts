@@ -1,0 +1,62 @@
+// A stored chat of dana's for the test-build motion scenarios (cold open, reload): made through the API, and its route 24
+// read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. The
+// page, the client, the store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
+import type { APIRequestContext, Page } from '@playwright/test'
+import { createChat } from '../api/chat-kit.ts'
+import { actor, call } from '../api/kit.ts'
+import { expect } from '../support/test-build/index.js'
+
+const dana = actor('memberA')
+const AT = { iso: new Date(1_800_000_000_000).toISOString(), ms: 1_800_000_000_000 }
+const id22 = (kind: 't' | 'r', n: number) => `${kind}_${`Motion${n.toString(36)}`.padEnd(22, 'a')}`
+
+/** Answers of the kinds a chat holds: a line, a list with bold, a table. Markdown, so its renderer has to load. */
+const ANSWERS = [
+  'Refunds rose 18% this week, most of them on the Ridge 30L.',
+  'Three things stand out:\n\n- **Ridge 30L**: 41 refunds, most say the zip broke.\n- **Kestrel**: 12, late deliveries.\n- Everything else is flat.',
+  '| Product | Refunds | Share |\n| --- | --- | --- |\n| Ridge 30L | 41 | 52% |\n| Kestrel | 12 | 15% |\n| Other | 26 | 33% |',
+]
+
+/** `turns` questions and answers, newest first, as route 24 sends them. */
+function messages(turns: number) {
+  const out: unknown[] = []
+  const run = id22('r', 0)
+  for (let n = 0; n < turns; n++) {
+    const turn = id22('t', n)
+    out.push({ id: `${turn}.u`, role: 'user', text: `Question ${n + 1}: what changed in refunds this week?`, turnId: turn, runId: run, pos: 2 * n, at: AT })
+    out.push({ id: `${turn}.0`, role: 'agent', part: { type: 'text', text: ANSWERS[n % ANSWERS.length] }, trace: turn, model: 'sonnet', turnId: turn, runId: run, pos: 2 * n + 1, at: AT })
+  }
+  return out.reverse()
+}
+
+export interface HeldChat {
+  id: string
+  title: string
+  /** Lets every held read through, and any later one at once until `hold`. */
+  release(): void
+  /** Holds every read from now on, until `release`. A chat starts held. */
+  hold(): void
+  /** How many reads of the chat the page asked for. */
+  reads(): number
+}
+
+/** Makes the chat, and answers every read of it in `page` with `turns` turns once released. */
+export async function heldChat(page: Page, request: APIRequestContext, turns: number): Promise<HeldChat> {
+  const title = `Motion ${Date.now().toString(36)}`
+  const id = await createChat(request, dana, undefined, title)
+  const real = await call(request, dana, 'GET', `/api/chats/${id}`)
+  expect(real.status, real.text).toBe(200)
+  const body = { ...real.json, messages: messages(turns) }
+  let reads = 0
+  let release!: () => void
+  let held!: Promise<void>
+  const hold = () => { held = new Promise<void>(r => { release = r }) }
+  hold()
+  await page.route(`**/api/chats/${id}`, async route => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    reads++
+    await held
+    return route.fulfill({ json: body })
+  })
+  return { id, title, release: () => release(), hold, reads: () => reads }
+}

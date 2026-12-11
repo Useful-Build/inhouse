@@ -8,7 +8,7 @@ import { InhouseMark } from '../ui'
 export function NotConnected() {
   useEffect(() => { document.title = 'Inhouse' }, [])
   return (
-    <main id="main" tabIndex={-1} className="box-border flex min-h-dvh flex-col items-center justify-center gap-3 bg-background p-6 text-center outline-none">
+    <main id="main" data-app-loading tabIndex={-1} className="box-border flex min-h-dvh flex-col items-center justify-center gap-3 bg-background p-6 text-center outline-none">
       <h1 className="sr-only">Loading Inhouse</h1>
       <InhouseMark size={24} className="text-foreground" />
       <p role="status" className="text-sm text-foreground-3">Loading…</p>

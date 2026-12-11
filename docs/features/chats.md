@@ -1090,14 +1090,34 @@ Chat: speed marks and the speed bench
   Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen
   Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
             start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
-            `chat-painted` (a chat asked for), `nav-start`, `nav-painted` (a page asked for), `app-shell`, `app-ready` (a
-            load). A mark is set once per action by the first thing that qualifies, one entry per name, and sends nothing.
-            The bench prints one JSON line per scenario (S1 to S10) of numbers and scenario names only
-  Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
-            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done, their timing records
-            parse and its marks are set)
+            `chat-painted`, `chat-settled` (a chat asked for; settled is the last DOM, size or scroll change in the page's
+            main region before 150 ms of quiet after the paint, none when it keeps changing for 10 s), `nav-start`, `nav-painted` (a
+            page asked for), `app-shell`, `app-ready` (a load). A mark is set once per action by the first thing that
+            qualifies, one entry per name, and sends nothing. The bench prints one JSON line per scenario (S1 to S10) of
+            numbers and scenario names only, with a settled number beside each painted one for the chat opens
+  Covered:  src/lib/marks.test.ts, src/lib/marks-settled.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named
+            runs only: `-f full=true -f only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end
+            done, their timing records parse and its marks are set)
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
+
+Chat: frame checks for switching, opening, reloading and coming back
+  Path:     the sidebar to another chat (read ahead, or seen in this tab); the sidebar to a cold chat; a reload of a
+            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again
+  Selector: no screen of its own; the frame sampler (`e2e/support/frames.ts`) reads `[data-app-loading]` and
+            `[data-page-loading]` (the shell loading), `[data-new-task]` (the hero), `[data-chat-loading]` (the thread's
+            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`) in every frame
+  Expected: nothing a person sees changes; the checks hold the Smooth UI budgets. A switch shows the new chat's rows in the
+            first frame after the click, never a blank or skeleton frame, and no row moves more than 2 px. A cold chat shows
+            its skeleton in the first frame, swaps once to rows, and no row moves after. A reload's states only move
+            forward (blank, shell, skeleton, rows), with no hero or raw markdown frame and a layout shift of at most 0.02
+            after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. A budget
+            a flow misses today is recorded as its baseline (each spec's `MISSED_TODAY`) until the item that fixes it turns
+            the check on
+  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
+            e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
+            MOTION=1; not in CI's normal run)
+  Gaps:     answers the reader opened (steps, Show more) still open on coming back isn't checked yet
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write
