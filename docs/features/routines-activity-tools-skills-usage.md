@@ -352,8 +352,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
-            one stored `changed` with the same text too; anything else, an added tool or a changed text, Needs approval,
-            so a review never turns a write On by itself), and Confirm sends every shown
+            one stored `changed` with the same text too, and a Blocked tool stays Blocked even when its text changed;
+            anything else, an added tool or a changed text, Needs approval, so a review never turns a write On or a
+            blocked tool back on by itself), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
             (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
