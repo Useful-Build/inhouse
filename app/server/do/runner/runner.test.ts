@@ -1038,7 +1038,7 @@ describe('prestart', () => {
     expect(unknown.requests).toEqual([])
   }))
 
-  it("a running v10 container gets POST /spares with the version header, the prestart token in its own header and the launch as sent; its refusal is the answer", t(async state => {
+  it("a running v10 container gets POST /spares with the version header and the launch as sent; its refusal is the answer", t(async state => {
     const c = new FakeContainer()
     c.route = spareRoute(json(202, { started: true }))
     const m = make(c, state)
@@ -1047,6 +1047,7 @@ describe('prestart', () => {
     expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ started: true })
     const sent = c.requests.find(r => r.path === '/spares')!
     expect(headerOf(sent.init)).toBe('10')
+    // The spare's prestart token rides its own header, never the launch.
     expect(new Headers(sent.init!.headers).get(PRESTART_TOKEN_HEADER)).toBe(PRESTART_TOKEN)
     expect(JSON.parse(String(sent.init!.body))).toEqual(SPARE)
     c.route = spareRoute(json(409, { refused: 'full' }))
