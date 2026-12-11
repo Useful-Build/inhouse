@@ -742,17 +742,36 @@ export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope
 }
 
 /**
+ * A sign-in that ended refused, on a connection that holds no login yet: the refusal is kept as the connection's last
+ * error, so the Tools list says "Didn't connect" and why instead of "Finish connecting" for ever. A live login is left
+ * alone (a refused second sign-in never marks the one that works), and so is a record that moved on (`stillPending`).
+ */
+function noteRefusedSignIn(host: ReturnHost, item: ConnectionSignInItem): void {
+  host.update(r => (stillPending(r, item) && r.token === null ? { ...r, lastError: { code: 'connect_refused', atMs: host.now() } } : null))
+}
+
+/** The refusals a person's own sign-in can end in, as the record keeps them (`noteRefusedSignIn`); a stale or key fault is not one. */
+const KEPT_REFUSALS: ReadonlySet<HubErrorCode> = new Set<HubErrorCode>(['connect_refused', 'client_fault'])
+
+/**
  * The error reply (`?error=`): its `iss` checked first; a match is noted only in the log (the reply's text is never
  * used or kept). Answers the account so the product can say the sign-in was refused.
  */
-export function failSignIn(item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
+export function failSignIn(host: ReturnHost, item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
   const bad = issRefusal(item, iss)
   log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: bad ? 'issuer_mismatch' : 'connect_refused' })
+  noteRefusedSignIn(host, item)
   return bad ?? ok({ accountId: item.accountId })
 }
 
-/** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. */
+/** The success reply: `iss`, the code exchange, the check with the staged tokens, then the save. A refusal is kept on the record. */
 export async function completeSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
+  const result = await finishSignIn(host, item, back)
+  if (!result.ok && KEPT_REFUSALS.has(result.error.code)) noteRefusedSignIn(host, item)
+  return result
+}
+
+async function finishSignIn(host: ReturnHost, item: ConnectionSignInItem, back: { code: string; iss: readonly string[] | null }): Promise<HubResult<{ accountId: string }>> {
   const bad = issRefusal(item, back.iss)
   if (bad) return bad
   const r0 = host.read()

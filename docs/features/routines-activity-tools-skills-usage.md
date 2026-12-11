@@ -173,7 +173,9 @@ Tools: list and pages
             checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; one whose
             last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`) says
             "Didn't connect · <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
-            with the reason beside it; a
+            with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
+            the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
+            refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
@@ -200,9 +202,8 @@ Tools: list and pages
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
             src/state/derive.tool-history.test.ts
-  Gaps:     a sign-in that comes back refused records no `lastError` in the hub, so it still reads "Finish connecting"
-            (its reason shows on the connect dialog); the demo's sample connections carry no failed try;
-            the catalog row's Connect opens the connect dialog on that entry
+  Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
+            (the connect dialog still shows the specific one)
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -786,7 +787,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
-            failed (it couldn't be reached): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
+            failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
             connect dialog says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
@@ -829,7 +830,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             spent (a call or an approved write under way isn't stopped); a tool whose definition changes keeps its mode
             and stays callable with the new definition (its confirm moves to the new hash in the same generation and
             policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
-            #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
+            #1349), an added one too, and the sync writes one `connection.tools_updated` line for the connection ("a connected
+            tool updated 3 tools"; older `connection.tool_changed` lines with `change: 'updated'` still read as one tool) and
             no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
             any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
             change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
@@ -869,7 +871,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             never on a prepare the hub refuses or answers again, and a sync's `absent` tombstone or a new generation's
             prepare drops tokens a lost remove left behind); a sync that fails there is logged and the next one catches
             up; the page's `connection.changed` counts the hidden changed tools; each change gives one Activity line
-            ("connection.tool_changed") and, for the confirmed tools a sync finds newly hidden, one bell notice per
+            ("connection.tool_changed"), except the tools the server updated, which give one line per connection per sync
+            ("connection.tools_updated", with the count), and, for the confirmed tools a sync finds newly hidden, one bell notice per
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
             count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a

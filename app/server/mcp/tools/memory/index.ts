@@ -30,8 +30,8 @@ function refused(r: WriteRefusal, saving = true): ToolResult {
     case 'personal_data': return refusal('personal_data', personalDataRefusal(r.kind))
     case 'service_person_fact': return refusal('person_scope_in_routine', 'Not saved: a routine runs for nobody in particular, so it can\'t save a "person" fact. Save it with scope "brand" if the whole team should know it, or leave it.')
     case 'learning_off': return saving
-      ? refusal('learning_off', 'Not saved: this person turned off "Learn from my chats" in Settings, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
-      : refusal('learning_off', 'Not changed: this person turned off "Learn from my chats" in Settings, so don\'t change their saved preferences. If they want that, they can turn it back on.')
+      ? refusal('learning_off', 'Not saved: this person turned off "Learn from my tasks" in Settings, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
+      : refusal('learning_off', 'Not changed: this person turned off "Learn from my tasks" in Settings, so don\'t change their saved preferences. If they want that, they can turn it back on.')
     case 'no_member': return refusal('no_member', "Not saved: the person you're helping is no longer on the team.")
   }
 }

@@ -438,11 +438,12 @@ export interface AgentClient {
    */
   settledQuestion(id: string): Promise<Question | null>
   /**
-   * Route 141: answers a question with one of its options, exactly. Resolves to the answered question. Answered by someone
+   * Route 141: answers a question with one of its options, exactly (a string), or with the person's own words (`text`,
+   * cleaned with `ownWords` first; never on a connect card). Resolves to the answered question. Answered by someone
    * else, expired or withdrawn: `conflict` with the question as it is now; `unavailable` when the answer is kept but the
    * waiting turn couldn't be reached (the same answer again goes on).
    */
-  answerQuestion(id: string, choice: string): Promise<Question>
+  answerQuestion(id: string, answer: string | { text: string }): Promise<Question>
 
   // ---------- Actions and limits ----------
   // Plain calls like the ones above. Admins read and change them; a member is refused both (`forbidden`).

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { IconName } from '@/components/ui/icon-names'
 import { cn } from '@/lib/utils'
 
@@ -12,13 +12,52 @@ const BASE_ICONS = {
 } satisfies Record<IconName, string>
 
 /**
- * Material Symbols Rounded, the app's one icon set. Weight 300 by default; 400 for status glyphs and 14 px or smaller.
- * `name` stays a string: screens use many Material names beyond the base's seven.
+ * Glyphs we draw ourselves, where Material's shape doesn't sit right with the rest (its `search` has a long handle that
+ * outweighs the bell beside it). Each is drawn on Material's 24-unit grid as round-capped strokes, so `strokeOf` gives
+ * it the font's own stroke for the same size and weight. scripts/check-icons.mjs reads these names: a drawn name needs
+ * no ligature in the font, and one nothing draws fails the check.
+ */
+export const DRAWN_ICONS: Record<string, ReactNode> = {
+  // A rounder lens and a short handle: the circle's centre line has radius 6.5 (Material's is about 5.4) and the
+  // handle runs 4.15 units out from the circle's edge at 45 degrees. The whole glyph spans 3.25 to 20, as Material's does.
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.1 15.1 19.25 19.25" /></>,
+}
+
+/**
+ * The stroke Material Symbols Rounded draws at FILL 0, in 24-unit grid units, so a drawn glyph matches the font's.
+ * The browser sets the font's optical size to its pixel size (`font-optical-sizing: auto`, clamped to 20..48). Read
+ * from the font's outlines (960 units per em) at weight 300: 52 at opsz 20, 60 at 24 and 46 at 48; each 100 of weight
+ * adds 20. The font also draws a glyph smaller at opsz 20 (its `search` spans 93% of what it spans at 24), so `scaleOf`
+ * gives that too.
+ */
+function strokeOf(size: number, weight: number) {
+  const o = Math.min(48, Math.max(20, size))
+  const units = (o <= 24 ? 52 + (o - 20) * 2 : 60 - (o - 24) * (14 / 24)) + (weight - 300) * 0.2
+  return units / 40
+}
+function scaleOf(size: number) {
+  const o = Math.min(24, Math.max(20, size))
+  return 0.93 + (o - 20) * 0.0175
+}
+
+/**
+ * Material Symbols Rounded, the app's one icon set, plus the few glyphs in `DRAWN_ICONS`. Weight 300 by default; 400
+ * for status glyphs and 14 px or smaller. `name` stays a string: screens use many Material names beyond the base's seven.
  */
 export function Icon({ name, size = 20, weight, fill, style, className }: {
   name: string; size?: number; weight?: number; fill?: boolean; style?: CSSProperties; className?: string
 }) {
   const w = weight ?? (size <= 14 ? 400 : 300)
+  const drawn = DRAWN_ICONS[name]
+  if (drawn) {
+    const k = scaleOf(size)
+    return (
+      <svg aria-hidden="true" data-icon={name} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
+        strokeWidth={strokeOf(size, w) / k} className={cn('flex-none', className)} style={style}>
+        <g transform={`translate(12 12) scale(${k}) translate(-12 -12)`}>{drawn}</g>
+      </svg>
+    )
+  }
   return (
     <span aria-hidden="true" className={cn('ms', className)}
       style={{ fontSize: size, width: size, fontVariationSettings: `'wght' ${w},'FILL' ${fill ? 1 : 0}`, ...style }}>

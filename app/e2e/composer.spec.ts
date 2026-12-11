@@ -217,10 +217,10 @@ test('Composer: pasted and dropped files become chips, a file over the limit say
   await expect(composer(page).getByRole('button', { name: /^Remove / })).toHaveCount(0)
 
   // A new chat starts with no files, even after another new chat that had some.
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await pasteFiles(chatField(page), [{ name: 'new-chat.csv', type: 'text/csv', bytes: 1_000 }])
   await expect(composer(page).getByRole('button', { name: 'Remove new-chat.csv' })).toBeVisible()
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await expect(composer(page).getByRole('button', { name: /^Remove / })).toHaveCount(0)
 })
 

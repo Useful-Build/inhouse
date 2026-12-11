@@ -38,7 +38,7 @@ test('Help: one guide open at a time, and the support line names Inhouse support
   await rule.click()
   await expect(rule).toHaveAttribute('aria-expanded', 'true')
   await expect(approvals).toHaveAttribute('aria-expanded', 'false')
-  await expect(help(page)).toContainText('Tell your Inhouse agent once, in a chat.')
+  await expect(help(page)).toContainText('Tell your Inhouse agent once, in a task.')
   await expect(help(page)).not.toContainText('never spends money or messages a customer on its own')
   // And the open one closes again.
   await rule.click()

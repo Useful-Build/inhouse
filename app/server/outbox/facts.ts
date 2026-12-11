@@ -33,7 +33,7 @@ const CONNECTOR_NAMES = { shopify: 'Shopify', slack: 'Slack' } as const
 
 /** What the agent reads when a write is refused because its tool is switched off for the message. */
 export function switchedOffText(connector: keyof typeof CONNECTOR_NAMES): string {
-  if (connector === 'slack') return 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.'
+  if (connector === 'slack') return 'Slack is switched off for this message in the task’s tools, so nothing was asked or posted to Slack.'
   const name = CONNECTOR_NAMES[connector]
   return `${name} is switched off in this task, so nothing was asked or sent to ${name}.`
 }

@@ -36,7 +36,7 @@ test('Search with no results offers Clear, and every count follows the search', 
   expect(await num(tab(page, 'All'))).toBe(n)
   expect(await num(place(page, 'All files'))).toBe(n)
   let sum = 0
-  for (const p of ['Chats', 'Routines', 'Approvals', 'Uploaded by the team']) sum += await num(place(page, p))
+  for (const p of ['Tasks', 'Routines', 'Approvals', 'Uploaded by the team']) sum += await num(place(page, p))
   expect(sum, 'the places count what the search finds').toBe(n)
 
   // Nothing found: a message, zero everywhere and a Clear button.
@@ -45,7 +45,7 @@ test('Search with no results offers Clear, and every count follows the search', 
   await expect(items(page)).toHaveCount(0)
   expect(await num(tab(page, 'All'))).toBe(0)
   expect(await num(place(page, 'All files'))).toBe(0)
-  expect(await num(place(page, 'Chats'))).toBe(0)
+  expect(await num(place(page, 'Tasks'))).toBe(0)
   await shot(page, 'library-no-results')
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(box(page)).toHaveValue('')
@@ -148,7 +148,7 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
 
   // A chat: the chat opens, the first Back lands on the Library's list, the second on the page before it.
   await items(page).filter({ hasText: 'stuck-orders-over-3-days.csv' }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Open the chat →' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open the task →' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   expect(hash(page)).toMatch(/^#\/chats\//)
@@ -265,8 +265,8 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
         await nothingCut(page, `${v} at ${width}`)
         const x = items(page).filter({ hasText: 'ridge-30l-reorder-options.xlsx' }).first()
         // The "from" line shows whole: its text is all there and none of it is clamped away.
-        const from = x.getByText('Chat: Ridge 30L reorder quantity', { exact: true })
-        await expect(from).toHaveText('Chat: Ridge 30L reorder quantity')
+        const from = x.getByText('Task: Ridge 30L reorder quantity', { exact: true })
+        await expect(from).toHaveText('Task: Ridge 30L reorder quantity')
         expect(await from.evaluate(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), `from line in ${v} at ${width}`).toBe(true)
         await x.scrollIntoViewIfNeeded()
         await shot(page, `library-${v.toLowerCase()}-${width}`)

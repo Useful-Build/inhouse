@@ -374,6 +374,7 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(failureReason('upstream_malformed')).toBe('list_unreadable')
     expect(failureReason('credentials_rejected')).toBe('credential_rejected')
     expect(failureReason('client_fault')).toBe('client_not_accepted')
+    expect(failureReason('connect_refused')).toBe('signin_refused')
     expect(failureReason('internal')).toBe('other')
     expect(failureReason('something_new')).toBe('other')
   })

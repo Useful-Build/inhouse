@@ -39,15 +39,15 @@ describe('the demo agent asks a question in a chat', () => {
     const ids = await asked(a)
     expect(ids).toHaveLength(1)
     expect(QuestionIdSchema.safeParse(ids[0]).success).toBe(true)
-    expect((await a.questions()).find(q => q.id === ids[0])).toMatchObject({ state: 'open', chatId: 'order-tags', options: ['Post it in #ops-alerts', 'Keep it in this chat'] })
+    expect((await a.questions()).find(q => q.id === ids[0])).toMatchObject({ state: 'open', chatId: 'order-tags', options: ['Post it in #ops-alerts', 'Keep it in this task'] })
   })
 
   it('answering it settles it; a second answer is a conflict holding the answered question', async () => {
     const a = fresh()
     const [id] = await asked(a)
-    expect(await a.answerQuestion(id!, 'Keep it in this chat')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this chat' })
+    expect(await a.answerQuestion(id!, 'Keep it in this task')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this task' })
     expect((await a.questions()).some(q => q.id === id)).toBe(false)
-    expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this chat' } })
+    expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this task' } })
   })
 
   it('refuses an answer that is not one of its options, and the question stays open', async () => {
@@ -67,11 +67,11 @@ describe('the demo agent asks a question in a chat', () => {
     const a = fresh()
     const [answered] = await asked(a)
     const [open] = await asked(a)
-    await a.answerQuestion(answered!, 'Keep it in this chat')
+    await a.answerQuestion(answered!, 'Keep it in this task')
     expect(await a.settledQuestion(open!)).toBeNull()
     // The reload: a new client over the same saved state.
     const b = new MockAgent()
-    expect(await b.settledQuestion(answered!)).toMatchObject({ id: answered, state: 'answered', answer: 'Keep it in this chat', answeredBy: b.me()!.memberId })
+    expect(await b.settledQuestion(answered!)).toMatchObject({ id: answered, state: 'answered', answer: 'Keep it in this task', answeredBy: b.me()!.memberId })
     expect((await b.questions()).map(q => q.id).filter(id => id === answered || id === open)).toEqual([open])
     expect(await b.settledQuestion(open!)).toBeNull()
     const again = (await asked(b)).at(-1)

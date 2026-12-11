@@ -468,7 +468,7 @@ function Thread() {
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
               {historyLoading && (
                 <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
-                  <span className="sr-only">Loading this chat</span>
+                  <span className="sr-only">Loading this task</span>
                   <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
                   <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
                 </div>
@@ -476,7 +476,7 @@ function Thread() {
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
-                    {historyFailed ? "Couldn't load this chat. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
+                    {historyFailed ? "Couldn't load this task. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
                   </Button>
                 </div>
               )}

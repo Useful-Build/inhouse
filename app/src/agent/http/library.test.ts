@@ -15,7 +15,7 @@ import type { Routes } from './testing/fake-server'
 /** A file id as the server makes them (`f_` + 22): `F('1')` is `f_1xxxxxxxxxxxxxxxxxxxxx`. */
 const F = (k: string) => `f_${k.padEnd(22, 'x')}`
 const file = (k: string, ms: number, rev = 1, o: Record<string, unknown> = {}) => ({
-  id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a chat by Ann Lee', by: 'Inhouse agent', madeByAgent: true,
+  id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a task by Ann Lee', by: 'Inhouse agent', madeByAgent: true,
   size: '4 B', at: iso(ms), rev, canDelete: true, ...o,
 })
 async function loaded(routes: Routes) {

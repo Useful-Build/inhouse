@@ -131,7 +131,7 @@ export async function runPerson(db: D1Database, chatId: string): Promise<string 
 }
 
 /** The agent's answer when a listed channel's notice has no bell to go to: the chat's owner is no longer active. */
-const OWNER_INACTIVE = { reason: 'owner_inactive', text: 'This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.' } as const
+const OWNER_INACTIVE = { reason: 'owner_inactive', text: 'This task’s owner is no longer an active member, so nothing was sent to Slack or a bell.' } as const
 
 /** What the agent reads when a listed channel's notice went to the bell because Slack posts are off. */
 export const SLACK_OFF_TEXT = 'Slack posts are turned off for this brand, so it went to the bell, not Slack.'
@@ -152,7 +152,7 @@ export const TO_BELL_INSTEAD: Readonly<Record<string, { reason: string; text: st
   // No one to approve it: a removed owner, a system routine.
   no_one_to_ask: { reason: 'no_one_to_ask', text: 'There’s no one here to approve a Slack post, so it went to the bell, not Slack.' },
   // The person switched the brand's Slack off for this message (the Slack leg's own refusal).
-  connection_off: { reason: 'slack_switched_off', text: 'Slack is switched off for this message in the chat’s tools, so it went to the bell, not Slack.' },
+  connection_off: { reason: 'slack_switched_off', text: 'Slack is switched off for this message in the task’s tools, so it went to the bell, not Slack.' },
 }
 
 // ---------- the hub's answer ----------

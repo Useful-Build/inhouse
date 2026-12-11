@@ -150,7 +150,8 @@ describe('a login server that revokes at its token address (Notion, Klaviyo, Lin
     wd.w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : through(req))
     const before = raw(wd.w, id)
     expect(refusedWith(await complete(wd.w, id, cb))).toBe('credential_rejected')
-    expect(raw(wd.w, id)).toEqual(before)
+    // Nothing saved: only the refusal itself is kept (`lastError`).
+    expect(raw(wd.w, id)).toEqual({ ...before, lastError: { code: 'connect_refused', atMs: expect.any(Number) } })
     expect(wd.fx.as.revoked).toHaveLength(2)
     expect(revocations).toEqual([`${at}/token`, `${at}/token`])
   })
