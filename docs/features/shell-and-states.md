@@ -300,7 +300,7 @@ Sidebar
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
             reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
             in their final order, and the Pinned group above it holds one such row per pin last read for this member (a count
-            kept in this browser, no titles; none for another member) so the list landing moves nothing; a frame streaming into one chat, or any change to
+            and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
             tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
