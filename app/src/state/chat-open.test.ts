@@ -15,7 +15,7 @@ import { chatRow, reads, server } from '../agent/http/testing/fake-server'
 import { countGuard } from '../../shared/testing/count-guard'
 
 // A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
-vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
+vi.mock('../screens/chat/markdown', () => ({ preloadMarkdown: async () => {} }))
 
 const FILE = 'src/state/chat-open.test.ts'
 const OPEN = 'when a chat opens in the browser'

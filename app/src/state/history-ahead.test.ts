@@ -14,7 +14,7 @@ import { AgentError } from '../agent/types'
 import { KEEP_AHEAD, KEEP_OPENED, READS_AHEAD_AT_ONCE } from './history-keep'
 
 // A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
-vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
+vi.mock('../screens/chat/markdown', () => ({ preloadMarkdown: async () => {} }))
 
 let storage: Map<string, string>
 let writes: string[]
