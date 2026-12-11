@@ -5,6 +5,7 @@
 //     connections, a run with no member, a routine's run) or some hub answer (writes on or off, the sync failing);
 //  2. a row whose owner is unknown is named to someone, or an unfilled row no longer gets the one sync before the prompt;
 //  3. it still makes the reads the old path made in a row (the two "any" checks, the repeat inside the writes read).
+//  4. a turn that starts while another turn's sync fills a row reads before that sync, so its prompt doesn't name the row.
 // Expected values are the old path's own answer over the same rows, plus literals for the read counts.
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -173,6 +174,37 @@ describe('a row the sync leaves unfilled', () => {
     now += 1
     expect(await turn()).toMatchObject({ list: [{ slug: 'team' }], unknown: 1 })
     expect(h.asked.list).toBe(2)
+  })
+})
+
+describe('a turn that starts during another turn\'s sync', () => {
+  it('waits for that sync, so its prompt names the row the sync fills', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await seedRow({ slug: 'team' })
+    await seedRow({ slug: 'late', unfilled: true })
+    const h = hub({ writes: false, list: { team: null, late: null } })
+    let open!: () => void
+    const held = new Promise<void>(r => (open = r))
+    let asked!: () => void
+    const listing = new Promise<void>(r => (asked = r))
+    const connect = { ...h.connect, listConnections: async () => { asked(); await held; return h.connect.listConnections() } }
+    // The second turn's copy: the first turn's sync is let go once this turn has read which rows are unfilled.
+    const db = new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== 'prepare') { const v = Reflect.get(target, key); return typeof v === 'function' ? v.bind(target) : v }
+        return (sql: string) => {
+          const s = target.prepare(sql)
+          if (!sql.includes('owner_known = 0) AS unfilled')) return s
+          return { bind: (...params: unknown[]) => { const bound = s.bind(...params); return { first: async () => { const row = await bound.first(); open(); return row } } } }
+        }
+      },
+    })
+    const unfilled: UnfilledMemo = new Map()
+    const first = turnPromptDeps({ DB: env.DB, HUB_CONNECT: connect }, null, unfilled).connections!()
+    await listing
+    const second = turnPromptDeps({ DB: db, HUB_CONNECT: connect }, null, unfilled).connections!()
+    for (const got of await Promise.all([first, second])) expect(got).toMatchObject({ list: [{ slug: 'late' }, { slug: 'team' }], unknown: 0 })
+    expect(h.asked.list).toBe(1)
   })
 })
 

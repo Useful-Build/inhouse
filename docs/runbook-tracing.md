@@ -139,13 +139,15 @@ was still being set up waited for that setup first: its `spare_wait` mark is whe
 whether it then took the spare or started fresh (the setup failed). The bench prints it as `spare_wait_ms` (0 when the
 run didn't wait).
 
-Why a first message got no spare is in the record. The turn's top-level `prestart` says what became of the chat's
-signal at the Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished), or the outcome
+Why a first message got no spare is in the record. The turn's top-level `prestart` (on the chat's first start only, and
+only with `SESSION_PRESTART` on: a start after a session reset has none) says what became of the chat's signal at the
+Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished), or the outcome
 (`started`, `rate_limited`, `refused`, `busy`, `model_off`, `unbuildable`, `no_runner`, `not_running`, `protocol`,
 `no_route`, `full`, `chat_busy`, `stopping`, `failed`, `off`). On the container side, `container.spare_why` is why a first
 run took no spare (`none`: none was there, `setup_failed`, `dead`, `off`, `another_launch`, `another_keep`,
-`not_first_run`) and `container.launch_differs` names the start fields that differed on `another_launch` (the runner
-also logs `spare_launch_differs` with the same fields). The container's first run has `container.boot`: the boot marks
+`not_first_run`) and `container.launch_differs` names the start fields that differed on `another_launch` (field names
+of letters only, the first 16 sorted; `unknown` when none is left; the runner also logs `spare_launch_differs` with the
+same fields). The container's first run has `container.boot`: the boot marks
 and `up_ms`, the process's uptime. The bench's `S2-spare` (one run per 30 s) and `S2-fresh` (back to back) tally
 `prestart` and `spare_why` in a `spare` line.
 

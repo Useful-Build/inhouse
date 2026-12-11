@@ -230,11 +230,12 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
 export const UNFILLED_RETRY_MS = 5 * 60_000
 
 /**
- * The unfilled rows the prompt synced for, by account id, and until when it won't sync for them again. A row whose owner
- * the hub never names (or whose write the copy refuses as stale) would otherwise cost every turn a hub sync before its
- * prompt. The row stays unnamed meanwhile; the background sync at each turn's start may still fill it.
+ * The unfilled rows the prompt synced for, by account id: until when it won't sync for them again, and that sync (settled
+ * once it has ended, however it ended). A row whose owner the hub never names (or whose write the copy refuses as stale)
+ * would otherwise cost every turn a hub sync before its prompt. The row stays unnamed meanwhile; the background sync at
+ * each turn's start may still fill it.
  */
-export type UnfilledMemo = Map<string, number>
+export type UnfilledMemo = Map<string, { until: number; sync: Promise<void> }>
 
 /**
  * The production deps from the product Worker's env. `run`: the turn's owner and chat, which name the acting member
@@ -258,14 +259,19 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
     const [state, acting] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run)])
     if (!state.any) return { list: [], dropped: 0, unknown: 0 }
     const now = Date.now()
-    for (const [id, until] of unfilled) if (until <= now) unfilled.delete(id)
+    for (const [id, memo] of unfilled) if (memo.until <= now) unfilled.delete(id)
     const due = state.unfilled.filter(id => !unfilled.has(id))
+    // Another turn's sync still filling one of these rows: this prompt reads after it too, as that turn's does.
+    const running = new Set(state.unfilled.flatMap(id => unfilled.get(id)?.sync ?? []))
     const requestId = `prompt-${crypto.randomUUID()}`
     if (due.length > 0) {
-      for (const id of due) unfilled.set(id, now + UNFILLED_RETRY_MS)
-      const filled = await syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
+      const sync = syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
+      const settled = sync.then(() => undefined, () => undefined)
+      for (const id of due) unfilled.set(id, { until: now + UNFILLED_RETRY_MS, sync: settled })
+      const filled = await sync
       if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
     }
+    await Promise.all(running)
     const writes = (await hubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
     const named = await promptConnections(env.DB, writes, acting)
     if (due.length > 0 && named.unknown > 0) console.warn({ event: 'prompt_connections_unfilled', requestId, unknown: named.unknown, retryMs: UNFILLED_RETRY_MS })

@@ -4,6 +4,7 @@
 //   the run carries on;
 // - the Worker ends the run (a 410, or an ack with stop) and the run keeps going, or keeps its chat, uid or token;
 // - a spawn that throws leaves the run listed, the chat taken (409 forever) or the token mapped;
+// - a throw while a start is admitted, before its lifecycle, leaves the run listed and the chat taken (409 forever);
 // - the chat frees before release() settles, so the next run's allocate races the last run's release;
 // - a timeout racing the session's finish gives two ends;
 // - SIGTERM (stopAll) misses a run that is still starting, or new runs are let in while stopping;
@@ -187,6 +188,26 @@ describe('a spawn that throws', () => {
       // The chat is free again.
       const again = await postRun(root, runStart({ chatId: start.chatId }))
       expect(again.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
+    })
+  })
+})
+
+describe('a start that throws before its lifecycle', () => {
+  it('is answered 500 and frees its chat: the next start of the chat is admitted, not refused chat_live', async () => {
+    let reads = 0
+    const boot = () => {
+      if (reads++ === 0) throw new Error('boot marks unreadable')
+      return { ca_wait_ms: 1, node_start_ms: 1, listen_ms: 1 }
+    }
+    await withRoot(await startTestRoot(spawnFixture('fake-session.ts'), { boot }), async (root) => {
+      const start = runStart()
+      const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: protocolHeaders, body: JSON.stringify(start) })
+      expect(res.status).toBe(500)
+      expect(root.liveCount()).toBe(0)
+      expect(root.logs).toContainEqual(expect.objectContaining({ type: 'root_request_failed' }))
+      const again = await postRun(root, runStart({ chatId: start.chatId }))
+      expectOneEnd(again)
+      expect(again.at(-1)).toMatchObject({ type: 'finished' })
     })
   })
 })

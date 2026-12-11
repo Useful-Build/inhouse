@@ -9,7 +9,8 @@
 // - a refund that came back with another amount says `ok`;
 // - a token granted before `write_inventory` existed refuses a stock change until it expires;
 // - the fake answers a malformed document, another mutation under a known name, or one with odd variables;
-// - the currency is read on every account list, kept for another store, or taken from an odd answer.
+// - the currency is read on every account list, kept for another store, or taken from an odd answer; a read that fails
+//   while another caller saves a new token pauses the reads under that token.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteRequest } from '../index/contract'
@@ -642,6 +643,29 @@ describe('the store\'s currency', () => {
     expect((await granted.run(req('shopify.inventory.restock', restock()))).ok).toBe(true)
     expect(await granted.core.currency()).toBe('USD')
     expect(granted.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
+  })
+
+  it('a read that fails while another caller saves a new token leaves no pause under that token', async () => {
+    const ring = parseKeyRing(ringJson(['k1'], 'k1'))
+    let answer!: (r: KeyRingResult) => void
+    let asked!: () => void
+    const reached = new Promise<void>(r => (asked = r))
+    let first = true
+    const w = world({
+      keyring: () => {
+        if (!first) return Promise.resolve(ring)
+        first = false
+        asked()
+        return new Promise<KeyRingResult>(r => (answer = r))
+      },
+    })
+    const read = w.core.currency()
+    await reached
+    expect((await w.run(req('shopify.inventory.restock', restock()))).ok).toBe(true)
+    answer({ ok: false })
+    expect(await read).toBeNull()
+    expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
   })
 
   it('a pause that can\'t be saved is logged and never hides the read\'s own error', async () => {

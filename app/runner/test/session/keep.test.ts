@@ -8,9 +8,9 @@
 //   earlier than a fresh process would.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { RunStartFields } from '../../../shared/protocol/index.ts'
+import { RunStartFields, RunTiming } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
-import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, keptAfterTurn, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
+import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, keptAfterTurn, launchDiff, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
 import { runStart } from '../run/support/root-client.ts'
 
 const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
@@ -142,4 +142,31 @@ describe('takeRefusal', () => {
       expect(refusal).toBe(spentUsd + ceiling <= ceiling * KEEP_BUDGET_TURNS ? null : 'budget')
     },
   )
+})
+
+describe('launchDiff', () => {
+  const differs = RunTiming.shape.launch_differs
+
+  it('names the differing launch fields, sorted, and never a turn field', () => {
+    const spare = launchKey(config(), PROTOCOL)
+    expect(launchDiff(spare, config({ model: 'claude-other', systemPrompt: 'other', prompt: 'another message' }), PROTOCOL)).toBe('model,systemPrompt')
+    expect(launchDiff(spare, config(), PROTOCOL)).toBe('unknown')
+  })
+
+  // A launch field named with a digit or an underscore, or more than 16 differing, would fail the Worker's strict parse
+  // of the whole timing record: the names the Worker takes are kept, the rest left out.
+  test.prop([fc.dictionary(fc.string({ minLength: 1, maxLength: 50 }), fc.integer(), { maxKeys: 40 })])(
+    'whatever fields differ, the names it gives always parse as the record\'s launch_differs',
+    (extra) => {
+      const spare = launchKey(config(), PROTOCOL)
+      const named = launchDiff(spare, { ...config(), ...extra } as RunConfig, PROTOCOL)
+      expect(differs.safeParse(named).success, named).toBe(true)
+    },
+  )
+
+  it('keeps the first 16 of the names the Worker takes, and leaves out the rest', () => {
+    const letters = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`field${String.fromCharCode(97 + i)}`, i]))
+    const named = launchDiff(launchKey(config(), PROTOCOL), { ...config(), ...letters, web_2: true, fieldZ9: 1 } as RunConfig, PROTOCOL).split(',')
+    expect(named).toEqual(Object.keys(letters).sort().slice(0, 16))
+  })
 })

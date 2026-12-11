@@ -545,7 +545,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             personal connection only to its owner's runs, by the owner the copy holds (`tool_connections.owner`, with
             `owner_known`, migration 0907; the prompt makes no hub list call for it): the sync writes both from the hub's
             list, and a row it hasn't filled yet is left out for everyone and logged (`prompt_connections_owner_unknown`),
-            never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them). The actions route lists its writes the same way, and an outbox write carries its
+            never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them; one that starts while another turn's sync runs waits for it). The actions route lists its writes the same way, and an outbox write carries its
             asker as the acting member. Taint stays brand-wide and the Library is the team's (decision 0033)
   Covered:  hub/connections/personal.test.ts, hub/connectors/slack/delivery.test.ts (a personal Slack is never the
             brand's), server/routines/acting.test.ts, server/migrations/0904.test.ts, server/prompt/connections.test.ts
