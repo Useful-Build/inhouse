@@ -97,6 +97,7 @@ test.describe('paging', () => {
     expect(whole.items.length).toBeGreaterThan(6)
     const total = readSql<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log')[0].n
     const stored = readSql<{ id: number; at_ms: number; actor_id: string; action: string; args_json: string }>('SELECT id, at_ms, actor_id, action, args_json FROM audit_log ORDER BY id DESC')
+    const action = new Map(stored.map(r => [r.id, r.action]))
     const accountOf = (r: { args_json: string }) => (JSON.parse(r.args_json) as { accountId?: unknown }).accountId
     for (const limit of [1, 2, 3, 7, 100]) {
       const { items, pages } = await allPages<{ id: number }>(request, admin, '/api/audit', limit)
@@ -114,7 +115,10 @@ test.describe('paging', () => {
           .toEqual(['connection.tool_changed', r.at_ms, r.actor_id, accountOf(r)])
       }
       expect(ids.length + joined.length, `limit ${limit}: every stored line is paged`).toBe(total)
-      expect(ids.slice(0, whole.items.length), `limit ${limit}: the first lines are the same`).toEqual(whole.items.map((i: { id: number }) => i.id))
+      // Which tool changes a page joins depends on where the page ends, so the first lines compare on every other line.
+      const others = (list: number[]) => list.filter(id => action.get(id) !== 'connection.tool_changed')
+      const first = others(whole.items.map((i: { id: number }) => i.id))
+      expect(others(ids).slice(0, first.length), `limit ${limit}: the first lines are the same`).toEqual(first)
     }
     // Page size and cursor are checked.
     const first = await call(request, admin, 'GET', '/api/audit?limit=2')
