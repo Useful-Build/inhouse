@@ -1,4 +1,4 @@
-// Leaving a chat and coming back, frame by frame (the Smooth UI audit's budgets, issue #1528), on the demo's long chat
+// Leaving a chat and coming back, frame by frame (the Smooth UI audit's budgets), on the demo's long chat
 // (read in pages like a stored chat). The reader scrolls up to an older answer, goes to another chat or to Today, and
 // comes back from the sidebar. Decision 1 of the Smooth UI fleet: within a tab, a chat comes back where the reader left
 // it when they had scrolled away. From the click back on, every frame is read (e2e/support/frames.ts).

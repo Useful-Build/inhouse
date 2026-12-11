@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// `settled` (marks.ts): the mark is the time of the watched part's last change, once it painted and then stayed still.
+// `settled` (marks.ts, its watcher in settle-watch.ts): the mark is the time of the watched part's last change, once it
+// painted and then stayed still.
+import { SETTLE_GIVE_UP_MS, SETTLE_QUIET_MS } from './settle-watch.ts'
+
 const load = async () => { vi.resetModules(); return import('./marks.ts') }
+/** `settled`, with its watcher loaded (it loads on first use). */
+const watch = async (m: Awaited<ReturnType<typeof load>>, ...args: Parameters<Awaited<ReturnType<typeof load>>['settled']>) => {
+  const stop = m.settled(...args)
+  await vi.dynamicImportSettled()
+  return stop
+}
 const at = (name: string) => performance.getEntriesByName(`ih:${name}`).map(e => e.startTime)
 
 let now = 0
@@ -48,7 +57,7 @@ describe('chat-settled', () => {
     const m = await load()
     const { root, log, scroller } = screen()
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    m.settled('chat-settled', 'chat-painted', root)
+    await watch(m, 'chat-settled', 'chat-painted', root)
     m.painted('chat-painted')
     await advance(0)
     const painted = at('chat-painted')[0]!
@@ -60,14 +69,14 @@ describe('chat-settled', () => {
     await advance(100)
     scroller.dispatchEvent(new Event('scroll'))
     const lastChange = now
-    await advance(m.SETTLE_QUIET_MS - 1)
+    await advance(SETTLE_QUIET_MS - 1)
     expect(at('chat-settled')).toEqual([])
     await advance(1)
     expect(at('chat-settled')).toEqual([lastChange])
     expect(lastChange).toBeGreaterThan(painted)
     // Stopped: a later change moves nothing.
     log.append(document.createElement('p'))
-    await advance(m.SETTLE_QUIET_MS * 2)
+    await advance(SETTLE_QUIET_MS * 2)
     expect(at('chat-settled')).toEqual([lastChange])
   })
 
@@ -75,13 +84,13 @@ describe('chat-settled', () => {
     const m = await load()
     const { root } = screen()
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    m.settled('chat-settled', 'chat-painted', root)
+    await watch(m, 'chat-settled', 'chat-painted', root)
     // Not painted yet when the quiet ends: it waits for the paint.
-    await advance(m.SETTLE_QUIET_MS * 3)
+    await advance(SETTLE_QUIET_MS * 3)
     expect(at('chat-settled')).toEqual([])
     m.painted('chat-painted')
     await advance(0)
-    await advance(m.SETTLE_QUIET_MS)
+    await advance(SETTLE_QUIET_MS)
     expect(at('chat-settled')).toEqual(at('chat-painted'))
   })
 
@@ -89,7 +98,7 @@ describe('chat-settled', () => {
     const m = await load()
     const { root, scroller, log } = screen()
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    m.settled('chat-settled', 'chat-painted', root)
+    await watch(m, 'chat-settled', 'chat-painted', root)
     m.painted('chat-painted')
     await advance(0)
     const next = document.createElement('div')
@@ -99,7 +108,7 @@ describe('chat-settled', () => {
     expect(scroller.contains(next)).toBe(true)
     resize!()
     const lastChange = now
-    await advance(m.SETTLE_QUIET_MS)
+    await advance(SETTLE_QUIET_MS)
     expect(at('chat-settled')).toEqual([lastChange])
   })
 
@@ -107,16 +116,16 @@ describe('chat-settled', () => {
     const m = await load()
     const { root, log } = screen()
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    m.settled('chat-settled', 'chat-painted', root)
+    await watch(m, 'chat-settled', 'chat-painted', root)
     m.painted('chat-painted')
     await advance(0)
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    await advance(m.SETTLE_QUIET_MS)
+    await advance(SETTLE_QUIET_MS)
     expect(at('chat-settled')).toEqual([])
     // Not waited for (nav-painted isn't in an open's family): no observer, no mark.
-    const stop = m.settled('nav-painted', 'chat-painted', root)
+    const stop = await watch(m, 'nav-painted', 'chat-painted', root)
     log.append(document.createElement('p'))
-    await advance(m.SETTLE_QUIET_MS)
+    await advance(SETTLE_QUIET_MS)
     expect(at('nav-painted')).toEqual([])
     stop()
   })
@@ -125,22 +134,31 @@ describe('chat-settled', () => {
     const m = await load()
     const { root, log } = screen()
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    m.settled('chat-settled', 'chat-painted', root)
+    await watch(m, 'chat-settled', 'chat-painted', root)
     m.painted('chat-painted')
     await advance(0)
-    for (let t = 0; t < m.SETTLE_GIVE_UP_MS; t += 100) {
+    for (let t = 0; t < SETTLE_GIVE_UP_MS; t += 100) {
       log.append(document.createElement('p'))
       await advance(100)
     }
-    await advance(m.SETTLE_QUIET_MS * 2)
+    await advance(SETTLE_QUIET_MS * 2)
     expect(at('chat-settled')).toEqual([])
 
     m.begin('chat-open', ['chat-painted', 'chat-settled'])
-    const stop = m.settled('chat-settled', 'chat-painted', root)
+    const stop = await watch(m, 'chat-settled', 'chat-painted', root)
     m.painted('chat-painted')
     await advance(0)
     stop()
-    await advance(m.SETTLE_QUIET_MS * 2)
+    await advance(SETTLE_QUIET_MS * 2)
+    expect(at('chat-settled')).toEqual([])
+
+    // Stopped before its watcher loaded: it never starts.
+    m.begin('chat-open', ['chat-painted', 'chat-settled'])
+    m.settled('chat-settled', 'chat-painted', root)()
+    await vi.dynamicImportSettled()
+    m.painted('chat-painted')
+    await advance(0)
+    await advance(SETTLE_QUIET_MS * 2)
     expect(at('chat-settled')).toEqual([])
   })
 })

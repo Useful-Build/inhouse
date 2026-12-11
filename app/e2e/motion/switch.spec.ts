@@ -1,4 +1,4 @@
-// Switching chats, frame by frame (the Smooth UI audit's budgets, issue #1528), on the demo, whose sample chats are in
+// Switching chats, frame by frame (the Smooth UI audit's budgets), on the demo, whose sample chats are in
 // memory as a chat read ahead or seen in this tab is. From the click on, every frame is read (e2e/support/frames.ts).
 // It would fail if, after a sidebar click to another chat:
 //  - the first frame after the click doesn't show the new chat's rows;

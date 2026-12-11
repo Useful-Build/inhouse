@@ -1,4 +1,4 @@
-// How a motion scenario checks its frame budgets (the Smooth UI audit's section 5, issue #1528). Each budget line is
+// How a motion scenario checks its frame budgets (the Smooth UI audit's section 5, Budgets). Each budget line is
 // checked unless its scenario's `MISSED_TODAY` says the flow misses it today: then its number is recorded, never checked,
 // as the baseline the item that fixes the flow starts from. That item sets the line to `false` in the same PR, and the
 // check holds from then on. Every line is soft, so one run shows them all.

@@ -1,4 +1,4 @@
-// Opening a cold chat (not read ahead, not seen in this tab), frame by frame (the Smooth UI audit's budgets, issue #1528),
+// Opening a cold chat (not read ahead, not seen in this tab), frame by frame (the Smooth UI audit's budgets),
 // on the test build. The test holds the chat's read (route 24) so the wait is long enough to see, then lets it through.
 // From the click on, every frame is read (e2e/support/frames.ts). It would fail if, after the sidebar click:
 //  - the first frame after the click doesn't show the thread's skeleton;

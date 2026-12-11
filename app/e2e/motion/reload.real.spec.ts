@@ -1,4 +1,4 @@
-// Reloading a chat's address, frame by frame (the Smooth UI audit's budgets, issue #1528), on the test build. The test
+// Reloading a chat's address, frame by frame (the Smooth UI audit's budgets), on the test build. The test
 // holds the chat's read (route 24) through the reload so every state between the first frame and the rows shows, then
 // lets it through. Every frame of the reloaded document is read from its first script (e2e/support/frames.ts). It would
 // fail if, on the reload:
