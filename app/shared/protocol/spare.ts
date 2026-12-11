@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { RunStartFields } from './index.ts'
 
 /** `POST /spares` body: a first turn's start without the token or the turn's own fields (no message, no attachment). */
-export const SpareStart = RunStartFields.omit({ runToken: true, runId: true, prompt: true, attachments: true, resume: true, expect: true, titleFrom: true, live: true, noFiles: true })
+export const SpareStart = RunStartFields.omit({ runToken: true, runId: true, prompt: true, attachments: true, resume: true, expect: true, titleFrom: true, live: true, toolStamp: true, noFiles: true })
 export type SpareStart = z.infer<typeof SpareStart>
 
 /** How long an unused spare waits for its chat's first turn before it is ended. */

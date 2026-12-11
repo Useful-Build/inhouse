@@ -55,6 +55,7 @@ import {
   TITLES_VERSION,
   NO_FILES_VERSION,
   SPEED_VERSION,
+  TOOL_STAMP_VERSION,
   BootMarks,
   RunTiming,
   TIMING_TOOLS_MAX,
@@ -167,13 +168,19 @@ describe('RunStart', () => {
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; absent is off),
   // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
   // same way), a new chat's titleFrom (v9, the same way), the late audit route's auditLate (v10, the same way) and the
-  // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way), and the chat's
-  // noFiles (NO_FILES_VERSION, the same way).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'noFiles']
+  // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way), and the tool lists'
+  // toolStamp (the same way: absent, a kept turn reads its lists) and the chat's noFiles (v11 too, the same way).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'toolStamp', 'noFiles']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
     expect(RunStart.safeParse(copy).success).toBe(false)
+  })
+
+  it('takes a toolStamp only as a sha-256 in lowercase hex', () => {
+    const start = fc.sample(runStartArb, 1)[0]!
+    expect(RunStart.safeParse({ ...start, toolStamp: 'a'.repeat(64) }).success).toBe(true)
+    for (const bad of ['', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64), 7]) expect(RunStart.safeParse({ ...start, toolStamp: bad }).success, String(bad)).toBe(false)
   })
 
   it('takes "" as the deferred-answer resume prompt, and only with resume: true', () => {
@@ -297,11 +304,12 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v10 accepts itself and v9 (current and previous; v8 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(10)
-    expect(ACCEPTED_VERSIONS).toEqual([10, 9])
+  it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(11)
+    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
+    expect(acceptsVersion('11')).toBe(true)
     expect(acceptsVersion('10')).toBe(true)
-    expect(acceptsVersion('9')).toBe(true)
+    expect(acceptsVersion('9')).toBe(false)
     expect(acceptsVersion('8')).toBe(false)
     expect(acceptsVersion('7')).toBe(false)
     expect(acceptsVersion('6')).toBe(false)
@@ -409,26 +417,34 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(PREVIEWS_VERSION)
   })
 
-  // v9 is the titles' version; v10 bumped past it, so both accepted versions speak it (the v8 strips stay, for a peer no
-  // accepted version is any more).
+  // v9 is the titles' version; v10 and v11 bumped past it, so both accepted versions speak it (the v8 strips stay, for a
+  // peer no accepted version is any more).
   it('the titles gate: v9 (v10 bumped past it: both accepted versions speak it)', () => {
     expect(TITLES_VERSION).toBe(9)
     expect(PROTOCOL_VERSION).toBeGreaterThan(TITLES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TITLES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
   })
 
-  // v10 is the speed milestone's one bump, the current version; the one before it is below it, so a v9 Worker is never
-  // sent a terminal event's timing and never asks `/boot`.
-  it('the speed gate: v10, the current version; the previous one is below it', () => {
+  // v10 is the speed milestone's bump; v11 bumped past it, so both accepted versions speak it (the v9 strips stay, for a
+  // peer no accepted version is any more).
+  it('the speed gate: v10, the previous version; both accepted versions speak it', () => {
     expect(SPEED_VERSION).toBe(10)
-    expect(PROTOCOL_VERSION).toBe(SPEED_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SPEED_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(SPEED_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
   })
 
-  // noFiles lands before its version: its gate is above the current one, so no accepted version is sent it yet.
-  it('the noFiles gate: above every accepted version until its bump lands', () => {
-    expect(NO_FILES_VERSION).toBe(11)
-    expect(NO_FILES_VERSION).toBeGreaterThan(Math.max(...ACCEPTED_VERSIONS))
+  // v11 is the tool lists' stamp, the current version; the one before it is below it, so a v10 runner is never sent a
+  // start's `toolStamp` (the Worker drops it) and refuses one that carries it.
+  it('the tool stamp gate: v11, the current version; the previous one is below it', () => {
+    expect(TOOL_STAMP_VERSION).toBe(11)
+    expect(PROTOCOL_VERSION).toBe(TOOL_STAMP_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TOOL_STAMP_VERSION)
+  })
+
+  // noFiles comes with the stamp's bump: the current version, so a runner one version back is never sent it.
+  it("the noFiles gate: the stamp's version, the current one", () => {
+    expect(NO_FILES_VERSION).toBe(PROTOCOL_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(NO_FILES_VERSION)
   })
 
   it('startForPeer and RunStart.noFiles: true or absent, a peer below its gate gets none, and never beside an attachment', () => {

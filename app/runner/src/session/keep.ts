@@ -23,7 +23,7 @@ export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
-export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
+export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'toolStamp', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
 export function canonical(v: unknown): string {
@@ -90,6 +90,8 @@ export type KeptState = {
   bornAt: number
   /** Each tool server's list as its CLI was last given it (src/server/kept-tools.ts): what the next turn's are checked against. */
   lists: KeptLists
+  /** The last turn's `toolStamp`: a start with the same one takes the process without reading the lists again. */
+  stamp?: string
 }
 
 /**
@@ -115,6 +117,7 @@ export function keptAfterTurn(
     turns,
     bornAt,
     lists: turn.lists,
+    ...(config.toolStamp === undefined ? {} : { stamp: config.toolStamp }),
   }
 }
 

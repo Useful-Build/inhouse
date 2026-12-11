@@ -263,9 +263,9 @@ describe('a spare session process', () => {
     expect(spawned).toBe(before)
   })
 
-  it(`below SPEED_VERSION (${SPEED_VERSION}) there is no such route`, async () => {
+  it(`below SPEED_VERSION (${SPEED_VERSION}), no longer spoken, the route is refused (426)`, async () => {
     const root = await spareRoot()
-    expect((await postSpare(root, launchOf(runStart()), SPEED_VERSION - 1)).status).toBe(404)
+    expect((await postSpare(root, launchOf(runStart()), SPEED_VERSION - 1)).status).toBe(426)
   })
 
   it("the runner's stop ends every spare, the one still being set up too, and releases their users", async () => {

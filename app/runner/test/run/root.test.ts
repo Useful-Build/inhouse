@@ -29,7 +29,7 @@ import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
@@ -252,9 +252,10 @@ describe('a session that misbehaves', () => {
     expect(exit.last_line_ms!).toBeLessThanOrEqual(timing.marks.end!)
     expect(timing.marks).toMatchObject({ user: expect.any(Number), skills_write: expect.any(Number), spawn: expect.any(Number) })
     expect(root.logs.find((l) => l.type === 'session_exit')).toMatchObject({ code: exit.code, signal: exit.code === 3 ? null : 'SIGKILL', lines: 3, lastKind: 'event' })
-    const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION - 1)
-    expect(older.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
-    expect(older.at(-1)).not.toHaveProperty('timing')
+    // Below SPEED_VERSION is no longer spoken: such a Worker's start is refused before a session runs.
+    const older = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(runStart({ prompt: 'crash-after:2' })) })
+    expect(older.status).toBe(426)
+    await older.body?.cancel()
   })
 
   it('every line kind a session can send has its own code in the end record, so none reads as unreadable', () => {
@@ -908,18 +909,29 @@ describe('protocol version', () => {
     expect(res.status).toBe(426)
   })
 
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (400): no Worker at that version sends it', async (field) => {
+  // Below SPEED_VERSION is no longer spoken, so the start is refused before its fields are read; the fields' own
+  // refusal (`newerFieldsRefusal`) is held by test/run/start-version.test.ts.
+  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (426): no Worker at that version is spoken to', async (field) => {
     const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: true }
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(start) })
+    expect(res.status).toBe(426)
+    await res.body?.cancel()
+  })
+
+  it("a start below the tool stamp's version carrying one is refused (400): no Worker at that version sends it", async () => {
+    const start = { ...runStart({ prompt: 'echo:m:1' }), toolStamp: 'a'.repeat(64) }
+    const v = TOOL_STAMP_VERSION - 1
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${SPEED_VERSION - 1} start carries ${field}, which come only from v${SPEED_VERSION}` })
+    expect(await res.json()).toEqual({ error: `a v${v} start carries toolStamp, which comes only from v${TOOL_STAMP_VERSION}` })
   })
 
   it('a start below NO_FILES_VERSION carrying noFiles is refused (400): no Worker at that version sends it', async () => {
     const start = { ...runStart({ prompt: 'echo:m:1' }), noFiles: true as const }
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }, body: JSON.stringify(start) })
+    const v = NO_FILES_VERSION - 1
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${PROTOCOL_VERSION} start carries noFiles, which comes only from v${NO_FILES_VERSION}` })
+    expect(await res.json()).toEqual({ error: `a v${v} start carries noFiles, which comes only from v${NO_FILES_VERSION}` })
   })
 
   it('a non-canonical spelling of the current version gets 426', async () => {

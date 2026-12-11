@@ -297,7 +297,6 @@ describe('audit entries in the background', () => {
   // fails at its end), a waiting call is nacked and the run finishes.
   it.each([
     { what: 'a v10 start without auditLate (the Worker switch off) waits for each 204', version: 10, background: false },
-    { what: 'a v9 start waits for each 204', version: 9, background: false },
     { what: 'a v10 start with auditLate sends its entries in the background', version: 10, background: true },
   ])('$what', async ({ version, background }) => {
     root.egress.onAudit = () => new Response('down', { status: 500 })
@@ -307,9 +306,11 @@ describe('audit entries in the background', () => {
     expect(ends(events)).toEqual([background ? expect.objectContaining({ type: 'failed', message: AUDIT_LOST_MESSAGE }) : expect.objectContaining({ type: 'finished' })])
   })
 
+  // v9 is no longer spoken, so the start is refused before its fields are read; below SPEED_VERSION the fields' own
+  // refusal (`newerFieldsRefusal`) is held by test/run/start-version.test.ts.
   it('a v9 start that carries auditLate is refused', async () => {
     const refused = openRun(root, bg({ prompt: 'tools:Bash:finish' }), 9)
-    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 400'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
+    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 426'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })
 

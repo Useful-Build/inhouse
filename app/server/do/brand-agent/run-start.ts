@@ -77,6 +77,8 @@ export interface StartInput {
   keepSession?: boolean
   /** The `STREAM_LIVE` switch: the run may send live frames. Dropped below `SPEED_VERSION`. */
   live?: boolean
+  /** What the turn's tool servers list, hashed (prompt-copy.ts `toolStamp`); none when the copy can't say. Dropped below `TOOL_STAMP_VERSION`. */
+  toolStamp?: string
 }
 
 /**
@@ -133,6 +135,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.storeDelta === true ? { storeDelta: true } : {}),
     ...(i.keepSession === true ? { keepSession: true } : {}),
     ...(i.live === true ? { live: true } : {}),
+    ...(i.toolStamp === undefined ? {} : { toolStamp: i.toolStamp }),
   }
 }
 
