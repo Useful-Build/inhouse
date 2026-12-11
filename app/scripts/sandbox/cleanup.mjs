@@ -4,7 +4,9 @@
 // GITHUB_TOKEN (optional, for the API rate limit; the app repo is public).
 // It lists the account's Workers, custom domains, D1 databases, R2 buckets, container applications and registry images,
 // finds every PR a per-PR name belongs to (app repo's names.mjs), reads each PR's state from GitHub, and deletes exactly the closed PRs' names
-// (lib/teardown.mjs). A PR whose state it can't read is kept, and the run then exits 1 after the safe deletions, so
+// (lib/teardown.mjs). A closed PR that a sandbox-test-deploy run is still working on (queued, waiting or in progress)
+// is kept for the next sweep, so a deployment is never deleted under its own run. A PR whose state it can't read, or
+// every closed PR when the deploy runs can't be listed, is kept, and the run then exits 1 after the safe deletions, so
 // the failure is seen. Every deletion and every skip is logged. Exit 0 done, 1 a deletion, a read or a PR state failed,
 // 2 usage.
 import { pathToFileURL } from 'node:url'
@@ -13,15 +15,74 @@ import { listAll, loadApp, planTeardown, prsInListing, runTeardown } from './tea
 
 export const APP_REPO = 'Useful-Build/inhouse'
 
+export const DEPLOY_WORKFLOW = 'sandbox-test-deploy.yml'
+// Every status a run has before it completes (the API's status filter takes one at a time).
+const UNFINISHED = ['queued', 'requested', 'waiting', 'pending', 'in_progress']
+// The deploy workflow's run-name; the number is what its check job accepts as a PR.
+const RUN_TITLE = /^sandbox-test-deploy PR ([1-9][0-9]{0,5})$/
+
+const ghHeaders = token => ({ accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) })
+
 /** 'open', 'closed' or 'unknown' for each PR, from the GitHub API. */
 export async function prStates(prs, { token, fetchImpl = fetch }) {
   const out = new Map()
   for (const pr of prs) {
-    const res = await fetchImpl(`https://api.github.com/repos/${APP_REPO}/pulls/${pr}`, {
-      headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    })
+    const res = await fetchImpl(`https://api.github.com/repos/${APP_REPO}/pulls/${pr}`, { headers: ghHeaders(token) })
     const state = res.ok ? (await res.json()).state : null
     out.set(pr, state === 'open' || state === 'closed' ? state : 'unknown')
+  }
+  return out
+}
+
+/**
+ * The sandbox-test-deploy runs that haven't finished: the PRs they name in their title (the workflow's run-name), and
+ * the ids of any whose title names none (a run from before the run-name), which could be any PR's. Throws when a list
+ * call fails.
+ */
+export async function unfinishedDeploys({ token, fetchImpl = fetch }) {
+  const prs = new Set()
+  const untitled = []
+  for (const status of UNFINISHED) {
+    for (let page = 1; ; page++) {
+      const url = `https://api.github.com/repos/${APP_REPO}/actions/workflows/${DEPLOY_WORKFLOW}/runs?status=${status}&per_page=100&page=${page}`
+      const res = await fetchImpl(url, { headers: ghHeaders(token) })
+      if (!res.ok) throw new Error(`listing the ${status} ${DEPLOY_WORKFLOW} runs: HTTP ${res.status}`)
+      const runs = (await res.json())?.workflow_runs
+      if (!Array.isArray(runs)) throw new Error(`listing the ${status} ${DEPLOY_WORKFLOW} runs: no workflow_runs in the answer`)
+      for (const run of runs) {
+        if (run.status === 'completed') continue
+        const m = RUN_TITLE.exec(run.display_title ?? '')
+        if (m) prs.add(Number(m[1]))
+        else untitled.push(run.id)
+      }
+      if (runs.length < 100) break
+    }
+  }
+  return { prs, untitled }
+}
+
+/**
+ * The PR states with each closed PR that an unfinished sandbox-test-deploy run may be working on turned 'deploying'
+ * (kept; the next sweep deletes it), or, when the runs can't be listed, every closed PR turned 'unchecked' (kept, and
+ * the run fails). Every hold is logged. Read after the PR states: a closed PR's new run fails its check before it
+ * deploys, so a run that could still deploy is already listed here.
+ */
+export async function holdDeploying(states, { token, fetchImpl = fetch, log }) {
+  let runs = null
+  try {
+    runs = await unfinishedDeploys({ token, fetchImpl })
+  } catch (err) {
+    log(`couldn't list the unfinished ${DEPLOY_WORKFLOW} runs (${err?.message ?? err}), so no closed PR is deleted this run`)
+  }
+  if (runs && runs.untitled.length > 0) log(`unfinished ${DEPLOY_WORKFLOW} run(s) ${JSON.stringify(runs.untitled)} name no PR in their title, so every closed PR is kept`)
+  const out = new Map(states)
+  for (const [pr, state] of states) {
+    if (state !== 'closed') continue
+    if (!runs) out.set(pr, 'unchecked')
+    else if (runs.untitled.length > 0 || runs.prs.has(pr)) {
+      out.set(pr, 'deploying')
+      if (runs.prs.has(pr)) log(`PR ${pr}: kept, a ${DEPLOY_WORKFLOW} run for it hasn't finished (the next sweep deletes it)`)
+    }
   }
   return out
 }
@@ -55,9 +116,10 @@ async function main(argv) {
   app.assertZone(zone)
   const cf = cloudflare({ token, accountId })
   const listing = await listAll(cf)
-  const states = await prStates(prsInListing(listing, app), { token: process.env.GITHUB_TOKEN })
-  const plan = planCleanup(listing, states, { app, zone })
   const log = line => console.log(`cleanup: ${line}`)
+  const ghToken = process.env.GITHUB_TOKEN
+  const states = await holdDeploying(await prStates(prsInListing(listing, app), { token: ghToken }), { token: ghToken, log })
+  const plan = planCleanup(listing, states, { app, zone })
   log(`${dryRun ? 'DRY RUN. ' : ''}PRs with sandbox resources: closed ${JSON.stringify(plan.closed)}, kept ${JSON.stringify(plan.kept)}`)
   for (const s of plan.skipped) log(`skipped ${s.name}: ${s.why}`)
   if (plan.deletions.length === 0) log('nothing to delete')
@@ -67,11 +129,16 @@ async function main(argv) {
   return result.code
 }
 
-/** The run's exit code and why: 1 when a PR's state couldn't be read or a PR's teardown failed, else 0. */
+/**
+ * The run's exit code and why: 1 when a PR's state couldn't be read, the deploy runs couldn't be listed or a PR's
+ * teardown failed, else 0.
+ */
 export function cleanupResult(plan, failed) {
   const lines = []
   const unknown = plan.kept.filter(k => k.state === 'unknown').map(k => k.pr)
   if (unknown.length > 0) lines.push(`failing: the state of PR(s) ${JSON.stringify(unknown)} couldn't be read, so their resources were kept`)
+  const unchecked = plan.kept.filter(k => k.state === 'unchecked').map(k => k.pr)
+  if (unchecked.length > 0) lines.push(`failing: the ${DEPLOY_WORKFLOW} runs couldn't be listed, so closed PR(s) ${JSON.stringify(unchecked)} were kept`)
   if (failed.length > 0) lines.push(`failing: the teardown of PR(s) ${JSON.stringify(failed)} stopped part way (logged above); the other PRs were cleaned`)
   return { code: lines.length > 0 ? 1 : 0, lines }
 }

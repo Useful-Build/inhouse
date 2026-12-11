@@ -33,6 +33,8 @@
 #   copy in the same PR, beside the rule checks that test makes.
 # After a failure, dispatch again, never re-run: every job refuses a re-run attempt (its artifacts would clash).
 name: sandbox-test-deploy
+# The PR in the run's title is how sandbox-test-deploy-cleanup.yml finds an unfinished run's PR (cleanup.mjs, RUN_TITLE).
+run-name: sandbox-test-deploy PR ${{ inputs.pr }}
 
 on:
   workflow_dispatch:
