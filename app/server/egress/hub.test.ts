@@ -608,6 +608,67 @@ describe('the turn cache', () => {
     expect(f.calls).toHaveLength(1)
   })
 
+  const INIT = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }
+  const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
+  const names = (r: { body: unknown }) => (r.body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
+
+  it('a connect reads the hub\'s list once: its tools/list is answered from what initialize read, and the next list reads now', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists, listed } = cached(clock)
+    expect((await call(f, INIT)).status).toBe(200)
+    // The hub's list moves after the connect read it: the connect's own tools/list still answers what it read.
+    listed.delete('products_get')
+    expect(names(await call(f, LIST))).toEqual(['orders_search', 'products_get'])
+    expect(lists, countGuard('per tool server connect', 'hub listings in one initialize and its tools/list', 'server/egress/hub.test.ts')).toEqual(['*'])
+    expect(names(await call(f, LIST))).toEqual(['orders_search'])
+    expect(lists).toEqual(['*', '*'])
+  })
+
+  it.each([
+    ['the binding throws', async () => { throw new Error('hub down') }],
+    ['the hub answers internal', async () => ({ ok: false, error: { code: 'internal', message: 'x' } })],
+    ['the answer is malformed', async () => ({ ok: true, value: 'not a list' })],
+  ])('a list that can\'t be read (%s) still fails the connect, and leaves nothing: the tools/list after it reads now', async (_, failing) => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    const listing = f.list
+    f.list = failing
+    expect((await call(f, INIT)).body).toMatchObject({ error: { code: -32603 } })
+    f.list = listing
+    expect(names(await call(f, LIST))).toEqual(['orders_search', 'products_get'])
+    expect(lists).toEqual(['*', '*'])
+  })
+
+  it('no store set up connects with nothing kept: its tools/list still answers not_configured', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f } = cached(clock)
+    f.list = async () => ({ ok: false, error: { code: 'not_configured', message: 'x' } })
+    expect((await call(f, INIT)).body).toMatchObject({ result: { serverInfo: { name: 'apps' } } })
+    expect((await call(f, LIST)).body).toEqual({ jsonrpc: '2.0', id: 2, error: { code: -32603, message: 'hub: not_configured' } })
+  })
+
+  it.each([
+    ['another turn', { turnId: 't_turn2' }],
+    ['another run', { runId: 'r_run2' }],
+    ['another person', { memberId: 'm_bea' }],
+    ['another switched-off set', { connectionsOff: ['mcp:desk'] }],
+  ])('%s never takes what a connect read', async (_, other) => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    await call(f, INIT)
+    await call(f, LIST, undefined, { ...GRANT, ...other })
+    expect(lists).toEqual(['*', '*'])
+  })
+
+  it('what a connect read is not served past 5 minutes', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    await call(f, INIT)
+    clock.now += HUB_TURN_CACHE_MS
+    await call(f, LIST)
+    expect(lists).toEqual(['*', '*'])
+  })
+
   // A random walk of calls over a few turns, runs, people and switched-off sets, with the clock moving (backwards too)
   // and the hub's listing changing. Against a model of what may be served: the hub is asked exactly when the same grant
   // read that value less than 5 minutes ago (by this clock) is not on record, and the acting member every call carries

@@ -3,6 +3,7 @@
 // returns a HubResult; an unexpected exception is logged as `internal` without its text.
 // Keeping the runner off this binding is code discipline plus checks, not structure (brief section 3): this entrypoint
 // refuses a `run` scope, the import-boundary lint and the product config check are the orchestrator's.
+import { homeObject } from '../../shared/home-region'
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
@@ -49,7 +50,7 @@ async function answered<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<H
   if (__INHOUSE_HUB_TEST__ && (env as HubEnv).INHOUSE_TEST_BUILD === '1') {
     // Must not turn a HubResult into a throw: a failed record is logged loudly (error name only) and the answer still returns.
     try {
-      await env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)).testRecordConnectBody(JSON.stringify(r))
+      await homeObject(env.SIGNIN, TEST_FAKES_DO_NAME).testRecordConnectBody(JSON.stringify(r))
     } catch (e) {
       console.error(`hub test: recording a ConnectGateway answer failed and it is lost (${safeError(e)})`)
     }
@@ -138,7 +139,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const testShop = shop.value.shop
       if (testShop === null) return G.listAccounts(d, scope)
       const shopifyAccounts = new Set(d.registry.modules.map(c => c.accountId))
-      const stubFor = (accountId: string) => this.env.SIGNIN.get(this.env.SIGNIN.idFromName(signInName(accountId, testShop)))
+      const stubFor = (accountId: string) => homeObject(this.env.SIGNIN, signInName(accountId, testShop))
       for (const accountId of shopifyAccounts) {
         // A failed grant leaves the row as the object has it (`failed`): the prompt then doesn't claim the app.
         await settledAnswer(stubFor(accountId).warmTestShop({ accountId, testShop }))

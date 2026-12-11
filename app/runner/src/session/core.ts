@@ -34,7 +34,7 @@ import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
-import { checkTools, cliTools } from './tool-lists.ts'
+import { checkTools, cliTools, connectSpare } from './tool-lists.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
 export { TurnToolUses }
@@ -42,7 +42,7 @@ export { TurnToolUses }
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
 
 /** The SDK's MCP control calls the run's tools check makes (`serversDown`). */
-type McpControls = Pick<Query, 'initializationResult' | 'mcpServerStatus' | 'reconnectMcpServer'>
+type McpControls = Pick<Query, 'initializationResult' | 'mcpServerStatus' | 'reconnectMcpServer' | 'setMcpServers'>
 
 /** The session's side of the local channel (src/session/channel.ts in production). */
 export type SessionChannel = {
@@ -581,7 +581,8 @@ export async function runSession(deps: {
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
         // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
-        const check = later || warm !== null ? checkTools(query, checked, later ? toolLists : 'spare', log, (n) => timing?.reconnected(n)) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        const reconnected = (n: number) => timing?.reconnected(n)
+        const check = later ? checkTools(query, checked, toolLists, log, reconnected) : warm !== null ? connectSpare(query, options.mcpServers, log, reconnected) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

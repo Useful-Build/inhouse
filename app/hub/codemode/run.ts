@@ -8,6 +8,7 @@
 // the caps hold across everything a script reaches. Docs re-read 2026-11-29: https://developers.cloudflare.com/dynamic-workers/
 // (api-reference: `get(id, callback)` reuses a warm isolate for the same id, so the same id must always carry the same
 // code; usage/egress-control: `globalOutbound: null` makes fetch() and connect() throw).
+import { homeObject } from '../../shared/home-region'
 import { RpcTarget } from 'cloudflare:workers'
 import type { HubResult } from '../index/contract'
 import { CODEMODE_ACCOUNT } from './route'
@@ -39,7 +40,7 @@ export function createCodeMode(deps: CodeModeDeps): CodeMode {
 
 /** The hub entry's code mode (orchestrator wiring in index.ts): the loader binding and the Shopify SignIn's counter. */
 export function codeModeFor(env: { LOADER: WorkerLoader; SIGNIN: Env['SIGNIN'] }): CodeMode {
-  const signIn = () => env.SIGNIN.get(env.SIGNIN.idFromName(CODEMODE_ACCOUNT))
+  const signIn = () => homeObject(env.SIGNIN, CODEMODE_ACCOUNT)
   return createCodeMode({
     loader: env.LOADER,
     bumpCounter: async (key, limit, ttlMs) => (await signIn().bumpCounter(key, limit, ttlMs)) as HubResult<{ ok: boolean; count: number }>,

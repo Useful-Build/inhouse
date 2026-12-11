@@ -125,6 +125,10 @@ function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilIn
         if (after === undefined) throw new Error(`MCP server "${name}" did not reconnect`)
         status.set(name, after)
       },
+      // Only a spare's first turn sets its servers (session-spare.test.ts).
+      setMcpServers: async () => {
+        throw new Error('a run that is no spare set its servers')
+      },
     })
   }
   return { query, calls, trace, interrupts: () => interrupted, release: () => release() }
