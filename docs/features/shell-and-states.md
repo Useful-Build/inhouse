@@ -142,8 +142,10 @@ Backend core: account menu, name and role (P2, test build)
   Selector: menu "Account" (the name with the role as a badge beside it, the email on its own line), items Your
             settings, Team settings, Sign out
   Expected: the menu shows the signed-in person's own name, email and role (Admin or Member); Sign out navigates to the
-            Access logout path
-  Covered:  e2e/ship/backend-core.spec.ts (S1, S5, S7, S8), e2e/real/sign-out.spec.ts (local test-build navigation)
+            Access logout path and removes the saved session (drafts, view choices) from this browser, a change still
+            waiting for its save included; another tab's later saves don't bring it back
+  Covered:  e2e/ship/backend-core.spec.ts (S1, S5, S7, S8), e2e/real/sign-out.spec.ts (local test-build navigation, the
+            saved session gone), src/state/session-product.test.ts
 
 Backend core: Members page, invite and remove (P2, test build)
   Path:     Settings -> Members
@@ -274,7 +276,12 @@ Sidebar
             pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
-            list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
+            list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
+            rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
+            reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
+            in their final order; a frame streaming into one chat, or any change to
+            the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
+            tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
@@ -308,7 +315,8 @@ Sidebar
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
-            foot),
+            foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
+            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap),
             e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
@@ -414,8 +422,13 @@ Route titles and focus
   Selector: document.title, the page's h1
   Expected: the tab reads "<Page> · Inhouse" (Settings pages "<Page> · Settings · Inhouse"); a route change focuses the
             h1 and the first load leaves focus alone; a heavy page loads its own chunk on first visit and a deep link
-            opens it directly; an in-page hash change leaves focus where the person put it
-  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts
+            opens it directly; a page's chunk also loads on intent, so a first click shows no loading fallback: the
+            pointer resting about 100 ms on its nav item (the account row for Settings), a press or keyboard focus
+            (`src/lib/intent.ts`, `src/shell/page-chunks.ts`; a touch only on its press); an in-page hash change leaves
+            focus where the person put it
+  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts (a
+            pointer rest asks for the Library's and Settings' chunks, and their first visits show no fallback),
+            src/lib/intent.test.ts, src/shell/Sidebar.test.ts (a nav item's press or focus, the account row)
 
 Old tab after a deploy
   Path:     a lazy page whose chunk fails to load
@@ -492,7 +505,21 @@ Memory across reloads
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
-  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs)
+  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts, the words of the person's
+            paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
+            they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
+            chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
+            hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
+            is read without it; a chat the server lists is never created again and leaves `started`. It belongs to the
+            member signed in: another member signing in on the browser removes it and its drafts never show. Sign out
+            removes it and leaves a signed-out time, so no tab loaded before it saves again. A session saved by a build
+            before this rule is removed once (its drafts with it)
+  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs); product:
+            src/state/session-product.test.ts (property: no message text for any store state; another tab's Sign out; a
+            restored started chat), src/state/started-chat.test.ts (a reload with the create held, a confirmed chat),
+            e2e/real/saved-session.spec.ts (no chat text saved, no create on a reload, the draft kept, another member)
+  Gaps:     product: a message deleted in the newest chat while no chat is open by its id (a reload onto Today) can be
+            forgotten by the next save; drafts of a chat that was deleted stay saved until Sign out
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
 e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New task); the specs below run only with

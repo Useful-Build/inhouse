@@ -1,4 +1,5 @@
-// A lazy route's chunk failing to load (an old tab after a deploy) and focus staying put on in-page hash changes (desktop).
+// A lazy route's chunk failing to load (an old tab after a deploy), a chunk read ahead on intent, and focus staying put on
+// in-page hash changes (desktop).
 // Production plan H3: P-2, A-10.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -44,6 +45,37 @@ test('A lazy chunk that fails once reloads into the route, keeps the draft and n
 
   await sidebar(page).getByRole('button', { name: 'Today' }).click()
   await expect(composer).toHaveValue('A question I had half typed')
+})
+
+test("A page's chunk loads while the pointer rests on its nav item, so the first click shows no loading fallback", async ({ fx, page }) => {
+  // Every moment the page's loading fallback is in the DOM, recorded from the start (a flash is too quick to catch by polling).
+  await page.addInitScript(() => {
+    new MutationObserver(() => { if (document.querySelector('[data-page-loading]')) sessionStorage.setItem('inhouse.e2e.fallback-seen', '1') })
+      .observe(document, { childList: true, subtree: true })
+  })
+  // The scripts still on their way: a chunk is ready once it and the chunks it imports have all arrived.
+  const pending = new Set<string>()
+  page.on('request', r => { if (r.url().includes('/assets/')) pending.add(r.url()) })
+  page.on('requestfinished', r => { pending.delete(r.url()) })
+  page.on('requestfailed', r => { pending.delete(r.url()) })
+  await start(page, fx, '#/today')
+  // Library and Settings are left out of the idle prefetch (the big ones): only a pointer resting on the item asks for them.
+  const library = sidebar(page).getByRole('button', { name: 'Library', exact: true })
+  const account = sidebar(page).getByRole('button', { name: /account and settings/i })
+  for (const [chunk, item] of [[/\/assets\/Library-[^/]*\.js(\?.*)?$/, library], [/\/assets\/Settings-[^/]*\.js(\?.*)?$/, account]] as const) {
+    const asked = page.waitForRequest(r => chunk.test(r.url()))
+    await item.hover()
+    await asked
+  }
+  await expect.poll(() => pending.size).toBe(0)
+  await library.click()
+  await expect(page).toHaveTitle('Library · Inhouse')
+  await expect(page.locator('main h1').first()).toBeVisible()
+  await account.click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings\//)
+  await expect(page.locator('main h1').first()).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('inhouse.e2e.fallback-seen')), 'the loading fallback never showed').toBeNull()
 })
 
 test('A second chunk failure inside the guard window reaches the error screen instead of looping', async ({ fx, page }) => {
