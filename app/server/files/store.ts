@@ -218,8 +218,11 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       // One row past the cap is read (never matched) to know whether the list goes on: a list that ends at exactly the cap isn't capped.
       let more = false
       while (hits.length < q.limit && scanned < scanMax) {
+        const room = scanMax - scanned
         // Without words every row matches, so the batch is exactly what's still wanted.
-        const size = Math.min(needles.length === 0 ? q.limit - hits.length : FIND_BATCH, scanMax - scanned + 1)
+        const want = needles.length === 0 ? q.limit - hits.length : FIND_BATCH
+        // A batch that reaches the cap takes the one row past it.
+        const size = want < room ? want : room + 1
         const batch: LibraryRow[] = await all<LibraryRow>(db, stmt(
           `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
             AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))

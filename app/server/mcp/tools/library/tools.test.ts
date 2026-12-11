@@ -229,8 +229,8 @@ describe('the copy (failure 2)', () => {
     await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'raw.html', 'text/html', ?, ?, ?, 'saved', ?, 30, NULL)").bind(raw, rawPage.length, await sha(enc.encode(rawPage)), `library/${raw}`, MEMBER).run()
     const rawRefusal = await call('library_get', { file_id: raw }, scope(MEMBER, chat))
     expect(rawRefusal.structuredContent?.error).toBe('type_not_allowed')
-    // It gets its own hint (save it again), not the one for a type that can never come into a chat.
-    expect(rawRefusal.content[0]!.text).toContain('Ask the person to save it again')
+    // It gets its own hint (save it to the Library again), not the one for a type that can never come into a chat.
+    expect(rawRefusal.content[0]!.text).toContain('Ask the person to save it to the Library again')
     expect(rawRefusal.content[0]!.text).not.toContain('type not allowed')
     const big = newFileId()
     await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'big.csv', 'text/csv', 20971521, ?, ?, 'saved', ?, 31, NULL)").bind(big, 'b'.repeat(64), `library/${big}`, MEMBER).run()
@@ -679,7 +679,7 @@ describe('search words (failure 4)', () => {
     // Rows of a type nothing else uses, written straight to D1, so the typed list is exactly these.
     const type = `application/x-scan-${uniq()}`
     const put = (i: number) => db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, ?, ?, 1, ?, ?, 'saved', ?, ?, NULL)")
-      .bind(newFileId(), `edge ${i}.bin`, type, 'd'.repeat(64), `library/edge${i}`, MEMBER, 8_000_000_000_000 + i).run()
+      .bind(newFileId(), `edge ${i}.bin`, type, 'd'.repeat(64), `library/${type}/${i}`, MEMBER, 8_000_000_000_000 + i).run()
     for (let i = 0; i < 3; i++) await put(i)
     const none = { words: ['nomatch'], types: [type], limit: 5, scanMax: 3 }
     // Three rows, scan cap three: every row was read and none matched, so nothing was left unread.
@@ -687,6 +687,16 @@ describe('search words (failure 4)', () => {
     await put(3)
     // A fourth row exists past the cap: the answer says the search stopped short.
     expect(await stores.library.find(none)).toEqual({ rows: [], capped: true })
+  })
+
+  it('reads the row past the cap when the cap falls on a batch boundary', async () => {
+    const type = `application/x-scan-${uniq()}`
+    const insert = db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, ?, ?, 1, ?, ?, 'saved', ?, ?, NULL)")
+    await db.batch(Array.from({ length: 201 }, (_, i) => insert.bind(newFileId(), `edge ${i}.bin`, type, 'd'.repeat(64), `library/${type}/${i}`, MEMBER, 7_000_000_000_000 + i)))
+    const none = (scanMax: number) => stores.library.find({ words: ['nomatch'], types: [type], limit: 5, scanMax })
+    expect((await none(200)).capped).toBe(true)
+    expect((await none(400)).capped).toBe(false)
+    expect((await none(150)).capped).toBe(true)
   })
 
   it('keeps reading past a batch of non-matching files until the limit is met', async () => {

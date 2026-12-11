@@ -121,7 +121,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('refused' in out) {
         // An HTML or SVG row whose bytes no save made safe: the copy refuses it rather than change it under its hash.
         if (out.refused === 'type_not_allowed' && MARKUP_TYPES.includes(row.content_type)) {
-          return refuse('type_not_allowed', `${named} isn't in the safe form a chat copy needs. Ask the person to save it again, then call library_get once more.`)
+          return refuse('type_not_allowed', `${named} isn't in the safe form a chat copy needs. Ask the person to save it to the Library again, then find it with library_search and call library_get on it.`)
         }
         switch (out.refused) {
           case 'chat_gone': return refusal('chat_gone', 'This chat was deleted, so no file can be added to it.')
