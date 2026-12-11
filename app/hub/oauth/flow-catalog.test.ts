@@ -7,7 +7,7 @@
 // setup, or its tokens revoked anywhere else; a sign-in started at a server the catalog marks closed to Inhouse.
 import { describe, expect, it } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf } from '../../test/upstreams/mcp/as'
-import { prepareConnection } from '../connections/gateway'
+import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { firstAdmin, server } from '../connections/testing/kit'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { parseKeyRing } from '../crypto/keyring'
@@ -106,6 +106,10 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     const s = started(await start(w, id))
     expect(codeOf(await complete(w, id, await authorize(fx, s.authorizeUrl)))).toBe('client_fault')
     expect(raw(w, id).client).toEqual(before)
+    // The connection keeps that refusal as itself, so the Tools list gives the same reason the connect dialog did.
+    expect(raw(w, id)).toMatchObject({ token: null, lastError: { code: 'client_fault' } })
+    // And that refusal is no list failure: the tools answer is no tools yet.
+    expect(await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })).toMatchObject({ ok: true, value: { tools: [] } })
   })
 })
 
