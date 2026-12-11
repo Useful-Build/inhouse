@@ -166,12 +166,19 @@ describe('RunStart', () => {
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; absent is off),
   // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
   // same way), a new chat's titleFrom (v9, the same way), the late audit route's auditLate (v10, the same way) and the
-  // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live']
+  // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way), and the tool lists'
+  // toolStamp (the same way: absent, a kept turn reads its lists).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'toolStamp']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
     expect(RunStart.safeParse(copy).success).toBe(false)
+  })
+
+  it('takes a toolStamp only as a sha-256 in lowercase hex', () => {
+    const start = fc.sample(runStartArb, 1)[0]!
+    expect(RunStart.safeParse({ ...start, toolStamp: 'a'.repeat(64) }).success).toBe(true)
+    for (const bad of ['', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64), 7]) expect(RunStart.safeParse({ ...start, toolStamp: bad }).success, String(bad)).toBe(false)
   })
 
   it('takes "" as the deferred-answer resume prompt, and only with resume: true', () => {

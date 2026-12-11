@@ -4,7 +4,7 @@
 // 34's socket (`fetch`, then the hibernation handlers) runs on the socket hub (sockets.ts, 4.10).
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
-import { promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
+import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
@@ -18,7 +18,7 @@ import { createInvocationTables, keepScriptRun, readScriptRun, recordInvocation,
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
-import { PromptCopy } from './prompt-copy.ts'
+import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
@@ -108,7 +108,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         hooks: { retryPlacement: id => this.core.retryPlacement(id), placementExpired: id => this.core.placementExpired(id) },
       }
       this.ports = composePorts(env, parts)
-      this.promptCopy = new PromptCopy({ sql, now, hub: promptHubReads(env) })
+      this.promptCopy = new PromptCopy({ sql, now, hub: promptHubReads(env), lists: hubMemberLists(env) })
       this.hub = new SocketHub({
         sql, now,
         sockets: tag => (tag === undefined ? ctx.getWebSockets() : ctx.getWebSockets(tag)) as HubSocket[],
@@ -121,7 +121,15 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         listsChanged: lists => this.promptCopy.listsChanged(lists),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, db: env.DB,
+        // The turn's prompt and what its tool servers list, both from the copy, side by side.
+        systemPrompt: async (turnId, web, run) => {
+          const [prompt, toolStamp] = await Promise.all([
+            turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
+            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB)),
+          ])
+          return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
+        },
         modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.

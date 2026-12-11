@@ -80,6 +80,12 @@ export const TITLES_VERSION = 9
  */
 export const SPEED_VERSION = 10
 /**
+ * The first version whose `RunStart` may carry `toolStamp`. Above PROTOCOL_VERSION for now: the field has landed on both
+ * sides, nothing sends it, and the bump to it turns it on. The Worker drops it for a runner below it (`startForPeer`);
+ * a runner that gets none reads its kept process's lists as before.
+ */
+export const TOOL_STAMP_VERSION = 11
+/**
  * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
  * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
  * of `server/`; that module re-exports them beside the Worker's own switches.
@@ -141,6 +147,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
   if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
+  if (version < TOOL_STAMP_VERSION) drop('toolStamp')
   return { start: out as T, dropped }
 }
 
@@ -385,6 +392,12 @@ export const RunStartFields = z.strictObject({
    * runner's own switch on too). Absent: no live frames are made. Read per start, like `keepSession`.
    */
   live: z.literal(true).optional(),
+  /**
+   * Optional (`TOOL_STAMP_VERSION`): a hash of what the turn's tool servers list (BrandAgent's copy of the hub's
+   * answers, the brand's operations, the switched-off connections and this Worker's version). A kept process whose last
+   * turn had the same stamp takes the turn without reading its lists again; absent or different, they are read.
+   */
+  toolStamp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 })
 
 /**

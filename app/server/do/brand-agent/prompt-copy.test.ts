@@ -6,7 +6,10 @@
 //     the fallback), or a new chat's two builds (its start ahead, then its first turn) each ask the hub;
 //  3. a change to the tools isn't in the next turn's prompt, or a change to another list reads the hub;
 //  4. a refresh that fails (an error, a throw, a malformed answer) loses the last good answer, or isn't logged;
-//  5. a member's copy outlives their person data delete.
+//  5. a member's copy outlives their person data delete;
+//  6. the tool lists' stamp stays the same when what a turn's servers list changed (a tool removed, renamed or
+//     described anew, a write tool, an account, an operation, a connection switched off, the Worker's version), or
+//     differs for the same lists; or is given with no lists read for the member, or for a system run.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -16,7 +19,8 @@ import { runs } from '../../../shared/testing/prop-runs.ts'
 import { promptHubReads, turnPromptDeps, turnSystemPrompt, type TurnPrompt } from '../../prompt/connected.ts'
 import { resetPermissions } from '../../permissions/test-support.ts'
 import type { BrandAgent } from './index.ts'
-import { PromptCopy } from './prompt-copy.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { hubMemberLists, PromptCopy } from './prompt-copy.ts'
 
 type Hub = { accounts: HubResult<AccountSummary[]> | 'throws' | 'never'; writes: boolean | 'throws'; calls: number }
 
@@ -188,6 +192,92 @@ describe("a person's data delete", () => {
       const answer = await instance.personData({ personId: 'm_gone', mode: 'delete' })
       expect(answer).toMatchObject({ counts: { prompt_copy: 1 } })
       expect(state.storage.sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id)).toEqual(['m_kept'])
+    })
+  })
+})
+
+describe("the tool lists' stamp", () => {
+  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string }
+  const OWNER = 'm_owner'
+
+  /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
+  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }) => Promise<void>, first: Lists) {
+    const current = { lists: first }
+    const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0 }
+    const listsEnv = {
+      DB: env.DB,
+      HUB_CONNECT: fakeHub(hub),
+      HUB: { listTools: async () => ({ ok: true, value: current.lists.tools }), callTool: async () => { throw new Error('the stamp called a tool') } },
+    }
+    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
+    await runInDurableObject(agent, async (_: BrandAgent, state) => {
+      const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(listsEnv), lists: hubMemberLists(listsEnv) })
+      const stamp = async (l: Lists, owner = OWNER) => {
+        current.lists = l
+        Object.assign(hub, { accounts: { ok: true, value: l.accounts }, writes: l.writes })
+        await copy.refresh('socket', owner)
+        return copy.toolStamp({ ownerId: owner, connectionsOff: l.off }, l.version, async () => l.operations)
+      }
+      await body(stamp, copy, current)
+    })
+  }
+
+  const listsArb: fc.Arbitrary<Lists> = fc.record({
+    tools: fc.uniqueArray(fc.record({ name: fc.constantFrom('desk_search', 'desk_reply', 'shop_orders'), description: fc.constantFrom('Finds.', 'Sends.') }), { selector: t => t.name, maxLength: 3 }),
+    writes: fc.boolean(),
+    accounts: fc.subarray([SHOPIFY, account('mcp:teamslack')]),
+    operations: fc.subarray(['brief.write', 'report.read']),
+    off: fc.shuffledSubarray(['mcp:desk', 'shopify:store']),
+    version: fc.constantFrom('v1', 'v2'),
+  })
+  /** What a turn's servers list, as the stamp should see it: the switched-off connections in any order are one set. */
+  const same = (a: Lists, b: Lists) => JSON.stringify({ ...a, off: [...a.off].sort() }) === JSON.stringify({ ...b, off: [...b.off].sort() })
+
+  test.prop([listsArb, listsArb], { numRuns: runs('default') })('two turns get the same stamp exactly when their servers list the same', async (a, b) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async stamp => {
+      const first = await stamp(a)
+      const second = await stamp(b)
+      expect(first).toMatch(/^[0-9a-f]{64}$/)
+      expect(second).toMatch(/^[0-9a-f]{64}$/)
+      expect(first === second).toBe(same(a, b))
+    }, a)
+  })
+
+  const BASE: Lists = { tools: [{ name: 'desk_search', description: 'Finds.' }, { name: 'desk_reply', description: 'Sends.' }], writes: true, accounts: [SHOPIFY], operations: [], off: [], version: 'v1' }
+
+  it('a removed tool changes it', async () => {
+    await inStamps(async stamp => {
+      const before = await stamp(BASE)
+      expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1) })).not.toBe(before)
+    }, BASE)
+  })
+
+  it("a change to the tools is in the next turn's stamp: the turn stamps after the change's refresh", async () => {
+    await inStamps(async (stamp, copy, current) => {
+      const before = await stamp(BASE)
+      current.lists = { ...BASE, tools: [] }
+      // Not awaited: the turn comes right after the notice.
+      copy.listsChanged(['tools'])
+      const after = await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)
+      expect(after).toMatch(/^[0-9a-f]{64}$/)
+      expect(after).not.toBe(before)
+    }, BASE)
+  })
+
+  it("none for a system run, or for a member whose lists the copy hasn't read", async () => {
+    await inStamps(async (stamp, copy) => {
+      expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()
+      await stamp(BASE)
+      expect(await copy.toolStamp({ ownerId: 'm_unread' }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
+  it('none from a copy with no lists to read: every kept turn reads its lists, as before', async () => {
+    const hub: Hub = { accounts: { ok: true, value: [SHOPIFY] }, writes: true, calls: 0 }
+    await inCopy(hub, async copy => {
+      await copy.refresh('socket', OWNER)
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
     })
   })
 })

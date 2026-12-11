@@ -10,10 +10,20 @@
 // - After a change a turn waits for that change's refresh, so a tool just connected or removed is in its prompt, for at
 //   most `CHANGE_WAIT_MS`, under the prompt's deadline: a slow hub then gives the last good answer, never the fallback.
 // The copy is never the authority: the hub decides every call and the `actions` server lists from the hub.
-import type { AccountSummary, CallerScope } from '../../../hub/index/contract.ts'
+//
+// The same refresh keeps, per member, a hash of the tool lists the hub answers for them (its read list and its write
+// tools), so a turn's start can say what its tool servers list (`toolStamp`) and a kept process with the same stamp
+// skips reading them again (runner/src/server/kept-tools.ts).
+import type { AccountSummary, CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
-import { plainAnswer } from '../../../shared/rpc-answer.ts'
+import { plainAnswer, settledAnswer } from '../../../shared/rpc-answer.ts'
+import { canonicalJson } from '../../../shared/protocol/index.ts'
 import { safeError } from '../../safe-error.ts'
+import { sha256Hex } from '../../egress/http.ts'
+import type { ReadGatewayLike } from '../../egress/hub.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { withTestShop } from '@test-shop'
+import { readHubWriteTools } from './write-tools.ts'
 
 /** `kind` is this module's own word for the row (`Kind`), so the table names none: a kind added later needs no new table. */
 export const PROMPT_COPY_TABLE = `CREATE TABLE IF NOT EXISTS prompt_copy (kind TEXT NOT NULL, member_id TEXT NOT NULL, value_json TEXT NOT NULL,
@@ -24,8 +34,32 @@ export const REFRESH_READ_TIMEOUT_MS = 10_000
 /** The longest a turn waits for a change's refresh: under the prompt's deadline, so the copy still answers in time. */
 export const CHANGE_WAIT_MS = PROMPT_READ_DEADLINE_MS - 500
 
-type Kind = 'accounts' | 'writes'
-type Values = { accounts: AccountSummary[]; writes: boolean }
+type Kind = 'accounts' | 'writes' | 'lists'
+type Values = { accounts: AccountSummary[]; writes: boolean; lists: string }
+type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
+
+/** A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable. */
+export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean; lists: string } | null>
+
+/**
+ * The hub's two lists for a member, read side by side: its read tools (`ReadGateway.listTools`, as the server, which
+ * sees every tool a run sees and the server's own, so a change to a run's list changes this one) and its write tools
+ * (the `actions` server's source, write-tools.ts). Undefined without both bindings.
+ */
+export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT?: unknown; INHOUSE_TEST_BUILD?: string }): MemberListsRead | undefined {
+  if (env.HUB === undefined || env.HUB_CONNECT === undefined) return undefined
+  const hub = withTestShop(env.HUB as ReadGatewayLike, env.DB, env)
+  const connect = env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'>
+  return async acting => {
+    const requestId = `prompt-copy-${crypto.randomUUID()}`
+    const [tools, writes] = await Promise.all([
+      settledAnswer(hub.listTools({ kind: 'server', job: 'prompt.copy', requestId, ...(acting === null ? {} : { actingMemberId: acting }) })),
+      readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId, log: entry => console.warn(entry) }),
+    ])
+    if (!tools.ok || writes === null) return null
+    return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
+  }
+}
 /** Why a refresh ran, for its log line. */
 export type RefreshWhy = 'run_start' | 'socket' | 'changed'
 /** The accounts row is the brand's: no member. A run with no acting member is keyed `''` (a member id is never empty). */
@@ -35,6 +69,7 @@ export class PromptCopy {
   readonly #sql: SqlStorage
   readonly #now: () => number
   readonly #hub: PromptHubReads
+  readonly #lists: MemberListsRead | undefined
   #running: Promise<void> | null = null
   #queued: Promise<void> | null = null
   /** Members whose answer the next refresh reads: those a turn read since the last one, and a socket's person. */
@@ -42,10 +77,12 @@ export class PromptCopy {
   /** The refresh the last change asked for, until it settles: a turn reads after it. */
   #changed: Promise<void> | null = null
 
-  constructor(d: { sql: SqlStorage; now: () => number; hub: PromptHubReads }) {
+  /** `lists`: the members' tool lists; without it the copy keeps no stamp, and every start reads its lists. */
+  constructor(d: { sql: SqlStorage; now: () => number; hub: PromptHubReads; lists?: MemberListsRead }) {
     this.#sql = d.sql
     this.#now = d.now
     this.#hub = d.hub
+    this.#lists = d.lists
     d.sql.exec(PROMPT_COPY_TABLE)
   }
 
@@ -104,13 +141,34 @@ export class PromptCopy {
     void changed.then(() => { if (this.#changed === changed) this.#changed = null })
   }
 
-  /** The last change's refresh, waited for at most `CHANGE_WAIT_MS`. */
-  async #afterChange(): Promise<void> {
+  /**
+   * What a person's turn's tool servers list, hashed (`RunStart.toolStamp`): the copy's accounts and the member's lists,
+   * the brand's operations, the turn's switched-off connections and this Worker's version (its own servers' words). Every
+   * change to any of them changes it. Undefined, so the runner reads the lists as before: a run that isn't a person's (a
+   * routine's acting member isn't its owner), a copy without them yet, a change whose refresh hasn't answered, or a read
+   * that failed (logged).
+   */
+  async toolStamp(run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, operations: () => Promise<readonly string[]>): Promise<string | undefined> {
+    try {
+      if (run.ownerId === SYSTEM_MEMBER_ID || !(await this.#afterChange())) return undefined
+      const accounts = this.#get('accounts', BRAND)
+      const lists = this.#get('lists', run.ownerId)
+      if (accounts === undefined || lists === undefined) return undefined
+      return await sha256Hex(canonicalJson({ version, accounts, lists, operations: await operations(), off: [...(run.connectionsOff ?? [])].sort() }))
+    } catch (err) {
+      console.error({ event: 'tool_stamp_failed', error: safeError(err) })
+      return undefined
+    }
+  }
+
+  /** The last change's refresh, waited for at most `CHANGE_WAIT_MS`: true once it answered (or there was none). */
+  async #afterChange(): Promise<boolean> {
     const changed = this.#changed
-    if (changed === null) return
+    if (changed === null) return true
     let timer: ReturnType<typeof setTimeout> | undefined
-    await Promise.race([changed, new Promise<void>(resolve => { timer = setTimeout(resolve, CHANGE_WAIT_MS) })])
+    const settled = await Promise.race([changed.then(() => true), new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), CHANGE_WAIT_MS) })])
     clearTimeout(timer)
+    return settled
   }
 
   async #refreshNow(why: RefreshWhy): Promise<void> {
@@ -120,23 +178,29 @@ export class PromptCopy {
     this.#members.clear()
     const gateway = this.#hub.gateway
     await Promise.all([
-      gateway === null ? null : this.#refreshOne('accounts', BRAND, why, async () => {
+      gateway === null ? null : this.#refreshOne('accounts', why, async () => {
         const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
-        return r.ok ? { value: r.value } : { code: r.error.code }
+        return r.ok ? { rows: [['accounts', BRAND, r.value]] } : { code: r.error.code }
       }),
-      ...[...members].map(m => this.#refreshOne('writes', m, why, async () => {
-        const w = await this.#hub.writes(m === BRAND ? null : m)
-        return w === null ? { code: 'unreadable' } : { value: w }
+      // One read of a member's write tools gives the prompt's word and, with their read tools, the lists' hash.
+      ...[...members].map(m => this.#refreshOne('writes', why, async () => {
+        const acting = m === BRAND ? null : m
+        if (this.#lists === undefined) {
+          const w = await this.#hub.writes(acting)
+          return w === null ? { code: 'unreadable' } : { rows: [['writes', m, w]] }
+        }
+        const r = await this.#lists(acting)
+        return r === null ? { code: 'unreadable' } : { rows: [['writes', m, r.writes], ['lists', m, r.lists]] }
       })),
     ])
   }
 
-  async #refreshOne<K extends Kind>(kind: K, member: string, why: RefreshWhy, read: () => Promise<{ value: Values[K] } | { code: string }>): Promise<void> {
+  async #refreshOne(kind: Kind, why: RefreshWhy, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const timeout = new Promise<{ code: string }>(resolve => { timer = setTimeout(() => resolve({ code: 'timeout' }), REFRESH_READ_TIMEOUT_MS) })
       const r = await Promise.race([read(), timeout])
-      if ('value' in r) this.#put(kind, member, r.value)
+      if ('rows' in r) for (const [k, member, value] of r.rows) this.#put(k, member, value)
       else console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
     } catch (err) {
       console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'threw', error: safeError(err) })
