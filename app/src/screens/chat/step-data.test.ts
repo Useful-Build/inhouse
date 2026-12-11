@@ -7,7 +7,7 @@ import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '..
 import { ICON_NAMES } from '../../ui/icon-manifest'
 import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -20,7 +20,7 @@ const checkDepthOrder = (rows: readonly TraceRow[]) => {
   }
 }
 
-describe('stepRows', () => {
+describe('isWrite', () => {
   test.each([
     ['Klaviyo · sent campaigns, last 30 days', true],
     ['Gmail · sent mail', true],
@@ -32,8 +32,8 @@ describe('stepRows', () => {
     ['Library · saved notes', false],
     ['Library · sent the weekly report, this morning', false],
     ['Shopify · updated orders, this week', true],
-  ])('%s reads: %s', (label, read) => {
-    expect(stepRows(data, trace(label))[0].read).toBe(read)
+  ])('%s is a read: %s', (label, read) => {
+    expect(isWrite(splitStep(label).text)).toBe(!read)
   })
 })
 
@@ -203,7 +203,6 @@ describe('a script step and the tools connected by address', () => {
     expect(row).toMatchObject({ tool: 'mcp:kestreldesk', logo: null, icon: KIND_ICON.tool, title: 'Kestrel Desk · open tickets' })
     expect(mapLiveStepsToTraceRows(withAddress, [{ label: 'Kestrel Desk · open tickets', tool: 'Kestrel Desk' }], { outcome: 'done' })[0])
       .toMatchObject({ tool: 'mcp:kestreldesk', logo: null, icon: 'check' })
-    expect(stepRows(withAddress, trace('Kestrel Desk · open tickets'))[0]).toMatchObject({ tool: 'mcp:kestreldesk', read: true })
   })
   test("a step's logo is resolved as the Tools page's: a built-in tool's key, a connection's earned vendor logo, else none", () => {
     expect(toolLogo(withAddress, 'shopify')).toBe('shopify')

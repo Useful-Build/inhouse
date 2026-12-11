@@ -169,6 +169,13 @@ describe('questions (routes 140 and 141)', () => {
     expect(await agent.answerQuestion(Q, 'Large')).toMatchObject({ state: 'answered', answer: 'Large' })
     expect(calls.map(c => [c.method, c.path, body(c)])).toEqual([['GET', '/api/questions', undefined], ['POST', `/api/questions/${Q}/answer`, { choice: 'Large' }]])
   })
+  test("an answer in the person's own words goes as `text`", async () => {
+    const { agent, calls } = client({
+      [`POST /api/questions/${Q}/answer`]: r => ({ body: question({ state: 'answered', answer: body(r).text, answeredBy: MEMBER, answeredAt: iso(3000) }) }),
+    })
+    expect(await agent.answerQuestion(Q, { text: 'A medium one' })).toMatchObject({ state: 'answered', answer: 'A medium one' })
+    expect(calls.map(c => body(c))).toEqual([{ text: 'A medium one' }])
+  })
   test('one settled question by its id (route 140 `settled`): the question, or null when the route lists none', async () => {
     const answered = question({ state: 'answered', answer: 'Blue', answeredBy: MEMBER, answeredAt: iso(3000) })
     const other = 'q_DDDDDDDDDDDDDDDDDDDDDD'

@@ -10,9 +10,11 @@ Every screen must be effortless to use without instructions (one clear primary a
 
 Pure gallery monochrome for ~95% of chrome (Obsidian and Slate Ink: `#fafafa` / `#111113` canvas, `#ffffff` / `#19191c` cards, `#151517` / `#ededef` ink) paired with quiet deep Sapphire as the sole brand accent (`#1f44a8` light, `#7b9ef0` dark), harmonized amber warning, terracotta destructive, and `--app-success` green.
 
-Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Rounded; surfaces separate via hairlines and calm elevation. Today and blank New chat use `SkyspaceBackground`. Never add decorative gradients, neon glow, glassmorphism, emoji icons, or decorative status dots on badges.
+Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Rounded, plus a few glyphs we draw ourselves where Material's shape doesn't sit right (`DRAWN_ICONS` in `app/src/components/ui/icon.tsx`: today `search`, a rounder lens with a short handle). A drawn glyph uses the font's own stroke for its size and weight and is checked with the rest by `scripts/check-icons.mjs`; never draw a one-off icon in a screen. Surfaces separate via hairlines and calm elevation. Today and blank New task use `SkyspaceBackground`. Never add decorative gradients, neon glow, glassmorphism, emoji icons, or decorative status dots on badges.
 
 One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) means "this many waiting" everywhere: the Approvals row and the notifications bell. It shows nothing at zero, and the bell caps it at "9+".
+
+The sidebar: the header holds the mark with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
 
 ## 3. Ownership: ui-base vs Inhouse
 
@@ -39,6 +41,7 @@ Dark is decided per token, never inverted. Every `:root` override in `src/index.
 - Short, plain, declarative sentences. Use contractions (`it's`, `don't`, `you're`).
 - Sentence case for all headings, buttons, labels, nav items, and dialog titles.
 - Buttons are verb plus object ("Save changes", "Approve draft", never "Submit", "Click Here", or "Get Started").
+- Inhouse is an agent, not a chatbot: on screen it's a "task", never a "chat" (New task, Recent tasks). Code identifiers, routes and tables keep their chat names.
 - No em or en dashes, no exclamation marks, no emoji, no Oxford comma in UI copy ("X, Y and Z"), and no AI hype words (`seamless`, `supercharge`, `unleash`, `effortless`, `elevate`).
 - Never add helper text or subtitles that restate the heading; only add helper text when it prevents a real user mistake.
 

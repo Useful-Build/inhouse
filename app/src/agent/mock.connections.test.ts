@@ -122,11 +122,11 @@ describe('which scenarios have them', () => {
       expect(a.read().tools.connectionsUnreadable, scenario).toBe(scenario === 'Tool disconnected' ? true : undefined)
     }
   })
-  it('the bell\'s "a connected tool changed" notice opens Larkdesk\'s page, and is absent where the tool is', () => {
+  it('the bell\'s "Larkdesk has a tool waiting for a check" notice opens Larkdesk\'s page, and is absent where the tool is', () => {
     const notice = (scenario: 'Normal' | 'Tool disconnected') => {
       const a = new MockAgent()
       a.setDemo({ scenario })
-      return a.listNotifications().find(n => n.text.startsWith('A connected tool changed'))
+      return a.listNotifications().find(n => n.text.startsWith('Larkdesk has a tool waiting for a check'))
     }
     expect(notice('Normal')).toMatchObject({ who: 'Inhouse', unread: false, link: { to: 'tool', key: LARK } })
     expect(notice('Tool disconnected')).toBeUndefined()

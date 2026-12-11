@@ -46,7 +46,7 @@ describe('the mock: brand skills', () => {
   })
 
   it('deletes a skill made in a chat this session', async () => {
-    const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true }
+    const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a task', used: 'New today', mine: true }
     const a = fresh({ skillsExtra: [made] })
     expect(a.getSnapshot().skillsExtra.map(s => s.n)).toEqual([made.n])
     await a.deleteSkill(made.n)
@@ -72,7 +72,7 @@ describe('the mock: brand skills', () => {
   })
 
   it('shares a skill made in a chat (private until then), and refuses one of Inhouse\'s built-in ones', async () => {
-    const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true, canChange: true, visibility: 'private' }
+    const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a task', used: 'New today', mine: true, canChange: true, visibility: 'private' }
     const a = fresh({ skillsExtra: [made] })
     await a.setSkillSharing(made.n, 'team')
     expect(a.getSnapshot().skillsExtra[0]!.visibility).toBe('team')
@@ -96,7 +96,7 @@ describe('the mock: brand skills', () => {
   // The demo refuses past the caps in the product's own words (shared/protocol/skill-caps.ts).
   /** The brand's own skills as the Skills page would list them: the chat-made ones and the sample's. */
   const all = (a: InstanceType<typeof MockAgent>) => [...a.getSnapshot().skillsExtra, ...a.read().skills]
-  const extra = (n: string, visibility: 'team' | 'private', maker = 'Pat Example') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a chat`, used: 'New today', mine: true, canChange: true, visibility })
+  const extra = (n: string, visibility: 'team' | 'private', maker = 'Pat Example') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a task`, used: 'New today', mine: true, canChange: true, visibility })
   it('refuses a 26th team skill, in the words the product gives, and shares it once there is room', async () => {
     // The sample's one shared skill plus 24 more make the team's 25.
     const a = fresh({ skillsExtra: [extra('Waiting', 'private'), ...Array.from({ length: BRAND_TEAM_SKILLS_MAX - 1 }, (_, i) => extra(`Shared ${i}`, 'team'))] })

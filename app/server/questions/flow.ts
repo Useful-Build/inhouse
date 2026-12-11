@@ -4,11 +4,13 @@
 //  - one resume per question: the resume's key is the question's id, and only the first answer writes `answered`;
 //  - no lost resume: an answer whose resume didn't land (the object unreachable, or the brand paused and the wait given
 //    up before the object's own retry) stays `answered` with no `delivered_at_ms`; answering again with the same
-//    choice, or the question's expiry task, resumes it or finds the wait gone and closes it;
+//    answer, or the question's expiry task, resumes it or finds the wait gone and closes it;
 //  - an answer after the wait was given up (the chat reset, deleted or its owner removed, a job cancelled or out of
 //    time) resumes nothing: the question is `closed` and the person is told;
 //  - a question whose wait is gone is withdrawn (`closed`) wherever it is next read: the list, an answer, its expiry.
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
+import { storedAnswer } from '../../shared/question-answers.ts'
+import type { QuestionAnswer } from '../../shared/question-answers.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import type { QuestionAt, QuestionStore } from './store.ts'
 import { askedOfViewer, optionsOf } from './types.ts'
@@ -51,19 +53,23 @@ export async function deliver(store: QuestionStore, agent: QuestionAgent, row: Q
 
 export type AnswerOutcome =
   | { ok: QuestionRow }
-  /** `invalid`: the choice isn't one of the options. `closed`: expired or withdrawn. `conflict`: someone answered first. */
+  /**
+   * `invalid`: the choice isn't one of the options, or own words on a connect card. `closed`: expired or withdrawn.
+   * `conflict`: someone answered first.
+   */
   | { refused: 'not_found' | 'invalid' | 'closed' | 'conflict'; current?: QuestionRow }
   /** The answer is kept but the waiting turn couldn't be reached; the same answer again resumes it. */
   | { unavailable: QuestionRow }
 
-/** A person answers a question asked of them. Idempotent for the same person and choice. */
+/** A person answers a question asked of them. Idempotent for the same person and answer. */
 export async function answerQuestion(
   store: QuestionStore, agent: QuestionAgent,
-  p: { id: string; choice: string; viewer: QuestionViewer; at: QuestionAt },
+  p: { id: string; answer: QuestionAnswer; viewer: QuestionViewer; at: QuestionAt },
 ): Promise<AnswerOutcome> {
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
-  if (!optionsOf(row).includes(p.choice)) return { refused: 'invalid', current: row }
+  const choice = storedAnswer({ options: optionsOf(row), connect: row.connect_json !== null }, p.answer)
+  if (choice === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {
     if (p.at.nowMs >= row.expires_at_ms) return { refused: 'closed', current: row }
     // A chat in the trash: not answered (no line, nothing resumed), and left open so a restore brings it back.
@@ -74,12 +80,12 @@ export async function answerQuestion(
       await store.withdraw(row.id, p.at.nowMs)
       return { refused: 'closed', current: (await store.get(row.id))! }
     }
-    await store.answer(row.id, p.choice, p.at)
+    await store.answer(row.id, choice, p.at)
     row = (await store.get(row.id))!
   }
   // Answered (by this call, or before it), expired or closed.
   if (row.answer === null || row.state === 'expired') return { refused: 'closed', current: row }
-  if (row.answered_by !== p.viewer.memberId || row.answer !== p.choice) return { refused: 'conflict', current: row }
+  if (row.answered_by !== p.viewer.memberId || row.answer !== choice) return { refused: 'conflict', current: row }
   if (row.state === 'closed') return { refused: 'closed', current: row }
   if (row.delivered_at_ms === null) {
     let out: 'delivered' | 'later' | 'closed'

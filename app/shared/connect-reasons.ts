@@ -31,7 +31,7 @@ export const CONNECT_REASON_TEXT = {
   no_client: "The tool's login server doesn't accept Inhouse yet. An admin can register an app for it.",
   client_not_accepted: "The tool's login server turned Inhouse's sign-in away before you could log in. It may only take apps it has approved.",
   not_approved: "This tool isn't available in Inhouse yet.",
-  signin_refused: "The tool's login server refused the sign-in. Try signing in again.",
+  signin_refused: "The tool's login server refused the sign-in.",
   connections_cap: "This brand already has as many connected tools as it can. Remove one you don't use, then try again.",
   slug_taken: 'Another connected tool already uses that name. Pick another name.',
   slug_reserved: 'Inhouse already uses that name for one of its own tools. Pick another name.',

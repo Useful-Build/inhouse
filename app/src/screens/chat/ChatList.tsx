@@ -68,14 +68,14 @@ export function ChatList() {
     // full width (else it shrinks to its content). In Select mode the last row scrolls clear of the bar.
     <Page className="w-full pt-2">
       <div ref={content}>
-        <PageHeader title="All chats" className="mb-3.5" />
+        <PageHeader title="All tasks" className="mb-3.5" />
         <div className="flex items-center gap-2.5">
-          <SearchBox value={q} onChange={search} placeholder="Search chats" label="Search chats" />
+          <SearchBox value={q} onChange={search} placeholder="Search tasks" label="Search tasks" />
           <Button variant="outline" size="lg" aria-pressed={selecting} disabled={!selecting && found.length === 0} onClick={() => (selecting ? endSelect() : setSelecting(true))} className="flex-none">
             {selecting ? 'Done' : 'Select'}
           </Button>
           <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
-            <Icon name="add" size={18} />New chat
+            <Icon name="add" size={18} />New task
           </Button>
         </div>
         {groups.map(([day, rows]) => (
@@ -95,16 +95,16 @@ export function ChatList() {
           <div tabIndex={-1} data-chat-fallback className="flex flex-col items-center outline-none">
             {needle ? (
               <>
-                <EmptyState variant="inline" className="mb-3">No chats match "{q.trim()}".</EmptyState>
+                <EmptyState variant="inline" className="mb-3">No tasks match "{q.trim()}".</EmptyState>
                 {/* The button goes with the empty state: focus goes back to the search box. */}
                 <Button variant="outline" onClick={() => { search(''); content.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus() }}>Clear search</Button>
               </>
             ) : chatsGate.state !== 'ready' ? (
-              <div className="w-full"><ListGate {...chatsGate} what="your chats" /></div>
+              <div className="w-full"><ListGate {...chatsGate} what="your tasks" /></div>
             ) : (
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />
-                <span className="text-md font-medium text-foreground">No chats yet</span>
+                <span className="text-md font-medium text-foreground">No tasks yet</span>
                 <span className="mt-1 flex flex-wrap justify-center gap-2">
                   {todaySamples(ctx, nowOf(), display()).questions.map(t => <SuggestionChip key={t.text} question={t.text} onAsk={x => { void ask(x) }} />)}
                 </span>
@@ -117,7 +117,7 @@ export function ChatList() {
       </div>
 
       {selecting && (
-        <SelectionBar label="Selected chats" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select chats'} over={content}>
+        <SelectionBar label="Selected tasks" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select tasks'} over={content}>
           {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(found.map(c => [c.id, true as const])))}>Select all</Button>}
           <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={remove}>
             <Icon name="delete" size={17} />Delete

@@ -74,7 +74,7 @@ test('Pause, then Undo in the toast, puts Inhouse agent back to running', async 
   await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toBeVisible()
 
-  const toast = page.getByRole('status').filter({ hasText: 'Inhouse agent is paused. Chats, routines and jobs are stopped.' })
+  const toast = page.getByRole('status').filter({ hasText: 'Inhouse agent is paused. Tasks, routines and jobs are stopped.' })
   await expect(toast).toBeVisible()
   await toast.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toHaveCount(0)
@@ -160,7 +160,7 @@ test('Chats: New chat right after asking leaves the new chat empty, and the old 
   await start(page, fx, 'Normal', '#/today', true)
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Why did refunds jump this week?')
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
 
   await page.clock.runFor(3000)
   await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()

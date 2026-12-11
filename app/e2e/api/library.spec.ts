@@ -355,10 +355,10 @@ test.describe('what a chat makes is the team\'s', () => {
     const id = output!.fileId
 
     const own = (await page(request, dana)).items.find(f => f.id === id) ?? (await pagesOf(request, dana)).find(f => f.id === id)
-    expect(own).toMatchObject({ place: 'chats', from: `Chat: E2E output chat ${run}`, by: 'Inhouse agent', madeByAgent: true, link: { to: 'chat', id: chat } })
+    expect(own).toMatchObject({ place: 'chats', from: `Task: E2E output chat ${run}`, by: 'Inhouse agent', madeByAgent: true, link: { to: 'chat', id: chat } })
     for (const who of [leo, admin]) {
       const theirs = (await pagesOf(request, who)).find(f => f.id === id)
-      expect(theirs, 'listed to everyone').toMatchObject({ place: 'chats', from: 'From a chat by Dana Kim', madeByAgent: true })
+      expect(theirs, 'listed to everyone').toMatchObject({ place: 'chats', from: 'From a task by Dana Kim', madeByAgent: true })
       expect(theirs?.link, 'no link, no title for anyone but the owner').toBeUndefined()
       expect(JSON.stringify(theirs)).not.toContain('E2E output chat')
     }

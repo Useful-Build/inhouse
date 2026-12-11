@@ -34,6 +34,8 @@ const sync = (value: unknown[], nowMs = T, extra: Partial<Parameters<typeof sync
 const toolRows = async (id: string) => (await db.prepare('SELECT * FROM tool_connection_tools WHERE account_id = ? ORDER BY name').bind(id).all<ToolRow>()).results
 const lines = async (since: number, id: string) =>
   (await linesSince(db, since)).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json) as Record<string, unknown>)
+const updatedLines = async (since: number, id: string) =>
+  (await linesSince(db, since)).filter(l => l.target_id === id && l.action === 'connection.tools_updated').map(l => JSON.parse(l.args_json) as Record<string, unknown>)
 const notices = async () => (await db.prepare("SELECT id, audience, template, fields_json, link_json FROM notices WHERE id LIKE 'tool-changed-%'").all<Record<string, string>>()).results
 
 beforeEach(async () => {
@@ -229,24 +231,29 @@ describe('one line and one notice per change, once (failure 1)', () => {
     await sync([at(4, [a({ hidden: 'gone' })], 'needs_review')], T + 4)
     await sync([at(5, [a()])], T + 5)
     await sync([at(6, [a({ hidden: 'gone' })], 'needs_review')], T + 6)
-    // Back at the first hash and in use is an update of its own: a line, no notice.
-    expect((await lines(since, id)).map(l => l.change)).toEqual(['changed', 'updated', 'changed', 'gone', 'gone'])
+    // Back at the first hash and in use is an update of its own: its own line, no notice.
+    expect((await lines(since, id)).map(l => l.change)).toEqual(['changed', 'changed', 'gone', 'gone'])
+    expect(await updatedLines(since, id)).toEqual([{ accountId: id, count: 1 }])
     expect((await notices()).length).toBe(4)
   })
 
-  it('a tool the server updated keeps its mode: one `updated` line per new hash, once, and no notice', async () => {
+  it('tools the server updated keep their mode: one line for the connection saying how many, written once, and no notice', async () => {
     const s = slug()
     const id = `mcp:${s}`
     const before = (await notices()).length
-    await sync([conn(s, [tool(s, 'a', { mode: 'read' }), tool(s, 'w', { mode: 'write' })])], T)
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' }), tool(s, 'w', { mode: 'write' }), tool(s, 'x', { mode: 'read' })])], T)
     const since = await lastLineId(db)
-    const updated = conn(s, [tool(s, 'a', { mode: 'read', defHash: H2 }), tool(s, 'w', { mode: 'write', defHash: H2 })], { list: { fetchedAtMs: T + 1, ttlMs: 60_000, complete: true } })
+    const updated = conn(s, [tool(s, 'a', { mode: 'read', defHash: H2 }), tool(s, 'w', { mode: 'write', defHash: H2 }), tool(s, 'x', { mode: 'read' })], { list: { fetchedAtMs: T + 1, ttlMs: 60_000, complete: true } })
     await sync([updated], T + 1)
     // The same list read again (a second sync) says nothing more.
     await sync([updated], T + 2)
-    expect((await lines(since, id)).map(l => [l.tool, l.change])).toEqual([[`${s}_a`, 'updated'], [`${s}_w`, 'updated']])
+    expect(await updatedLines(since, id)).toEqual([{ accountId: id, count: 2 }])
+    expect(await lines(since, id)).toEqual([])
     expect((await notices()).length).toBe(before)
-    expect((await toolRows(id)).map(r => [r.name, r.mode, r.hidden, r.def_hash])).toEqual([['a', 'read', null, H2], ['w', 'write', null, H2]])
+    expect((await toolRows(id)).map(r => [r.name, r.mode, r.hidden, r.def_hash])).toEqual([['a', 'read', null, H2], ['w', 'write', null, H2], ['x', 'read', null, H1]])
+    // A later sync that updates one more tool writes its own line.
+    await sync([conn(s, [tool(s, 'a', { mode: 'read', defHash: H2 }), tool(s, 'w', { mode: 'write', defHash: H2 }), tool(s, 'x', { mode: 'read', defHash: H2 })], { list: { fetchedAtMs: T + 3, ttlMs: 60_000, complete: true } })], T + 3)
+    expect(await updatedLines(since, id)).toEqual([{ accountId: id, count: 2 }, { accountId: id, count: 1 }])
   })
 })
 

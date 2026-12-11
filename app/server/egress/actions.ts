@@ -541,7 +541,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
     // A connected tool's write resolves from the hub's list this call read.
     facts: outboxFacts({
-      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc, d.log),
+      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
       ...(connected ? { connections: async () => connected.connections } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
@@ -683,14 +683,15 @@ export async function approverName(db: D1Database, row: Pick<OutboxActionRow, 'a
 }
 
 /** Stage 1 M3 (card details): the outbox's reader of the store's facts, through BrandAgent (the egress holds no hub binding). */
-export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>, log: (e: Record<string, unknown>) => void): CardFactsReader => async req => {
+export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>): CardFactsReader => async req => {
   let facts: Awaited<ReturnType<BrandAgentRpc['cardFacts']>>
   try {
     facts = await rpc.cardFacts(req)
   } catch (err) {
     // The hop to BrandAgent itself failed (an object reset on deploy, an overload). The card is made with its ids
-    // only; the write is never refused for want of its facts. A closed reason only: no name, no id.
-    log({ event: 'card_facts_unread', why: 'rpc', error: safeError(err) })
+    // only; the write is never refused for want of its facts. A closed reason only: no name, no id. At error level, so
+    // a hop that keeps failing (a bug, not a reset) shows up rather than every card quietly losing its details.
+    console.error({ event: 'card_facts_unread', why: 'rpc', error: safeError(err) })
     return null
   }
   return facts === null ? null : factsView(facts)
@@ -700,7 +701,7 @@ export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>, log: (e: 
 export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
   return {
     hubAccounts: () => d.rpc.hubAccounts(),
-    cardFacts: cardFactsReader(d.rpc, d.log),
+    cardFacts: cardFactsReader(d.rpc),
     async admit(scope, input) {
       const a = await d.rpc.admitAction(scope.turnId, APPROVAL_REQUEST_TOOL, await auditInputSha256(input))
       if ('refused' in a) {

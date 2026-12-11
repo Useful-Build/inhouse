@@ -1,6 +1,7 @@
-// G. A question card from the real model: the agent asks Red or Blue, Approvals lists the same
-// question, answering Blue in the chat lets it carry on, and the answer survives a reload. Whatever
-// happens, the finally answers a question still waiting, so none is left on Approvals.
+// G. A question from the real model: the agent asks Red or Blue and the composer becomes the question
+// (its options as numbered rows, the field its "Something else…"), Approvals lists the same question,
+// answering in the person's own words in the chat lets it carry on, and the answer survives a reload.
+// Whatever happens, the finally answers a question still waiting, so none is left on Approvals.
 // qa-interval: 500
 let pg = null, chatHash = "";
 
@@ -10,7 +11,10 @@ try {
   const box = pg.getByRole("textbox", { name: "Message Inhouse" });
   const stop = pg.getByRole("button", { name: "Stop" });
   const log = pg.getByRole("log", { name: "Conversation" });
-  const blue = log.getByRole("button", { name: "Blue", exact: true });
+  const asking = pg.locator("[data-composer] [data-composer-question]");
+  const blue = asking.getByRole("button", { name: "Blue", exact: true });
+  const own = pg.getByRole("textbox", { name: "Something else: your own answer" });
+  const WORDS = "Blue, a dark one";
   // Aside's pg.url() can drop the #route, so the page's own hash is the chat's address.
   const hash = () => pg.evaluate(() => location.hash);
 
@@ -18,8 +22,9 @@ try {
     await qa.waitFor(box, "The composer", { timeout: 10000 });
     await qa.fill(box, "QA check: ask me a multiple choice question using your question tool, with options Red and Blue.", { label: "Message" });
     await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-    await qa.waitFor(blue, "The question card", { timeout: 30000 });
-    await qa.check("The card offers Red too", async () => await log.getByRole("button", { name: "Red", exact: true }).isVisible());
+    await qa.waitFor(blue, "The composer asks the question", { timeout: 30000 });
+    await qa.check("It offers Red too", async () => await asking.getByRole("button", { name: "Red", exact: true }).isVisible());
+    await qa.check("The thread shows no second copy", async () => !(await log.getByRole("button", { name: "Blue", exact: true }).count()));
     chatHash = await hash();
   });
 
@@ -31,26 +36,28 @@ try {
     await qa.check("It holds the Red or Blue question", async () => (await asks.getByRole("group").filter({ has: pg.getByRole("button", { name: "Blue", exact: true }) }).count()) > 0);
   });
 
-  await qa.step("Answer Blue in the chat", async () => {
+  await qa.step("Answer in my own words in the chat", async () => {
     // A hash route: Playwright's goBack waits for a page load that never comes.
     await pg.evaluate(() => history.back());
     await qa.waitFor(blue, "Back in the chat", { timeout: 8000 });
     await qa.check("Back on the same chat", async () => (await hash()) === chatHash);
-    await qa.click(blue, "Blue");
-    await qa.waitFor(log.getByText("You answered: Blue"), "The card shows the answer", { timeout: 8000 });
+    await qa.fill(own, WORDS, { label: "Something else" });
+    await qa.click(pg.getByRole("button", { name: "Send your answer" }), "Send your answer");
+    await qa.waitFor(asking, "The composer is back to normal", { state: "hidden", timeout: 8000 });
+    await qa.waitFor(log.getByText(`You answered: ${WORDS}`), "The thread shows the answer", { timeout: 8000 });
     await qa.waitFor(stop, "The agent carries on and finishes", { state: "hidden", timeout: 22000 });
   });
 
   await qa.step("Reload keeps the answered question", async () => {
     await pg.reload();
-    await qa.waitFor(log.getByText("You answered: Blue"), "The answered card after reload", { timeout: 8000 });
-    await qa.check("No option buttons are left on it", async () => !(await blue.count()));
+    await qa.waitFor(log.getByText(`You answered: ${WORDS}`), "The answered question after reload", { timeout: 8000 });
+    await qa.check("The composer doesn't ask it again", async () => !(await asking.count()));
   });
 } finally {
   // Leave no question waiting on Approvals: answer Blue in this chat if it's still open.
   if (pg && chatHash) {
     if ((await pg.evaluate(() => location.hash)) !== chatHash) await pg.goto(`__TARGET__/${chatHash}`);
-    const left = pg.getByRole("log", { name: "Conversation" }).getByRole("button", { name: "Blue", exact: true });
+    const left = pg.locator("[data-composer] [data-composer-question]").getByRole("button", { name: "Blue", exact: true });
     if (await left.waitFor({ timeout: 4000 }).then(() => true, () => false)) { await left.click(); qa.note("cleanup: answered the waiting question Blue"); }
   }
 }

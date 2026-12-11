@@ -38,7 +38,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     return LibraryFileSchema.parse({ ...base, place: 'routines', from: 'From a routine', link: { to: 'routines' }, by: AGENT, madeByAgent: true })
   }
   const own = viewerId !== null && viewerId === row.owner_id
-  const from = own ? `Chat: ${row.chat_title ?? ''}` : `From a chat by ${row.person_name ?? FORMER}`
+  const from = own ? `Task: ${row.chat_title ?? ''}` : `From a task by ${row.person_name ?? FORMER}`
   const link = own && row.chat_deleted === 0 && row.chat_id !== null ? { link: { to: 'chat' as const, id: row.chat_id } } : {}
   return LibraryFileSchema.parse({ ...base, place: 'chats', from, ...link, by: AGENT, madeByAgent: true })
 }

@@ -173,7 +173,9 @@ Tools: list and pages
             checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; one whose
             last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`) says
             "Didn't connect · <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
-            with the reason beside it; a
+            with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
+            the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
+            refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
@@ -200,9 +202,8 @@ Tools: list and pages
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
             src/state/derive.tool-history.test.ts
-  Gaps:     a sign-in that comes back refused records no `lastError` in the hub, so it still reads "Finish connecting"
-            (its reason shows on the connect dialog); the demo's sample connections carry no failed try;
-            the catalog row's Connect opens the connect dialog on that entry
+  Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
+            (the connect dialog still shows the specific one)
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -589,7 +590,10 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             is refused as if it weren't there, and D1 never decides it. Route 70 lists a personal connection to its
             owner only (marked Only you); routes 162 to 169, 71 and 72 answer 404 to anyone else. Remove (route 171) is
             the one exception: any Admin may remove it by id, because its owner may have left, and the hub doesn't check
-            `owner` there. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
+            removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
+            says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator
@@ -608,13 +612,13 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only), server/db/tool-connections.test.ts (the owner's notice),
-            server/api/tool-connections/registry.test.ts (route 161's flag), src/screens/tools/connect/who-uses.test.ts,
+            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go), src/screens/tools/connect/who-uses.test.ts,
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
-            connection whose owner is removed stays until an Admin removes it by id, and no screen lists it to anyone
-            (#1070); it counts toward the brand's 20 connections where no one else can see it; Members connecting
+            connection whose owner was removed before this change, or whose removal the hub refused at the time, stays
+            until an Admin removes it by id, and no screen lists it to anyone; Members connecting
             their own tools comes with the Gmail build
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
@@ -762,7 +766,7 @@ only)
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
-            connected; the bell's "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it"
+            connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
@@ -772,7 +776,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
-            failed (it couldn't be reached): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
+            failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
             connect dialog says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
@@ -815,8 +819,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             spent (a call or an approved write under way isn't stopped); a tool whose definition changes keeps its mode
             and stays callable with the new definition (its confirm moves to the new hash in the same generation and
             policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
-            #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
-            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision), as does
+            #1349), an added one too, and the sync writes one `connection.tools_updated` line for the connection ("a connected
+            tool updated 3 tools"; older `connection.tool_changed` lines with `change: 'updated'` still read as one tool) and
+            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
+            any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
+            change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
             a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
             confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
             address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
@@ -853,7 +860,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             never on a prepare the hub refuses or answers again, and a sync's `absent` tombstone or a new generation's
             prepare drops tokens a lost remove left behind); a sync that fails there is logged and the next one catches
             up; the page's `connection.changed` counts the hidden changed tools; each change gives one Activity line
-            ("connection.tool_changed") and, for the confirmed tools a sync finds newly hidden, one bell notice per
+            ("connection.tool_changed"), except the tools the server updated, which give one line per connection per sync
+            ("connection.tools_updated", with the count), and, for the confirmed tools a sync finds newly hidden, one bell notice per
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
             count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a

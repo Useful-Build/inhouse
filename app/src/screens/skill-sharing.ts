@@ -24,15 +24,15 @@ export function sharingHelp(s: SkillDef): string | null {
   const v = sharingOf(s)
   if (v === undefined) return null
   const maker = isOwn(s) ? 'your' : `${firstName(skillMaker(s))}'s`
-  if (v === 'team') return s.makerLeft === true ? "Everyone's chats and routines use it." : `Everyone's chats and routines use it. Off, only ${maker} chats do.`
-  return `Only ${maker} chats use it. On, everyone's chats and routines do.`
+  if (v === 'team') return s.makerLeft === true ? "Everyone's tasks and routines use it." : `Everyone's tasks and routines use it. Off, only ${maker} tasks do.`
+  return `Only ${maker} tasks use it. On, everyone's tasks and routines do.`
 }
 
 /** The question before sharing: it names the saved version, so a person knows exactly which instructions go out. */
 export function shareQuestion(saved: string | null, label: string | null): { title: string; text: string; action: string } {
   return {
     title: 'Share with the whole team?',
-    text: `Everyone's chats and routines will use these instructions${saved ? `, as saved ${saved}` : ''}. To change them later, turn sharing off${label ? ` (back to "${label}")` : ''} first.`,
+    text: `Everyone's tasks and routines will use these instructions${saved ? `, as saved ${saved}` : ''}. To change them later, turn sharing off${label ? ` (back to "${label}")` : ''} first.`,
     action: 'Share with team',
   }
 }

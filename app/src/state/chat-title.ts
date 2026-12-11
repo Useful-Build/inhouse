@@ -7,7 +7,7 @@ import { CHAT_TITLE_LONGEST } from '../agent/types'
  */
 export const titleOf = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
-  if (t.length <= CHAT_TITLE_LONGEST) return t || 'New chat'
+  if (t.length <= CHAT_TITLE_LONGEST) return t || 'New task'
   let out = ''
   for (const w of t.split(' ')) { const next = out ? `${out} ${w}` : w; if (next.length > CHAT_TITLE_LONGEST - 1) break; out = next }
   // A first word longer than the cap is cut; a title never ends on a little word or a stop.
@@ -35,7 +35,7 @@ const LITTLE = /^(?:a|an|the|and|or|of|for|to|in|on|by|with|from|at|about|into|o
  */
 export const shortTitleOf = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
-  if (t === '') return 'New chat'
+  if (t === '') return 'New task'
   if (t.split(' ').length <= DEMO_KEEP_WORDS && !/[.?!…]\s/.test(t)) return t
   let topic = (t.split(/(?<=[.?!])\s+/).find(s => !GREETING.test(s)) ?? t).replace(/\bfor me\b,?/gi, '')
   for (let before = ''; before !== topic;) { before = topic; topic = topic.trim().replace(ASK, '') }
@@ -46,5 +46,5 @@ export const shortTitleOf = (text: string): string => {
     words.pop()
   }
   const out = words.join(' ')
-  return out ? out[0]!.toUpperCase() + out.slice(1) : 'New chat'
+  return out ? out[0]!.toUpperCase() + out.slice(1) : 'New task'
 }

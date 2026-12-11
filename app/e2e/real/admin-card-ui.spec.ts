@@ -97,7 +97,7 @@ test("An admin answers Dana's refund from Approvals: who asked, Approve starts t
   await expect(card).toContainText('Dana Kim asks an admin')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
   // No way into Dana's chat.
-  await expect(card.getByRole('button', { name: /^Open the chat/ })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^Open the task/ })).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`)
   await card.getByRole('button', { name: 'Approve', exact: true }).click()

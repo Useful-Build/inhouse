@@ -83,6 +83,15 @@ describe('the agent\'s questions (A6)', () => {
     expect((await a.questions()).map(q => q.id)).toEqual([CHAT_Q, ROUTINE_Q])
   })
 
+  it("the person's own words answer it as the server takes them: clean words kept, unclean ones refused, an option's words that option", async () => {
+    const a = fresh()
+    expect(await errorOf(a.answerQuestion(CHAT_Q, { text: ' Only big ones' }))).toMatchObject({ code: 'invalid' })
+    expect(await errorOf(a.answerQuestion(CHAT_Q, { text: 'x'.repeat(1001) }))).toMatchObject({ code: 'invalid' })
+    const done = await a.answerQuestion(CHAT_Q, { text: 'Only the ones from Harbor & Co' })
+    expect(QuestionSchema.parse(done)).toMatchObject({ state: 'answered', answer: 'Only the ones from Harbor & Co', answeredBy: 'm_sam' })
+    expect(await a.answerQuestion(ROUTINE_Q, { text: 'Yes, flag them' })).toMatchObject({ answer: 'Yes, flag them' })
+  })
+
   it('the bell says "A question is waiting", unread and waiting on this person, opening Approvals, in the Normal scenario only', () => {
     const a = fresh()
     expect(a.listNotifications().find(n => n.text === 'A question is waiting')).toMatchObject({ unread: true, waiting: true, who: 'Inhouse', link: { to: 'page', page: 'approvals' } })
@@ -141,6 +150,12 @@ describe('the late answer: the agent picks the chat up again (A5)', () => {
     const before = (await lines(a)).length
     await a.answerQuestion(ROUTINE_Q, 'Yes, flag them')
     expect((await lines(a)).length).toBe(before)
+  })
+
+  it("answered in the person's own words, the agent's next line is its own-words one", async () => {
+    const a = fresh()
+    await a.answerQuestion(CHAT_Q, { text: 'Only wholesale orders from new customers' })
+    expect(textOf((await lines(a)).at(-1)!)).toBe('Got it. I’ll set up the heads-up the way you described.')
   })
 
   it('a follow-up joins in the order things happened: the card went out first, then the answer to the question', async () => {
