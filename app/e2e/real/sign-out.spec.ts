@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs, storedSession } from '../support/clients/real.js'
+import { storedSignedInHint } from '../support/clients/signed-in-hint.js'
 
 const LOGOUT = '/cdn-cgi/access/logout'
 
@@ -25,7 +26,7 @@ test('Sign out goes to the Access logout path', async ({ page, context }) => {
   await logout
 })
 
-test('Sign out removes the saved session from this browser, the latest draft included', async ({ page, context }) => {
+test('Sign out removes the saved session from this browser, the latest draft included, and the signed-in hint', async ({ page, context }) => {
   // The logout page is the test's own (same origin, so its storage can be read there); Access's own is the candidate's.
   await page.route(`**${LOGOUT}`, route => route.fulfill({
     status: 200, contentType: 'text/html', headers: { 'Content-Security-Policy': "default-src 'none'" },
@@ -37,6 +38,7 @@ test('Sign out removes the saved session from this browser, the latest draft inc
   await field.fill('a draft that stays with this person')
   const saved = () => storedSession(page)
   await expect.poll(saved, { message: 'the draft is saved' }).toContain('a draft that stays with this person')
+  expect(await storedSignedInHint(page), 'the app left the signed-in hint').toBe('1')
   // A later draft (its save may or may not have run yet): leaving the page must not write it back. The case of a save
   // still waiting, and of another tab's, is src/state/session-product.test.ts.
   await field.fill('typed a moment before signing out')
@@ -44,4 +46,6 @@ test('Sign out removes the saved session from this browser, the latest draft inc
   await page.waitForURL(`**${LOGOUT}`)
   await expect(page.getByText('Signed out')).toBeVisible()
   expect(await saved(), 'the saved session is gone').toBeNull()
+  // The next load shows the plain loading screen, not the shell's frame (src/shell/start-screen.ts).
+  expect(await storedSignedInHint(page), 'the signed-in hint is gone').toBeNull()
 })

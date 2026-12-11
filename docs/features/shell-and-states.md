@@ -31,7 +31,8 @@ Product build: shell first on a reload
   Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
             frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
             (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
-            src/shell/start-screen.test.ts (when the flag is set, kept and removed)
+            src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
+            removes it)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
