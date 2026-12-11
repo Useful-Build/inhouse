@@ -19,7 +19,8 @@ beforeAll(async () => {
 })
 
 const badge = (count: number, max?: number) => renderToStaticMarkup(createElement(CountBadge, { count, max }))
-const text = (h: string) => h.replace(/<[^>]*>/g, '')
+/** The markup's text: what sits between its tags (read out, never cleaned, so no tag can survive into it). */
+const text = (h: string) => [...`>${h}<`.matchAll(/>([^<]*)</g)].map(m => m[1]).join('')
 
 describe('CountBadge', () => {
   test.each([[0, 9, ''], [-1, 9, ''], [1, 9, '1'], [9, 9, '9'], [10, 9, '9+'], [120, 9, '9+'], [12, undefined, '12']])('%i with cap %s reads "%s"', (n, max, shown) => {
