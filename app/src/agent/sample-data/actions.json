@@ -81,7 +81,7 @@
       "internal_note": "Refund of $64.00 for order 4807 went back to the card on file in Shopify.\nReason: a torn seam on the Ridge 40 pack, with a photo in Maya's first message.\nThe pack isn't coming back: it's under $80, so no return label was sent.\nMaya has ordered three times this year, with no earlier refunds.\nThis supplier batch has had two seam reports this month.\nI added this ticket to the supplier thread in #ops-alerts.\nIf Maya writes again, a 10% code is fine, but not a second refund.\nClosed by the agent after an admin's approval.\nNothing else is open for this customer.",
       "tags": ["refund", "بازپرداخت\u200cشده"]
     },
-    "title": "Use larkdesk_close_ticket in Larkdesk",
+    "title": "Close ticket in Larkdesk",
     "lines": [
       "ticket_id: 5102",
       "status: \"solved\"",
@@ -182,9 +182,9 @@
   ],
   "questions": [
     {"id": "q_demoMorningStuckOrders", "askedAt": "0d 06:12", "chatId": null, "asker": "The morning check", "question": "Your morning stuck orders routine found 2 orders that have waited on a customer reply for over 10 days. Should it flag those as stuck too?", "options": ["Yes, flag them", "No, leave them out"]},
-    {"id": "q_demoWholesaleHeadsUp00", "askedAt": "-3d 15:52", "chatId": "order-tags", "question": "Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?", "options": ["Every wholesale order", "Only over $1,000"], "next": {"Every wholesale order": "Got it. I’ll post the heads-up for every wholesale order.", "Only over $1,000": "Got it. I’ll post the heads-up only for wholesale orders over $1,000."}}
+    {"id": "q_demoWholesaleHeadsUp00", "askedAt": "-3d 15:52", "chatId": "order-tags", "question": "Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?", "options": ["Every wholesale order", "Only over $1,000"], "next": {"Every wholesale order": "Got it. I’ll post the heads-up for every wholesale order.", "Only over $1,000": "Got it. I’ll post the heads-up only for wholesale orders over $1,000."}, "nextInOwnWords": "Got it. I’ll set up the heads-up the way you described."}
   ],
-  "chatQuestion": {"question": "Should I post the stock summary in #ops-alerts, or keep it to this chat?", "options": ["Post it in #ops-alerts", "Keep it in this chat"]},
+  "chatQuestion": {"question": "Should I post the stock summary in #ops-alerts, or keep it to this task?", "options": ["Post it in #ops-alerts", "Keep it in this task"]},
   "chats": {
     "order-tags": {
       "messages": [
@@ -296,6 +296,19 @@
           "part": {
             "type": "text",
             "text": "One more thing: should the Wholesale heads-up go out for every wholesale order, or only for the bigger ones? The question is waiting for you on the Approvals page."
+          },
+          "trace": "order-tags-post",
+          "model": "sonnet",
+          "at": "-3d 15:52",
+          "turnId": "t_demoOrderTags000000003",
+          "runId": "r_demoOrderTags000000003"
+        },
+        {
+          "id": "t_demoOrderTags000000003.3",
+          "role": "agent",
+          "part": {
+            "type": "question",
+            "questionId": "q_demoWholesaleHeadsUp00"
           },
           "trace": "order-tags-post",
           "model": "sonnet",

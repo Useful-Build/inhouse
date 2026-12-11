@@ -10,7 +10,7 @@ import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
+import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
@@ -25,7 +25,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, turnKey, turnLayout, turnSlots } from './chat/bubbles'
+import { answerText, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { cardFoldOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
@@ -142,6 +143,8 @@ const FoldHold = lazy(async () => {
 
 function Thread() {
   useTraces()
+  useCardFolds()
+  useRecheckOpenCards()
   const ctx = useCtx()
   const fresh = useUi(s => s.fresh)
   const chatId = useUi(s => s.chatId)
@@ -258,9 +261,11 @@ function Thread() {
   const pendingMark = pendingModelMarker(msgs, view?.live ? view.turns[view.live]?.model : undefined)
   const diagrams = useMemo(() => diagramsBefore(msgs), [msgs])
 
-  // The tools the agent can read now: not paused, not disconnected, none on day one.
-  const connected = readingTools(ctx).map(k => toolDetail(ctx.data, k).name)
-  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, ctx.data.tools.connected.length) : null
+  // The tools the agent can read now, as the composer lists them: built-in and connected by address, not paused, not
+  // disconnected, none on day one.
+  const tools = chatTools(ctx)
+  const connected = tools.keys.map(k => toolDetail(ctx.data, k).name)
+  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
 
   const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */
@@ -310,9 +315,17 @@ function Thread() {
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
   // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
   const { far, heightOf, quiet } = useRowWindow(viewport, rowKeys.length, threadKey)
+  // A question answered or an approval settled leaves the thread for its turn's steps row; a card not read yet waits.
+  const folds: Folds = m => {
+    const p = m.part
+    // The demo's draft card: settled once approved (Today or here), told by the demo's own state.
+    if (p.type === 'approval') return ctx.data.problems.some(x => x.id === p.problemId) && draftView(ctx, p.problemId).approvedAt !== null
+    const f = cardFoldOf(p)
+    return f === undefined ? undefined : f !== null
+  }
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
-  const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
+  const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
   const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
 
   /** Under an answer: the actions; on a phone Copy and "···". */
@@ -457,7 +470,7 @@ function Thread() {
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
               {historyLoading && (
                 <div role="status" data-chat-loading className="mt-6 flex flex-col gap-5.5">
-                  <span className="sr-only">Loading this chat</span>
+                  <span className="sr-only">Loading this task</span>
                   <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
                   <Skeleton aria-hidden="true" className="h-24 w-4/5 animate-none rounded-3xl" />
                 </div>
@@ -465,7 +478,7 @@ function Thread() {
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
-                    {historyFailed ? "Couldn't load this chat. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
+                    {historyFailed ? "Couldn't load this task. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
                   </Button>
                 </div>
               )}
@@ -535,8 +548,9 @@ function Thread() {
                 const tr = endsTurn ? traceOf(traceId) : null
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
-                const layout = endsTurn ? turnLayout(b.ms) : null
-                const slots = turnSlots(b.ms, layout)
+                const layout = endsTurn ? turnLayout(b.ms, folds) : null
+                const slots = turnSlots(b.ms, layout, folds)
+                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), traceOf) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
                 const px = phone ? 'px-4' : 'px-5'
@@ -549,7 +563,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from live to the end, a card its state. */}
                     {slots.map((x, i) => {
                       if (x.kind === 'answer') {

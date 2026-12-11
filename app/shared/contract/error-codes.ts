@@ -32,6 +32,8 @@ export const REASON = {
 } as const satisfies Record<string, ErrorReason>
 /** A batch answer whose totals no longer match the stored items (its own export, as NOTIFY_REASON's). */
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
+/** An approval past the permission's ceiling for one action (its own export, as TOTALS_CHANGED's). */
+export const OVER_LIMIT = 'over_limit' satisfies ErrorReason
 /**
  * The notice channel list's refusals. Kept apart from REASON because a bundler keeps a used object literal
  * whole: keys added to REASON would ride in Today's first load (some 0.1 KB gzipped), while this export is read only by
@@ -61,6 +63,6 @@ export const CONNECT_REFUSAL = { notBuilt: 'not_built' } as const satisfies Reco
 
 /**
  * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't be switched back to private (it
- * would load in nobody's chats).
+ * would load in nobody's tasks).
  */
-export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
+export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s tasks. If the team shouldn\'t use it any more, delete it instead.'

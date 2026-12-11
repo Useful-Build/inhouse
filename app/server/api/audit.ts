@@ -1,7 +1,7 @@
 // Routes 19 and 20 (p2-design section 8): the audit log, read in keyset pages newest first, and its CSV export. Each
 // line names its actor by their current name and says what happened through app/shared/audit-text.ts, the same text
 // the page and the CSV show.
-import { auditText } from '../../shared/audit-text.ts'
+import { auditText, toolChangesText } from '../../shared/audit-text.ts'
 import type { AuditLine } from '../../shared/contract/audit.ts'
 import { AUDIT_CSV_HEADER, csvRow } from '../../shared/csv.ts'
 import { apiError, apiJson } from '../http.ts'
@@ -13,9 +13,34 @@ import { z } from 'zod'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-const toLine = (l: StoredLine, names: Record<string, string>): AuditLine => ({
-  id: l.id, at: instant(l.atMs), actorId: l.actorId, who: l.who, ...auditText(l.args, id => names[id] ?? null),
+type Named = { names: Record<string, string>; routines: Record<string, string> }
+const toLine = (l: StoredLine, { names, routines }: Named): AuditLine => ({
+  id: l.id, at: instant(l.atMs), actorId: l.actorId, who: l.who, ...auditText(l.args, id => names[id] ?? null, id => routines[id] ?? null),
 })
+
+/** A tool's change, and whether another line is the same refresh's: one sync writes them in one batch (one time and actor). */
+const toolChange = (l: StoredLine) => (l.args.action === 'connection.tool_changed' ? l.args : null)
+const sameRefresh = (a: StoredLine, b: StoredLine) =>
+  a.atMs === b.atMs && a.actorId === b.actorId && toolChange(a)?.accountId === toolChange(b)?.accountId && toolChange(b) !== null
+
+/**
+ * The page's lines: one refresh's tool changes on one connection read as one line (a refresh that brings five tools
+ * isn't five lines). Only the page joins them, within a page; the CSV keeps a line per change.
+ */
+export function pageLines(lines: readonly StoredLine[], named: Named): AuditLine[] {
+  const out: AuditLine[] = []
+  for (let i = 0; i < lines.length;) {
+    const first = lines[i]!
+    let end = i + 1
+    while (toolChange(first) !== null && end < lines.length && sameRefresh(first, lines[end]!)) end++
+    const group = lines.slice(i, end).map(toolChange).filter(c => c !== null)
+    out.push(group.length > 1
+      ? { id: first.id, at: instant(first.atMs), actorId: first.actorId, who: first.who, ...toolChangesText(group[0]!.accountId, group) }
+      : toLine(first, named))
+    i = end
+  }
+  return out
+}
 
 /** Route 19, `GET /api/audit?cursor&limit`: `{ items: AuditLine[], nextCursor }`, newest first. */
 export async function readAudit(c: ApiCtx): Promise<Response> {
@@ -27,8 +52,8 @@ export async function readAudit(c: ApiCtx): Promise<Response> {
     beforeId = Number(page.ok.after)
   }
   const stores = storesOf(c)
-  const { lines, names, lastId } = await stores.audit.page({ limit: page.ok.limit, beforeId })
-  return apiJson({ items: lines.map(l => toLine(l, names)), nextCursor: lastId === null ? null : encodeCursor(String(lastId)) })
+  const { lines, lastId, ...named } = await stores.audit.page({ limit: page.ok.limit, beforeId })
+  return apiJson({ items: pageLines(lines, named), nextCursor: lastId === null ? null : encodeCursor(String(lastId)) })
 }
 
 /** Lines per page while the export streams. */
@@ -51,9 +76,9 @@ export async function exportAudit(c: ApiCtx): Promise<Response> {
     },
     async pull(controller) {
       if (!next) return controller.close()
-      const { lines, names, lastId } = next
+      const { lines, lastId, ...named } = next
       controller.enqueue(encoder.encode(lines.map(l => {
-        const line = toLine(l, names)
+        const line = toLine(l, named)
         return csvRow([line.at.iso, line.who, line.what, line.detail])
       }).join('')))
       next = lastId === null ? null : await stores.audit.page({ limit: EXPORT_PAGE, beforeId: lastId })

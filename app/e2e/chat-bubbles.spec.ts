@@ -1,6 +1,6 @@
 // Chat bubbles, option B (U-02). The demo's "run out before Black Friday" answer says three notes, each before the step it
 // leads to (mock-chat.ts: a note and a step every 800 ms, the answer at 3.2 s, the turn's end 0.6 s later). While live every note is its
-// own quiet bubble with the status line under the newest; at turn end the notes fold into "3 updates · 3 steps" and the
+// own quiet bubble with the status line under the newest; at turn end the notes fold into the steps row ("Worked for 9s") and the
 // last text part steps up into the answer card.
 // Every animation frame is sampled in the page, so a one-frame jump can't slip between two checks. It would fail if: the
 // notes drew in one card, or were never three bubbles at once; the card's top moved at any frame from its first part to
@@ -117,7 +117,7 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   expect(end.folded && end.notes === 0).toBe(true)
   // The asked turn's steps row (the chat's earlier answers have theirs).
   const row = log(page).locator('[data-steps]').last()
-  await expect(row.locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
+  await expect(row.locator('[data-steps-label]')).toHaveText('Worked for 9s')
   // The newest answer card (the chat's earlier answers have theirs).
   const card = log(page).locator('[data-answer-card]').last()
   await expect(card).toContainText(ANSWER)
@@ -153,7 +153,8 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
   const id = await log(page).locator('[data-answer-card]').last().getAttribute('data-part-id')
   const tops = p.frames.filter(f => f.card === id && f.top !== null).map(f => f.top!)
   expect(Math.max(...tops) - Math.min(...tops), `answer card top moved: ${Math.min(...tops)} to ${Math.max(...tops)}\n${moves(p.frames, id)}`).toBeLessThanOrEqual(0.5)
-  await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps')
+  // The asked turn's steps row (the chat's earlier answers have theirs).
+  await expect(log(page).locator('[data-steps]').last().locator('[data-steps-label]')).toHaveText('Worked for 9s')
 })
 
 // The first question of a new chat: the view can't scroll above the top, so at the fold the card slides into place. It
@@ -165,7 +166,7 @@ test('a first question in a new chat leaves no room above it, folded or opened',
   await page.goto('/?demo#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(QUESTION)
   await page.locator('[data-composer] [data-composer-send]').click()
-  await expect(log(page).locator('[data-steps-label]')).toHaveText('3 updates · 3 steps', { timeout: 20_000 })
+  await expect(log(page).locator('[data-steps-label]')).toHaveText('Worked for 9s', { timeout: 20_000 })
   const padTop = () => log(page).evaluate(el => (el as HTMLElement).style.paddingTop)
   expect(await padTop()).toBe('')
   await log(page).locator('[data-steps] > button').click()

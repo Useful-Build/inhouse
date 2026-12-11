@@ -29,7 +29,7 @@ const toolsOf = async (request: APIRequestContext, id: string): Promise<{ genera
 }
 const modes = async (request: APIRequestContext, id: string) => Object.fromEntries((await toolsOf(request, id)).tools.map(t => [t.name, t.mode]))
 
-/** A live connection on the open address, its tools at the hub's defaults (the connect ladder's Confirm); its id. */
+/** A live connection on the open address, its tools at the hub's defaults (the connect dialog's Confirm); its id. */
 async function connect(request: APIRequestContext): Promise<string> {
   const slug = `perm${crypto.randomUUID().replaceAll('-', '').slice(0, 14)}`
   const id = `mcp:${slug}`

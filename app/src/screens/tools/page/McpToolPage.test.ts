@@ -3,7 +3,7 @@
 //  - a Member gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
+//  - an Admin's button doesn't open the connect dialog at this connection, or one tool's answers show under another.
 // The connected tools members may use the changes of (`t:mcp_member_approve`, a set):
 //  - an Admin gets no switch, or the switch writes another key or value, drops the set's other tools, or doesn't take
 //    this one out; a Member gets a switch, or no plain words for where it stands; a tool that isn't connected yet shows
@@ -24,10 +24,11 @@ import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
+  ui: null as { toolTab: 'permissions' | null } | null,
   details: {} as Record<string, { name: string; connection?: unknown }>,
   memo: (() => { const seen = new WeakMap<object, unknown>(); return <T>(key: object, make: () => T): T => { if (!seen.has(key)) seen.set(key, make()); return seen.get(key) as T } })(),
 }))
@@ -38,14 +39,19 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn },
   },
   demo: null,
   now: () => Date.now(),
 }))
+vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', () => {
-  const state = { go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false }
-  return { useUi: <T>(sel: (s: typeof state) => T): T => sel(state) }
+  const state = {
+    go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
+    toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) },
+  }
+  fake.ui = state
+  return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
 })
 
 const { McpToolPage } = await import('./McpToolPage')
@@ -78,7 +84,8 @@ const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Ke
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  sessionStorage.clear()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -150,9 +157,9 @@ describe('a Member', () => {
 })
 
 describe('an Admin', () => {
-  test('gets the connect ladder: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
+  test('gets the connect dialog: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
+      [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
     ]
     for (const [c, action] of cases) {
@@ -163,6 +170,23 @@ describe('an Admin', () => {
     }
     await show({ state: 'needs_review' })
     expect(status(), 'the review is theirs too').toBe('Needs review')
+  })
+  test('a connect left before its sign-in is one slim line, not the card: Sign in goes to the tool\'s sign-in, and its return opens the connect dialog', async () => {
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show({ state: 'waiting_signin' })
+    const line = host.querySelector('[data-tool-setup="signin"]')!
+    expect(line.textContent).toContain('Sign-in not finished. Kestrel Desk connects as soon as someone signs in.')
+    expect(host.querySelectorAll('[data-tool-setup]')).toHaveLength(1)
+    expect(button('Continue connecting')).toBeUndefined()
+    await press('Sign in to Kestrel Desk')
+    expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
+    expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
+    expect(sessionStorage.getItem('inhouse.connect-dialog')).toBe('kestreldesk')
+    // A connect that failed, or one waiting for a key, keeps its card with Continue connecting.
+    await show({ state: 'waiting_key', path: 'key' })
+    expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
+    expect(button('Continue connecting')).toBeDefined()
   })
   test('reads the connection, and has Pause access and Disconnect on a connected tool', async () => {
     await show({ state: 'live' })
@@ -219,6 +243,16 @@ describe('the tabs', () => {
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(host.querySelector('[data-members-approve]')).not.toBeNull()
     expect(button('Pause access')).toBeUndefined()
+  })
+  test('sent from Connected\'s Review each tool, it opens on Permissions once; the next visit opens on Overview', async () => {
+    fake.ui!.toolTab = 'permissions'
+    await show({ state: 'live' })
+    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'false'], ['Permissions', 'true']])
+    expect(host.querySelector('[data-permissions]')).not.toBeNull()
+    expect(fake.ui!.toolTab).toBeNull()
+    await act(async () => root.render(null))
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Overview')
   })
   test('a tool still being set up has no tabs: its Overview is the page', async () => {
     await show({ state: 'needs_review' })
@@ -433,10 +467,10 @@ describe('the Permissions tab', () => {
   })
 })
 
-describe('an Admin on the connect ladder', () => {
-  test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
+describe('an Admin and the connect dialog', () => {
+  test('is sent to the dialog at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
+      [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
     ]
     for (const [c, action] of cases) {
@@ -583,9 +617,22 @@ describe('the connection\'s lines', () => {
     await show({ state: 'needs_review', path: 'key' })
     expect(row('API key')).toBe("Saved. It can't be viewed.")
   })
+  test('a first connect in review says its reads will be allowed', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { mode: 'new', confirmedHash: null })]))
+    await show({ state: 'needs_review' })
+    expect(text()).toContain('Its reads are then allowed')
+  })
+  test('a review after a tool was confirmed does not say its reads will be allowed', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    await show({ state: 'needs_review' })
+    expect(text()).toContain('Kestrel Desk is signed in')
+    expect(text()).not.toContain('Its reads are then allowed')
+  })
   test('who uses it: everyone for a team tool, only you for a personal one', async () => {
     await show({ state: 'live' })
-    expect(row('Who uses it')).toBe('Everyone')
+    expect(row('Who uses it')).toBe('Whole team')
     await show({ state: 'live', personal: true })
     expect(row('Who uses it')).toMatch(/^Only you\. /)
   })

@@ -244,4 +244,18 @@ describe('the client: routines', () => {
       ['GET', '/api/routines/rt_a/runs'], ['GET', '/api/routines/rt_gone/runs'], ['GET', '/api/routines/rt_b/runs'],
     ])
   })
+
+  test("route 175: a run's chat as the server said it, the cursor passed on; a refusal rejects", async () => {
+    const chat = { messages: [{ id: 't_AAAAAAAAAAAAAAAAAAAAAA.0', role: 'agent', part: { type: 'text', text: 'All matched.' }, trace: 'r_x', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: 1, at: at(NOW) }], files: [], nextCursor: null }
+    const { agent, calls } = await loaded({
+      ...reads({ routines: LIST }),
+      'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA': { body: chat },
+      'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA?cursor=c1': { body: { ...chat, messages: [] } },
+      'GET /api/routines/rt_a/runs/rc_BBBBBBBBBBBBBBBBBBBBBB': refusal(404, 'not_found'),
+    })
+    expect(await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA')).toEqual(chat)
+    expect((await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA', 'c1')).messages).toEqual([])
+    await expect(agent.routineRunChat('rt_a', 'rc_BBBBBBBBBBBBBBBBBBBBBB')).rejects.toMatchObject({ code: 'not_found' })
+    expect(calls.filter(c => c.path.includes('/runs/')).map(c => c.method)).toEqual(['GET', 'GET', 'GET'])
+  })
 })

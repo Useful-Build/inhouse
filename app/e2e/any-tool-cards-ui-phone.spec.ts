@@ -45,7 +45,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the Tools list holds both tools connected by address, and the changed tool's page says one thing (${theme})`, async ({ page }) => {
     await start(page, '#/tools', theme)
     await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('Connected')
-    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText('Finish connecting')
+    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText("Didn't connect")
     await inside(page, '[data-mcp-row]')
     await checked(page, `demo-tools-by-address-phone-${theme}`)
 
@@ -61,8 +61,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`a tool being set up fits a phone: the Admin gets the team's card and its button (${theme})`, async ({ page }) => {
     await start(page, '#/tools/mcp:ledgerline', theme)
     await expect(h1(page, 'Ledgerline')).toBeVisible()
-    await expect(page.locator('[data-tool-status]')).toHaveText('Being connected')
-    await expect(page.locator('[data-tool-setup]')).toContainText('Finish connecting Ledgerline')
+    await expect(page.locator('[data-tool-status]')).toHaveText("Didn't connect")
+    await expect(page.locator('[data-tool-setup]')).toContainText("Ledgerline didn't connect")
     await expect(page.locator('[data-tool-setup]').getByRole('button', { name: 'Continue connecting' })).toBeVisible()
     await inside(page, '[data-tool-setup], [data-tool-setup] button')
     await checked(page, `demo-tool-setup-phone-${theme}`)
@@ -70,18 +70,21 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`the card for an unreviewed write fits a phone: names stack over values, the note is whole, and both answers show (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
-    const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
+    const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(7)
+    await expect(card.locator('[data-arg]')).toHaveCount(2)
     await card.scrollIntoViewIfNeeded()
     // Each name sits over its value, not beside it, and the whole note is on screen.
     for (const row of await card.locator('[data-arg]').all()) {
       const [l, v] = await Promise.all([row.locator('[data-arg-label]').boundingBox(), row.locator('[data-arg-value]').boundingBox()])
       expect(l!.y + l!.height).toBeLessThanOrEqual(v!.y + 1)
     }
-    await expect(card.locator('[data-arg-value]').nth(2)).toHaveText(NOTE)
     await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+    // The whole note is in the panel behind "Show 5 more".
+    await card.getByRole('button', { name: /^Show 5 more/ }).click()
+    await expect(page.locator('[data-card-sheet] [data-arg-value]').nth(2)).toHaveText(NOTE)
+    await page.keyboard.press('Escape')
     await inside(page, '[data-action-card], [data-action-card] button')
     await checked(page, `demo-unreviewed-card-phone-${theme}`)
   })
@@ -89,7 +92,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`a script's step in its chat's steps, on a phone (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
     const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
-    await expect(line).toContainText('4 steps')
+    await expect(line).toContainText('Worked for 9s')
     await line.click()
     await expect(line).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
@@ -104,7 +107,7 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await expect(panel).toHaveCount(0)
-  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
   await expect(card).toBeVisible()
   await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])

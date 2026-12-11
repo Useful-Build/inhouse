@@ -129,8 +129,8 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   await search.fill('retention')
   await expect(menu).toHaveCount(1)
   await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Next cleanup')
-  await search.fill('Chats older than this')
-  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Chats')
+  await search.fill('Tasks older than this')
+  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Tasks')
   await menu.filter({ hasText: /Data and privacy/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   await shot(page, 'settings-search')
@@ -144,18 +144,18 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   await expect(menu).toHaveCount(12)
 })
 
-test('Chats: there is no Chats item in the nav; New chat and Recent chats stay', async ({ page, fx }) => {
+test('Chats: there is no Chats item in the nav; New task and Recent tasks stay', async ({ page, fx }) => {
   await start(fx)
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Chats' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: 'New chat' })).toBeVisible()
-  await expect(side(page).getByText('Recent chats')).toBeVisible()
+  await expect(side(page).getByRole('button', { name: 'New task' })).toBeVisible()
+  await expect(side(page).getByText('Recent tasks')).toBeVisible()
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })
 
-test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
+test('Chats: Recent tasks lists every task and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
   await start(fx)
-  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   const sample = json('chats.json').chats as unknown[]
   expect(sample.length).toBeGreaterThan(5)
   await expect(rows).toHaveCount(sample.length)
@@ -216,10 +216,11 @@ test('Chats: each recent chat opens its own conversation', async ({ page, fx }) 
 
 test('Chats: every seeded answer has its steps line and, opened, its model and seconds, from its own trace', async ({ page, fx }) => {
   const traces = json('traces.json').traces as Record<string, { durationSeconds: number; steps: { kind: string; label: string; detail?: string }[] }>
-  const toolNames = (json('tools.json').details as Record<string, { name: string }>)
-  const names = Object.values(toolNames).map(d => d.name)
   const modes = json('models.json').modes as { id: string; label: string; model: string }[]
-  const secs = (x: number) => (x < 60 ? `${Math.round(x * 10) / 10}s` : `${Math.floor(x / 60)}m ${Math.round(x % 60)}s`)
+  const workedFor = (x: number) => {
+    const s = Math.max(1, Math.round(x))
+    return s < 60 ? `Worked for ${s}s` : s < 3600 ? `Worked for ${Math.floor(s / 60)}m ${s % 60}s` : `Worked for ${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  }
   type Turn = { user?: string; agent?: { type: string }[]; trace?: string; model?: string }
   type LazyMsg = { role: string; part?: { type: string }; trace?: string; model?: string }
   const seed = json('chat-script.json').seedThread.turns as Turn[]
@@ -233,36 +234,31 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
     const expected: string[] = []
     const expectedMeta: string[] = []
     let inAnswer = false
-    let texts = 0 // the text parts in the answer so far: every one before the last is a note, folded into the steps line
+    // The answer's runs so far (each trace once) and how long they worked together.
+    let runs = new Set<string>()
+    let worked = 0
     const turnsList: Turn[] = typeof c.turns === 'string'
       ? seed
       : c.turns.length > 0
         ? c.turns
         : (jobsChats[c.id]?.messages ?? keptChats[c.id]?.messages ?? []).map(m => (m.role === 'agent' ? { agent: [m.part!], trace: m.trace, model: m.model } : { user: m.role }))
     for (const t of turnsList) {
-      if (t.user) { inAnswer = false; texts = 0; continue }
-      texts += (t.agent ?? []).filter(p => p.type === 'text').length
+      if (t.user) { inAnswer = false; runs = new Set(); worked = 0; continue }
       const tr = traces[t.trace!.split(' ')[0]]
       // Its model is the mode (models.json) whose model its trace's last model step names, so the line and the steps agree.
       const last = tr.steps.filter(x => x.kind === 'model').at(-1)?.detail?.split(' · ')[0]
       const mode = modes.find(m => m.id === t.model)
       expect(mode?.model, `${c.id}: ${t.trace}`).toBe(last)
-      // The steps line names the connected tools the run read (not wrote to), in order, with a check, and counts the steps; the model and seconds are in the opened list.
-      const read = [...new Set(tr.steps.filter(x => x.kind === 'tool' && !/^(saved|sent|created|posted|updated|wrote|drafted|deleted|changed|added|scheduled|replied|approved)\b/i.test(x.label.split(' · ').slice(1).join(' · '))).map(x => x.label.split(' · ')[0]).filter(n => names.includes(n)))]
-      const named = read.length > 1 ? `${read.slice(0, -1).join(', ')} and ${read.at(-1)}` : read.join('')
-      const steps = tr.steps.length - 1
-      // One note or more folds: the line is "1 update · 4 steps" (with a check), the tools the run read go inside it.
-      const notes = Math.max(0, texts - 1)
-      const line = notes > 0
-        ? `${notes} ${notes === 1 ? 'update' : 'updates'} · ${steps} steps`
-        : `${read.length ? `Checked ${named} · ` : ''}${steps} steps`
-      const meta = `${mode!.label} · ${secs(tr.durationSeconds)}`
+      // The steps line says how long the answer's runs worked, from their traces; the mode is in the opened list.
+      if (!runs.has(t.trace!)) { runs.add(t.trace!); worked += tr.durationSeconds }
+      const line = workedFor(worked)
+      const meta = mode!.label
       if (inAnswer) { expected[expected.length - 1] = line; expectedMeta[expectedMeta.length - 1] = meta } else { expected.push(line); expectedMeta.push(meta) }
       inAnswer = true
     }
     await page.evaluate(id => { location.hash = `#/chats/${id}` }, c.id)
     const lines = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
-    await expect(lines, c.id).toHaveText(expected.map(l => new RegExp(`^${/^(Checked|\d+ updates?) /.test(l) ? 'check' : ''}${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}chevron_right$`)))
+    await expect(lines, c.id).toHaveText(expected.map(l => `${l}chevron_right`))
     await expect(lines.first(), c.id).toBeVisible()
     for (const line of await lines.all()) await line.click()
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps-meta]'), c.id).toHaveText(expectedMeta)
@@ -273,7 +269,7 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
 test('Chats: See all lists every chat, search filters by title, picking one opens it', async ({ page, fx }) => {
   await start(fx)
   await side(page).getByRole('button', { name: 'See all' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   const main = page.locator('main')
   for (const t of ['Full catalog margin review', 'Stuck orders over 3 days', 'Why did refunds jump?', "What to feature in Friday's email", 'Amazon payout gap', 'Weekly numbers, Nov 7 to 13', 'Ridge 30L reorder quantity', 'Meta Ads on low-stock products', 'Kestrel delivery times', 'Wholesale and gift tags', 'Winter restock plan across stores', 'Multi-channel ad spend audit', 'Competitor bottle pricing']) {
     await expect(main.getByRole('button', { name: new RegExp(t.replace(/[?']/g, '.')) })).toBeVisible()
@@ -282,12 +278,12 @@ test('Chats: See all lists every chat, search filters by title, picking one open
   await expect(main.getByRole('region', { name: 'Earlier' })).toBeVisible()
   await shot(page, 'chats-see-all')
 
-  const search = main.getByRole('searchbox', { name: 'Search chats' })
+  const search = main.getByRole('searchbox', { name: 'Search tasks' })
   await search.fill('kestrel')
   await expect(main.getByRole('button', { name: /Kestrel delivery times/ })).toBeVisible()
   await expect(main.getByRole('button', { name: /Amazon payout gap/ })).toHaveCount(0)
   await search.fill('nothing like this')
-  await expect(main.getByText('No chats match "nothing like this".')).toBeVisible()
+  await expect(main.getByText('No tasks match "nothing like this".')).toBeVisible()
   await search.fill('RIDGE')
   await main.getByRole('button', { name: /Ridge 30L reorder quantity/ }).click()
   await expect(page.getByRole('banner')).toContainText('Ridge 30L reorder quantity')

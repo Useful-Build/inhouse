@@ -164,9 +164,17 @@ export const chatTools = (ctx: Ctx): { keys: string[]; connected: number; readin
   const counts = toolCounts(ctx)
   return { keys: [...readingTools(ctx), ...live], connected: counts.connected + worked.length, reading: counts.reading + live.length }
 }
-/** The connections in the composer's list switched off for this chat: what a send tells the server to leave out of the turn. */
-export const connectionsOff = (ctx: Ctx, off: Record<string, boolean>): string[] =>
-  chatTools(ctx).keys.filter(k => off[k] === true && ctx.data.tools.details[k]?.connection !== undefined)
+/**
+ * The tools in the composer's list switched off for this chat, by hub account id: what a send tells the server to leave
+ * out of the turn (a connection's `mcp:<slug>`, a built-in tool's `shopify:store`). A tool with no account id (the demo's
+ * sample tools) has none to send.
+ */
+export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>): string[] =>
+  chatTools(ctx).keys.flatMap(k => {
+    const d = ctx.data.tools.details[k]
+    const id = d?.connection?.id ?? d?.accountId
+    return off[k] === true && id !== undefined ? [id] : []
+  })
 /** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
 export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
@@ -274,8 +282,8 @@ export const listNames = (names: string[]) => names.length < 2 ? names.join('') 
 export const userName = (ctx: Pick<Ctx, 'agent' | 'data'>) => ctx.agent.settings['g:name']?.trim() || ctx.data.meta.currentUser.name
 /** The name of the member a record's `by` names (records carry member ids; the name comes from the members list). */
 export const byName = (data: AgentData, id: string) => data.people.members.find(m => m.id === id)?.name ?? 'A former member'
-/** Who made a brand skill: its `by` without the demo's ", in a chat". */
-export const skillMaker = (s: { by: string }) => s.by.replace(/, in a chat$/, '')
+/** Who made a brand skill: its `by` without the demo's ", in a task". */
+export const skillMaker = (s: { by: string }) => s.by.replace(/, in a task$/, '')
 /** The first word of a name: what the greeting uses. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
@@ -312,7 +320,7 @@ export function capStatus(ctx: Ctx): CapStatus {
     spent, cap, alertAt,
     // The server's own answer when it judged the cap Settings shows now (Usage does the same); else spend against the cap.
     reached: ctx.data.usage.capReached !== undefined && ctx.data.usage.cap.minor === cap.minor ? ctx.data.usage.capReached : spent.minor >= cap.minor,
-    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so chats, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
+    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }
 
@@ -348,8 +356,8 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
   const capNote = !thisMonth
     ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
     : reached
-      ? 'Spending limit reached today. Chats, routines and jobs are paused until next month or until an admin raises the spending limit.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses chats, routines and jobs at the limit.`
+      ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
+      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
 
@@ -487,8 +495,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     },
   ][S]
   let headSub = copy.headSub, headline = copy.headline
-  if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
-  if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
+  if (f.paused) headSub = 'Your Inhouse agent is paused, so tasks, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
+  if (f.cap) headSub = 'Tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
   if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = "Your admins connect each tool. There's nothing to install." }
   // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
   // the line keeps its height.
@@ -912,8 +920,8 @@ export function fillActivity(ctx: Ctx) {
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }
 
-/** One line in a routine's last runs. `trace` is set only when the agent has the run's steps. */
-export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string }
+/** One line in a routine's last runs. `trace` is set only when the agent has the run's steps; `chatId` when the run has a chat to open. */
+export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string; chatId?: string }
 
 /**
  * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today, 6:00 AM" or "Fri, Nov 13,
@@ -927,7 +935,7 @@ export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number)
     const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now · ${x.result}`
     return {
       key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today, ${t}` : `${fmtWeekday(x.at, d0)}, ${t}`, text, outcome: x.outcome,
-      ...(x.trace ? { trace: x.trace } : {}),
+      ...(x.trace ? { trace: x.trace } : {}), ...(x.chatId ? { chatId: x.chatId } : {}),
     }
   })
 }

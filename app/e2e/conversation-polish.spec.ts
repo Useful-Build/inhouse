@@ -33,7 +33,7 @@ const sent = (page: Page, text: string) => log(page).locator('[data-chat-msg]:no
 const field = (page: Page) => page.getByRole('textbox', { name: 'Message Inhouse' })
 const dock = (page: Page) => page.locator('[data-composer]')
 const stop = (page: Page) => dock(page).getByRole('button', { name: 'Stop', exact: true })
-const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /\d+ steps/ })
+const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /^Worked\b/ })
 const queued = (page: Page) => page.getByRole('list', { name: 'Queued messages' }).getByRole('listitem')
 const scroller = (page: Page) => log(page).locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]')
 
@@ -175,14 +175,14 @@ test.describe('desktop', () => {
     await expect(msg(page, REFUNDS_A)).toHaveCount(0)
 
     // The sent-now answer has steps of its own: its turn (a `t_` id from the agent, no longer `<run id>-t2`) holds the query's
-    // steps, and its steps line and window show them (the 2 steps shown while it ran, U-02; the window's 3 steps and "Last week by
+    // steps, and its steps line and window show them (how long its own run worked; the window's 3 steps and "Last week by
     // SKU"), not the refunds steps the run started with.
     const turns = (await fx.saved()).runs
     expect(turns.filter(([id, info]) => /^t_/.test(id) && info.trace === 'query')).toHaveLength(1)
     const mdAnswer = log(page).locator('[data-answer]').filter({ has: page.locator('[data-md-code]') })
     await expect(mdAnswer).toHaveCount(1)
-    await expect(mdAnswer.getByRole('button', { name: /\d+ steps/ })).toContainText('2 steps')
-    await openTraceFrom(mdAnswer.getByRole('button', { name: /\d+ steps/ }))
+    await expect(mdAnswer.getByRole('button', { name: /^Worked\b/ })).toContainText('Worked for 8s')
+    await openTraceFrom(mdAnswer.getByRole('button', { name: /^Worked\b/ }))
     const trace = page.getByRole('dialog', { name: 'What your Inhouse agent did' })
     await expect(trace).toBeVisible()
     await expect(trace.getByText('Last week by SKU')).toBeVisible()
@@ -356,7 +356,7 @@ test.describe('desktop', () => {
 
     // A new chat mid-edit: no reply bar either.
     await replyThenEdit()
-    await page.getByRole('button', { name: 'New chat' }).click()
+    await page.getByRole('button', { name: 'New task' }).click()
     await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
     await expect(editing).toHaveCount(0)
     await expect(replying).toHaveCount(0)
@@ -444,9 +444,9 @@ test.describe('desktop', () => {
 
     // Deleted while it answers: the app moves to another chat.
     await expect(stop(page)).toBeVisible()
-    await page.getByRole('banner').getByRole('button', { name: 'Chat actions' }).click()
-    await page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: 'Delete' }).click()
-    const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 chat' })
+    await page.getByRole('banner').getByRole('button', { name: 'Task actions' }).click()
+    await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Delete' }).click()
+    const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 task' })
     await expect(toast).toBeVisible()
     await expect.poll(() => page.evaluate(() => location.hash)).not.toBe(mine)
     await expect(queued(page)).toHaveCount(0)
@@ -648,7 +648,7 @@ test.describe('desktop', () => {
     const before = await edge()
     expect(before).toBeLessThanOrEqual(24)
     await main.getByRole('button', { name: 'Select', exact: true }).click()
-    await expect(page.getByRole('toolbar', { name: 'Selected chats' })).toBeVisible()
+    await expect(page.getByRole('toolbar', { name: 'Selected tasks' })).toBeVisible()
     expect(await edge()).toBe(before)
     await main.getByRole('button', { name: 'Done', exact: true }).click()
     expect(await edge()).toBe(before)
@@ -690,7 +690,7 @@ if (phoneOn) test.describe('phone', () => {
     await expect(menu).toHaveCount(0)
 
     // The steps open as a plain list: every name wraps inside the window, none is cut.
-    await openTraceFrom(answer.getByRole('button', { name: /\d+ steps/ }))
+    await openTraceFrom(answer.getByRole('button', { name: /^Worked\b/ }))
     const trace = page.getByRole('dialog', { name: 'What your Inhouse agent did' })
     await expect(trace).toBeVisible()
     const list = trace.getByRole('list', { name: 'Steps' })
@@ -737,7 +737,7 @@ if (phoneOn) test.describe('phone', () => {
     await start(page, '#/chats/all')
     const main = page.locator('main')
     await main.getByRole('button', { name: 'Select', exact: true }).click()
-    const bar = page.getByRole('toolbar', { name: 'Selected chats' })
+    const bar = page.getByRole('toolbar', { name: 'Selected tasks' })
     await expect(bar).toBeVisible()
     await main.evaluate(el => { el.scrollTop = el.scrollHeight })
     const last = main.locator('[data-chat-row]').last()

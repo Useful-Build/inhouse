@@ -27,7 +27,7 @@ import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
-import { deleteRoutine, listRoutineRuns, listRoutines, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
+import { deleteRoutine, listRoutineRuns, listRoutines, readRoutineRunChat, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
 import { alarmNow } from './ops/alarm-now.ts'
 import { testFakes } from './ops/fakes-hook.ts'
 import { warmup } from './ops/warmup.ts'
@@ -256,6 +256,7 @@ export const routes: readonly Route[] = [
   /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing, changes: ['skills'] },
   // Master plan decision 8: a routine's own recent runs.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', handler: listRoutineRuns },
+  /* 175 */ { method: 'GET', pattern: '/api/routines/:id/runs/:chatId', handler: readRoutineRunChat },
   // P8a F2: the runbook closes a Shopify privacy request once Inhouse support has acted on it (release only).
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', handler: closePrivacyRequest, changes: [] },
   // P8a D: Data and access's Export everything, the brand's whole export as one streamed download.

@@ -55,6 +55,8 @@ export class HttpAgentReads extends HttpAgentBase {
   private dataCache = new WeakMap<Slices, AgentData>()
   private lastBuilt: { s: Slices; data: AgentData } | null = null
   private loading: Promise<void> | null = null
+  /** Lists a notice named while their first read (or Retry) was out, which may have left before the change: read again once it lands (`commit`). */
+  private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
   private paging = new Set<'audit' | 'members'>()
@@ -141,6 +143,7 @@ export class HttpAgentReads extends HttpAgentBase {
     }
     this.s = next
     this.listeners.forEach(l => l())
+    for (const list of this.afterFirst) if (next.res[list].status !== 'loading') { this.afterFirst.delete(list); if (next.res[list].status === 'ready') void this.refreshList(list, true) }
   }
   protected patch(p: Partial<Slices>) { this.commit({ ...this.s, ...p }) }
 
@@ -332,7 +335,9 @@ export class HttpAgentReads extends HttpAgentBase {
   refresh = (list: RefreshList): Promise<void> => this.refreshList(list, false)
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   protected refreshList(list: RefreshList, again: boolean): Promise<void> {
-    if (this.s.res[list].status !== 'ready') return Promise.resolve()
+    const { status } = this.s.res[list]
+    if (status === 'loading' && again) this.afterFirst.add(list)
+    if (status !== 'ready') return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
     const p = (async () => {
@@ -398,11 +403,10 @@ export class HttpAgentReads extends HttpAgentBase {
     this.changes.tell(lists)
   }
   /**
-   * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
-   * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
+   * After a run: the bell always, any other list only when the run's events touched it (`touchedBy`; the rest are read
+   * when their page opens). The spending comes with the `usage` notice every run's end sends, so it's read once.
    */
   protected afterRun(touched: ReadonlySet<RefreshList>) {
-    void this.refreshUsage()
     for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
@@ -597,7 +601,7 @@ export class HttpAgentReads extends HttpAgentBase {
       this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
     } catch (e) { this.failStatus('usage', e) }
   }
-  /** This month's usage again (after a turn ends, or a cap or alert save): a failure leaves what is shown. */
+  /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
   protected async refreshUsage() {
     try {
       const usage = await readUsage(this.http)

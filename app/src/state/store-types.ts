@@ -9,7 +9,7 @@ import type { PanelFile, SidePanel } from './side-panel'
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
 export type Pop = null | 'notif' | 'me' | 'help'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
-export type ActivityFilter = 'all' | 'change' | 'needs'
+export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
 export type SkillTab = 'all' | 'team' | 'mine'
 /** A skill's name as it shows in its page's link: "Morning check" is "morning-check". */
@@ -38,14 +38,18 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
 
 /** A chat in the lists: one the person started in this session (listed in Recent chats and See all until Reset demo) or
  *  the agent's. `at` is when it was last active: the lists show it and group by its day. */
-export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean }
+export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean; naming?: boolean }
 
 /** Every chat that wasn't deleted, newest first (the ones started here, then the agent's), with the person's titles. A chat
  *  started here that the agent lists too (the real client lists it once saved) is listed once, as the agent's. */
 const liveChats = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry[] => {
   const agents = new Set(data.chat.chats.map(c => c.id))
+  // A chat still waiting for its short title (`naming`, set from the first send to the run's end) draws a quiet bar in place
+  // of its words, but only while the title is still the cut it was made with: the side model's title shows the moment the
+  // agent lists it, mid-run. A title the person gave shows at once.
+  const naming = new Map(started.filter(c => c.naming).map(c => [c.id, c.title]))
   return [...started.filter(c => !agents.has(c.id)), ...data.chat.chats].filter(c => !st.chatDeleted[c.id])
-    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id] }))
+    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id], naming: naming.get(c.id) === c.title && st.chatTitles[c.id] === undefined }))
 }
 
 /** The chat list the sidebar, See all and the top bar read: deleted chats hidden, pinned ones first, then newest first. */
@@ -118,6 +122,10 @@ export const defaultChatId = (data: AgentData): string | null => data.chat.chats
 export const openChatKey = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData): string | null =>
   s.fresh ? null : s.chatId ?? defaultChatId(data)
 
+/** Whose tool switches a composer shows and a send takes: the open chat's, or the next chat's (`''`) on Today and in a new chat. */
+export const toolsScope = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData, variant: 'today' | 'chat'): string =>
+  variant === 'today' ? '' : openChatKey(s, data) ?? ''
+
 /** The file the chat's side panel shows: only beside its own chat, open on the Chats page, on a desktop. */
 export const shownPanel = (s: Pick<UiState, 'phone' | 'page' | 'chatList' | 'fresh' | 'chatId' | 'sidePanel'>): PanelFile | null =>
   s.phone || s.page !== 'chats' || s.chatList || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file
@@ -151,10 +159,16 @@ export interface UiState {
   // navigation
   page: Page
   appKey: string
-  /** The connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
+  /** The connection the connect dialog (`connect`) opens, by its slug; empty for a new one (the address step). */
   connectKey: string
+  /** A catalog entry (its key) whose Connect opened the connect dialog: the dialog takes it and clears it; '' for none. */
+  connectEntry: string
+  /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
+  toolTab: 'permissions' | null
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
+  /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
+  routineOpen: string | null
   setTab: string
   /** The review window. */
   openId: string | null
@@ -176,7 +190,12 @@ export interface UiState {
   atts: Attachment[]
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
-  toolOff: Record<string, boolean>
+  /**
+   * The composer's tool switches ("Tools read in this chat"), by chat (`toolsScope`): each chat keeps its own, and a key
+   * set true is a tool switched off there. `''` is the next chat's (Today's composer, a new chat's), handed to the chat
+   * its first question starts.
+   */
+  toolOff: Record<string, Record<string, boolean>>
 
   // chat
   /** The open chat, or null for the newest one. */
@@ -261,6 +280,8 @@ export interface UiActions {
   ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[] }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
+  /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */
+  switchTool(scope: string, key: string, on: boolean): void
   /** Try again on a failed answer: a failed send goes again under its own key (once, however often it reached the agent); a failed turn is asked as a new question that replaces its run, with its quote and files. */
   retryAnswer(lineId: string, trace: string, question: string): void
   /** The open composer's message waits for the open chat's answer to end. */
@@ -378,10 +399,11 @@ export const dropDraft = (drafts: UiState['drafts'], key: string | null): UiStat
   return rest
 }
 
-export const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => void): Pick<UiActions, 'setComposerText'> => ({
+export const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => void): Pick<UiActions, 'setComposerText' | 'switchTool'> => ({
   setComposerText: (text, opts) => set(s => ({
     ...(s.page === 'today' ? { todayDraft: text } : { chatDraft: text }),
     composerFocus: opts?.focus ? s.composerFocus + 1 : s.composerFocus,
   })),
+  switchTool: (scope, key, on) => set(s => ({ toolOff: { ...s.toolOff, [scope]: { ...s.toolOff[scope], [key]: !on } } })),
 })
 // ---------- end composer drafts ----------

@@ -418,8 +418,8 @@ export const teamFactText = (ref: string): string => `We restock on Fridays (${r
 export const teamFactReworded = (ref: string): string => `We restock on Fridays and Mondays (${ref}).`
 export const TEAM_FACT_SAVED_ANSWER = 'Saved for the team.'
 export const TEAM_FACT_CHANGED_ANSWER = 'Changed it for the team.'
-/** What `memory-save-learning` says when "Learn from my chats" is off (the tool refuses) and when it is on (the fact is saved). */
-export const LEARNING_OFF_ANSWER = "I didn't save it: Learn from my chats is off."
+/** What `memory-save-learning` says when "Learn from my tasks" is off (the tool refuses) and when it is on (the fact is saved). */
+export const LEARNING_OFF_ANSWER = "I didn't save it: Learn from my tasks is off."
 export const LEARNING_SAVED_ANSWER = 'Saved it for you.'
 
 const refIn = (r: MessagesRequest): string => {
@@ -619,7 +619,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   'memory-save-reword-person': (() => {
     const id = 'toolu_scripted_memory_reword_person'
     const ask = mainLoop('mcp__inhouse__memory_save')
-    const refused = (r: MessagesRequest) => { const b = resultBlock(r, id); return b !== undefined && resultText(b).includes('turned off "Learn from my chats"') }
+    const refused = (r: MessagesRequest) => { const b = resultBlock(r, id); return b !== undefined && resultText(b).includes('turned off "Learn from my tasks"') }
     // `off` is the tool's refusal (an error result); `changed` must be a call that went through. Any other error is a loud miss.
     const reply = (text: string, error: boolean): ScriptedTurn => ({ content: [{ type: 'text', text }], expect: both(ask, resultIs(id, error)) })
     return {
@@ -908,7 +908,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   'memory-recall-team-ref-reworded': teamFactRecall('toolu_scripted_team_ref_recall_reworded', teamFactReworded),
   /** Finds the active team fact and changes its words (it goes back to waiting while "Ask before saving a team rule" is on). */
   'memory-reword-team-ref': teamFactReword(),
-  /** Saves the person's own preference: says why when "Learn from my chats" is off (the tool refuses), and that it saved when on. */
+  /** Saves the person's own preference: says why when "Learn from my tasks" is off (the tool refuses), and that it saved when on. */
   'memory-save-learning': scriptedBranchesOnResult(
     { id: 'toolu_scripted_memory_learning', name: 'mcp__inhouse__memory_save', input: { scope: 'person', text: MEMORY_SAVE_TEXT } },
     'Not saved: this person turned off', LEARNING_OFF_ANSWER, LEARNING_SAVED_ANSWER,

@@ -76,7 +76,7 @@ test('Memory: drafts, a started chat by its link and the model pick survive a re
   await expect(todayBox(page)).toHaveValue('')
   await expect(side(page).getByRole('button', { name: Q, exact: true })).toHaveCount(0)
   await go(page, chatLink)
-  await expect(page.getByText("That chat isn't available. It may have been deleted.")).toBeVisible()
+  await expect(page.getByText("That task isn't available. It may have been deleted.")).toBeVisible()
   await shot(page, 'memory-after-reset')
 })
 
@@ -127,8 +127,8 @@ test('Reset demo puts the scenario back to Normal, clears the change, and stays 
   // A change: pin a chat from its sidebar menu.
   const row = side(page).locator('[data-chat-row]').filter({ has: page.getByRole('button', { name: "What to feature in Friday's email", exact: true }) })
   await row.hover()
-  await row.getByRole('button', { name: 'Chat actions' }).click()
-  await page.getByRole('menu', { name: 'Chat actions' }).getByRole('menuitem', { name: 'Pin' }).click()
+  await row.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Pin' }).click()
   await expect(side(page).getByRole('group', { name: 'Pinned' })).toBeVisible()
 
   await resetDemo(page)

@@ -96,11 +96,14 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
             focus on the card's title; a conflict shows the card as it is now with "This changed before your answer
             arrived. Here it is now." (with no card in the refusal, or any other refusal, the card reads itself again; a
-            card gone offers no button); Undo after Always allow says Always allow stays on and where to remove it; at
+            card gone offers no button), an approval refused because the agent is paused says "Your Inhouse agent is
+            paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
+            approval can cover."; Undo after Always allow says Always allow stays on and where to remove it; at
             the hold's end the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
-            Try again; a question's answer is the option's own text, then "You answered: X" (or "Someone answered first:
-            X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
+            Try again; a question's answer here is the option's own text (own words are the chat composer's,
+            docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
+            answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
             actions and no questions nothing is added and the page looks as before. A Pause sends every card in its hold
             back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
             buttons back and an "Approval sent back" notice; while paused no approval is taken (the card says it changed
@@ -155,11 +158,10 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)
   Gaps:     the Questions section isn't driven in a browser on the test build (see Gaps above); a late answer's
-            follow-up (an answer to a question, or to a card whose turn ended) shows the same way in the product and the
-            demo: only when the chat's history is next read (the store reads a chat's history once per session, and the
-            client has no way to tell an open chat about a run the server started; only a run the chat is still attached
-            to streams its turns live), not while the chat is open (the product's gap, not the demo's: the demo adds the
-            follow-up to the order-tags chat, whose history the agent keeps, as the server would) (#769). The demo keeps
+            follow-up (an answer to a question, or to a card whose turn ended) shows in the open chat: the product
+            follows the resume's run from its `run.started` notice and streams it, while the demo, which has no socket,
+            reads the open chat's thread again on its approvals notice, so the follow-up shows at once, whole, rather
+            than as it's written. The demo keeps
             its cards, answers and permissions across a reload as it keeps the rest of its state
             (`inhouse.demo.actions.v1`; Reset demo clears it), except the brand's own permission an alerts mark makes
             (the channel list it belongs to starts again). The bell's "A question is waiting" is read, and waits on no
@@ -180,16 +182,18 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             in a title, an item line and a row is quoted, so a tag named "and VIP" reads as one tag; a curly quote or
             backslash inside a tag name gets a backslash before it, so `a”` and `“b` read as `“a\””` and `“\“b”`, and
             the stored tag is unchanged), "Add tags to 450 orders" when the tags differ, "Restock 12 items"),
-            `[data-card-subtitle]` ("Shopify · One approval covers all 450"), `[data-card-rows]` (3 `[data-row]` rows on
-            hairlines: the record in mono, the change, an amount when it has one; a table with column heads and 5 rows
+            `[data-card-subtitle]` ("Shopify · One approval covers all 450"), `[data-card-rows]` (2 `[data-row]` rows on
+            hairlines: the record in mono, the change, an amount when it has one; a table with column heads and 2 rows
             when the rows carry amounts or quantities, its total in `[data-card-total]`: "12 changes · 2,400 stock
-            units"), `[data-card-more]` ("and 447 more" with the link "See all 450", named "See all 450: {title}"),
+            units"), `[data-card-more]` ("and 448 more" with the link "See all 450", named "See all 450: {title}"),
             `[data-card-actions]` "Approve all 450" and "No"; the sheet `[data-batch-sheet]` (a dialog named by the
             title; side panel on desktop, bottom sheet on a phone): subtitle "Shopify · 450 orders", close, the
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
             item (`data-item-state`; no row numbers; its outcome under the change once it has one), a footer always in
             view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (a full-width "Approve all
-            450" and "No"); after an answer `[data-left-over]`
+            450" and "No"; when one call holds several orders, so the items and the orders differ, every item count says
+            "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
+            "Approve all 150 changes"); after an answer `[data-left-over]`
   Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab
@@ -232,7 +236,7 @@ M3-S1, M3-S2)
   Selector: a sent card `[data-action-card="sent"]`; a batch's `[data-card-more]` "See all 450" and the sheet's
             `[data-item-state="failed"]` rows; a draft order's lines (product, SKU and quantity) under its title; the
             stock reduction's "Can't be taken back"
-  Expected: the batch says "Sent. 447 of 450 went out" (the server's words) and its full list marks the 3 items that
+  Expected: the batch says "Sent. 447 of 450 went out. 3 didn’t go out." (under "Partly done", and stays in view in its chat) and its full list marks the 3 items that
             didn't with "It didn’t go out."; the draft order is "Create a draft order of 12 items" with its note and
             tags, and the stock reduction "Remove 40 units of stock from item 8012" is an exact card that went out; the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the
@@ -270,14 +274,17 @@ demo's Larkdesk ticket chat)
             as" Member (Larkdesk is marked "members can approve" in the demo, so the same message's card is theirs to
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
-  Selector: `[data-action-card]` titled "Use <tool> in <connection>" (our name for the tool, N45),
+  Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
+            Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
             `[data-card-subtitle]` "<connection> · Needs an admin's approval", `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
-            `[data-arg]` per argument (`[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
+            `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its title, its subtitle and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own buttons, with the same "Always allow covers" line. The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
+            (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
             and Wales flag emoji, which are built from tag characters, are refused), another invisible character (a
@@ -294,7 +301,7 @@ demo's Larkdesk ticket chat)
             joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown." A value past 600
             characters or 8 lines is folded to 6 lines with "Show all" under it, which opens it in place and becomes
             "Show less" (the same button, `aria-expanded` true, keeping the focus); its whole text is on the card either
-            way, so what goes out is exactly what the card shows. A card with more than 40 argument rows shows the first
+            way, so what goes out is exactly what the card shows. The panel with more than 40 argument rows shows the first
             40 with "Show all <n> details" under them (`[data-args-show-all]`, `aria-expanded`), which shows every other
             row in place, in order, and becomes "Show fewer details"; only such a call takes a body past 64 KiB on the
             actions route (512 KiB), every other message keeps 64 KiB. The card names the tool and lists every argument

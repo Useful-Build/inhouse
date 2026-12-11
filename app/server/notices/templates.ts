@@ -26,6 +26,11 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   routine_failed: {
     source: 'routine-slot', text: 'A routine failed', who: 'Your Inhouse agent', fields: { code: 'code' },
   },
+  // A team routine's run that finished with a report, to the routine's maker only. `{routine}` is the routine's
+  // id, shown as its current name (render.ts). The store check sends its own notices, so it sends none of these.
+  routine_ready: {
+    source: 'routine-slot', text: '{routine} is ready', who: 'Your Inhouse agent', fields: { routine: 'routine' },
+  },
   // The store check's first find of the day (the template id is from before the rename), then a later check's new finds
   // only (Today build 2, dedupe rule 7): `items` counts the ids not yet stored for the date.
   morning_check_found: {
@@ -49,8 +54,8 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // rows without `person_id`; new agent notices use `notify_chat_*` (with `{person}`) or `notify_routine_*` (`m_system`).
   notify_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
   notify_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
-  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
-  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
+  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s task", fields: {}, body: { max: 3122 } },
+  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s task", fields: {}, body: { max: 3122 } },
   notify_routine_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
   notify_routine_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
   approval_waiting: { source: 'approvals', text: 'Approval waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },

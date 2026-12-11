@@ -42,6 +42,15 @@ export const HTML_CSP_META = `<meta http-equiv="Content-Security-Policy" content
 const HTML_NO_RTC = '<meta http-equiv="x-dns-prefetch-control" content="off">' +
   "<script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>"
 
+/**
+ * What the preview adds right after the stamp (never stored, so a download is untouched): a link with no target opens in a
+ * new tab, as the sandbox allows, instead of sending the frame itself to an address the app's `frame-src` refuses. A
+ * link to a place in the page (`#...`) and a `javascript:` address keep their own way. Not `<base target>`, which would
+ * also send an in-page link to a new tab (and `base-uri 'none'` is the policy's word on bases).
+ */
+export const HTML_PREVIEW_LINKS =
+  "<script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!/^\\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>"
+
 /** The tags `stampHtml` puts first, in this order: the CSP, so it covers the script after it, then the WebRTC switch-off. */
 export const HTML_STAMP = `${HTML_CSP_META}${HTML_NO_RTC}`
 

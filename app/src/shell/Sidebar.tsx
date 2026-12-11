@@ -2,9 +2,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
-import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem } from '../ui'
+import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
-import { AccountMenu } from '../overlays/Menus'
+import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
 import { useAsksCount, useWaiting } from './asks-count'
 import { ChatRow } from '../ui/chat'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -15,47 +15,33 @@ import { TAP } from '../ui/fields'
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
 const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foreground'
 
-/**
- * Tells the marker where the selected row is (`side-marker` in index.css draws the line there). With no selected row
- * (See all, a page the sidebar doesn't list) the line is off.
- * The line glides only between two placed rows. Its first place, its place after being off and its place while the rows
- * scroll (`snap`) are set with no transition (`data-ready` off), so it never slides in from the top or lags a scroll.
- */
-function placeMarker(el: HTMLElement, snap = false) {
-  const box = el.parentElement
-  if (!box) return
-  // The open chat by its row, not its button: while its title is being renamed the button isn't there.
-  const row = box.querySelector<HTMLElement>('[aria-current="page"]:not([data-chat-fallback], [data-chat-open]), [data-chat-row][data-current]')
-  // A row in the scroller counts only as far as it shows there: scrolled out of it, the line never sits on the account
-  // row pinned below.
-  const b = box.getBoundingClientRect(), r = row?.getBoundingClientRect()
-  const view = row?.closest('[data-side-scroll]')?.getBoundingClientRect()
-  const top = r && view ? Math.max(r.top, view.top) : r?.top ?? 0
-  const bottom = r && view ? Math.min(r.bottom, view.bottom) : r?.bottom ?? 0
-  // The line is 14px shorter than its row (side-marker in index.css): less than that showing, and it's off.
-  if (!row || bottom - top <= 14) { el.dataset.off = ''; delete el.dataset.ready; return }
-  if (snap) delete el.dataset.ready
-  el.style.setProperty('--side-marker-y', `${top - b.top - box.clientTop}px`)
-  el.style.setProperty('--side-marker-h', `${bottom - top}px`)
-  delete el.dataset.off
-  if (el.dataset.ready === undefined) {
-    // Reading its box applies the place above while the transition is still off; then the next change glides.
-    el.getBoundingClientRect()
-    el.dataset.ready = ''
-  }
+/** The notifications bell, beside Search: its pop-up opens from it, and its count badge sits on its corner. */
+function Bell({ rail, className }: { rail?: boolean; className?: string }) {
+  const pop = useUi(s => s.pop)
+  const phone = useUi(s => s.phone)
+  const unread = useNotices().filter(n => n.unread).length
+  return (
+    <div className={cn('relative flex-none', className)}>
+      <Notifications side={rail ? 'right' : 'bottom'}>
+        <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={20} tipSide={rail ? 'right' : undefined}
+          aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
+      </Notifications>
+      <CountBadge count={unread} max={9} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 border-hairline border-background px-1" />
+    </div>
+  )
 }
 
 /**
  * The sidebar has no surface of its own on desktop: it sits on the page's wall behind one hairline (App's `side-rule`).
- * The selected row (a page, the open chat, the account row) turns to ink, and one marker, a short ink line on the
- * sidebar's edge, glides to it. The other rows wait a step quieter until the pointer or the keyboard is in the sidebar
+ * Its header holds the mark and name, then Search and the bell; under it, New task as a soft button. A hovered row takes
+ * the sidebar's hover step and the selected row (a page, the open task, the account row) a soft fill one step stronger
+ * (NavItem's `side`). The other rows wait a step quieter until the pointer or the keyboard is in the sidebar
  * (`group/side`, NavItem's and ChatRow's `hush`). The phone drawer is the same rows on a card, never quiet (no hover).
  *
  * The `<aside>` fills the split's first pane, whose width eases on a collapse (shell/split.tsx). Inside it one scroller holds the rows at
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
- * instead of covering them. Recent chats lists every chat the app has read (the chat list's first page), so the rows fill
- * the sidebar and scroll in it, with See all at their end; the account row sits under the scroller, always in view. The
- * marker sits on the column's own edge, so it rides that edge through a collapse; it is placed again as the rows scroll.
+ * instead of covering them. Recent tasks lists every chat the app has read (the chat list's first page), so the rows fill
+ * the sidebar and scroll in it, with See all at their end; the account row sits under the scroller, always in view.
  */
 export function Sidebar() {
   const ctx = useCtx()
@@ -77,24 +63,8 @@ export function Sidebar() {
     return () => { delete document.documentElement.dataset.side }
   }, [side])
   const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
-  // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
+  // A blank new chat is New task's page: the button is selected.
   const newChatOpen = page === 'chats' && !chatList && fresh
-  // The marker's line. It mounts with its tree (the rail, the full sidebar, or the drawer's content a commit after the
-  // drawer opens), so the ref places it then and watches the sidebar's size; every render places it again, since the
-  // selected row may have changed or moved (a chat pinned, a group added); a scroll of the rows places it too.
-  const marker = useRef<HTMLElement | null>(null)
-  const markerRef = useCallback((el: HTMLElement | null) => {
-    marker.current = el
-    const box = el?.parentElement
-    if (!el || !box) return
-    placeMarker(el)
-    const ro = new ResizeObserver(() => placeMarker(el))
-    ro.observe(box)
-    return () => { ro.disconnect(); marker.current = null }
-  }, [])
-  useLayoutEffect(() => { if (marker.current) placeMarker(marker.current) })
-  const line = <i ref={markerRef} aria-hidden="true" className="side-marker data-off:opacity-0" />
-  const follow = () => { if (marker.current) placeMarker(marker.current, true) }
   // Whether the rows go on under the account row: then a divider shows between them, so the last row seen isn't cut
   // by nothing. Read after every render (a chat added) and when the sidebar's height changes.
   const scroller = useRef<HTMLDivElement>(null)
@@ -140,7 +110,7 @@ export function Sidebar() {
   const navItem = (n: NavDef, rail: boolean) => {
     const locked = stageLocked(ctx, n.need), active = activeKey === n.key
     const showCount = n.key === 'approvals' && (locked ? asks > 0 : count > 0)
-    return <NavItem key={n.key} marked hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} locked={locked} onClick={() => go(n.key)}
+    return <NavItem key={n.key} side hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} locked={locked} onClick={() => go(n.key)}
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
@@ -153,21 +123,21 @@ export function Sidebar() {
   )
 
   // Collapsed on desktop: an icon rail with the same items, each named in a tooltip. Its icons sit where the full
-  // sidebar's do (12px in, on one axis with the mark, Search and New chat), so on a collapse they hold their place
-  // while the column narrows.
+  // sidebar's do (12px in, on one axis with the mark and the nav icons), so on a collapse they hold their place while
+  // the column narrows.
   if (rail) return (
     <aside id="sidebar" aria-label="Sidebar" className="group/side relative z-sidebar flex h-full w-full flex-col overflow-hidden">
-      {line}
-      <div onScroll={follow} className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3 scrollbar-soft">
+      <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3 scrollbar-soft">
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
         <InhouseMark size={22} />
       </span>
-      {/* New chat first, as in the full sidebar; Search under it. */}
-      <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />
+      {/* New task first, as in the full sidebar; Search and the bell under it. */}
+      <IconButton data-new-chat icon="add" label="New task" shortcut={SHORTCUTS.newChat} size={20} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className={cn('mt-1.75 ml-1', newChatOpen && 'bg-fill-hover')} />
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
+      <Bell rail className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
-        <div role="group" aria-label="Inhouse agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
+        <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
           {AGENT.map(n => navItem(n, true))}
         </div>
       </nav>
@@ -175,7 +145,7 @@ export function Sidebar() {
       <div className="flex flex-none flex-col items-center gap-1.5">
         {toggle}
         <AccountMenu>
-          <NavItem marked hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW}
+          <NavItem side hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW}
             leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />} />
         </AccountMenu>
       </div>
@@ -183,45 +153,48 @@ export function Sidebar() {
     </aside>
   )
 
-  // A group's label. Its box has a set height, so the rows under it don't move when its font arrives (the marker is
-  // placed from where the rows are).
+  // A group's label. Its box has a set height, so the rows under it don't move when its font arrives.
   const label = 'mono-label box-border flex h-10.75 flex-none items-end px-2.5 pb-1.5'
   // A quiet text control (See all): with the rows, it waits a step quieter.
   const hushed = phone ? '' : 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground'
   const aside = (
       <aside id="sidebar" aria-label="Sidebar" className={cn('group/side relative box-border flex flex-col overflow-hidden',
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
-        {line}
         {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
-        <div ref={scroller} data-side-scroll onScroll={() => { follow(); measure() }} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
-        {/* As tall as the top bar and level with it. The mark sits on the nav icons' axis and the name starts on the labels' line. */}
-        <div className="flex h-14.5 flex-none items-center gap-2.5 pr-1 pl-2.25">
-          <InhouseMark size={22} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-base font-semibold tracking-card">Inhouse</div>
-            <div className="truncate text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
+        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
+        {/* The mark sits on the nav icons' axis with the name on its line, level with the top bar's title; the subtitle
+            hangs under the name, on the labels' line. Search and the bell sit on the name's line, at its end. */}
+        <div className="mt-0.75 flex-none pl-2.25">
+          <div className="flex h-9 items-center gap-2.5">
+            <InhouseMark size={22} />
+            <div className="min-w-0 flex-1 truncate text-base font-semibold tracking-card">Inhouse</div>
+            <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn('-mr-1', phone && TAP)} />
+            <Bell />
           </div>
-          {/* Search sits where New chat was; New chat is the first row, above Today. Its glyph is the nav icons' 20px. */}
-          <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn(phone && TAP)} />
+          <div className="-mt-1.5 truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
         </div>
 
-        <div className="mt-1.5 flex flex-col gap-px">
-          {/* The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest. */}
-          <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
-            onClick={() => newChat()}
-            trailing={!phone && (
-              <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
-                {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
-              </span>
-            )} />
-          <nav aria-label="Main" className="flex flex-col gap-px">
-            {DAILY.map(n => navItem(n, false))}
-            <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
-              <div id="side-agent" className={label}>Inhouse agent</div>
-              {AGENT.map(n => navItem(n, false))}
-            </div>
-          </nav>
-        </div>
+        {/* New task: a soft button, full width; its 1px border plus 9px puts the glyph on the nav icons' axis. Its keys show
+            only while the pointer is on it or a keyboard focus ring is (`group/new`). */}
+        <button type="button" data-new-chat aria-current={newChatOpen ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} onClick={() => newChat()}
+          className={cn('group/new mt-3 mb-2 flex h-9 w-full flex-none items-center gap-2.75 rounded-lg border border-border px-2.25 text-left text-base font-book text-foreground transition-colors',
+            newChatOpen ? 'bg-fill-hover' : 'bg-card hover:bg-accent', phone && TAP)}>
+          <span className="flex w-5 flex-none justify-center"><Icon name="add" size={20} /></span>
+          <span className="min-w-0 flex-1 truncate">New task</span>
+          {!phone && (
+            <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
+              {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
+            </span>
+          )}
+        </button>
+
+        <nav aria-label="Main" className="flex flex-none flex-col gap-px">
+          {DAILY.map(n => navItem(n, false))}
+          <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
+            <div id="side-agent" className={label}>Your agent</div>
+            {AGENT.map(n => navItem(n, false))}
+          </div>
+        </nav>
 
         {pinned.length > 0 && (
           <div role="group" aria-labelledby="side-pinned" className="flex flex-none flex-col">
@@ -229,21 +202,21 @@ export function Sidebar() {
             {pinned.map(chatRow)}
           </div>
         )}
-        {/* No chats yet (day one, or every one deleted): no heading over an empty list. */}
+        {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
         {chats.length > 0 && <>
         <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
-          <span className="mono-label">Recent chats</span>
+          <span className="mono-label">Recent tasks</span>
         </div>
-        <div role="group" aria-label="Recent chats" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
-        {/* At the list's end, on the titles' line: the Chats page, with search and every chat past what the app has read. */}
+        <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
+        {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
         <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>
         </>}
         </div>
 
-        {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button, in line with New chat above. */}
+        {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button. */}
         <div data-side-foot={under ? 'under' : undefined} className={cn('box-border flex flex-none items-center gap-1 border-t border-transparent pt-1 pr-4 pb-3 pl-3 transition-colors data-side-foot:border-divider', phone ? 'w-full' : 'w-sidebar')}>
           <AccountMenu>
-            <NavItem marked hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
+            <NavItem side hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
               trailing={phone && <Icon name="unfold_more" size={16} className="text-faint" />} />
           </AccountMenu>
           {!phone && toggle}

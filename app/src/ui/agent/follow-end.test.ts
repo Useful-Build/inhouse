@@ -13,7 +13,8 @@
 //  - after the reader takes over, the room held under the pinned question stays as it was: the answer grows past the
 //    view with blank room still under it, and following never comes back (the room counts as not at the end);
 //  - a move Message Scroller doesn't hear as the reader's (a scrollbar drag, a script, a scroll key with the focus outside
-//    its viewport) leaves the question pinned, so each new line of the answer snaps the view back to it;
+//    its viewport) leaves the question pinned, so each new line of the answer snaps the view back to it; or, at rest at
+//    the very end, leaves following on (an overlay scrollbar's drag), so the next row that grows takes the view back down;
 //  - a chat that mounts with its answer live is pinned by Message Scroller's default scroll and never released;
 //  - the reader-takes-over signal sent as an answer goes live is taken for the reader's own, so a send's new question
 //    (pinned after that signal) gives its room back with the answer's first line and lets go of the pin;
@@ -317,6 +318,27 @@ test('a chat that mounts with its answer live (opened again mid-answer) is relea
   scrollTo(PIN - 150)
   flush()
   expect(scrollTop, 'the drag holds').toBe(PIN - 150)
+})
+
+test("at rest at the very end, a move up Message Scroller doesn't hear (an overlay scrollbar's drag) takes over; catching up with growth doesn't", () => {
+  height = 1400
+  mount(false)
+  toEnd()
+  flush()
+  expect(following()).toBe(true)
+  // The thread grows under the reader at the end, and Message Scroller catches up: not the reader.
+  grow(200)
+  toEnd()
+  flush()
+  expect([following(), wheels]).toEqual([true, 0])
+  // Dragged up with no wheel, touch, key or press in a gutter.
+  scrollTo(scrollTop - 300)
+  flush()
+  expect(following(), 'following ends').toBe(false)
+  expect(wheels, 'Message Scroller hears the reader took over').toBe(1)
+  // Back at the very end: following again.
+  toEnd()
+  expect(following()).toBe(true)
 })
 
 test('a pointer down in the scrollbar or a scroll key outside a field takes over; typing in a field does not', () => {

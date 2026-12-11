@@ -15,6 +15,7 @@ import type { ActivityTemplateId } from './templates.ts'
 import { checkActivity } from './store.ts'
 import { checkNotice } from '../notices/store.ts'
 import { slotsOf } from './fields.ts'
+import type { FieldSpec } from './fields.ts'
 import { renderNotice } from '../notices/render.ts'
 import type { NoticeRow } from '../notices/read.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
@@ -93,7 +94,7 @@ describe('every template renders (failure 4)', () => {
 })
 
 describe('slot parity with the writers (failure 6)', () => {
-  const sampleFields = (spec: Record<string, 'number' | 'code'>) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : 'run_failed']))
+  const sampleFields = (spec: FieldSpec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : t === 'routine' ? 'rt_a' : 'run_failed']))
   it('every activity template: the ids its writer demands are exactly the ids its slots read, and that line renders', () => {
     for (const [id, t] of Object.entries(ACTIVITY_TEMPLATES)) {
       const slots = new Set([t.text, t.why, t.result, t.who].flatMap(slotsOf))

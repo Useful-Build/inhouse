@@ -16,8 +16,11 @@ export type RunId = z.infer<typeof RunIdSchema>
 /** A turn (one message the agent answers, one runner run): `t_` + 128 random bits. */
 export const TurnIdSchema = z.string().regex(new RegExp(`^t_${RANDOM}$`))
 export type TurnId = z.infer<typeof TurnIdSchema>
-/** A message: the user's `<turnId>.u`, an agent part `<turnId>.<n>`. Stable across the live stream, the replay and D1. */
-export const MessageIdSchema = z.string().regex(new RegExp(`^t_${RANDOM}\\.(u|0|[1-9]\\d{0,5})$`))
+/**
+ * A message: the user's `<turnId>.u`, an agent part `<turnId>.<n>`, or `<turnId>.q`, a question card asked after its
+ * turn ended (core-state.ts `questionAsked`, db/chats.ts `withQuestionCards`). Stable across the live stream, the replay and D1.
+ */
+export const MessageIdSchema = z.string().regex(new RegExp(`^t_${RANDOM}\\.(u|q|0|[1-9]\\d{0,5})$`))
 /** A step (a tool call shown as a work row): `<turnId>.s<n>`. */
 export const StepIdSchema = z.string().regex(new RegExp(`^t_${RANDOM}\\.s(0|[1-9]\\d{0,5})$`))
 /** A chat file (an attachment or an output): `f_` + 128 random bits. */

@@ -11,6 +11,7 @@ import { recordSpans, stopRecordingSpans } from './testing/trace.ts'
 import { AccessRefusedError } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
 import { routes } from './routes.ts'
+import { changedNothing } from './http.ts'
 
 afterEach(stopRecordingSpans)
 
@@ -69,6 +70,21 @@ describe('the live notice after a write', () => {
     changed.mockClear()
     handler.mockResolvedValueOnce(new Response('{"error":{"code":"forbidden"}}', { status: 403 }))
     expect((await back()).status).toBe(403)
+    await Promise.all(after)
+    expect(changed).not.toHaveBeenCalled()
+    // A return the handler marks as changing nothing (one the hub tied to no account) tells no tab.
+    handler.mockResolvedValueOnce(changedNothing(new Response(null, { status: 303, headers: { Location: '/tools?connect_error=state_invalid' } })))
+    expect((await back()).status).toBe(303)
+    await Promise.all(after)
+    expect(changed).not.toHaveBeenCalled()
+  })
+  test("a person's first sign-in, which bound their invite, tells every tab Members changed; any other sign-in tells none", async () => {
+    const first: ApiParts = { ...parts, authenticate: async (...a) => ({ ...(await parts.authenticate(...a) as { principal: never }), bound: true }) }
+    expect((await api(first, new Request('http://brand.localhost:8787/api/probe'), env, ctx, 'req-1')).status).toBe(200)
+    await Promise.all(after)
+    expect(changed.mock.calls.map(c => c.slice(1))).toEqual([[['members'], 'm_probe']])
+    changed.mockClear()
+    await call()
     await Promise.all(after)
     expect(changed).not.toHaveBeenCalled()
   })

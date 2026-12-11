@@ -9,7 +9,7 @@ import { readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { Transport } from './transport'
 
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const waitingLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'Kestrel wants PDFs', source: 'Sam told your Inhouse agent in a chat', at: iso(1), rev: 3, scope: 'brand' as const, waiting: true as const }
+const waitingLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'Kestrel wants PDFs', source: 'Sam told your Inhouse agent in a task', at: iso(1), rev: 3, scope: 'brand' as const, waiting: true as const }
 const LIST = { facts: [{ ...waitingLine, kind: 'memory' }] }
 
 function fake(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {

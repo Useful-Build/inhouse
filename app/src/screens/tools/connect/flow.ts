@@ -2,7 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { CONNECTION_NAME, slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, catalogEntryFor, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -109,7 +109,7 @@ export function signInHost(d: Pick<ConnectionDestinations, 'authorize' | 'issuer
   return url === null ? null : hostOf(url)
 }
 
-/** How a detect answer reads on screen. `open` goes straight to the review; `refused` is a notice in the address step. */
+/** How a detect answer reads on screen. `open` goes straight to its tools; `refused` is a notice in the address step. */
 export type Found = 'open' | 'signin' | 'app' | 'key' | 'connector' | 'refused'
 const FOUND: Record<DetectAnswer['outcome'], Found> = { open: 'open', signin: 'signin', signin_needs_app: 'app', key: 'key', blocked: 'refused', not_mcp: 'connector' }
 /**
@@ -143,15 +143,11 @@ export function credentialProblem(value: string, max: number): string | null {
 /** The key's place as a line: `Authorization: Bearer <key>`. */
 export const keyPlaceLine = (place: { header: string; prefix: string }): string => `${place.header}: ${place.prefix}<key>`
 
-/** The ladder's four steps. */
 /** Who a new connection is for: the team's, or the Admin's own. Chosen before it's made, and kept for its life. */
 export type WhoUses = 'everyone' | 'me'
 
-/** Said once the address step is done, beside the address. */
-export const WHO_SUMMARY: Record<WhoUses, string> = { everyone: 'Everyone', me: 'Only you' }
-
+/** Where a connect stands: the dialog's view. */
 export type StepId = 'address' | 'signin' | 'review' | 'connected'
-export const STEP_IDS: readonly StepId[] = ['address', 'signin', 'review', 'connected']
 
 const STEP: Record<ConnectionDetail['state'], StepId> = {
   waiting_signin: 'signin', sign_in_again: 'signin', waiting_key: 'signin', needs_key: 'signin', needs_review: 'review', unavailable: 'review', live: 'connected',
@@ -177,33 +173,35 @@ export const startTally = (on: number, ask: number, off: number): string =>
 export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
   tools.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash }))
 
+/**
+ * What a first connect sets with no review: every tool the hub can confirm at its start (a read Always allowed, anything
+ * else, a tool the hub can't class included, Ask each time), and "Trust with other tools' data" only for a catalog tool
+ * whose job is to receive the store's data. Null when it isn't a first connect (an Admin reviews a changed or new tool)
+ * or nothing can be confirmed (the review says so, with a way to read again).
+ */
+export function connectDefaults(c: Pick<ConnectionDetail, 'destinations' | 'trusted'>, tools: readonly ConnectionTool[]):
+  { body: { defaults: { name: string; defHash: string }[] }; trust: boolean; counts: ModeCounts } | null {
+  const defaults = defaultTools(tools)
+  if (!firstConnect(tools) || defaults.length === 0) return null
+  const entry = c.destinations !== null ? catalogEntryFor(c.destinations.mcp) : null
+  return {
+    body: { defaults },
+    trust: !c.trusted && entry?.receivesStoreData === true,
+    counts: countModes(tools.flatMap(t => (t.start === null ? [] : [t.start]))),
+  }
+}
+
 /** How many tools a confirm left in each mode. */
 export type ModeCounts = { read: number; write: number; ask: number; off: number }
 export const countModes = (modes: readonly string[]): ModeCounts => ({
   read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
 })
-/** The counts as a line: "3 always allowed, 1 needs approval, 2 blocked." A read and a write that runs are both always allowed. */
-export function countsLine(c: ModeCounts): string {
-  const allowed = c.read + c.write
-  const parts = [
-    allowed > 0 ? `${allowed} always allowed` : null,
-    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'needs' : 'need'} approval` : null,
-    c.off > 0 ? `${c.off} blocked` : null,
-  ].filter(p => p !== null)
-  return parts.length === 0 ? 'Nothing is allowed yet.' : `${parts.join(', ')}.`
-}
-
 /**
- * What the agent may do now, in words: reads, writes that run, tools that need approval, and blocked ones. A server
- * that marks none of its tools read-only is still usable (each use asks first), so the first line never says it isn't.
+ * The connected line: how many of the tool's tools the agent can use now (always allowed or asking first; a blocked one
+ * isn't usable) and, for a team's connection, that the whole team can.
  */
-export function connectedLine(name: string, c: ModeCounts): string {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-  return [
-    c.read > 0 ? `Your Inhouse agent can read ${name} now.`
-      : c.write + c.ask > 0 ? `Your Inhouse agent can use ${name} now.` : `Your Inhouse agent can't use anything in ${name} yet.`,
-    c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
-    c.ask > 0 ? `${plural(c.ask, 'tool needs', 'tools need')} approval before each use.` : null,
-    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} blocked until an admin allows ${c.off === 1 ? 'it' : 'them'} from the tool's page.` : null,
-  ].filter(p => p !== null).join(' ')
+export function usableLine(name: string, c: ModeCounts, personal: boolean): string {
+  const n = c.read + c.write + c.ask
+  if (n === 0) return `Your Inhouse agent can't use any ${name} tools yet.`
+  return `Your Inhouse agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
 }

@@ -22,6 +22,8 @@ import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPag
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
+import { inOwnWords, storedAnswer } from '../../shared/question-answers'
+import { plainToolCall } from '../../shared/plain-tool-call'
 import { demoAt } from './demo-clock'
 import { chatQuestion, isChatAsked } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
@@ -59,8 +61,8 @@ type RawSingle = {
 }
 /** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for. */
 type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string; scope?: string; routine?: string }
-/** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option. */
-type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string> }
+/** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option (`nextInOwnWords` for own words). */
+type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string>; nextInOwnWords?: string }
 /** One operation's row of the Inhouse ceiling, as the page reads it (server/api/ceiling-store.ts `rowOf`). */
 type RawCeiling = Omit<CeilingRow, 'rev' | 'updatedAt' | 'updatedBy'>
 /** A message of a chat the agent keeps (its history is read, not seeded): the same shape as the job chats' (jobs.json). */
@@ -69,7 +71,7 @@ const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
   /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
-  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; title: string; lines: string[]; askedAt: string }
+  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string
   ceiling: RawCeiling[]
   questions: RawQuestion[]
@@ -139,6 +141,8 @@ export interface MockActionsHost {
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
+  /** A card settled or a question answered: the approvals notice the product sends, so an open chat reads its thread again. */
+  followedUp(): void
   /** A waiting card the mark stopped covering went to the admins: their bell notice, "Approval waiting". */
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
@@ -226,7 +230,7 @@ function batchRow(h: MockActionsHost, b: RawBatch): Row {
       batch: {
         itemCount: items.length, firstLines, firstRows: first.map(i => i.row), ...(heads ? { heads } : {}),
         ...(first.some(i => i.detail) ? { firstDetails: first.map(i => i.detail ?? null) } : {}),
-        totals: { records: sum(items, 'records'), units: sum(items, 'units'), unitsLabel: b.unitsLabel },
+        totals: { records: sum(items, 'records'), units: sum(items, 'units'), unitsLabel: b.unitsLabel }, ...(failed.size > 0 ? { failedCount: failed.size } : {}),
       },
     },
   }
@@ -256,15 +260,14 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
  * new rev, so a reload keeps it).
  */
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
-  const c = raw.closeTicket
-  const mine = view === 'member'
+  const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
-      can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins',
+      can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
     },
   }
 }
@@ -341,8 +344,7 @@ function isSnapshot(v: unknown): v is ActionsSnapshot {
       && typeof e.enabled === 'boolean' && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
 }
 
-/** A question as the agent holds it: what it asked, and the answer once there is one. */
-interface QRow { q: Question; next?: Record<string, string> }
+/** A question as the agent holds it: what it asked, the answer once there is one, and its next lines (RawQuestion). */ interface QRow { q: Question; next?: Record<string, string>; nextInOwnWords?: string }
 
 export class MockActions {
   private rows: Row[]
@@ -361,7 +363,7 @@ export class MockActions {
   /** The questions asked of this person, open: each lives 7 days (the server's expiry). */
   private freshQuestions(): QRow[] {
     return raw.questions.map(r => ({
-      next: r.next,
+      next: r.next, nextInOwnWords: r.nextInOwnWords,
       q: {
         id: r.id, state: 'open', question: r.question, options: r.options, chatId: r.chatId, askedAt: demoAt(r.askedAt),
         expiresAt: instant(demoAt(r.askedAt).ms + 7 * 86_400_000), answer: null, answeredBy: null, answeredAt: null,
@@ -448,7 +450,7 @@ export class MockActions {
       const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
-      row.sendAtMs = null
+      row.sendAtMs = null; this.h.followedUp()
     }
     return row
   }
@@ -497,7 +499,7 @@ export class MockActions {
     if (choice === 'deny') {
       row.card = { ...rest, state: 'denied', rev: c.rev + 1, can: NONE, ...(batch ? { batch } : {}) }
       row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
-      row.finalAtMs = this.h.now()
+      row.finalAtMs = this.h.now(); this.h.followedUp()
     } else {
       // Always allow grants the operation's permission to the asker, with its default limits, and the card goes
       // out under it.
@@ -560,13 +562,11 @@ export class MockActions {
   /**
    * A card in its hold goes back to waiting: with the server's words for why, its buttons back, no permission behind
    * it any more, an `action.updated` and a notice to its approver.
-   */
-  /**
+   *
    * The member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
    * theirs to answer (a person card, Approve and No); not marked, it waits for an admin and they may withdraw it. An approval
    * whose mark was removed during the hold isn't sent: it waits again (true when it sent the card back).
-   */
-  /**
+   *
    * The Member's twin and the mark, as the server has them. While it waits as theirs
    * and the mark stops covering it, it goes to the admins (db/settings.ts, in the mark's own write: a new rev); approved
    * and the mark not covering it at the end of the hold, it lapses (the approver may no longer approve it) and goes to the
@@ -697,14 +697,14 @@ export class MockActions {
     const q = chatQuestion(this.asked.length, chatId, this.h.now()); this.asked.push({ q })
     return { type: 'question', questionId: q.id }
   }
-  /** The person's choice, exactly one of the options: it closes the question, and the agent's next line joins its chat. */
-  answerQuestion(id: string, choice: string): Question {
+  /** The person's choice (one of the options, exactly) or their own words, taken as the server takes them (flow.ts): it closes the question, and the agent's next line joins its chat. */
+  answerQuestion(id: string, answer: string | { text: string }): Question {
     const row = this.asked.find(r => r.q.id === id)
     if (!row || !this.h.shown()) throw new AgentError(NOT_FOUND, "That isn't there any more.")
-    // Answered already (here or by someone else): the question as it is now, so the card says so.
-    if (row.q.state !== 'open') throw new AgentError('conflict', 'This changed before your answer arrived.', { current: row.q as unknown as Record<string, unknown> })
-    if (!row.q.options.includes(choice)) throw new AgentError('invalid', 'Choose one of the options.')
-    row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }
+    if (row.q.state !== 'open') /* answered already, here or by someone else: the question as it is now, so the card says so */ throw new AgentError('conflict', 'This changed before your answer arrived.', { current: row.q as unknown as Record<string, unknown> })
+    const choice = storedAnswer({ options: row.q.options, connect: row.q.connect !== undefined }, typeof answer === 'string' ? { choice: answer } : answer)
+    if (choice === null) throw new AgentError('invalid', 'Choose one of the options.')
+    row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
     return row.q
   }
 
@@ -746,7 +746,7 @@ export class MockActions {
     }
     for (const row of this.asked) {
       const t = Object.hasOwn(raw.late.questionTurns, row.q.id) ? raw.late.questionTurns[row.q.id] : undefined
-      const line = row.q.answer !== null ? row.next?.[row.q.answer] : undefined
+      const line = row.q.answer === null ? undefined : inOwnWords(row.q) ? row.nextInOwnWords : row.next?.[row.q.answer]
       if (t && line !== undefined && row.q.chatId === chatId && row.q.answeredAt) reply(t.turn, t.run, row.q.answeredAt.ms + RESUME_AFTER_MS, line, false)
     }
     return late.sort((a, b) => a.at - b.at).flatMap(l => l.list)

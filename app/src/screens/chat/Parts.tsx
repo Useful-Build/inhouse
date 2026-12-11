@@ -101,7 +101,8 @@ function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHo
   const linkHosts = live ? [] : parseHostlist(webFetchHosts ?? '') ?? []
   // While its words are still coming it holds at least one line: it takes the status line's place before its first words
   // show, and an empty part is shorter than that line, so the thread got shorter for a frame and a view held at the very end
-  // (a question pinned) was pulled up and put back.
+  // (a question pinned) was pulled up and put back. One line is enough: the status line is always one row (its title
+  // truncates and the row doesn't wrap, LiveSteps.tsx), and its 24px mark is one line of this text (15px at 1.6).
   return (
     <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )

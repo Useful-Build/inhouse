@@ -172,6 +172,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // Row 87: people share a brand skill or take it back; the store decides whose.
   { method: 'POST', pattern: '/api/skills/brand/:id/sharing', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/routines/:id/runs', class: 'baseline', allow: ['member', 'admin'] },
+  { method: 'GET', pattern: '/api/routines/:id/runs/:chatId', class: 'baseline', allow: ['member', 'admin'] },
   // Shopify's privacy webhooks (outside sign-in, HMAC-authenticated) and the runbook's close, release only.
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },

@@ -188,17 +188,35 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
 
   /**
-   * A deferred `question_ask` was asked: the asking turn's `question` part, once (the hook is retried), while the turn
-   * is still open, and the chat's `question.updated`. A turn already stored shows the card from D1's question row
-   * (db/chats.ts), so a late hook loses nothing.
+   * A deferred `question_ask` was asked: the asking turn's `question` part, once (the hook is retried), and the chat's
+   * `question.updated`. A turn that has ended already is stored without it, and D1 shows its card from the question's
+   * row (db/chats.ts, as `<turnId>.q`): the live stream gets that same card as a frame of the run, outside the turn's
+   * own events, and the run waits for it before it ends (`askingHookDue`), so a chat following the run shows it.
    */
   questionAsked(turnId: string, chatId: string, questionId: string): void {
-    const had = this.sql.exec(
-      "SELECT 1 FROM events WHERE turn_id = ? AND json_extract(json, '$.type') = 'part' AND json_extract(json, '$.part.questionId') = ? LIMIT 1",
-      turnId, questionId).toArray().length > 0
-    if (!had) this.addPart(turnId, { type: 'question', questionId })
+    const t = this.turn(turnId)
+    const had = t !== null && this.sql.exec(
+      "SELECT 1 FROM events WHERE run_id = ? AND json_extract(json, '$.type') = 'part' AND json_extract(json, '$.part.questionId') = ? LIMIT 1",
+      t.run_id, questionId).toArray().length > 0
+    const part: MessagePart = { type: 'question', questionId }
+    if (t !== null && !had && !this.addPart(turnId, part)) {
+      const now = this.d.now()
+      this.emit(t.run_id, null, { type: 'part', turnId, messageId: `${turnId}.q`, part, model: t.picker_id, at: { iso: new Date(now).toISOString(), ms: now } })
+    }
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
     this.changed(['approvals', 'notifications'], null)
+  }
+
+  /**
+   * Whether this run's end waits for the question its chat waits on: the run asked it, and the `deferred-hook` that
+   * puts its card in the stream (`questionAsked`) hasn't had its first try. That try advances the run again
+   * (core.ts `deferredHook`), whatever it answers, so a hook that fails holds the run no longer than one try.
+   */
+  protected askingHookDue(chatId: string, runId: string): boolean {
+    const cs = this.chatState(chatId)
+    const w = cs?.session === 'waiting' ? this.waitingOf(cs) : null
+    if (w === null || this.turn(w.turnId)?.run_id !== runId) return false
+    return this.sql.exec("SELECT 1 FROM due_tasks WHERE id = ? AND attempts = 0 AND state = 'ready'", `deferred-hook:${w.questionId}`).toArray().length > 0
   }
 
   /** An action's row changed (asks.ts `deliver`): its approval span again, when the turn's trace was already sent. */

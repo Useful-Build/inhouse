@@ -133,7 +133,7 @@ test('Data: a file made in a chat names that chat by its title', () => {
   const files = json('library.json').files as { id: string; from: string; link?: { to: string; id?: string } }[]
   const fromChats = files.filter(f => f.link?.to === 'chat')
   expect(fromChats.length).toBeGreaterThan(3)
-  for (const f of fromChats) expect(f.from, f.id).toBe('Chat: ' + titles.get(f.link!.id!))
+  for (const f of fromChats) expect(f.from, f.id).toBe('Task: ' + titles.get(f.link!.id!))
 })
 
 test("Data: every seeded answer names its own trace, and its steps and seconds are that trace's", () => {

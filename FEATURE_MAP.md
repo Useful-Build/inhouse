@@ -19,7 +19,7 @@ brace shorthand, no line is over 1,000 characters, and every area file is linked
 - [Library](docs/features/library.md)
 - [Routines, Activity, Tools, Skills, Usage](docs/features/routines-activity-tools-skills-usage.md)
 - [Settings](docs/features/settings.md)
-- [Shell and states](docs/features/shell-and-states.md)
+- [Shell and states](docs/features/shell-and-states.md) (sidebar order, the shared count badge on Approvals and the bell)
 
 ## Gaps
 

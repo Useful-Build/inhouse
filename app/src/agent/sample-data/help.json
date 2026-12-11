@@ -14,12 +14,12 @@
     {
       "icon": "event_repeat",
       "title": "Set up a routine",
-      "text": "Open a chat and say what you want and when. For example: every Monday at 7 AM, check which products have under 3 weeks of stock. Your Inhouse agent adds the job to Routines and shows the next run. A routine can run up to 6 times a day, or on one day of the month, like the 1st."
+      "text": "Open a task and say what you want and when. For example: every Monday at 7 AM, check which products have under 3 weeks of stock. Your Inhouse agent adds the job to Routines and shows the next run. A routine can run up to 6 times a day, or on one day of the month, like the 1st."
     },
     {
       "icon": "neurology",
       "title": "Teach a rule",
-      "text": "Tell your Inhouse agent once, in a chat. For example: late means 2 days unshipped for wholesale orders. Your Inhouse agent shows the rule, an approver confirms it, and the rule is saved in Team memory."
+      "text": "Tell your Inhouse agent once, in a task. For example: late means 2 days unshipped for wholesale orders. Your Inhouse agent shows the rule, an approver confirms it, and the rule is saved in Team memory."
     },
     {
       "icon": "link",
@@ -29,7 +29,7 @@
     {
       "icon": "savings",
       "title": "Keep an eye on spend",
-      "text": "Usage shows what your Inhouse agent cost this month, by person, job, model and tool. Admins set the monthly spending limit in Settings. At the limit, your Inhouse agent pauses chats, routines and jobs until next month or until an admin raises the spending limit. Waiting drafts can still be approved."
+      "text": "Usage shows what your Inhouse agent cost this month, by person, job, model and tool. Admins set the monthly spending limit in Settings. At the limit, your Inhouse agent pauses tasks, routines and jobs until next month or until an admin raises the spending limit. Waiting drafts can still be approved."
     }
   ]
 }
