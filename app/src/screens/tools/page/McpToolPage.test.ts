@@ -617,6 +617,19 @@ describe('the connection\'s lines', () => {
     await show({ state: 'needs_review', path: 'key' })
     expect(row('API key')).toBe("Saved. It can't be viewed.")
   })
+  test('a first connect in review says its reads will be allowed', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { mode: 'new', confirmedHash: null })]))
+    await show({ state: 'needs_review' })
+    expect(text()).toContain('Its reads are then allowed')
+  })
+  test('a review after a tool was confirmed does not say its reads will be allowed', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    await show({ state: 'needs_review' })
+    expect(text()).toContain('Kestrel Desk is signed in')
+    expect(text()).not.toContain('Its reads are then allowed')
+  })
   test('who uses it: everyone for a team tool, only you for a personal one', async () => {
     await show({ state: 'live' })
     expect(row('Who uses it')).toBe('Whole team')

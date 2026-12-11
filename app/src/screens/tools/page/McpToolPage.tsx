@@ -75,7 +75,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   useEffect(() => {
     let current = true
     if (reads) agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
-    if (listed) {
+    // In review too: whether any tool was ever confirmed decides the setup card's words.
+    if (listed || (reads && isReview(connection.state))) {
       agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
     return () => { current = false }
