@@ -147,6 +147,17 @@ export const fmtAgo = (at: At, now: At, d: Display): string => {
   const ago = msOf(now) - msOf(at)
   return ago >= -60_000 && ago < 3_600_000 ? 'just now' : fmtWhen(at, now, d)
 }
+/** A short age for the end of a list row: "now" under a minute (or ahead of the clock), "12m" within the hour, "5h" the
+ *  same day, "Yesterday", "3d" within six days, else the day ("Nov 2"). */
+export const fmtShortAgo = (at: At, now: At, d: Display): string => {
+  const ago = msOf(now) - msOf(at)
+  if (ago < 60_000) return 'now'
+  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)}m`
+  const days = daysBefore(at, now, d)
+  if (days <= 0) return `${Math.floor(ago / 3_600_000)}h`
+  if (days === 1) return 'Yesterday'
+  return days <= 6 ? `${days}d` : fmtDay(at, d)
+}
 
 /**
  * A sentence with times in it (`Prose`): each `{key:time}` becomes `fmtTime` of `times[key]` ("6:04 AM"), each
