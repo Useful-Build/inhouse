@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The question the agent asked, drawn in the thread. Ways it could mislead, written first:
 //  - an open question drawn in the thread as well as in the composer that asks it (two places to answer one question);
+//  - a question skipped in the composer that vanishes from the task, answerable only on Approvals;
 //  - a question answered from the composer, or anywhere else, that stays blank in the thread instead of saying how it ended;
 //  - a connect card (answered here, never in the composer) left out of the thread;
 //  - one read of the questions list per card when a thread mounts several at once;
@@ -36,6 +37,7 @@ vi.mock('../../state/store', () => {
 const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { ChatQuestion } = await import('./ChatQuestion')
+const { skip } = await import('./waiting-questions')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -68,6 +70,16 @@ describe('ChatQuestion', () => {
     fake.questions.mockResolvedValue([question()])
     await show(Q)
     expect(host.innerHTML).toBe('<div></div>')
+  })
+  test('skipped in the composer, the thread draws the card so it can still be answered there', async () => {
+    const id = 'q_SSSSSSSSSSSSSSSSSSSSSS'
+    fake.questions.mockResolvedValue([question({ id })])
+    await show(id)
+    expect(host.querySelector('[data-question]')).toBeNull()
+    await act(async () => { skip(id) })
+    await flush()
+    expect(host.querySelector('[data-question="open"]')).not.toBeNull()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(expect.arrayContaining(['Small', 'Large']))
   })
   test('answered from the composer or anywhere else: once the open list no longer holds it, the thread says how it ended', async () => {
     fake.questions.mockResolvedValue([question()])
