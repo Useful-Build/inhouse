@@ -27,7 +27,9 @@
 // the question in the composer adds about 0.9 KB (its question view loads on demand). Raised to 302 the same day (same OK):
 // the fleet grew with the tool switches, live updates and connect pop-up, and the demo's saved connections (kept across a
 // reload, so read with the first load) put it at 300.4 KB, with two fixes still to land. Tightened to 301.4 by the final
-// fleet PR: the whole fleet measured 300.4 KB, plus 1 KB.
+// fleet PR: the whole fleet measured 300.4 KB, plus 1 KB. Raised to 302.7 on 2026-12-11 (Wasim's standing OK for the
+// Smooth UI fleet): the fleet's PRs measured up to 301.4 KB on their own, and the sidebar's skeleton rows, its rows that
+// redraw only on their own change and the page chunks read on intent put it at 301.7 KB, so 302.7 is that plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -36,7 +38,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 301.4)
+const budgetKb = Number(process.env.BUDGET_KB ?? 302.7)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

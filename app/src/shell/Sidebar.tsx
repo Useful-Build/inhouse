@@ -116,7 +116,11 @@ export function Sidebar() {
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
-  const chats = chatEntries(ctx.data, started, ctx.agent)
+  // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be, and
+  // no row at all until the list is in, so the rows paint once, in their final order. The chats started in this browser
+  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them.
+  const listLoading = ctx.data.resources.chat.status === 'loading'
+  const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
   const recent = chats.filter(c => !c.pinned)
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
@@ -124,8 +128,6 @@ export function Sidebar() {
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
       running={chatAnswering({ runs, views }, c.id)} onClick={openChat} />
   )
-  // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be.
-  const listLoading = ctx.data.resources.chat.status === 'loading'
   // Settings is the account menu's: its chunk loads on the account row's intent.
   const settingsAhead = intent(() => preloadPage('settings'))
 

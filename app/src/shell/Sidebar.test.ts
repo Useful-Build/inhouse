@@ -3,7 +3,8 @@
 //  - a frame streaming into one chat (a new view of it) redraws every other row, or a change to the agent's state does
 //    (a row read the whole state for its time label, or got a new handler on every render);
 //  - a row that does change (its title, its running dot) keeps showing the old one;
-//  - while the chat list is read, Recent tasks is gone or empty, so the rows drop in under nothing once it lands;
+//  - while the chat list is read, Recent tasks is gone or empty, so the rows drop in under nothing once it lands; or the
+//    chats started in this browser show first and move as the server's rows sort in around them;
 //  - a nav item's page chunk (or Settings', on the account row) loads only on the click, so a first visit shows the
 //    page's loading fallback.
 import { act, createElement, Fragment } from 'react'
@@ -89,7 +90,10 @@ describe('while the chat list is read', () => {
     const data = agent.read()
     const loading: AgentData = { ...data, chat: { ...data.chat, chats: [] }, resources: { ...data.resources, chat: { status: 'loading' } } }
     const read = vi.spyOn(agent, 'read').mockReturnValue(loading)
+    // A chat started in this browser before the reload waits with the rest: no row paints until the list is in.
+    act(() => useUi.setState({ started: [{ id: 'chat-new-mine-0123456789ab', title: 'Look, can you check the tools', at: at(5000) }] }))
     await mount()
+    expect(host.querySelectorAll('[data-chat-row]')).toHaveLength(0)
     const group = () => host.querySelector('[role="group"][aria-label="Recent tasks"]')
     expect(group(), 'the heading and its group stay').not.toBeNull()
     const rows = host.querySelectorAll('[data-chat-skeleton]')
