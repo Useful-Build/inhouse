@@ -18,11 +18,11 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   needs_admin: 'Only an admin can approve this kind of action, so nothing was asked or sent.',
   no_one_to_ask: 'There’s no one to ask for an approval here, so nothing was asked or sent.',
   invocation_conflict: 'That call was already made with other details, so nothing new was asked or sent.',
-  chat_deleted: 'This chat was deleted, so nothing was asked or sent.',
+  chat_deleted: 'This task was deleted, so nothing was asked or sent.',
   // Stage 1 M3-A (N23, N22, N26): nothing returns these before M3-L, M3-B and M3-C.
   over_limit: 'That’s over the limit set in Settings for this kind of action, so nothing was asked or sent.',
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',
-  too_many_waiting: 'Five of these are already waiting for an answer in this chat, so nothing was asked or sent. Wait for an answer first.',
+  too_many_waiting: 'Five of these are already waiting for an answer in this task, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
   paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
 }
@@ -41,7 +41,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   permission_removed: 'The auto-approval was removed, so this needs your approval again.',
   count: 'Today’s allowance for this permission is used up, so this needs your approval.',
   stale_approval: 'It wasn’t sent in time after approval, so it needs your approval again.',
-  chat_deleted: 'The chat it was asked in was deleted.',
+  chat_deleted: 'The task it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
 }
@@ -54,7 +54,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   account_changed: 'The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.',
   policy_changed: 'The rules changed, so this was withdrawn. Ask the agent to propose it again.',
   asker_removed: 'The person who asked left the team, so this was withdrawn.',
-  chat_deleted: 'The chat it was asked in was deleted, so this was withdrawn.',
+  chat_deleted: 'The task it was asked in was deleted, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
 }
 
@@ -75,7 +75,7 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   permission_removed: 'The tool’s switch changed, so this change didn’t run.',
   count: 'Too many changes ran in this tool, so this one didn’t run.',
   stale_approval: 'It wasn’t sent in time, so this change didn’t run. Ask the agent to try it again.',
-  chat_deleted: 'The chat it was asked in was deleted, so this change didn’t run.',
+  chat_deleted: 'The task it was asked in was deleted, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
 }
 

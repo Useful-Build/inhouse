@@ -53,7 +53,7 @@ test('Phone: General and Memory keep their controls, and a change survives a rel
   await forgets.first().click()
   await expect(forgets).toHaveCount(2)
   await expect(toast(page, "Forgotten. Your Inhouse agent won't use this any more.")).toBeVisible()
-  const learn = main(page).getByRole('switch', { name: 'Learn from my chats', exact: true })
+  const learn = main(page).getByRole('switch', { name: 'Learn from my tasks', exact: true })
   await learn.click()
   await expect(learn).not.toBeChecked()
   await noSidewaysScroll(page)

@@ -252,7 +252,8 @@ test('New chat: blank chat shows three questions and the routine; Search is 20px
   await expect(h1(page)).toContainText('things need you today')
   const side = page.getByRole('complementary', { name: 'Sidebar' })
   const search = side.getByRole('button', { name: 'Search' })
-  await expect(search.locator('.ms')).toHaveCSS('font-size', '20px')
+  // Our own drawn glyph (DRAWN_ICONS), at the nav icons' 20px.
+  await expect(search.locator('svg[data-icon="search"]')).toHaveCSS('width', '20px')
 
   const row = side.locator('[data-new-chat]')
   const keys = row.locator('[data-new-chat-keys]')
@@ -262,7 +263,8 @@ test('New chat: blank chat shows three questions and the routine; Search is 20px
   await expect(keys).toBeVisible()
   await page.mouse.move(800, 600)
   await expect(keys).toBeHidden()
-  await search.focus()
+  // The bell sits between Search and New task.
+  await side.getByRole('button', { name: /^Notifications/ }).focus()
   await page.keyboard.press('Tab')
   await expect(row).toBeFocused()
   await expect(keys).toBeVisible()

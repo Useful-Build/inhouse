@@ -69,7 +69,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
       if (e instanceof AgentError && e.code === 'conflict' && e.current) setQ(e.current as unknown as Question)
-      else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the chat couldn't be reached.", retry: choice })
+      else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: choice })
       else if (e instanceof AgentError && e.code === NOT_FOUND) setError({ text: "This question isn't there any more.", retry: null })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
     }).finally(() => { pressing.current = false; setBusy(null) })
@@ -94,7 +94,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
         </div>
         {onOpenChat && q.chatId && (
-          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the chat: ${heading}`}
+          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}
             className="flex flex-none items-center gap-0.5 self-center text-base text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={18} />
           </button>

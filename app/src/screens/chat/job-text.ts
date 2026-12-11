@@ -25,7 +25,7 @@ export const JOB_END_TEXT: Readonly<Record<JobOutcome, string>> = {
   cancelled: 'It was stopped before it finished.',
   time: 'It reached the 8-hour limit for one job.',
   stuck: 'It stopped making progress, so it was stopped.',
-  taken_over: 'A new message in the chat took over.',
+  taken_over: 'A new message in the task took over.',
 }
 
 /** "1 helper", "3 helpers". */

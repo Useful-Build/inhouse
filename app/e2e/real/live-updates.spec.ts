@@ -141,7 +141,7 @@ test('a chat the person starts on another device joins their open sidebar', asyn
   const ids = [await createChat(request, dana, undefined, earlier)]
   try {
     await open(page, 'dana', '#/today')
-    const recent = page.getByRole('group', { name: 'Recent chats' })
+    const recent = page.getByRole('group', { name: 'Recent tasks' })
     await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
     await listening(page)
     await mark(page)
@@ -197,7 +197,7 @@ test("an answer given after the asking run ended starts a turn the open chat sho
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chat}`)
   // The chat is in the page's list and the socket is open: the run below is told to the page, not found by its first reads.
-  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(title, { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Recent tasks' }).getByText(title, { exact: true })).toBeVisible()
   await listening(page)
   await mark(page)
   // Asked from another device: the open chat follows the run it started, and shows the question.
@@ -232,7 +232,7 @@ test("a new chat's first message gives way to the short title the agent names it
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') warned.push(m.text().slice(0, 300)) })
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chat}`)
-  const recent = page.getByRole('group', { name: 'Recent chats' })
+  const recent = page.getByRole('group', { name: 'Recent tasks' })
   const top = page.getByRole('banner').locator('[data-topbar-title]')
   await expect(recent.getByText(question, { exact: true })).toBeVisible()
   await expect(top).toHaveText(question)

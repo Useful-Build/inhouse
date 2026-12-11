@@ -330,11 +330,11 @@ export function settingsPage(tab: string, env: Env): Page {
     }))
   const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
   const memCount = teamMem.reduce((n, g) => n + g.rows.length, 0)
-  const teach = R('Add a team rule', 'Describe a rule in a chat in your own words. It appears here once saved or approved by an admin.', 'button', 'Add in chat', 0, undefined, undefined, () => env.newChat('Remember that '))
+  const teach = R('Add a team rule', 'Describe a rule in a task in your own words. It appears here once saved or approved by an admin.', 'button', 'Add in a task', 0, undefined, undefined, () => env.newChat('Remember that '))
   const auditRow = (e: AuditLine) => withAvatar(R(`${e.who} ${e.what}`, `${e.detail} · ${fmtWhen(e.at, now, d0)}`, 'value'), e.who)
   /** The audit log's two groups: changes made today, and earlier ones. */
   const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
-  const pausedRow = agent.paused ? [withAvatar(R(`${me.name} paused your Inhouse agent`, `Chats, routines and jobs stopped · ${fmtTime(agent.paused, d0)}`, 'value'), me.id)] : []
+  const pausedRow = agent.paused ? [withAvatar(R(`${me.name} paused your Inhouse agent`, `Tasks, routines and jobs stopped · ${fmtTime(agent.paused, d0)}`, 'value'), me.id)] : []
   const cleanupAt = nextCleanupMs(now)
   const cleanupDay = fmtDayWord(cleanupAt, now, d0)
   const nextCleanup = `${cleanupDay.charAt(0).toUpperCase()}${cleanupDay.slice(1)} at ${fmtTime(cleanupAt, d0)}`
@@ -395,7 +395,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'you-memory': { title: 'Memory', sections: [
       { label: 'What your Inhouse agent remembers about you', rows: forgetRows(memory.personal) },
-      { label: 'Privacy', rows: [R('Only you can see this', "Teammates and admins can't read your personal memory.", 'value', 'Private'), R('Learn from my chats', 'Save your preferences from chats automatically.', 'toggle', '', 0, 'm:learn', true)] },
+      { label: 'Privacy', rows: [R('Only you can see this', "Teammates and admins can't read your personal memory.", 'value', 'Private'), R('Learn from my tasks', 'Save your preferences from tasks automatically.', 'toggle', '', 0, 'm:learn', true)] },
     ] },
     // The list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
     // the settings search.
@@ -417,12 +417,12 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-modes': { title: 'Models', sections: [
       { label: '', caption: 'Thinking effort', rows: modeRows },
-      { label: '', rows: [sel('Default model', 'Used for new chats unless someone picks another model.', 'g:mode', defaultMode, modeLabels)] },
+      { label: '', rows: [sel('Default model', 'Used for new tasks unless someone picks another model.', 'g:mode', defaultMode, modeLabels)] },
     ] },
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When on, every new or updated rule waits for an admin to approve it. When off, rules from an admin's chat save right away; rules from members and routines still wait for approval.", 'toggle', '', 0, 'm:ask', true), teach] },
+      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When on, every new or updated rule waits for an admin to approve it. When off, rules from an admin's task save right away; rules from members and routines still wait for approval.", 'toggle', '', 0, 'm:ask', true), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {
@@ -433,18 +433,18 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-spend': { title: 'Spending limits', sections: [
       { label: 'This month', rows: [], spend: spendInfo() },
-      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Chats, routines and jobs pause once this limit is reached.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', 'Emails admins when monthly spend reaches this percentage of your limit.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
+      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', 'Emails admins when monthly spend reaches this percentage of your limit.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.
-      { label: 'Pause', rows: [{ ...R('Pause Inhouse agent', 'Stops every chat, routine and job at once.', 'button', agent.paused ? 'Resume Inhouse agent' : 'Pause Inhouse agent', 1, undefined, undefined, env.togglePause), can: 'editBrandSettings' as const }] },
+      { label: 'Pause', rows: [{ ...R('Pause Inhouse agent', 'Stops every task, routine and job at once.', 'button', agent.paused ? 'Resume Inhouse agent' : 'Pause Inhouse agent', 1, undefined, undefined, env.togglePause), can: 'editBrandSettings' as const }] },
       { label: 'Billing accounts', rows: [R('AI provider', 'Billed at cost to your Anthropic account.', 'value', 'Anthropic'), R('Hosting', 'Billed at cost to your Cloudflare account.', 'value', 'Cloudflare')] },
     ] },
     'team-data': { title: 'Data and privacy', sections: [
-      { label: 'Data storage', rows: [R('Connected tools', 'Orders, customers and financial data stay in your own tools. Your Inhouse agent only reads what a task needs.', 'value', 'In each tool'), R('Workspace data', 'Chats, memory, routines and logs are stored in your own Cloudflare account.', 'value', 'Your Cloudflare account'), R('AI processing', 'Requests are sent to Anthropic through your own account.', 'value', 'Your Anthropic account')] },
-      { label: 'How long data is kept', rows: [sel('Chats', 'Chats older than this are deleted automatically.', 'd:chats', '12 months', RETENTION), sel('Activity history', 'Records of actions and steps your Inhouse agent took. Older entries are deleted automatically.', 'd:steps', '12 months', RETENTION), R('Next cleanup', 'Data older than your retention periods is deleted at this time.', 'value', nextCleanup), R('Audit log', 'Record of changes to settings, rules and members. Always kept for 12 months.', 'value', '12 months')] },
+      { label: 'Data storage', rows: [R('Connected tools', 'Orders, customers and financial data stay in your own tools. Your Inhouse agent only reads what a task needs.', 'value', 'In each tool'), R('Workspace data', 'Tasks, memory, routines and logs are stored in your own Cloudflare account.', 'value', 'Your Cloudflare account'), R('AI processing', 'Requests are sent to Anthropic through your own account.', 'value', 'Your Anthropic account')] },
+      { label: 'How long data is kept', rows: [sel('Tasks', 'Tasks older than this are deleted automatically.', 'd:chats', '12 months', RETENTION), sel('Activity history', 'Records of actions and steps your Inhouse agent took. Older entries are deleted automatically.', 'd:steps', '12 months', RETENTION), R('Next cleanup', 'Data older than your retention periods is deleted at this time.', 'value', nextCleanup), R('Audit log', 'Record of changes to settings, rules and members. Always kept for 12 months.', 'value', '12 months')] },
       { label: 'Access', rows: [R('Team sign-in', 'Members sign in with their work email.', 'value', team.length === 1 ? '1 member' : `${team.length} members`)] },
-      { label: 'Export and delete', rows: [{ ...R('Export workspace data', 'Download your chats, files, memory, routines, skills, settings and logs in one file. Large exports can take a few minutes.', 'button', 'Export data', 0, undefined, undefined, exportEverything), can: 'exportData' as const }, R('Delete Inhouse agent and its data', `Permanently removes chats, memory and logs from your Cloudflare account without changing your connected tools. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request deletion.`, 'value', `${SUPPORT_NAME} · ${SUPPORT_EMAIL}`)] },
+      { label: 'Export and delete', rows: [{ ...R('Export workspace data', 'Download your tasks, files, memory, routines, skills, settings and logs in one file. Large exports can take a few minutes.', 'button', 'Export data', 0, undefined, undefined, exportEverything), can: 'exportData' as const }, R('Delete Inhouse agent and its data', `Permanently removes tasks, memory and logs from your Cloudflare account without changing your connected tools. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request deletion.`, 'value', `${SUPPORT_NAME} · ${SUPPORT_EMAIL}`)] },
     ] },
     'team-audit': { title: 'Audit log', sections: [
       { label: 'Today', rows: [...pausedRow, ...auditLog.filter(e => auditDay(e) === 'Today').map(auditRow)] },

@@ -115,7 +115,7 @@ test('S1: Today opens at the morning start with the same six things and the same
 test('S2: A suggested question streams its answer with the orders table, and times and amounts read as before', async ({ fx, page }) => {
   await start(page, fx)
   // "#/chats" opens the newest chat, so a person starts a new one: its empty state offers the suggestions.
-  await goTo(page, 'New chat')
+  await goTo(page, 'New task')
   await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
   await page.getByRole('button', { name: 'Which orders are stuck over 3 days?' }).click()
   const log = page.getByRole('log', { name: 'Conversation' })
@@ -230,6 +230,6 @@ test('S6: Library and All chats show their dates as before, and the Library\'s s
   await expect(page.getByRole('dialog')).toHaveCount(0)
   // All chats groups by day.
   await (await sidebar(page)).getByRole('button', { name: 'See all' }).click()
-  await expect(h1(page)).toHaveText('All chats')
+  await expect(h1(page)).toHaveText('All tasks')
   await expect(main(page).locator('section[aria-label="Yesterday"]')).toBeVisible()
 })

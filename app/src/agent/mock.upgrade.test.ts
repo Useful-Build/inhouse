@@ -244,7 +244,7 @@ describe('what the demo no longer offers is dropped from a saved demo (issue 747
 // A skill made in a demo chat before skills carried instructions (U-08 follow-up): its page must not wait for a body that
 // never comes (the page shows a placeholder while `body` is undefined).
 describe('a chat-made skill saved before skills had instructions', () => {
-  const old = { n: 'Weekly returns', d: 'Counts the week\'s returns.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true, canChange: true, visibility: 'private' }
+  const old = { n: 'Weekly returns', d: 'Counts the week\'s returns.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a task', used: 'New today', mine: true, canChange: true, visibility: 'private' }
   test('opens with instructions made from its description', () => {
     const a = load({ skillsExtra: [old] })
     const s = a.getSnapshot().skillsExtra[0]!

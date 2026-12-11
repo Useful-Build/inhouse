@@ -74,8 +74,8 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
     expect(keys(r)).not.toContain(F.ownWaiting)
     expect(r.body).toEqual({
       facts: [
-        { kind: 'memory', key: F.waitNew, text: 'Ship gifts in the blue box', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand', waiting: true },
-        { kind: 'memory', key: F.waitOld, text: 'Kestrel wants PDFs', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand', waiting: true },
+        { kind: 'memory', key: F.waitNew, text: 'Ship gifts in the blue box', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand', waiting: true },
+        { kind: 'memory', key: F.waitOld, text: 'Kestrel wants PDFs', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'brand', waiting: true },
       ],
     })
   })

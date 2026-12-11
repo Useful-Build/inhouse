@@ -125,7 +125,7 @@ describe('a built-in tool, a channel and the catalog', () => {
   test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
     expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', working: false }])
     const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
-    expect([by('chat with your agent'), by("server's own")]).toEqual([1, 0])
+    expect([by('talk to your agent'), by("server's own")]).toEqual([1, 0])
   })
 
   test('a catalog entry is offered after every unfinished entry, and not at all once it has a connection of its own', () => {

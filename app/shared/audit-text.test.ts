@@ -233,8 +233,8 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'inhouse.first_sign_in' })
   })
   it('says what happened to a brand skill, never which one', () => {
-    expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })
-    expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a chat', detail: '' })
+    expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a task', detail: '' })
+    expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a task', detail: '' })
     expect(auditText(sample['brand_skill.deleted'], names)).toEqual({ what: 'deleted a skill', detail: '' })
     expect(auditText(sample['brand_skill.shared'], names)).toEqual({ what: 'shared a skill with the whole team', detail: '' })
     expect(auditText(sample['brand_skill.unshared'], names)).toEqual({ what: 'stopped sharing a skill with the team', detail: '' })
@@ -275,7 +275,7 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     // A count card is also a connected tool's cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
     expect(auditText({ ...sample['action.requested'], guardrail: 'count' } as typeof sample['action.requested'], names).detail).toBe('Add tags to orders in Shopify: needs an exact approval, it’s past an auto-approval limit')
-    expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the chat' })
+    expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })
 })

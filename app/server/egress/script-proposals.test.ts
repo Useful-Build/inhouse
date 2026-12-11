@@ -425,7 +425,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const s = setup([{ data: 1, proposals: [post, tagOne(1)] }], { connectionsOff: ['mcp:teamslack'] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.tool, p.status])).toEqual([['slack_channel_post', 'refused'], ['shopify_order_tag_add', 'waiting']])
-    expect(out.proposals!.proposals[0]!.message).toBe('Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.')
+    expect(out.proposals!.proposals[0]!.message).toBe('Slack is switched off for this message in the task’s tools, so nothing was asked or posted to Slack.')
     expect((await rows()).map(r => r.operation)).toEqual(['shopify.order.tag_add'])
   })
 

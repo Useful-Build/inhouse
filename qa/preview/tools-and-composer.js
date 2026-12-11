@@ -15,7 +15,7 @@ const MAX = 12;
 let names = [], count = NaN;
 
 await qa.step("The composer's tools menu", async () => {
-  const chip = pg.getByRole("button", { name: /^Tools read in this chat: / });
+  const chip = pg.getByRole("button", { name: /^Tools read in this task: / });
   await qa.waitFor(chip, "The composer's tools chip", { timeout: 15000 });
   const label = (await chip.getAttribute("aria-label")) || "";
   qa.note(`chip: ${label}`);
