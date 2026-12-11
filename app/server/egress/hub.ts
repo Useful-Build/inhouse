@@ -34,8 +34,9 @@
 // included) once the "listed now" check found it, are kept in this isolate for the turn, 5 minutes at most, keyed by the
 // grant's turn, run, member and switched-off connections (and the tool's name): a tool or connection turned off
 // mid-turn can still be called until then. The argument check and the proposals leg's admission run on every call.
-// The list a connect's `initialize` read is kept the same way for the next `tools/list` of that turn, which takes it:
-// one connect reads the hub's list once, and any later list reads it now.
+// The list a connect's `initialize` read is kept the same way for the next `tools/list` of that turn, which takes it
+// (one connect reads the hub's list once, and any later list reads it now), apart from the rest and capped small, as
+// each is a whole list and one whose `tools/list` never comes here is never taken.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -101,6 +102,15 @@ export interface HubRouteDeps {
 export const HUB_TURN_CACHE_MS = 5 * 60_000
 /** The most entries one isolate keeps; past it the expired go first, then the oldest. */
 export const HUB_TURN_CACHE_MAX = 4096
+/**
+ * The most connect reads one isolate keeps (each a whole tool list, waiting for its `tools/list`). One whose list never
+ * comes (the connect died, or its list went to another isolate) is dropped once expired, on the next connect, or as the
+ * oldest past this cap; the list it was kept for then reads the hub, as any list does.
+ */
+export const CONNECT_READS_KEEP_MAX = 64
+
+/** Read at `at`, still served at `now`: under `HUB_TURN_CACHE_MS` old, and not from a clock that went back. */
+const fresh = (at: number, now: number): boolean => now >= at && now - at < HUB_TURN_CACHE_MS
 
 /**
  * Values kept per turn, each served for `HUB_TURN_CACHE_MS` after it was read. A key names the turn, run, member and
@@ -109,6 +119,7 @@ export const HUB_TURN_CACHE_MAX = 4096
  */
 export class HubTurnCache {
   readonly #entries = new Map<string, { at: number; value: unknown }>()
+  readonly #connects = new Map<string, { at: number; value: unknown }>()
 
   get(key: string, now: number): { value: unknown } | undefined {
     const e = this.#entries.get(key)
@@ -131,15 +142,30 @@ export class HubTurnCache {
     }
   }
 
-  /** `get`, and the value is gone: served once. */
-  take(key: string, now: number): { value: unknown } | undefined {
-    const e = this.get(key, now)
-    this.#entries.delete(key)
-    return e
+  /** A connect's read, for its `tools/list` (`takeConnect`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
+  keepConnect(key: string, value: unknown, now: number): void {
+    for (const [k, e] of this.#connects) if (!fresh(e.at, now)) this.#connects.delete(k)
+    this.#connects.delete(key)
+    this.#connects.set(key, { at: now, value })
+    for (const k of this.#connects.keys()) {
+      if (this.#connects.size <= CONNECT_READS_KEEP_MAX) break
+      this.#connects.delete(k)
+    }
+  }
+
+  /** The connect's read, once: it is gone after. */
+  takeConnect(key: string, now: number): { value: unknown } | undefined {
+    const e = this.#connects.get(key)
+    this.#connects.delete(key)
+    return e !== undefined && fresh(e.at, now) ? { value: e.value } : undefined
   }
 
   get size(): number {
     return this.#entries.size
+  }
+
+  get connectSize(): number {
+    return this.#connects.size
   }
 }
 
@@ -431,7 +457,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (code === 'not_configured' && message.method === 'initialize') return { tools: [] }
       return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
     }
-    if (message.method === 'initialize') cache?.set(connectKey, parsed.data.value, deps.now())
+    if (message.method === 'initialize') cache?.keepConnect(connectKey, parsed.data.value, deps.now())
     return { tools: parsed.data.value }
   }
 
@@ -454,7 +480,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       return done('ok', rpcResult(id, {}))
     case 'tools/list': {
       // No pagination: the hub's list is short, and a `cursor` is ignored.
-      const kept = cache?.take(connectKey, deps.now())
+      const kept = cache?.takeConnect(connectKey, deps.now())
       const listed = kept !== undefined ? { tools: kept.value as ListedInfo[] } : await listNow()
       if ('failed' in listed) return listed.failed
       for (const t of listed.tools) knownTools.add(t.name)
