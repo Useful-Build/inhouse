@@ -100,7 +100,7 @@ function Row({ row, first, admin, busy, flush, onPick, onReview }: { row: PermRo
           ? (
             <span className="flex h-8 flex-none items-center gap-2">
               <Badge variant="outline" size="lg">{row.status}</Badge>
-              {/* A tool waiting for its first review is reviewed in the connect ladder, so an Admin gets the way in from its row. */}
+              {/* A tool waiting for its first review is reviewed in the connect dialog, so an Admin gets the way in from its row. */}
               {onReview !== undefined && <Button variant="secondary" size="sm" data-review-tool aria-label={`Review ${row.title}`} onClick={onReview}>Review</Button>}
             </span>
           )
@@ -200,7 +200,7 @@ function NotUsed({ rows }: { rows: NotUsedRow[] }) {
 export function Permissions({ connectionId, name, state, snap, admin, onRead, onReview }: {
   connectionId: string; name: string; state: State; snap: ConnectionToolsAnswer; admin: boolean
   onRead: (id: string, t: ConnectionToolsAnswer) => void
-  /** Opens the connect ladder's review: the way in for a tool waiting for its first one. */
+  /** Opens the connect dialog's review: the way in for a tool waiting for its first one. */
   onReview: () => void
 }) {
   const showToast = useUi(s => s.showToast)

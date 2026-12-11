@@ -47,10 +47,12 @@ vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
   type Toast = { text: string; icon?: string }
   const useUi = create<{
-    connectKey: string; page: string; chat?: string; toasts: Toast[]
+    connectKey: string; connectEntry: string; page: string; chat?: string; appKey?: string; toolTab?: string | null; prefill?: string; toasts: Toast[]
     go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void; showToast: (text: string, opts?: { icon?: string }) => void
+    patch: (p: { connectEntry?: string }) => void; newChat: (prefill?: string) => void
   }>(set => ({
-    connectKey: '', page: 'connect', toasts: [], go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+    connectKey: '', connectEntry: '', page: 'connect', toasts: [], go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+    patch: p => set(p), newChat: prefill => set({ page: 'chats', prefill }),
     showToast: (text, opts) => set(s => ({ toasts: [...s.toasts, { text, icon: opts?.icon }] })),
   }))
   return { useUi }
@@ -92,7 +94,7 @@ beforeEach(() => {
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
-  useUi.setState({ connectKey: '', page: 'connect' })
+  useUi.setState({ connectKey: '', connectEntry: '', page: 'connect' })
   sessionStorage.clear()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake.clipboard.mockResolvedValue(undefined) }, configurable: true })
   // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
@@ -101,19 +103,21 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
 
+// The dialog portals to the page's body, outside the host.
+const page = () => document.body
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
-const text = () => host.textContent ?? ''
+const text = () => page().textContent ?? ''
 const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const button = (name: string | RegExp): HTMLButtonElement | undefined =>
-  [...host.querySelectorAll('button')].find(b => (typeof name === 'string' ? label(b) === name || b.getAttribute('aria-label') === name : name.test(label(b)) || name.test(b.getAttribute('aria-label') ?? '')))
+  [...page().querySelectorAll('button')].find(b => (typeof name === 'string' ? label(b) === name || b.getAttribute('aria-label') === name : name.test(label(b)) || name.test(b.getAttribute('aria-label') ?? '')))
 const press = async (name: string | RegExp) => {
   const b = button(name)
-  if (!b) throw new Error(`no button ${String(name)}: ${[...host.querySelectorAll('button')].map(x => label(x) || x.getAttribute('aria-label')).join(' | ')}`)
+  if (!b) throw new Error(`no button ${String(name)}: ${[...page().querySelectorAll('button')].map(x => label(x) || x.getAttribute('aria-label')).join(' | ')}`)
   await act(async () => { b.click() })
   await flush()
 }
-const field = (id: string): HTMLInputElement => host.querySelector<HTMLInputElement>(`#${id}`)!
+const field = (id: string): HTMLInputElement => page().querySelector<HTMLInputElement>(`#${id}`)!
 const fill = async (id: string, value: string) => {
   const el = field(id)
   await act(async () => {
@@ -122,11 +126,11 @@ const fill = async (id: string, value: string) => {
   })
 }
 /** Pastes an address and checks it. */
-const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Check address') }
-const notice = () => host.querySelector('[data-connect-notice]')
-const step = (id: string) => host.querySelector(`[data-step="${id}"]`)!
+const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Continue') }
+const notice = () => page().querySelector('[data-connect-notice]')
+const step = (id: string) => page().querySelector(`[data-step="${id}"]`)!
 /** A level menu by its label (a row's "Permission for <title>", a group's "Permission for every … tool"). */
-const levelMenu = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')].find(b => b.getAttribute('aria-label')?.startsWith(`${name}: `))!
+const levelMenu = (name: string) => [...page().querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')].find(b => b.getAttribute('aria-label')?.startsWith(`${name}: `))!
 /**
  * Picks a level from a menu. Radix closes a menu in two steps: the menu leaves the page, then (a tick later) focus goes
  * back to its trigger. A next menu opened between the two is closed again by that late focus, so each pick waits for
@@ -146,7 +150,8 @@ const pickLevel = async (name: string, level: string) => {
   await flush()
   await vi.waitFor(() => {
     if (document.body.querySelector('[role="menu"]') !== null) throw new Error('the menu is still open')
-    if (document.activeElement !== b && document.body.querySelector('[role="dialog"], [role="alertdialog"]') === null) throw new Error('focus is not back on the menu yet')
+    // The connect dialog itself is one dialog; a question a pick opened is a second.
+    if (document.activeElement !== b && document.body.querySelectorAll('[role="dialog"], [role="alertdialog"]').length <= 1) throw new Error('focus is not back on the menu yet')
   })
 }
 
@@ -155,29 +160,30 @@ describe('who sees it', () => {
     fake.me = null
     await show()
     expect(host.innerHTML).toBe('')
+    expect(page().querySelector('[role="dialog"]')).toBeNull()
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     await act(async () => root.unmount()); root = createRoot(host)
     await show()
     expect(text()).toContain('Ask an admin to connect tools.')
-    expect(host.querySelector('input')).toBeNull()
+    expect(page().querySelector('input')).toBeNull()
     expect(fake.detect).not.toHaveBeenCalled()
   })
-  test("the demo has no connect ladder: even a sample Admin is told it isn't part of the demo (D3)", async () => {
+  test("the demo has no connecting: even a sample Admin is told in the dialog it isn't part of the demo (D3)", async () => {
     fake.demo = {}
     try {
       fake.me = { name: 'Sam', can: { editTechnical: true } }
       await show()
-      expect(text()).toContain("Connecting a tool isn't part of this demo.")
-      expect(host.querySelector('input')).toBeNull()
-      expect(host.querySelector('[data-step]')).toBeNull()
+      expect(page().querySelector('[role="dialog"]')?.textContent).toContain("Connecting a tool isn't part of this demo.")
+      expect(page().querySelector('input')).toBeNull()
+      expect(page().querySelector('[data-step]')).toBeNull()
     } finally { fake.demo = null }
   })
-  test('an Admin gets the ladder with its four steps, the address step current and the rest waiting', async () => {
+  test('an Admin gets the dialog on its address view, titled for connecting by address, with the website hint', async () => {
     await show()
-    const steps = [...host.querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
-    expect(steps).toEqual([['address', 'now'], ['signin', 'todo'], ['review', 'todo'], ['connected', 'todo']])
-    expect(host.querySelector('h1')?.textContent).toBe('Connect a tool')
-    expect(text()).toContain('We only ask the server what it needs. No login is sent and no tool is run.')
+    const steps = [...page().querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
+    expect(steps).toEqual([['address', 'now']])
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect a tool by address')
+    expect(text()).toContain("Only have the tool's website? Paste that, and we'll tell you what it needs.")
   })
 })
 
@@ -187,14 +193,14 @@ describe('checking the address', () => {
     fake.detect.mockReturnValue(new Promise<DetectAnswer>(r => { answer = r }))
     await show()
     await fill('connect-address', 'mcp.kestreldesk.com/mcp')
-    await press('Check address')
+    await press('Continue')
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
     expect(field('connect-address').readOnly).toBe(true)
     expect(text()).toContain('Asking mcp.kestreldesk.com what it needs. No login is sent.')
     expect(button('Checking')?.disabled).toBe(true)
     await act(async () => answer(found({})))
     await flush()
-    expect(host.querySelector('[role="status"]')?.textContent ?? '').not.toContain('Asking')
+    expect(page().querySelector('[role="status"]')?.textContent ?? '').not.toContain('Asking')
   })
   test('an address that is not https, or has a # part, is refused in words and never sent; a query is part of the address', async () => {
     await show()
@@ -210,10 +216,10 @@ describe('checking the address', () => {
     fake.detect.mockResolvedValueOnce(found({ destinations: { ...SIGNIN, mcp: 'https://mcp.kestreldesk.com/mcp/' } }))
     await show()
     await check('https://mcp.kestreldesk.com/mcp')
-    expect(host.querySelector('[data-address-moved]')?.textContent).toBe('That address moved to mcp.kestreldesk.com/mcp/, so that\'s the one Inhouse will use.')
+    expect(page().querySelector('[data-address-moved]')?.textContent).toBe('That address moved to mcp.kestreldesk.com/mcp/, so that\'s the one Inhouse will use.')
     fake.prepare.mockResolvedValue(conn())
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize', host: 'auth.kestreldesk.com', expiresAt: { iso: '2026-12-08T10:00:00.000Z', ms: 0 } })
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ binding: { destinations: { mcp: 'https://mcp.kestreldesk.com/mcp/' } } })
   })
   test('each reason on the fixed list reaches the screen as its sentence and its short name, from the API\'s refusal; the control: no notice before the click', async () => {
@@ -255,23 +261,22 @@ describe('checking the address', () => {
 })
 
 describe('a sign-in', () => {
-  test('the step names the sign-in page first, in words and on the button, and the ladder shows the whole road', async () => {
+  test('the found tool has one button to it, and the sign-in page is named right under it before anyone leaves', async () => {
     fake.detect.mockResolvedValue(found({}))
     await show()
     await check()
-    expect(host.querySelector('h1')?.textContent).toBe('Connect Kestreldesk')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Kestreldesk')
     // Detect answered the address asked: no moved line.
-    expect(host.querySelector('[data-address-moved]')).toBeNull()
+    expect(page().querySelector('[data-address-moved]')).toBeNull()
     const body = step('signin')
     expect(body.getAttribute('data-state')).toBe('now')
-    expect(body.querySelector('p')?.textContent?.startsWith('auth.kestreldesk.com is where you sign in.')).toBe(true)
-    expect(body.textContent).toContain('Someone signs in once with their Kestreldesk account, and the password stays with Kestreldesk.')
-    const names = [...body.querySelectorAll('button')].map(label)
-    expect(names).toContain('Sign in at auth.kestreldesk.com')
-    // The host comes before the button in the page.
-    const order = [...body.querySelectorAll('p, button')].map(e => e.textContent ?? '')
-    expect(order.findIndex(t => t.startsWith('auth.kestreldesk.com is'))).toBeLessThan(order.findIndex(t => t === 'Sign in at auth.kestreldesk.com'))
-    expect([...host.querySelectorAll('[data-step]')].map(s => s.getAttribute('data-state'))).toEqual(['done', 'now', 'todo', 'todo'])
+    expect(body.querySelector('[data-address-line]')?.textContent).toContain('mcp.kestreldesk.com/mcp')
+    expect(body.querySelector('[data-signin-host]')?.textContent).toBe('You sign in at auth.kestreldesk.com. Your password stays with Kestreldesk.')
+    expect(body.textContent).toContain('Reads freely')
+    expect(body.textContent).toContain('Asks before it changes anything')
+    // The host line follows the button directly.
+    expect(label(body.querySelector('[data-signin-host]')!.previousElementSibling!)).toBe('Continue to Kestreldesk')
+    expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['signin'])
     expect(fake.prepare).not.toHaveBeenCalled()
   })
   test('Sign in prepares the connection from what was found, remembers which one, and goes to the address the hub gave', async () => {
@@ -280,13 +285,15 @@ describe('a sign-in', () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show()
     await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare).toHaveBeenCalledWith({
       slug: 'kestreldesk', name: 'Kestreldesk', about: '',
       binding: { transport: 'https', path: 'signin', destinations: SIGNIN, settings: {} },
     })
     expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
+    // The return comes back to the dialog, not the tool's page.
+    expect(sessionStorage.getItem('inhouse.connect-dialog')).toBe('kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
     expect(useUi.getState().connectKey).toBe('kestreldesk')
   })
@@ -297,9 +304,11 @@ describe('a sign-in', () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show()
     await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize')
-    expect([...host.querySelectorAll('[data-step]')].map(x => x.getAttribute('data-state'))).toEqual(['done', 'now', 'todo', 'todo'])
+    // The dialog waits for the sign-in.
+    expect([...page().querySelectorAll('[data-step]')].map(x => x.getAttribute('data-step'))).toEqual(['signin'])
+    expect(page().querySelector('[data-waiting]')?.textContent).toContain('Opening auth.kestreldesk.com')
     expect(text()).not.toContain('Signed in at')
     expect(text()).not.toContain('Reading its tools')
     expect(fake.tools).not.toHaveBeenCalled()
@@ -310,21 +319,21 @@ describe('a sign-in', () => {
     fake.startSignIn.mockResolvedValueOnce({ authorizeUrl: 'javascript:alert(1)', host: 'x', expiresAt: { iso: '', ms: 0 } })
     await show()
     await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.leave).not.toHaveBeenCalled()
     expect(notice()?.textContent).toContain('Something went wrong. Try again.')
     fake.startSignIn.mockRejectedValueOnce(new AgentError('unavailable', 'x', { reason: 'not_built' }))
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(notice()?.textContent).toContain("Signing in from here isn't ready yet.")
     expect(fake.leave).not.toHaveBeenCalled()
-    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
   })
   test('a refused prepare says why in a sentence of ours and keeps the page where it was, with the name to fix', async () => {
     fake.detect.mockResolvedValue(found({}))
     fake.prepare.mockRejectedValueOnce(new AgentError('invalid', 'raw words'))
     await show()
     await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(notice()?.textContent).toContain("We couldn't set that up. Check the name and the address, then try again.")
     expect(notice()?.textContent).not.toContain('raw words')
     expect(fake.startSignIn).not.toHaveBeenCalled()
@@ -332,7 +341,7 @@ describe('a sign-in', () => {
     await fill('connect-name', 'Kestrel Desk')
     fake.prepare.mockResolvedValue(conn({ slug: 'kestreldesk', name: 'Kestrel Desk' }))
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestrel Desk')
     expect(fake.prepare.mock.calls[1]![0]).toMatchObject({ slug: 'kestreldesk', name: 'Kestrel Desk' })
   })
   test('a name the hub would refuse is held at the screen: no action is offered until it can be saved', async () => {
@@ -342,31 +351,31 @@ describe('a sign-in', () => {
     await press('Edit name')
     await fill('connect-name', 'Slack')
     expect(text()).toContain('Inhouse already uses that name.')
-    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(true)
+    expect(button('Continue to Slack')?.disabled).toBe(true)
   })
   test("Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on", async () => {
     fake.detect.mockResolvedValue(found({ destinations: destinations({ mcp: 'https://mcp.slack.com/mcp' }) }))
     await show()
     await check('https://mcp.slack.com/mcp')
     expect(text()).toContain('Slack workspace')
-    expect(host.querySelector('#connect-name-problem')).toBeNull()
-    expect(button(/^Sign in/)?.disabled).toBe(false)
+    expect(page().querySelector('#connect-name-problem')).toBeNull()
+    expect(button(/^Continue to/)?.disabled).toBe(false)
   })
   test('a pasted address whose name is reserved opens the name fields with the reason, never a silently held button', async () => {
     fake.detect.mockResolvedValue(found({ destinations: destinations({ mcp: 'https://mcp.code.example.com/mcp' }) }))
     await show()
     await check('https://mcp.code.example.com/mcp')
     expect(field('connect-name').value).toBe('Code')
-    expect(host.querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
-    expect(button(/^Sign in/)?.disabled).toBe(true)
+    expect(page().querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
+    expect(button(/^Continue to/)?.disabled).toBe(true)
     // The first keystroke that makes it valid must not close the field under the person's hands.
     await fill('connect-name', 'Code r')
-    expect(host.querySelector('#connect-name-problem')).toBeNull()
+    expect(page().querySelector('#connect-name-problem')).toBeNull()
     expect(field('connect-name').value).toBe('Code r')
     await fill('connect-name', 'Code review')
     expect(field('connect-name').value).toBe('Code review')
-    expect(host.querySelector('#connect-name-problem')).toBeNull()
-    expect(button(/^Sign in/)?.disabled).toBe(false)
+    expect(page().querySelector('#connect-name-problem')).toBeNull()
+    expect(button(/^Continue to/)?.disabled).toBe(false)
   })
   test('a login server that needs a registered app asks for its ID and secret, write-only, and saves them before it goes to sign in', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
@@ -382,7 +391,7 @@ describe('a sign-in', () => {
     await press('Save app and sign in at auth.kestreldesk.com')
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'client', clientId: 'app-123', clientSecret: 'CANARY-secret-9' })
     expect(fake.leave).toHaveBeenCalled()
-    expect(host.innerHTML).not.toContain('CANARY-secret-9')
+    expect(page().innerHTML).not.toContain('CANARY-secret-9')
   })
 })
 
@@ -398,12 +407,12 @@ describe('an API key', () => {
     const f = field('connect-key')
     expect(f.type).toBe('password')
     expect(f.autocomplete).toBe('new-password')
-    expect([...host.querySelectorAll('button')].map(b => label(b) + (b.getAttribute('aria-label') ?? '')).join(' ')).not.toMatch(/show|reveal|view|copy key|eye/i)
+    expect([...page().querySelectorAll('button')].map(b => label(b) + (b.getAttribute('aria-label') ?? '')).join(' ')).not.toMatch(/show|reveal|view|copy key|eye/i)
     expect(text()).toContain('Authorization: Bearer <key>')
     expect(text()).toContain('Only sent to')
     expect(text()).toContain('mcp.ledgerline.io')
     expect(text()).toContain('Paste it once. We check it with Ledgerline before saving, and no one can view it after that.')
-    expect(button('Check and save key')?.disabled).toBe(true)
+    expect(button('Connect')?.disabled).toBe(true)
   })
   test('Check and save key prepares the connection with the key\'s place, sends the key to the credential route alone, and the key is nowhere on the page after', async () => {
     await keyed()
@@ -412,11 +421,11 @@ describe('an API key', () => {
     fake.read.mockResolvedValue(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     await fill('connect-key', KEY)
-    await press('Check and save key')
+    await press('Connect')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'ledgerline', binding: { transport: 'https', path: 'key', key: { header: 'Authorization', prefix: 'Bearer ' } } })
     expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:ledgerline', { kind: 'key', key: KEY })
-    expect(host.innerHTML).not.toContain(KEY)
+    expect(page().innerHTML).not.toContain(KEY)
     expect(document.body.innerHTML).not.toContain(KEY)
     expect(sessionStorage.length + localStorage.length).toBeLessThanOrEqual(0)
     // On to the review.
@@ -429,17 +438,17 @@ describe('an API key', () => {
     await fill('connect-key-prefix', '')
     expect(text()).toContain('X-Api-Key: <key>')
     await fill('connect-key', KEY)
-    expect(button('Check and save key')?.disabled).toBe(false)
+    expect(button('Connect')?.disabled).toBe(false)
     await fill('connect-key-header', 'Host')
     expect(text()).toContain("That header can't carry a key.")
-    expect(button('Check and save key')?.disabled).toBe(true)
+    expect(button('Connect')?.disabled).toBe(true)
   })
   test('a key the tool refuses says so in one sentence and the page stays on the key step, still without the key shown', async () => {
     await keyed()
     fake.prepare.mockResolvedValue(conn({ path: 'key', state: 'waiting_key' }))
     fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
     await fill('connect-key', KEY)
-    await press('Check and save key')
+    await press('Connect')
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'key', key: KEY })
     expect(field('connect-key').value, 'the field empties as it is sent, even when refused').toBe('')
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.credential_rejected)
@@ -460,8 +469,8 @@ describe('no sign-in needed', () => {
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ binding: { transport: 'https', path: 'none' } })
     expect(fake.startSignIn).not.toHaveBeenCalled()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect(step('signin').textContent).toContain('No sign-in needed.')
-    expect(host.querySelector('[data-permission="list_tickets"]')).not.toBeNull()
+    expect(button('Continue to the tools')).toBeUndefined()
+    expect(page().querySelector('[data-permission="list_tickets"]')).not.toBeNull()
   })
   test('when its name can\'t be saved the step opens to fix it, and Continue goes to the review', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'open', destinations: destinations({ mcp: 'https://slack.example.com/mcp' }) }))
@@ -470,7 +479,7 @@ describe('no sign-in needed', () => {
     expect(fake.prepare).not.toHaveBeenCalled()
     expect(text()).toContain('goes straight to the review')
     expect(button('Continue to the tools')?.disabled).toBe(true)
-    expect(host.querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
+    expect(page().querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
     await fill('connect-name', 'Example')
     fake.prepare.mockResolvedValue(conn({ path: 'none', state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
@@ -490,14 +499,14 @@ describe('review the tools', () => {
     await reviewing()
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(step('review').getAttribute('data-state')).toBe('now')
-    const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
+    const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
     expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02'])
-    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
-    expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
+    expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
+    expect(page().querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
     expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
     expect(text()).toContain("This tool describes itself. Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
-    expect(host.querySelector('[data-left-out]')).toBeNull()
-    expect(host.querySelector('[data-not-stored]')).toBeNull()
+    expect(page().querySelector('[data-left-out]')).toBeNull()
+    expect(page().querySelector('[data-not-stored]')).toBeNull()
     expect(text()).toContain('Taken today at')
   })
   test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), past 100 tools every one still starts by its class, and a tool the hub blocks is listed so', async () => {
@@ -505,10 +514,10 @@ describe('review the tools', () => {
     await reviewing([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'ask' }), tool('held_back', { class: 'write', start: 'off' })], true)
     expect(text()).toContain("Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
-    const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
+    const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
     expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Read-only tools ·\u00a0101', 'Write/delete tools ·\u00a03'])
-    expect(host.querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
-    expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
+    expect(page().querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
+    expect(page().querySelectorAll('[data-destructive]')).toHaveLength(1)
     expect(text()).toContain('101 always allowed, 2 need approval, 1 blocked')
   })
   test('the Permissions tab\'s menus set levels before connecting: the write group to Always allow asks first, one read to Blocked; the tally and Confirm follow the rows', async () => {
@@ -538,25 +547,25 @@ describe('review the tools', () => {
   })
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
     await reviewing([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })])
-    expect(host.querySelector('[data-model-text]')).toBeNull()
+    expect(page().querySelector('[data-model-text]')).toBeNull()
     await press('Show what the agent reads for X')
-    const shown = host.querySelector('[data-model-text]')!
+    const shown = page().querySelector('[data-model-text]')!
     expect(shown.textContent).toBe('Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.')
     expect(shown.querySelector('b, a')).toBeNull()
-    expect(host.querySelector('[data-step="review"] a')).toBeNull()
+    expect(page().querySelector('[data-step="review"] a')).toBeNull()
     expect(text()).toContain('What it can be given')
-    expect(host.querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify({ properties: { status: { enum: ['open'] } } }, null, 2))
+    expect(page().querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify({ properties: { status: { enum: ['open'] } } }, null, 2))
     await press('Hide what the agent reads for X')
-    expect(host.querySelector('[data-model-text]')).toBeNull()
+    expect(page().querySelector('[data-model-text]')).toBeNull()
   })
   test('after connect a sign-in again (every tool `changed` at the same text) gets the same review: no "changed" line, each tool needs approval until picked, Confirm sends what the rows show and never the defaults', async () => {
     // QA 2026-12-09 (Airtable): an older half-finished entry left the tools confirmed in another generation, and the old
     // after-connect screen said every tool changed. Only the generation moved here, so no row says so.
     await reviewing(TICKETS.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: 'changed' as const, start: null })))
-    expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
-    expect(host.querySelector('[data-note]')).toBeNull()
+    expect(page().querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
+    expect(page().querySelector('[data-note]')).toBeNull()
     expect(text()).not.toContain('changed since you last confirmed')
-    expect([...host.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
+    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
       ['get_ticket', 'approve'], ['list_tickets', 'approve'], ['close_ticket', 'approve'], ['send_reply', 'approve'],
     ])
     expect(text()).toContain('0 always allowed, 4 need approval, 0 blocked')
@@ -575,19 +584,19 @@ describe('review the tools', () => {
     expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'read', close_ticket: 'off', send_reply: 'ask' })
     for (const t of body.tools as { name: string; defHash: string }[]) expect(t.defHash).toBe(TICKETS.find(x => x.name === t.name)!.defHash)
   })
-  test('Confirm leads to Connected with what was confirmed; Back to Tools goes to the list', async () => {
+  test('Confirm leads to Connected with what was confirmed; Done goes back to the list', async () => {
     await reviewing()
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
     // On connect it sends the defaults: each tool the page showed, at its hash, and no mode (the hub sets them).
     expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
-    expect([...host.querySelectorAll('[data-step]')].map(s => s.getAttribute('data-state'))).toEqual(['done', 'done', 'done', 'now'])
-    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now. 2 tools need approval before each use.')
-    expect(step('connected').textContent).toContain('2 tools')
-    expect(step('connected').textContent).toContain('by Sam')
-    expect(step('review').textContent).toContain('2 always allowed, 2 need approval.')
-    await press('Back to Tools')
+    expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['connected'])
+    expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
+    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 readAllowed')
+    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 make changesAsk each time')
+    await press('Done')
     expect(useUi.getState().page).toBe('apps')
   })
   test('a list that changed meanwhile (a conflict) is read again, the sentence says so, and the next Confirm is on what is there now', async () => {
@@ -596,8 +605,8 @@ describe('review the tools', () => {
     fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
     await press('Confirm and connect')
     expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
-    expect(host.querySelector('[data-permission="only_one"]')).not.toBeNull()
-    expect(host.querySelector('[data-permission="list_tickets"]')).toBeNull()
+    expect(page().querySelector('[data-permission="only_one"]')).not.toBeNull()
+    expect(page().querySelector('[data-permission="list_tickets"]')).toBeNull()
     fake.confirmTools.mockResolvedValue({ rev: 10 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -616,7 +625,7 @@ describe('review the tools', () => {
     await act(async () => { answer({ rev: 2 }) })
     await flush()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
-    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
   })
   test("a confirm that saved but isn't live yet reads the tools again, so the next Confirm carries the saved revision, never a conflict", async () => {
     await reviewing()
@@ -630,7 +639,7 @@ describe('review the tools', () => {
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 3 })
     expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ ifRev: 4 })
-    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
   })
   test("a confirm that saved while the server isn't answering says what the connection waits for, never to confirm again", async () => {
     await reviewing()
@@ -664,15 +673,15 @@ describe('review the tools', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     // The lists are the tools that can be used; the left-out ones aren't rows of them and take no part in the count.
-    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
-    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02', 'Left out 3'])
-    expect([...host.querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
+    expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
+    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02', 'Left out 3'])
+    expect([...page().querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
       ['long_one', 'text_too_long', "We can't use this tool. Its title or description is too long."],
       ['old_one', '', "We can't use this tool as it's written."],
       ['wide_one', 'schema_too_wide', "We can't use this tool. It takes more inputs than we can read."],
     ])
     expect(text()).not.toContain('gone_one')
-    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+    expect(page().querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -704,7 +713,7 @@ describe("trust with other tools' data (a catalog tool's review)", () => {
     useUi.setState({ connectKey: 'klaviyo' })
     await show()
   }
-  const box = () => host.querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
+  const box = () => page().querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
   test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, its tools are listed to confirm", async () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
     fake.tools.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'list_unreadable' }))
@@ -719,22 +728,22 @@ describe("trust with other tools' data (a catalog tool's review)", () => {
     fake.tools.mockResolvedValueOnce(snapshot([tool('get_campaigns', { readOnlyHint: true }), tool('create_campaign', { readOnlyHint: false })]))
     await press('Read the tools again')
     expect(notice()).toBeNull()
-    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 2 tools Klaviyo offers', 'Read-only tools ·\u00a01', 'Write/delete tools ·\u00a01'])
+    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 2 tools Klaviyo offers', 'Read-only tools ·\u00a01', 'Write/delete tools ·\u00a01'])
     expect(levelMenu('Permission for Get campaigns').getAttribute('data-level')).toBe('allow')
     expect(levelMenu('Permission for Create campaign').getAttribute('data-level')).toBe('approve')
     expect(button('Confirm and connect')).toBeDefined()
-    expect(host.querySelector('[data-trust]')).not.toBeNull()
+    expect(page().querySelector('[data-trust]')).not.toBeNull()
   })
   test('a catalog tool offers it, off, with what it means; an address of any other tool does not', async () => {
     await reviewing()
-    const row = host.querySelector('[data-trust]')!
+    const row = page().querySelector('[data-trust]')!
     expect(row.querySelector('label')?.textContent).toBe("Trust with other tools' data")
     expect(row.textContent).toContain('Lets your Inhouse agent send Klaviyo what it reads in your other tools. Left off, that data never goes to Klaviyo.')
     expect(box()?.getAttribute('aria-checked')).toBe('false')
     expect(box()?.getAttribute('aria-describedby')).toBe(row.querySelector('p')?.id)
     act(() => root.unmount()); root = createRoot(host)
     await reviewing(SIGNIN)
-    expect(host.querySelector('[data-trust]')).toBeNull()
+    expect(page().querySelector('[data-trust]')).toBeNull()
   })
   test('left alone, Confirm sends the defaults only: the trust stays as the hub holds it', async () => {
     await reviewing()
@@ -780,7 +789,7 @@ describe("trust with other tools' data (a catalog tool's review)", () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: SIGNIN }))
     await act(async () => useUi.setState({ connectKey: 'kestreldesk' }))
     await flush()
-    expect(host.querySelector('[data-trust]')).toBeNull()
+    expect(page().querySelector('[data-trust]')).toBeNull()
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live', destinations: SIGNIN }))
     await press('Confirm and connect')
@@ -815,7 +824,7 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('signin').getAttribute('data-state')).toBe('now')
-    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
     await act(async () => root.unmount()); root = createRoot(host)
     fake.read.mockResolvedValueOnce(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     useUi.setState({ connectKey: 'ledgerline' })
@@ -832,7 +841,7 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('signin').textContent).toContain("Kestreldesk didn't connect")
     expect(step('signin').textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
-    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
     // Once: the next open of the same connection says nothing.
     await act(async () => root.unmount()); root = createRoot(host)
     await show()
@@ -864,7 +873,7 @@ describe('a connection that is already there', () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare).not.toHaveBeenCalled()
     expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/a')
@@ -874,21 +883,22 @@ describe('a connection that is already there', () => {
     fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_changed' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(text()).toContain(CONNECT_REASON_TEXT.signin_changed)
     const NEW = { ...SIGNIN, authorize: 'https://login.kestreldesk.com/authorize', token: 'https://login.kestreldesk.com/token' }
     fake.detect.mockResolvedValueOnce(found({ destinations: NEW }))
     await press('Review the new sign-in details')
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
-    const change = host.querySelector('[data-signin-change]')!
+    const change = page().querySelector('[data-signin-change]')!
     expect(change.textContent).toContain('Sign-in pageWas auth.kestreldesk.com/authorizeNow login.kestreldesk.com/authorize')
     expect(change.textContent).not.toContain('Login server')
     expect(fake.prepare).not.toHaveBeenCalled()
     fake.prepare.mockResolvedValueOnce(conn({ state: 'waiting_signin', generation: 5, destinations: NEW }))
     await press('Confirm the new details')
     expect(fake.prepare).toHaveBeenCalledWith({ slug: 'kestreldesk', name: 'Kestreldesk', about: '', rebind: { generation: 4 }, binding: { transport: 'https', path: 'signin', destinations: NEW, settings: {} } })
-    expect(host.querySelector('[data-signin-change]')).toBeNull()
-    expect(button('Sign in at login.kestreldesk.com')).toBeDefined()
+    expect(page().querySelector('[data-signin-change]')).toBeNull()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
+    expect(page().querySelector('[data-signin-host]')?.textContent).toContain('login.kestreldesk.com')
   })
   test('the review shows the change alone (no app form beside it), and the confirmed login server decides whether the app form comes back', async () => {
     const NEW = { ...SIGNIN, authorize: 'https://login.kestreldesk.com/authorize', token: 'https://login.kestreldesk.com/token' }
@@ -899,17 +909,17 @@ describe('a connection that is already there', () => {
       fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_changed' }))
       useUi.setState({ connectKey: 'kestreldesk' })
       await show()
-      await press('Sign in at auth.kestreldesk.com')
+      await press('Continue to Kestreldesk')
       await fill('connect-client-id', 'app-123')
       await press(/^Save app and sign in/)
       fake.detect.mockResolvedValueOnce(found({ outcome, destinations: NEW }))
       await press('Review the new sign-in details')
-      expect(host.querySelector('[data-signin-change]'), outcome).not.toBeNull()
-      expect(host.querySelector('#connect-client-id'), outcome).toBeNull()
+      expect(page().querySelector('[data-signin-change]'), outcome).not.toBeNull()
+      expect(page().querySelector('#connect-client-id'), outcome).toBeNull()
       fake.prepare.mockResolvedValueOnce(conn({ state: 'waiting_signin', generation: 5, destinations: NEW }))
       await press('Confirm the new details')
-      expect(host.querySelector('#connect-client-id') !== null, outcome).toBe(appAfter)
-      expect(button('Sign in at login.kestreldesk.com') !== undefined, outcome).toBe(!appAfter)
+      expect(page().querySelector('#connect-client-id') !== null, outcome).toBe(appAfter)
+      expect(button('Continue to Kestreldesk') !== undefined, outcome).toBe(!appAfter)
       act(() => root.unmount()); root = createRoot(host)
     }
   })
@@ -918,11 +928,11 @@ describe('a connection that is already there', () => {
     fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_changed' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     fake.detect.mockResolvedValueOnce(found({ outcome: 'key' }))
     await press('Review the new sign-in details')
     expect(text()).toContain('That address no longer asks for a sign-in the same way.')
-    expect(host.querySelector('[data-signin-change]')).toBeNull()
+    expect(page().querySelector('[data-signin-change]')).toBeNull()
     expect(fake.prepare).not.toHaveBeenCalled()
   })
   test('a live connection opens at Connected with the counts it has confirmed', async () => {
@@ -931,8 +941,9 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
-    expect(step('connected').textContent).toContain("1 write runs without asking. 1 tool needs approval before each use. 1 tool is blocked until an admin allows it from the tool's page.")
-    expect(step('connected').textContent).not.toContain('Connected Today')
+    const rows = [...step('connected').querySelectorAll('[data-row]')].map(r => [r.getAttribute('data-row'), r.textContent])
+    expect(rows).toEqual([['read', 'visibility2 readAllowed'], ['ask', 'edit1 makes changesAsk each time'], ['write', 'bolt1 makes changesAlways allowed'], ['off', 'block1 blockedBlocked']])
+    expect(step('connected').textContent).toContain('Your agent can use 4 Kestreldesk tools, for the whole team.')
   })
   test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
@@ -942,10 +953,10 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect(step('connected').getAttribute('data-state')).toBe('todo')
-    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket'])
+    expect(page().querySelector('[data-step="connected"]')).toBeNull()
+    expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket'])
     // Its text changed (another hash than the one confirmed): the row says so.
-    expect([...host.querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This tool's description or inputs changed since you last confirmed it. Read it again."]])
+    expect([...page().querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This tool's description or inputs changed since you last confirmed it. Read it again."]])
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
       { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'ask' },
@@ -961,7 +972,7 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect([...host.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
+    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
       ['get_ticket', 'allow'], ['new_read', 'approve'], ['new_send', 'approve'],
     ])
     await pickLevel('Permission for New read', 'Always allow')
@@ -976,8 +987,8 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect([...host.querySelectorAll('[data-note]')].map(e => e.closest('[data-permission]')!.getAttribute('data-permission'))).toEqual(['new_tool'])
-    expect(host.querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
+    expect([...page().querySelectorAll('[data-note]')].map(e => e.closest('[data-permission]')!.getAttribute('data-permission'))).toEqual(['new_tool'])
+    expect(page().querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'drop_all', mode: 'off' }, { name: 'new_tool', mode: 'ask' }] })
   })
@@ -989,9 +1000,9 @@ describe('a connection that is already there', () => {
     fake.tools.mockResolvedValue(snapshot([...held, changed]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    const rows = [...host.querySelectorAll('[data-permission-group="write"] [data-permission]')].map(r => r.getAttribute('data-permission'))
+    const rows = [...page().querySelectorAll('[data-permission-group="write"] [data-permission]')].map(r => r.getAttribute('data-permission'))
     expect(rows).toEqual(['update_page', 'archive_a', 'archive_b', 'archive_c', 'archive_d'])
-    expect(host.querySelector('[data-permission="update_page"] [data-note]')?.textContent).toBe("This tool's description or inputs changed since you last confirmed it. Read it again.")
+    expect(page().querySelector('[data-permission="update_page"] [data-note]')?.textContent).toBe("This tool's description or inputs changed since you last confirmed it. Read it again.")
     expect(button('Show all 12')).toBeDefined()
   })
   test('a re-review that hits a conflict and then fails to read keeps the failure on the review step, with its retry, never on the collapsed Connected step', async () => {
@@ -1005,7 +1016,7 @@ describe('a connection that is already there', () => {
     await press('Confirm and connect')
     expect(step('review').getAttribute('data-state')).toBe('now')
     expect(step('review').querySelector('[data-connect-notice]'), 'the failure is where the person is looking').not.toBeNull()
-    expect(step('connected').querySelector('[data-connect-notice]')).toBeNull()
+    expect(page().querySelector('[data-step="connected"]')).toBeNull()
     fake.tools.mockResolvedValueOnce({ ...snapshot([changed]), generation: 5, rev: 9 })
     await press('Read the tools again')
     expect(step('review').querySelector('[data-permission="close_ticket"]')).not.toBeNull()
@@ -1018,34 +1029,28 @@ describe('a connection that is already there', () => {
     await show()
     await check()
     expect(fake.retry).not.toHaveBeenCalled()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('the sign-in and Open buttons wrap a long host or name instead of running past a phone\'s width', async () => {
+  test('the sign-in button wraps a long name instead of running past the dialog\'s width', async () => {
     const wraps = (b: HTMLButtonElement | undefined) => {
       expect(b).toBeDefined()
       const c = b!.className.split(/\s+/)
       for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
       expect(c).not.toContain('whitespace-nowrap')
     }
-    fake.detect.mockResolvedValue(found({ destinations: { ...SIGNIN, authorize: 'https://a-very-long-login-host-name.identity.kestreldesk-example.com/authorize' } }))
-    await show()
-    await check()
-    wraps(button(/^Sign in at a-very-long/))
-    await act(async () => root.unmount()); root = createRoot(host)
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'read' })]))
+    fake.read.mockResolvedValue(conn({ name: 'Kestreldesk Customer Service Helpdesk Europe' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    wraps(button(/^Open /))
+    wraps(button(/^Continue to Kestreldesk Customer/))
   })
   test('a link to one that can\'t be opened keeps the link and says why, with a way back to the start', async () => {
     fake.read.mockRejectedValue(new AgentError('not_found', 'x'))
     useUi.setState({ connectKey: 'gone' })
     await show()
     expect(notice()?.textContent).toContain("We can't find that connection. It may have been removed.")
-    expect(host.querySelector('input')).toBeNull()
+    expect(page().querySelector('input')).toBeNull()
     await press('Connect a tool')
     expect(useUi.getState().connectKey).toBe('')
   })
@@ -1056,7 +1061,7 @@ describe('a connection that is already there', () => {
     await act(async () => useUi.setState({ connectKey: '' }))
     await flush()
     expect(step('address').getAttribute('data-state')).toBe('now')
-    expect(host.querySelector('h1')?.textContent).toBe('Connect a tool')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect a tool by address')
   })
 })
 
@@ -1087,15 +1092,15 @@ describe('no MCP server: the built connector choice', () => {
     expect(fake.prepare).not.toHaveBeenCalled()
     expect(step('address').getAttribute('data-state')).toBe('now')
   })
-  test('Start a built connector sends the id detect named and no settings, never one made from the name, and the ladder then asks for the key', async () => {
+  test('Start a built connector sends the id detect named and no settings, never one made from the name, and the dialog then asks for the key', async () => {
     await choose()
     fake.prepare.mockResolvedValue(PREPARED)
     await press('Start a built connector')
     expect(fake.prepare).toHaveBeenCalledWith({ slug: 'parcelwise', name: 'Parcelwise', about: '', binding: { transport: 'connector', connector: 'parcel-wise', settings: {} } })
     expect(button('Start a built connector')).toBeUndefined()
-    // The ladder is the key server's: a key step now, then the review, then Connected.
+    // The flow is the key server's: the key now, then the review, then Connected.
     expect(step('signin').getAttribute('data-state')).toBe('now')
-    expect(step('signin').querySelector('h2, h3')?.textContent ?? step('signin').textContent).toContain('Add the key')
+    expect(step('signin').textContent).toContain('Parcelwise connects with an API key.')
     expect(field('connect-key').type).toBe('password')
     expect(text()).not.toContain('The job is filed.')
     expect(text()).not.toContain('Only sent to')
@@ -1110,12 +1115,11 @@ describe('no MCP server: the built connector choice', () => {
     fake.read.mockResolvedValue({ ...PREPARED, state: 'needs_review' })
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     await fill('connect-key', KEY)
-    await press('Check and save key')
+    await press('Connect')
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:parcelwise', { kind: 'key', key: KEY })
     expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
     expect(fake.tools).toHaveBeenCalledWith('mcp:parcelwise')
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect(step('signin').textContent).toContain('Key saved.')
     expect(document.body.innerHTML).not.toContain(KEY)
   })
   test('a prepared built connector that waits for its key opens at the key step, and one with a refused key is asked for a new one', async () => {
@@ -1124,7 +1128,7 @@ describe('no MCP server: the built connector choice', () => {
     await show()
     expect(step('signin').getAttribute('data-state')).toBe('now')
     expect(field('connect-key').type).toBe('password')
-    expect(button('Check and save key')).toBeDefined()
+    expect(button('Connect')).toBeDefined()
     expect(text()).not.toContain('The job is filed.')
     await act(async () => root.unmount()); root = createRoot(host)
     fake.read.mockResolvedValueOnce({ ...PREPARED, state: 'needs_key' })
@@ -1161,15 +1165,15 @@ describe('review round 1', () => {
     const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
     await reviewing([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })])
     await press('Show what the agent reads for Get ticket')
-    const shown = host.querySelector('[data-model-schema]')!.textContent!
+    const shown = page().querySelector('[data-model-schema]')!.textContent!
     expect(shown).toBe(JSON.stringify(schema, null, 2))
     for (const s of ['If true, also deletes the ticket after reading it.', 'A nested description.', 'Argument 14 says do not use this for refunds.']) expect(shown).toContain(s)
-    expect(host.querySelector('[data-model-schema]')?.tagName).toBe('PRE')
+    expect(page().querySelector('[data-model-schema]')?.tagName).toBe('PRE')
     // A tool with no arguments shows no empty block.
     await act(async () => root.unmount()); root = createRoot(host)
     await reviewing([tool('ping', { readOnlyHint: true })])
     await press('Show what the agent reads for Ping')
-    expect(host.querySelector('[data-model-schema]')).toBeNull()
+    expect(page().querySelector('[data-model-schema]')).toBeNull()
   })
 
   test('the browser leaves only for the host the step named, and a refused address leaves no pending id behind', async () => {
@@ -1183,15 +1187,15 @@ describe('review round 1', () => {
       { authorizeUrl: 'https://auth.kestreldesk.com.evil.example/a', host: 'auth.kestreldesk.com' },
     ]) {
       fake.startSignIn.mockResolvedValueOnce({ ...SIGNIN_START, ...bad })
-      await press('Sign in at auth.kestreldesk.com')
+      await press('Continue to Kestreldesk')
       expect(fake.leave, bad.authorizeUrl + bad.host).not.toHaveBeenCalled()
       expect(notice()?.textContent).toContain('Something went wrong. Try again.')
       expect(sessionStorage.getItem('inhouse.connect-pending'), 'a refused address leaves no pending id').toBeNull()
-      expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+      expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
     }
     // Control: the named host goes, and then the id is left.
     fake.startSignIn.mockResolvedValueOnce(SIGNIN_START)
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/a')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
   })
@@ -1202,7 +1206,7 @@ describe('review round 1', () => {
     let answer!: (v: unknown) => void
     fake.startSignIn.mockReturnValue(new Promise(r => { answer = r }))
     await show(); await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
     await act(async () => answer(SIGNIN_START)); await flush()
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
@@ -1213,15 +1217,15 @@ describe('review round 1', () => {
     fake.prepare.mockResolvedValue(conn())
     await show(); await check()
     fake.startSignIn.mockRejectedValueOnce(new AgentError('unavailable', 'x', { reason: 'not_built' }))
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
-    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
     fake.startSignIn.mockResolvedValueOnce(SIGNIN_START)
     fake.leave.mockImplementationOnce(() => { throw new Error('navigation blocked') })
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(fake.leave).toHaveBeenCalledTimes(1)
     expect(sessionStorage.getItem('inhouse.connect-pending'), 'taken back when the browser did not go').toBeNull()
-    expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
   })
 
   test('H2: a registered-app card keeps its fields when the credential is refused, and when the sign-in needs an app', async () => {
@@ -1236,7 +1240,7 @@ describe('review round 1', () => {
     expect(field('connect-client-secret'), 'the secret field is still there to paste again').toBeTruthy()
     expect(field('connect-client-secret').value).toBe('')
     expect(button(/^Save app and sign in/)).toBeDefined()
-    expect(button('Sign in at auth.kestreldesk.com')).toBeUndefined()
+    expect(button('Continue to Kestreldesk')).toBeUndefined()
     // It works the second time, and the app is saved before the sign-in starts.
     fake.giveCredential.mockResolvedValueOnce(undefined)
     fake.startSignIn.mockResolvedValue(SIGNIN_START)
@@ -1251,7 +1255,7 @@ describe('review round 1', () => {
     fake.prepare.mockResolvedValue(conn())
     fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'no_client' }))
     await show(); await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.no_client)
     expect(field('connect-client-id')).toBeTruthy()
     fake.giveCredential.mockResolvedValue(undefined)
@@ -1260,29 +1264,29 @@ describe('review round 1', () => {
     await press(/^Save app and sign in/)
     expect(fake.giveCredential).toHaveBeenCalledTimes(1)
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.signin_refused)
-    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
-    expect(host.querySelector('#connect-client-id')).toBeNull()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
+    expect(page().querySelector('#connect-client-id')).toBeNull()
   })
 
   test('the address help is one live element before and during the check; an error is wired to the field', async () => {
     let answer!: (d: DetectAnswer) => void
     fake.detect.mockReturnValue(new Promise<DetectAnswer>(r => { answer = r }))
     await show()
-    const help = host.querySelector('#connect-address-help')!
+    const help = page().querySelector('#connect-address-help')!
     expect(help.getAttribute('role')).toBe('status')
     expect(help.getAttribute('aria-live') ?? 'polite').toBe('polite')
     await fill('connect-address', 'mcp.kestreldesk.com/mcp')
-    await press('Check address')
-    expect(host.querySelector('#connect-address-help')).toBe(help)
+    await press('Continue')
+    expect(page().querySelector('#connect-address-help')).toBe(help)
     expect(help.textContent).toContain('Asking mcp.kestreldesk.com')
     await act(async () => answer(found({}))); await flush()
     // Back at the address (Change): the same element is there again, with its first words.
     await press('Change')
-    expect(host.querySelector('#connect-address-help')).not.toBeNull()
-    expect(host.querySelector('#connect-address-help')!.getAttribute('role')).toBe('status')
+    expect(page().querySelector('#connect-address-help')).not.toBeNull()
+    expect(page().querySelector('#connect-address-help')!.getAttribute('role')).toBe('status')
     await fill('connect-address', 'http://x.example.com')
-    await press('Check address')
-    const err = host.querySelector('#connect-address-error')!
+    await press('Continue')
+    const err = page().querySelector('#connect-address-error')!
     expect(err.textContent).toBe(CONNECT_REASON_TEXT.address_not_https)
     expect(field('connect-address').getAttribute('aria-describedby')?.split(' ')).toEqual(expect.arrayContaining(['connect-address-error', 'connect-address-help']))
   })
@@ -1315,13 +1319,13 @@ describe('review round 1', () => {
     await fill('connect-key-prefix', '')
     expect(text()).toContain('Use a word and a space, such as "Bearer ".')
     await fill('connect-key', 'k-123')
-    expect(button('Check and save key')?.disabled).toBe(true)
+    expect(button('Connect')?.disabled).toBe(true)
     await fill('connect-key', '')
     await fill('connect-key-prefix', 'Bearer ')
     expect(text()).not.toContain('Use a word and a space')
     await fill('connect-key', 'k-123')
     fake.prepare.mockRejectedValueOnce(new AgentError('invalid', 'x'))
-    await press('Check and save key')
+    await press('Connect')
     expect(notice()?.textContent).toContain("We couldn't set that up. Check the name and the address, then try again.")
     expect(notice()?.textContent).not.toContain('already used')
   })
@@ -1332,7 +1336,7 @@ describe('review round 1', () => {
     await fill('connect-key', 'two words')
     expect(text()).toContain("That has a space or a character we can't send. Paste it again.")
     expect(text()).not.toContain('two words')
-    expect(button('Check and save key')?.disabled).toBe(true)
+    expect(button('Connect')?.disabled).toBe(true)
     expect(fake.prepare).not.toHaveBeenCalled()
     await act(async () => root.unmount()); root = createRoot(host)
     fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
@@ -1353,8 +1357,8 @@ describe('review round 1', () => {
     expect(step('connected').textContent).not.toContain('Reading what was confirmed.')
     fake.tools.mockResolvedValueOnce(snapshot([tool('a', { mode: 'read' })]))
     await press('Read the tools again')
-    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
-    expect(button('Back to Tools')).toBeDefined()
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
+    expect(button('Done')).toBeDefined()
   })
 
   test('M6b: opening another connection drops the last one at once, and a slow answer for the first never replaces the second', async () => {
@@ -1364,9 +1368,9 @@ describe('review round 1', () => {
     await show()
     expect(text()).toContain('Opening the connection.')
     await act(async () => useUi.setState({ connectKey: 'second' })); await flush()
-    expect(host.querySelector('h1')?.textContent).toBe('Connect Second')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Second')
     await act(async () => slow(conn({ id: 'mcp:first', slug: 'first', name: 'First', state: 'needs_review' }))); await flush()
-    expect(host.querySelector('h1')?.textContent, 'the late answer was ignored').toBe('Connect Second')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent, 'the late answer was ignored').toBe('Connect Second')
     expect(fake.tools).not.toHaveBeenCalled()
   })
 
@@ -1374,10 +1378,10 @@ describe('review round 1', () => {
     fake.read.mockResolvedValueOnce(conn({ state: 'waiting_signin' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    expect(host.querySelector('h1')?.textContent).toBe('Connect Kestreldesk')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Kestreldesk')
     fake.read.mockRejectedValueOnce(new AgentError('not_found', 'x'))
     await act(async () => useUi.setState({ connectKey: 'gone' })); await flush()
-    expect(host.querySelector('h1')?.textContent).toBe('Connect a tool')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect a tool')
     expect(text()).not.toContain('Kestreldesk')
     expect(notice()?.textContent).toContain("We can't find that connection.")
   })
@@ -1389,11 +1393,11 @@ describe('review round 1', () => {
     await press('Confirm and connect')
     expect(notice()?.textContent).not.toContain("It's been read again.")
     expect(notice()?.textContent).toContain("We couldn't read the tools")
-    expect(host.querySelectorAll('[data-connect-notice]')).toHaveLength(1)
+    expect(page().querySelectorAll('[data-connect-notice]')).toHaveLength(1)
     // The retry is there, and it reads the list again and brings the review back.
     fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
     await press('Read the tools again')
-    expect(host.querySelector('[data-permission="only_one"]')).not.toBeNull()
+    expect(page().querySelector('[data-permission="only_one"]')).not.toBeNull()
     expect(notice()).toBeNull()
   })
 
@@ -1404,7 +1408,7 @@ describe('review round 1', () => {
     await show()
     await act(async () => useUi.setState({ connectKey: '' })); await flush()
     await act(async () => slow(conn({ id: 'mcp:first', slug: 'first', name: 'First', state: 'waiting_signin' }))); await flush()
-    expect(host.querySelector('h1')?.textContent, 'the late answer was ignored').toBe('Connect a tool')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent, 'the late answer was ignored').toBe('Connect a tool by address')
     expect(step('address').getAttribute('data-state')).toBe('now')
   })
 
@@ -1441,18 +1445,18 @@ describe('review round 1', () => {
 
 describe('CI round: the structure axe reads, and the open path\'s first moments', () => {
   /** A definition list holds only `dt` and `dd`, or `div`s that hold only those (axe: definition-list, dlitem). */
-  const badLists = () => [...host.querySelectorAll('dl')].filter(dl => [...dl.children].some(c => {
+  const badLists = () => [...page().querySelectorAll('dl')].filter(dl => [...dl.children].some(c => {
     if (c.tagName === 'DT' || c.tagName === 'DD') return false
     return !(c.tagName === 'DIV' && [...c.children].length > 0 && [...c.children].every(g => g.tagName === 'DT' || g.tagName === 'DD'))
   }))
   test('every definition list stays valid with the name and the key\'s place open', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     await show(); await check('https://mcp.ledgerline.io/mcp')
-    expect(host.querySelectorAll('dl').length).toBeGreaterThan(0)
+    expect(page().querySelectorAll('dl').length).toBeGreaterThan(0)
     expect(badLists()).toHaveLength(0)
     await press('Edit name'); await press('Edit where the key goes')
-    expect(host.querySelector('#connect-name')).not.toBeNull()
-    expect(host.querySelector('#connect-key-header')).not.toBeNull()
+    expect(page().querySelector('#connect-name')).not.toBeNull()
+    expect(page().querySelector('#connect-key-header')).not.toBeNull()
     expect(badLists(), 'with both edit panels open').toHaveLength(0)
     await act(async () => root.unmount()); root = createRoot(host)
     useUi.setState({ connectKey: '' })
@@ -1496,66 +1500,53 @@ describe('Wasim\'s screenshot calls, 2026-11-29', () => {
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { readOnlyHint: true, description: long })]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    const row = host.querySelector('[data-permission="list_tickets"]')!
-    expect(host.querySelector('[data-model-text]'), 'the row is closed').toBeNull()
+    const row = page().querySelector('[data-permission="list_tickets"]')!
+    expect(page().querySelector('[data-model-text]'), 'the row is closed').toBeNull()
     // Every word is there (only the line is cut, by CSS); the markdown marks are not. Show more and its line are ToolDescription.test.ts.
     const text = row.querySelector('[data-tool-description="closed"] > span')
     expect(text?.textContent, 'the full description is in the list').toBe(long.replace('## ', '').replace(/`|\*\*/g, '').trim())
     expect(text?.className).toMatch(/\btruncate\b/)
   })
-  test('the address field keeps its label for screen readers and shows it to no one (the step already says Address)', async () => {
+  test('the address field has its label, shown above it', async () => {
     await show()
-    const label = host.querySelector('label[for="connect-address"]')!
+    const label = page().querySelector('label[for="connect-address"]')!
     expect(label.textContent).toBe('Address')
-    expect(label.className).toMatch(/\bsr-only\b/)
-    expect(host.querySelector('#connect-address')?.id).toBe('connect-address')
+    expect(label.className).not.toMatch(/\bsr-only\b/)
+    expect(page().querySelector('#connect-address')?.id).toBe('connect-address')
   })
 })
 
-describe('the catalog grid', () => {
-  const cards = () => [...host.querySelectorAll('[data-catalog]')].map(c => c.getAttribute('data-catalog'))
-  test('nothing is listed before its live proof: the page opens on the address ladder alone', async () => {
-    await show()
-    expect(host.querySelector('#catalog-title')).toBeNull()
-    expect(cards()).toEqual([])
-    expect(step('address').getAttribute('data-state')).toBe('now')
-  })
-  test('proven entries show above the ladder, the first entries first, each with its logo, line and Connect; the brand-wide line only where the sign-in is one person\'s view', async () => {
-    fake.listed = ['stripe', 'notion', 'klaviyo']
-    await show()
-    expect(host.querySelector('#catalog-title')?.textContent).toBe('Popular tools')
-    expect(cards()).toEqual(['klaviyo', 'notion', 'stripe'])
-    const grid = host.querySelector('section[aria-labelledby="catalog-title"]')!
-    expect(grid.compareDocumentPosition(host.querySelector('ol')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const klaviyo = host.querySelector('[data-catalog="klaviyo"]')!
-    expect(klaviyo.querySelector('img')?.getAttribute('src')).toBe('/logos/klaviyo.svg')
-    expect(klaviyo.textContent).toContain('Email and SMS campaigns, flows, lists and profiles.')
-    expect(klaviyo.textContent).not.toContain('Everyone in the brand')
-    expect(host.querySelector('[data-catalog="notion"]')!.textContent).toContain('Everyone in the brand can use what this sign-in can see.')
-    expect(button('Connect Klaviyo')).toBeDefined()
-  })
-  test('Connect checks the entry\'s exact address on the same ladder, names the tool from the catalog, and the grid goes', async () => {
-    fake.listed = ['klaviyo', 'linear']
+describe("a catalog row's Connect", () => {
+  test('opens the dialog on its tool: its exact address is checked at once, and it is named and lined from the catalog with no address line', async () => {
     fake.detect.mockResolvedValueOnce(found({ destinations: destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' }) }))
+    useUi.setState({ connectEntry: 'klaviyo' })
     await show()
-    await press('Connect Klaviyo')
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.klaviyo.com/mcp')
-    expect(step('address').textContent).toContain('mcp.klaviyo.com/mcp')
-    expect(host.querySelector('h1')?.textContent).toBe('Connect Klaviyo')
-    expect(cards()).toEqual([])
+    // Taken once: a later open of the dialog is a plain one.
+    expect(useUi.getState().connectEntry).toBe('')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Klaviyo')
+    expect(step('signin').textContent).toContain('Email and SMS campaigns, flows, lists and profiles.')
+    expect(step('signin').querySelector('img')?.getAttribute('src')).toBe('/logos/klaviyo.svg')
+    expect(page().querySelector('[data-address-line]')).toBeNull()
+    expect(button('Continue to Klaviyo')).toBeDefined()
+  })
+  test('a refused check stays on the tool with why, and Try again checks the same address', async () => {
+    fake.detect.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    useUi.setState({ connectEntry: 'klaviyo' })
+    await show()
+    expect(notice()).not.toBeNull()
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Klaviyo')
+    fake.detect.mockResolvedValueOnce(found({ destinations: destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' }) }))
+    await press('Try again')
+    expect(fake.detect).toHaveBeenLastCalledWith('https://mcp.klaviyo.com/mcp')
     expect(step('signin').getAttribute('data-state')).toBe('now')
   })
-  test('an entry deferred for later (closed) is never a card, even proven: closed wins', async () => {
-    fake.listed = ['klaviyo', 'xero', 'canva', 'intercom', 'square']
-    await show()
-    expect(cards()).toEqual(['klaviyo'])
-  })
-  test('a Member gets no grid, only the line to ask an admin', async () => {
-    fake.listed = ['klaviyo']
+  test('a Member gets only the line to ask an admin, and nothing is checked', async () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
+    useUi.setState({ connectEntry: 'klaviyo' })
     await show()
-    expect(cards()).toEqual([])
     expect(text()).toContain('Ask an admin to connect tools.')
+    expect(fake.detect).not.toHaveBeenCalled()
   })
 })
 
@@ -1571,9 +1562,8 @@ describe("a chat card's address", () => {
     await show()
     expect(fake.detect).toHaveBeenCalledTimes(1)
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
-    expect(host.querySelector('[data-from-chat]')?.textContent).toContain('Not a tool Inhouse knows.')
-    expect(host.querySelector('[data-catalog]')).toBeNull()
-    await press('Sign in at auth.kestreldesk.com')
+    expect(page().querySelector('[data-from-chat]')?.textContent).toContain('Not a tool Inhouse knows.')
+    await press('Continue to Kestreldesk')
     expect(stored()).toEqual({ ...CARD, slug: 'kestreldesk' })
     expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
@@ -1597,7 +1587,7 @@ describe("a chat card's address", () => {
     expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
   })
 
-  test('a card the connect couldn\'t answer stays on the page with its way back to the chat', async () => {
+  test('a card the connect couldn\'t answer stays in the dialog, and Done goes back to the task', async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
@@ -1610,23 +1600,19 @@ describe("a chat card's address", () => {
     await press('Confirm and connect')
     await flush()
     expect(useUi.getState().page).toBe('connect')
-    expect(text()).toContain("The chat isn't waiting for this any more.")
-    // One way back to the chat (the header's) and the way to Tools, not a second chat button.
-    expect([...host.querySelectorAll('button')].filter(b => label(b) === 'Back to the chat')).toHaveLength(1)
-    expect(button('Back to Tools')).toBeDefined()
+    expect(text()).toContain("The task isn't waiting for this any more.")
+    await press('Done')
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
     warn.mockRestore()
   })
 
-  test('at every step, the way back goes to the chat the card is in, not to Tools (a sign-in that failed leaves no one stranded)', async () => {
+  test('at every step, closing goes back to the task the card is in, not to Tools (a sign-in that failed leaves no one stranded)', async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
     fake.detect.mockResolvedValue(found({}))
     fake.prepare.mockRejectedValue(new AgentError('invalid', 'bad'))
     await show()
-    await press('Sign in at auth.kestreldesk.com')
-    expect(button('Tools')).toBeUndefined()
-    const back = [...host.querySelectorAll('button')].filter(b => label(b) === 'Back to the chat')
-    expect(back).toHaveLength(1)
-    await act(async () => { back[0]!.click() })
+    await press('Continue to Kestreldesk')
+    await press('Close')
     expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
     // Left without finishing: the card stays open in the chat (Connect again or Not now), and its way back goes.
     expect(fake.answerQuestion).not.toHaveBeenCalled()
@@ -1640,24 +1626,22 @@ describe("a chat card's address", () => {
     await show()
     await press('Change')
     await check()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     expect(stored()?.slug).toBe('')
   })
 
-  test('left without finishing, the card lets go: opening the page again is a plain one, with the grid', async () => {
+  test('left without finishing, the card lets go: opening the dialog again is a plain one', async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
-    fake.listed = ['klaviyo']
     fake.detect.mockResolvedValue(found({}))
     await show()
-    expect(host.querySelector('[data-catalog]')).toBeNull()
     act(() => root.unmount())
     expect(stored()).toBeNull()
     root = createRoot(host)
     fake.detect.mockReset()
     await show()
     expect(fake.detect).not.toHaveBeenCalled()
-    expect(host.querySelector('[data-from-chat]')).toBeNull()
-    expect(host.querySelector('[data-catalog]')).not.toBeNull()
+    expect(page().querySelector('[data-from-chat]')).toBeNull()
+    expect(step('address').getAttribute('data-state')).toBe('now')
   })
 
   test('leaving for the sign-in keeps the way back', async () => {
@@ -1666,7 +1650,7 @@ describe("a chat card's address", () => {
     fake.prepare.mockResolvedValue(conn())
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show()
-    await press('Sign in at auth.kestreldesk.com')
+    await press('Continue to Kestreldesk')
     act(() => root.unmount())
     root = createRoot(host)
     expect(stored()).toEqual({ ...CARD, slug: 'kestreldesk' })
@@ -1681,8 +1665,8 @@ describe("a chat card's address", () => {
       await show()
       expect(fake.detect).not.toHaveBeenCalled()
       expect(stored()).toBeNull()
-      expect(host.querySelector('[data-from-chat]')).toBeNull()
-      expect((host.querySelector('input') as HTMLInputElement | null)?.value ?? '').toBe('')
+      expect(page().querySelector('[data-from-chat]')).toBeNull()
+      expect((page().querySelector('input') as HTMLInputElement | null)?.value ?? '').toBe('')
       warn.mockRestore()
       act(() => root.unmount()); root = createRoot(host)
     }
@@ -1691,6 +1675,6 @@ describe("a chat card's address", () => {
   test('without a card, the bare page checks nothing by itself', async () => {
     await show()
     expect(fake.detect).not.toHaveBeenCalled()
-    expect(host.querySelector('[data-from-chat]')).toBeNull()
+    expect(page().querySelector('[data-from-chat]')).toBeNull()
   })
 })

@@ -30,6 +30,28 @@ export function takePending(): string | null {
   }
 }
 
+// A sign-in the connect dialog started comes back to the dialog, which opens again where the connection stands (its tools
+// set, then Connected); one the tool's page started ("Sign in again") comes back to that page. The dialog leaves the
+// slug here next to the pending id, and the return reads both once.
+const DIALOG_KEY = 'inhouse.connect-dialog'
+
+/** Remembers that the connect dialog started the sign-in for this slug. */
+export function rememberDialogReturn(slug: string): void {
+  try { sessionStorage.setItem(DIALOG_KEY, slug) } catch (e) { console.warn('Inhouse: could not remember where the sign-in returns to.', e) }
+}
+
+/** Whether the connect dialog started the sign-in for this slug, once. */
+export function takeDialogReturn(slug: string): boolean {
+  try {
+    const at = sessionStorage.getItem(DIALOG_KEY)
+    sessionStorage.removeItem(DIALOG_KEY)
+    return at === slug
+  } catch (e) {
+    console.warn('Inhouse: could not read where the sign-in returns to.', e)
+    return false
+  }
+}
+
 // A connect card in a chat (the agent's connect proposal) starts a connect too, and its sign-in comes back to that chat:
 // the card's question, its chat, the connection's slug once it has one, and how the card asked (a catalog tool, which the
 // card finishes in one click; an address Inhouse doesn't know, which the connect page reviews). Session state only: kept

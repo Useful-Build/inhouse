@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => ({
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
+  ui: null as { toolTab: 'permissions' | null } | null,
   details: {} as Record<string, { name: string; connection?: unknown }>,
   memo: (() => { const seen = new WeakMap<object, unknown>(); return <T>(key: object, make: () => T): T => { if (!seen.has(key)) seen.set(key, make()); return seen.get(key) as T } })(),
 }))
@@ -44,8 +45,12 @@ vi.mock('../../../agent', () => ({
   now: () => Date.now(),
 }))
 vi.mock('../../../state/store', () => {
-  const state = { go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false }
-  return { useUi: <T>(sel: (s: typeof state) => T): T => sel(state) }
+  const state = {
+    go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
+    toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) },
+  }
+  fake.ui = state
+  return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
 })
 
 const { McpToolPage } = await import('./McpToolPage')
@@ -219,6 +224,16 @@ describe('the tabs', () => {
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(host.querySelector('[data-members-approve]')).not.toBeNull()
     expect(button('Pause access')).toBeUndefined()
+  })
+  test('sent from Connected\'s Review each tool, it opens on Permissions once; the next visit opens on Overview', async () => {
+    fake.ui!.toolTab = 'permissions'
+    await show({ state: 'live' })
+    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'false'], ['Permissions', 'true']])
+    expect(host.querySelector('[data-permissions]')).not.toBeNull()
+    expect(fake.ui!.toolTab).toBeNull()
+    await act(async () => root.render(null))
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Overview')
   })
   test('a tool still being set up has no tabs: its Overview is the page', async () => {
     await show({ state: 'needs_review' })

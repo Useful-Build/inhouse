@@ -22,7 +22,7 @@ import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
-import { chatConnectFor, rememberReturnRefusal, takePending } from './screens/tools/connect/pending'
+import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
@@ -56,7 +56,7 @@ const Activity = lazyRoute(activityChunk, m => m.Activity)
 const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
 // Connecting a tool by address (an Admin's page). Loads on first use; Today's first load never carries it.
-const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
+const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectPage)
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -242,8 +242,10 @@ const connectReturn = parseConnectReturn(location.pathname, location.search)
 // The return's own route wins over any hash in the same address: one consistent place, and the hash is rewritten to it.
 // A tool connected by address comes back to `/tools/mcp`: the callback names a connector by what comes before the
 // colon of its account id, so the slug is the one the connect page (or the tool's own page, for an Admin) left in the session
-// before it went to sign in. The return lands on the tool's own page: it says what happens next, by who is looking.
+// before it went to sign in. A sign-in the connect dialog started opens the dialog again where the connection stands; one
+// the tool's page started lands back on that page, which says what happens next, by who is looking.
 const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
+const toDialog = returnedTo !== null && takeDialogReturn(returnedTo)
 // A sign-in a chat's connect card started goes back to that chat (a catalog tool: the card finishes it) or to the connect
 // page's review (an address Inhouse doesn't know).
 const fromChat = returnedTo ? chatConnectFor(returnedTo) : null
@@ -252,7 +254,7 @@ const returnError = connectReturn?.error ?? null
 const refused = returnError !== null && returnedTo !== null && fromChat?.kind !== 'catalog'
 if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
-  : returnedTo ? (refused ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
+  : returnedTo ? (refused || toDialog ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
@@ -260,7 +262,8 @@ if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
-  if (!refused) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  // The dialog says what the return did itself (it opens on the connection), so only a return elsewhere gets the toast.
+  if (!refused && !(toDialog && fromChat === null)) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)

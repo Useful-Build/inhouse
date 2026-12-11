@@ -2,7 +2,7 @@
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
 // A tool that has worked has two tabs: Overview (the connection, with an Admin's Pause and Disconnect, and the trust
 // switch, route 164, that the egress guard's refusals point to) and Permissions (each tool's level, Permissions.tsx: an
-// Admin sets them, a Member reads them). An Admin also gets a way into the connect ladder, where every credential step is
+// Admin sets them, a Member reads them). An Admin also gets a way into the connect dialog, where every credential step is
 // done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -57,7 +57,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
+  useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)

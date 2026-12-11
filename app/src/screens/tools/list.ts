@@ -10,7 +10,7 @@ import { failedWhy } from './page/view'
 import type { Who } from './page/view'
 import type { ToolConnectionDetail } from '../../../shared/contract/tools'
 
-/** What a Not connected row's button does: open the connect ladder at it, sign in at a built-in tool, or start a catalog entry. */
+/** What a Not connected row's button does: open the connect dialog at it, sign in at a built-in tool, or start a catalog entry. */
 export type Does = 'resume' | 'signin' | 'catalog'
 
 export type ConnectedRow =
@@ -49,7 +49,7 @@ export function unfinishedOf(who: Who, state: State, lastError?: ToolConnectionD
 
 export interface ListInput {
   who: Who
-  /** The connect ladder exists here (the product, an Admin): a catalog entry's Connect goes there. */
+  /** The connect dialog exists here (the product, an Admin): a catalog entry's Connect goes there. */
   byAddress: boolean
   tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details'>
   /** A built-in tool's state and its list line, as its page says them (`toolView`). */

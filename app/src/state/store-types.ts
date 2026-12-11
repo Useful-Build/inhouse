@@ -157,6 +157,10 @@ export interface UiState {
   appKey: string
   /** The connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
   connectKey: string
+  /** A catalog entry (its key) whose Connect opened the connect dialog: the dialog takes it and clears it; '' for none. */
+  connectEntry: string
+  /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
+  toolTab: 'permissions' | null
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
   /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */

@@ -45,7 +45,7 @@ export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'last
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
 }
 
-/** What a notice asks of the person. `admin` opens the Admin's connect ladder. */
+/** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
 export type Ask = 'admin' | 'none'
 
 export interface Notice {
