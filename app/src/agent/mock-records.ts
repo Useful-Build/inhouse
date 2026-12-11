@@ -51,18 +51,26 @@ export class MockAgentRecords extends MockAgentCore {
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
-   * The demo shows what a brand's people see, so the calls that set a tool up (detect, prepare, the tools' confirm, trust)
-   * are refused, with no notice (the screen says it). An Admin reads a connection and its tools on sample data
-   * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member reads only the tools, as route 168 lets them. The Admin's own step is a refusing stub
-   * in the demo's style: no sign-in starts and no key is sent or kept.
+   * An Admin walks the connect flow in the demo on sample data (mock-connections.ts): an address is found, the sign-in is skipped
+   * (nothing is asked of the tool and no page opens), its tools come back and the first connect takes the safe defaults, and the
+   * tool joins the Tools list until Reset demo. A connection the sample holds (and a key) keeps the demo's style of refusal: no
+   * sign-in starts and no key is sent or kept, with no notice (the screen says it). A Member reads only the tools, as route 168
+   * lets them, and is refused every step, as the product's matrix refuses one.
    */
   readonly connections: ConnectionsClient = (() => {
-    const refuse = (): Promise<never> => this.rejected('unavailable', "Connecting a tool by address isn't available in this demo.", false)
     const refuseStep = (words: string) => (): Promise<never> => this.rejected('unavailable', words, false)
     const load = this.demoConnections.bind(this)
+    // The Admin's own steps: refused for a Member; an AgentError the mock raises (a name taken, a stale revision) is the screen's to say.
+    const step = <T,>(run: (c: MockConnections) => T): Promise<T> =>
+      this.refuseMember<T>() ?? load().then(run)
     return {
-      detect: refuse, prepare: refuse, confirmTools: refuse, setTrusted: refuse,
-      startSignIn: refuseStep("Signing in isn't available in this demo."),
+      detect: url => step(c => c.detect(url)),
+      prepare: input => step(c => c.prepare(input)),
+      confirmTools: (id, input) => step(c => c.confirmTools(id, input)),
+      setTrusted: (id, input) => step(c => c.setTrusted(id, input)),
+      startSignIn: id => step(c => c.startSignIn(id)).then(
+        s => s ?? this.rejected('unavailable', "Signing in isn't available in this demo.", false),
+      ),
       giveCredential: refuseStep("Saving a key isn't available in this demo."),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: id => load().then(c => c.tools(id)),
@@ -73,10 +81,17 @@ export class MockAgentRecords extends MockAgentCore {
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
   private demoConnectionsLoad: Promise<MockConnections> | null = null
   private demoConnections(): Promise<MockConnections> {
+    // A Reset demo while this loads belongs to the demo it ended: what the old one publishes after it is dropped.
+    const resets = this.resets
     return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
       listed: id => this.read().tools.details[id]?.connection !== undefined,
+      now: () => this.stamp().at,
+      restored: () => this.savedConnections.made,
+      publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },
     }))
   }
+  /** Reset demo: the connections made here are gone with their rows (the core drops those). */
+  override reset() { super.reset(); this.demoConnectionsLoad = null }
   forgetMemory(key: string, forgotten: boolean) {
     // A team line is the brand's (row 45: an admin); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }

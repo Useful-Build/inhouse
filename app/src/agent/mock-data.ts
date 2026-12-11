@@ -83,6 +83,8 @@ export const STORAGE_KEY = 'inhouse.demo.v2'
 export const RUNS_KEY = 'inhouse.demo.runs.v1'
 /** The demo's cards, permissions and answers (mock-actions.ts `snapshot`), kept across a reload; Reset demo clears it. */
 export const ACTIONS_KEY = 'inhouse.demo.actions.v1'
+/** The tools an Admin connected in the demo (mock-connections.ts, `readSavedConnections`), kept across a reload; Reset demo clears it. */
+export const CONNECTIONS_KEY = 'inhouse.demo.connections.v1'
 /** How many runs RUNS_KEY keeps, oldest dropped first. */
 export const RUNS_KEPT = 200
 /** Unique per page load, so run and job ids never repeat across reloads. */

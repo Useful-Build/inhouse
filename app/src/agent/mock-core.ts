@@ -2,7 +2,7 @@
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ProblemSeed } from './data'
-import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord } from './types'
+import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
 import { AgentError } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { demoNow } from './demo-clock'
@@ -16,9 +16,10 @@ import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
 import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
-import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY } from './mock-saved'
+import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
+import type { Made } from './mock-connections'
 import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mock-saved'
 
 /** Each sample routine run's recorded steps (its trace key), to who made the routine: one routine per key. */
@@ -49,6 +50,19 @@ export class MockAgentCore {
   /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so `read()` object identity never changes. */
   private endedJobs: Record<string, EndedJobRecord>
   protected listeners = new Set<() => void>()
+  /** What an earlier visit connected in the demo (mock-connections.ts), read once: its rows show at once, the connections load with their module. */
+  protected savedConnections = readSavedConnections()
+  /** The Tools list's rows for the tools an Admin connected in the demo, by connection id: kept across a reload, dropped by Reset demo. */
+  protected addedTools: Readonly<Record<string, ToolDetail>> = this.savedConnections.rows
+  /** A row of the Tools list for a connection made here, new or as it now stands, with every connection made here: saved, shown by `read()`, and the list redrawn. */
+  protected addTool(id: string, row: ToolDetail, made: Record<string, Made>): void {
+    this.addedTools = { ...this.addedTools, [id]: row }
+    this.savedConnections = { rows: this.addedTools, made }
+    try { localStorage.setItem(CONNECTIONS_KEY, JSON.stringify({ v: 1, ...this.savedConnections })) } catch (e) { console.warn('Inhouse demo: could not save the connections.', e) }
+    // A new snapshot object: the app reads the state's identity to know it should draw again.
+    this.state = { ...this.state }
+    this.listeners.forEach(l => l())
+  }
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
   protected skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   protected skillBodiesLoad: Promise<void> | null = null
@@ -202,7 +216,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs, this.addedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -252,6 +266,7 @@ export class MockAgentCore {
     return {
       ...base,
       problems: this.slackPosts(base.problems),
+      ...(Object.keys(this.addedTools).length === 0 ? {} : { tools: { ...base.tools, details: { ...base.tools.details, ...this.addedTools } } }),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
@@ -366,6 +381,9 @@ export class MockAgentCore {
     this.sentBack = []
     this.handedOver = []
     this.lapsed = {}
+    this.addedTools = {}
+    this.savedConnections = { rows: {}, made: {} }
+    try { localStorage.removeItem(CONNECTIONS_KEY) } catch (e) { console.warn('Inhouse demo: could not clear the saved connections.', e) }
     this.slackListed = ['ops-alerts']
     this.notifyInstance?.reset()
     // A Pause sent just before (its cards' lapse still queued) belongs to the demo this reset ends.
@@ -498,7 +516,7 @@ export class MockAgentCore {
   /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts. */
   protected slackListed: readonly string[] = ['ops-alerts']
   /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */
-  private resets = 0
+  protected resets = 0
   protected actionsInstance: MockActions | null = null
   /** Where the demo's cards, permissions and answers are kept across a reload (the saved state's own key keeps the rest). */
   protected persistActions() {

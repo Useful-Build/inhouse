@@ -157,7 +157,7 @@ Activity: a line's side sheet
 
 Tools: list and pages
   Path:     Tools (`#/tools`) -> a tool
-  Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, product only); two sections only, the
+  Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, the demo's too); two sections only, the
             h2s "Connected" and "Not connected"; the Slack channel row (`[data-channel-row]`); each Not connected row
             (`[data-not-connected=<key>]`, its status `[data-row-status]`) with an Admin's buttons "Continue, <name>",
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
@@ -233,7 +233,7 @@ Tools: Shopify's page lists each tool (route 152)
             demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
             gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
 
-Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
+Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Path:     Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
             already prepared is `#/tools/connect/<slug>`; a sign-in the dialog started comes back to the dialog at its
             connection, `#/tools/connect/<slug>`, because the callback sends it to `/tools/mcp` and the dialog left the
@@ -258,10 +258,17 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             `[data-destructive]`; the reads-cap line `[data-capped]`; the opened text `[data-model-text]`; the
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
             new sign-in details", "Confirm the new details"
-  Expected: the entry shows to an Admin alone (`me().can.editTechnical`) and never in the demo; a Member who opens the
-            link is told "Ask an admin to connect tools." and gets no field; in the demo the link says "Connecting a
-            tool isn't part of this demo.". An Admin runs every step (routes 160 to 171), and an Admin's sign-in comes
-            back to the brand's host. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
+  Expected: the entry shows to an Admin alone (`me().can.editTechnical`), in the demo too; a Member who opens the
+            link is told "Ask an admin to connect tools." and gets no field. An Admin runs every step (routes 160 to
+            171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
+            (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
+            address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
+            "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
+            goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
+            sample reads Always allowed, three changes Ask each time; a catalog tool made to receive the store's data is
+            trusted first, as in the product) and lands on Connected. The new tool is in the Tools list and its page,
+            kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
+            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password is refused,
             `address_secret_query`, with advice to add the key in the next step), asks it with no login and says in one
@@ -391,7 +398,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
             trust confirms nothing, the tools are read again and Try again trusts at the new one; a trust that saved
             before a failed confirm isn't sent again.
-  Covered:  e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
+  Covered:  src/screens/tools/connect/demo.test.ts (the demo, on its real agent: a catalog tool and a pasted address each
+            to Connected with the sign-in skipped and said so, the defaults, no request and no page left for, the tool in
+            the Tools list, kept across a reload and gone after Reset demo), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
+            e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
             key, review and Connected to a read), the dialog over Tools and its Close, the key path from the pasted address to Connected with the key's
@@ -788,10 +798,11 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
             failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
-            connect dialog says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
+            connect dialog skips the sign-in and connects sample tools, then the row is Connected, also after a reload, until Reset demo), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
-            Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
-            connect dialog (no Connect a tool): its detect, prepare and confirm calls are refused. A script's work shows
+            Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo's
+            Admin connects a tool by the same dialog on sample data ("Tools: connect a tool by address" above; a Member's
+            steps are refused). A script's work shows
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
             them; Tool disconnected says "We couldn't read your custom tools, so they aren't listed here. Reload to try
             again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
