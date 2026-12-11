@@ -118,8 +118,10 @@ export function Sidebar() {
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
   // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be, and
   // no row at all until the list is in, so the rows paint once, in their final order. The chats started in this browser
-  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them.
-  const listLoading = ctx.data.resources.chat.status === 'loading'
+  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them. So does
+  // every row while the app doesn't know who is signed in (the shell's frame on a reload, App.tsx): the chats started in
+  // this browser are the saved session's, which may be another member's until then (state/store-session.ts).
+  const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
   const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
   const recent = chats.filter(c => !c.pinned)
@@ -180,7 +182,8 @@ export function Sidebar() {
             <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn('-mr-1', phone && TAP)} />
             <Bell />
           </div>
-          <div className="-mt-1.5 truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
+          {/* A line's height while the name isn't read yet (the shell's frame), so the rows under it don't move when it comes. */}
+          <div className="-mt-1.5 h-4 truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
         </div>
 
         {/* New task: a soft button, full width; its 1px border plus 9px puts the glyph on the nav icons' axis. Its keys show

@@ -19,7 +19,6 @@ import { panelKindOf } from '../state/side-panel'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
-import { Skeleton } from '@/components/ui/skeleton'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -37,6 +36,7 @@ import { liveKind, statusLine, statusWords } from './chat/status'
 import { useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
+import { ThreadLoading } from './chat/ThreadLoading'
 import { copyText } from './chat/copy'
 import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
@@ -476,19 +476,7 @@ function Thread() {
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
-              {/* The thread's own rhythm, so the swap to rows moves little: a question, its answer's steps line, three lines of text. */}
-              {historyLoading && (
-                <div role="status" data-chat-loading className="mt-4 flex flex-col">
-                  <span className="sr-only">Loading this task</span>
-                  <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-                  <Skeleton aria-hidden="true" className="mt-5.5 h-4 w-28 animate-none rounded-md" />
-                  <div aria-hidden="true" className="mt-3.5 flex flex-col gap-2.5 rounded-3xl bg-card px-5 py-4">
-                    <Skeleton className="h-4 w-full animate-none rounded-md" />
-                    <Skeleton className="h-4 w-11/12 animate-none rounded-md" />
-                    <Skeleton className="h-4 w-3/5 animate-none rounded-md" />
-                  </div>
-                </div>
-              )}
+              {historyLoading && <ThreadLoading />}
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
