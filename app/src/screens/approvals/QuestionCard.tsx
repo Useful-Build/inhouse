@@ -21,7 +21,8 @@ import { openQuestions } from './open-questions'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void }) {
+/** `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
+export function QuestionCard({ question, onOpenChat, onAnswered, held = false }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -100,11 +101,11 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           </button>
         )}
       </div>
-      {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null} onAnswer={answer} />}
+      {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {open && connect === null && (
         <div className="mt-3 flex flex-wrap gap-2">
           {q.options.map(o => (
-            <Button key={o} variant="soft" disabled={busy !== null} onClick={() => answer(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
+            <Button key={o} variant="soft" disabled={busy !== null || held} onClick={() => answer(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
           ))}
         </div>
       )}
