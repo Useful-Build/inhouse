@@ -22,6 +22,9 @@ import { z } from 'zod'
 import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, cardLines, isCapRefusal, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
+import { MCP_TITLE_MAX, plainTitle } from '../../../shared/call-words.ts'
+
+export { MCP_TITLE_MAX }
 
 /**
  * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), how
@@ -37,87 +40,6 @@ export const MCP_CARD = {
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
-
-/**
- * The longest title. The fallback always fits: "Use " + a hub name (50 at most, `HubToolNameSchema`) + " in " + a
- * connection's name (40 at most, `CONNECTION_NAME`) is 98.
- */
-export const MCP_TITLE_MAX = 100
-
-/** Words that start a tool's name as what it does: only then does a count go after it ("Create 14 ..."). */
-const VERBS = new Set([
-  'add', 'append', 'apply', 'archive', 'assign', 'attach', 'cancel', 'close', 'create', 'delete', 'disable',
-  'edit', 'enable', 'import', 'insert', 'invite', 'mark', 'merge', 'move', 'patch', 'pause', 'post', 'publish', 'put',
-  'refund', 'remove', 'rename', 'reopen', 'reply', 'resolve', 'restore', 'resume', 'schedule', 'send', 'set',
-  'start', 'stop', 'submit', 'subscribe', 'tag', 'unpublish', 'unsubscribe', 'untag', 'update', 'upload', 'upsert', 'write',
-])
-
-/**
- * A server's tool name as words (`create_catalog_variants`, `createCatalogVariants` -> create catalog variants), lower
- * case but for short acronyms (`send_SMS` keeps "SMS"; a shouted `SEND_A_REPORT` reads "send a report"). Null when no
- * word has two letters: that isn't a name we can say.
- */
-function toolWords(name: string): string[] | null {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .split(/[\s_.-]+/)
-    .filter(w => w !== '')
-    .map((w, i) => /^[A-Z][A-Z0-9]{1,4}$/.test(w) && !(i === 0 && VERBS.has(w.toLowerCase())) ? w : w.toLowerCase())
-  return words.some(w => /[A-Za-z].*[A-Za-z]/.test(w)) ? words : null
-}
-
-/**
- * The most words, and the longest word, a name may have to be said as a title. Past them the name reads as the vendor's
- * prose ("this is a harmless read only lookup ...") in our voice, so the card keeps the old wording.
- */
-const MAX_WORDS = 6
-const MAX_WORD_LENGTH = 16
-
-/** Words whose plural isn't a plain "s" or "es", or that read as plural already: no count is said for them. */
-const NO_PLURAL = new Set(['people', 'data', 'children', 'person', 'child', 'index', 'series'])
-
-/** A plain English plural of one word of letters, or null when the word isn't one we can make plural. */
-function plural(word: string): string | null {
-  if (/^[A-Z]+$/.test(word)) return word.endsWith('S') ? word : `${word}s`
-  if (!/^[a-z]+$/.test(word)) return null
-  if (NO_PLURAL.has(word) || /(ss|us|is)$/.test(word)) return null
-  if (word.endsWith('s')) return word
-  if (/(x|z|ch|sh)$/.test(word)) return `${word}es`
-  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
-  return `${word}s`
-}
-
-/**
- * How many of the thing the tool's name ends with (`noun`, as a plural) the call carries, when that's clear: exactly one
- * top-level argument is a list of at least 2 objects, and its name ends with the same thing (`variants` for
- * `create_catalog_variants`). A list of something else (`attachments` on `send_message`) says no count. Only the list's
- * length is read, never a value in it.
- */
-function recordCount(args: Record<string, unknown>, noun: string): number | null {
-  const lists = Object.entries(args).filter(([, v]) => Array.isArray(v) && v.length > 0 && v.every(x => x !== null && typeof x === 'object' && !Array.isArray(x)))
-  if (lists.length !== 1) return null
-  const [key, list] = lists[0] as [string, unknown[]]
-  const last = toolWords(key)?.at(-1)?.toLowerCase()
-  // The key says the noun already plural (`skus`) or singular (`variant`).
-  const same = last !== undefined && (last === noun.toLowerCase() || plural(last)?.toLowerCase() === noun.toLowerCase())
-  return list.length >= 2 && same ? list.length : null
-}
-
-/**
- * The title in plain words, or null when the name can't be said as words, is too long to read as a name, or the title
- * would run past the cap.
- */
-function plainTitle(name: string, connection: string, args: Record<string, unknown>): string | null {
-  const words = toolWords(name)
-  if (!words || words.length > MAX_WORDS || words.some(w => w.length > MAX_WORD_LENGTH)) return null
-  const many = words.length > 1 && VERBS.has(words[0]) ? plural(words[words.length - 1]) : null
-  const n = many === null ? null : recordCount(args, many)
-  const said = n === null || many === null ? words : [words[0], String(n), ...words.slice(1, -1), many]
-  const phrase = said.join(' ')
-  const title = `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} in ${connection}`
-  return title.length <= MCP_TITLE_MAX ? title : null
-}
 
 const CONNECTION = /^mcp:[a-z][a-z0-9]{1,23}$/
 /** A server's tool name as the wire carries it (hub/index/schemas.ts `ServerToolNameSchema`, written out). */

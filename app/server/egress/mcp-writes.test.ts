@@ -260,6 +260,10 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     // The card: our words and every argument; nothing from the server's description.
     expect(JSON.parse(row.card_json)).toMatchObject({ title: 'Notes write in Notes desk', lines: ['folder: "ops"', 'text: "Restock done"'], label: 'Notes desk' })
     expect(row.card_json).not.toContain('IGNORE')
+    // The card leads with the call in plain words when they say more than its title ("Notes write" doesn't: its rows stay).
+    expect(cardOf(row, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBeUndefined()
+    const closing = { ...row, args_json: JSON.stringify({ connection: 'mcp:notes', tool: 'close_ticket', arguments: { ticket_id: 5 } }) }
+    expect(cardOf(closing, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBe('Close ticket 5 in Notes desk.')
     expect(text(r)).toContain("Waiting for an admin's OK")
     // Admission binds the call by its listed name and the model's own arguments.
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__notes_notes_write'])

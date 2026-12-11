@@ -9,6 +9,7 @@ import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CONNECTED_TOOL_OPERATION } from '../../shared/packs/installed.ts'
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
+import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
@@ -106,6 +107,16 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   return { ...plain, result: toolError ? `Sent, and ${label} answered with an error.` : SENT_TEXT }
 }
 
+/** A connected tool's call in plain sentences (shared/call-words.ts), from the arguments the row will send. */
+function saysOf(row: OutboxActionRow, label: string): string | null {
+  if (row.operation !== CONNECTED_TOOL_OPERATION || row.kind === 'batch') return null
+  const a = JSON.parse(row.args_json) as { tool?: unknown; arguments?: unknown }
+  if (typeof a.tool !== 'string' || a.arguments === null || typeof a.arguments !== 'object' || Array.isArray(a.arguments)) {
+    throw new Error(`outbox: a connected tool's row holds no tool and arguments (${row.id})`)
+  }
+  return callSays(a.tool, label, a.arguments as Record<string, unknown>)
+}
+
 /**
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
@@ -145,6 +156,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed' && stored.askMode === true
     && viewer.role === 'admin' && own && waiting ? toolOfScope(row.scope_json) : null
   const plain = plainOf(row, stored.label)
+  const says = saysOf(row, stored.label)
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -197,6 +209,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(detail !== null ? { detail } : {}),
     ...(levelTool !== null ? { levelTool } : {}),
     ...(plain !== null ? { plain } : {}),
+    ...(says !== null ? { says } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })
