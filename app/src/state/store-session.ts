@@ -1,5 +1,5 @@
 // The UI session the store saves, and reading it back (only known shapes).
-import { agent } from '../agent'
+import { agent, demo } from '../agent'
 import type { Attachment, ChatMessage, Instant, MessagePart } from '../agent/types'
 import { RELOAD_NOTE } from '../screens/chat/notes'
 import { withoutPending } from './pending-files'
@@ -8,12 +8,17 @@ import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
 import { openChatKey, without, composerKey, own } from './store-types'
 import type { ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, UiState } from './store-types'
-import { demoTime, msgId } from './store-helpers'
+import { demoTime, initialUi, msgId } from './store-helpers'
 
 // ---------- memory ----------
-// What the person was doing survives a reload until Reset demo: the chats they started, what they added to every chat,
-// the composer drafts, the model pick, their thumbs and the Library view. Saved on change (debounced) and on pagehide.
-// Runs aren't saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
+// What the person was doing survives a reload. Saved on change (debounced) and on pagehide.
+// The demo keeps it until Reset demo: the chats they started, what they added to every chat, the composer drafts, the
+// model pick, their thumbs and the Library view. Its agent holds chats in memory only, so they live here. Runs aren't
+// saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
+// The product keeps ids, drafts and view choices only: the composer drafts and the person's own paused queue, the model
+// pick, their thumbs, the Library view and which messages they deleted. Never a chat's messages, a started chat's title or
+// a run: the server has them and the page reads them again (its runs go on through a reload). The saved session is the
+// signed-in member's: Sign out removes it, and so does another member signing in.
 
 export const SESSION_KEY = 'inhouse.ui.session.v1'
 interface SavedSession {
@@ -30,6 +35,8 @@ interface SavedSession {
   answering: string[]
   /** Each chat's queued messages, the ones sent into its run first (a reload stops the run before it answers them). */
   queued: Record<string, QueuedMsg[]>
+  /** The product's: the member the session belongs to. */
+  member?: string
 }
 
 type Rec = Record<string, unknown>
@@ -98,6 +105,10 @@ const LIBRARY_VIEWS: LibraryView[] = ['masonry', 'grid', 'list']
 /** The session as this tab last read or wrote it, the merge's base: none saved reads as `NOTHING`. Null after Reset
  *  demo, when the next save writes this tab's whole. */
 let base: SavedSession | null = null
+/** The product's: the member this tab's session belongs to, the saved one's and then whoever signs in. Null until known. */
+let owner: string | null = null
+/** Signed out here, or the session was removed in another tab: this tab saves nothing more. */
+let ended = false
 const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'masonry', answering: [], queued: {} }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -138,23 +149,86 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
   }
 }
 
+/**
+ * The product's session as saved: no chat content, whatever the stored one it was merged over held. A chat keeps only
+ * which messages the person deleted.
+ */
+function withoutContent<T extends SavedSession | Rec>(v: T): T {
+  const chats = Object.entries(isRec(v.chats) ? v.chats : {}).flatMap(([id, c]) => {
+    const hidden = Object.fromEntries(Object.entries(isRec(c) && isRec(c.hidden) ? c.hidden : {}).filter(([, x]) => x === true))
+    return Object.keys(hidden).length ? [[id, { extras: [], hidden }]] : []
+  })
+  return { ...v, started: [], answering: [], chats: Object.fromEntries(chats) }
+}
+
 /** Saves `mine` merged over what another tab saved meanwhile (`mergeSession`). Throws when storage refuses. */
 export function writeSession(mine: SavedSession): void {
+  if (ended) return
+  // The product saves for a known member only: until one is, no page shows, so nothing the person did needs keeping.
+  if (demo === null && owner === null) return
   let stored: unknown = null
   try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') } catch { stored = null }
-  localStorage.setItem(SESSION_KEY, JSON.stringify(base === null ? mine : mergeSession(base, mine, stored)))
+  const out = base === null ? mine : mergeSession(base, mine, stored) as Rec
+  localStorage.setItem(SESSION_KEY, JSON.stringify(demo === null ? { ...withoutContent(out), member: owner } : out))
   base = mine
 }
 
-/** Reset demo: the saved session goes, and the next save writes this tab's whole. */
+/** Reset demo, or another member: the saved session goes, and the next save writes this tab's whole. */
 export function forgetSession(): void {
   base = null
   localStorage.removeItem(SESSION_KEY)
 }
 
+/** The session was removed in another tab (Sign out, another member): this tab's copy goes with it, so it saves nothing more. */
+export function stopSaving(): void {
+  ended = true
+}
+
+/** Sign out: the saved session goes, and this tab saves nothing more (a copy of the page the browser restores is signed out too). */
+export function endSession(): void {
+  stopSaving()
+  forgetSession()
+}
+
+/**
+ * The product: the member signed in, once known. True when the session in memory was another member's: the saved one is
+ * removed, and the caller empties the person's fields. The first member known owns a session that had none.
+ */
+export function claimSession(member: string): boolean {
+  const other = owner !== null && owner !== member
+  if (other) forgetSession()
+  owner = member
+  return other
+}
+
+/**
+ * The product: the session follows who is signed in. Once the agent knows the member, a session that was another
+ * member's is removed and `onOther` empties what it put in this tab (no page shows before then, so none of it was
+ * seen). A session removed in another tab (Sign out, another member) stops this tab's saves: its copy is that person's too.
+ */
+export function followMember(onOther: () => void): void {
+  agent.subscribe(() => {
+    const member = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId : undefined
+    if (member !== undefined && claimSession(member)) onOther()
+  })
+  window.addEventListener('storage', e => { if ((e.key === SESSION_KEY || e.key === null) && e.newValue === null) stopSaving() })
+}
+
+/** The person's own fields as a store starts with none saved: what another member's session put there goes. */
+export function ownFieldsEmpty(): Partial<UiState> {
+  const { drafts, todayDraft, chatDraft, atts, replyTo, modelSel, feedback, libraryView, queued, stash, extras, hidden } = initialUi()
+  return { drafts, todayDraft, chatDraft, atts, replyTo, modelSel, feedback, libraryView, queued, stash, extras, hidden }
+}
+
 /** The saved session, keeping only known shapes and chats that exist. Null when nothing was saved. */
 export function loadSession(): SavedSession | null {
-  const loaded = readSession()
+  let loaded = readSession()
+  // The product: a session saved with no member is from before sessions had one, and may hold chat text. It goes.
+  if (demo === null && loaded !== null && loaded.member === undefined) {
+    localStorage.removeItem(SESSION_KEY)
+    loaded = null
+  }
+  owner = loaded?.member ?? null
   base = loaded ?? NOTHING
   return loaded
 }
@@ -164,7 +238,10 @@ function readSession(): SavedSession | null {
   try { raw = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') }
   catch (e) { console.warn('Inhouse: could not read the saved session, starting fresh.', e); return null }
   if (!isRec(raw)) return null
-  const started = (Array.isArray(raw.started) ? raw.started : [])
+  // The product keeps no chat content, and reads its chats after the app starts: with none known yet a saved chat id
+  // can't be checked and is kept, as the model pick is (a draft for a chat that's gone never shows).
+  const product = demo === null
+  const started = (product || !Array.isArray(raw.started) ? [] : raw.started)
     .flatMap((c): ChatEntry[] => {
       if (!isRec(c) || !isStr(c.id) || !isStr(c.title) || !c.id.startsWith(STARTED_CHAT_PREFIX)) return []
       // Saved before times were stored as instants: the time it showed ("8:00 AM"), started on the demo clock's day.
@@ -175,19 +252,17 @@ function readSession(): SavedSession | null {
   // Every chat the agent has in any scenario, not only the one showing: a reload on First day or Loading (no chats)
   // keeps what the person added to the sample chats for when they switch back.
   const known = new Set([...started.map(c => c.id), ...agent.allChatIds()])
-  const exists = (id: string) => known.has(id)
-  const chats: Record<string, ChatAdds> = {}
-  for (const [id, c] of Object.entries(isRec(raw.chats) ? raw.chats : {})) {
-    if (!exists(id) || !isAdds(c)) continue
-    const extras = c.extras.map(upgradeMsg).filter(isMsg).map(m => (m.role === 'user' && m.atts ? { ...m, atts: withoutPending(m.atts) } : m))
+  const exists = (id: string) => product || known.has(id)
+  // Built from entries, so an id like "__proto__" (unchecked in the product) is an own key and never the prototype.
+  const chats: Record<string, ChatAdds> = Object.fromEntries(Object.entries(isRec(raw.chats) ? raw.chats : {}).flatMap(([id, c]) => {
+    if (!exists(id) || !isAdds(c)) return []
+    const extras = product ? [] : c.extras.map(upgradeMsg).filter(isMsg).map(m => (m.role === 'user' && m.atts ? { ...m, atts: withoutPending(m.atts) } : m))
     // A message it can't read (or convert from before times were stored as instants) is dropped, and said so.
-    if (extras.length < c.extras.length) console.warn(`Inhouse: dropped ${c.extras.length - extras.length} saved message(s) it could not read in chat ${id}.`)
-    chats[id] = { extras, hidden: Object.fromEntries(Object.entries(c.hidden).filter(([, v]) => v === true)) as Record<string, true> }
-  }
-  const drafts: Record<string, ComposerDraft> = {}
-  for (const [k, d] of Object.entries(isRec(raw.drafts) ? raw.drafts : {})) {
-    if ((k === 'today' || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts)) drafts[k] = { text: d.text, atts: withoutPending(d.atts) }
-  }
+    if (!product && extras.length < c.extras.length) console.warn(`Inhouse: dropped ${c.extras.length - extras.length} saved message(s) it could not read in chat ${id}.`)
+    return [[id, { extras, hidden: Object.fromEntries(Object.entries(c.hidden).filter(([, v]) => v === true)) as Record<string, true> }]]
+  }))
+  const drafts: Record<string, ComposerDraft> = Object.fromEntries(Object.entries(isRec(raw.drafts) ? raw.drafts : {}).flatMap(([k, d]) =>
+    ((k === 'today' || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts) ? [[k, { text: d.text, atts: withoutPending(d.atts) }]] : [])))
   return {
     started, chats, drafts,
     todayDraft: isStr(raw.todayDraft) ? raw.todayDraft : '',
@@ -197,13 +272,14 @@ function readSession(): SavedSession | null {
     modelSel: isStr(raw.modelSel) && (data.models.length === 0 || data.models.some(m => m.id === raw.modelSel)) ? raw.modelSel : null,
     feedback: Object.fromEntries(Object.entries(isRec(raw.feedback) ? raw.feedback : {}).filter(([, v]) => v === 'up' || v === 'down')) as SavedSession['feedback'],
     libraryView: LIBRARY_VIEWS.find(v => v === raw.libraryView) ?? 'masonry',
-    answering: (Array.isArray(raw.answering) ? raw.answering : []).filter((id): id is string => isStr(id) && exists(id)),
+    answering: (product || !Array.isArray(raw.answering) ? [] : raw.answering).filter((id): id is string => isStr(id) && exists(id)),
     queued: Object.fromEntries(Object.entries(isRec(raw.queued) ? raw.queued : {}).flatMap(([id, list]) => {
       const ok = exists(id) && Array.isArray(list) ? list.filter(isQueued) : []
       // A model the team can't use any more falls back to the default; the reload stopped the answer, so each waits paused.
       return ok.length ? [[id, ok.map(q => ({ id: q.id, text: q.text, quote: q.quote, atts: q.atts && withoutPending(q.atts), paused: true as const,
         model: q.model !== null && data.models.some(m => m.id === q.model) ? q.model : null }))]] : []
     })),
+    ...(product && isStr(raw.member) ? { member: raw.member } : {}),
   }
 }
 
@@ -231,6 +307,21 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
   }
 }
 
+const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued'] as const
+/** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
+const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
+/** The product saves no chat content or run: a message seen, a live part or a started chat schedules no save there. */
+const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'started' && k !== 'stash' && k !== 'extras')
+/** Of the chats filed away, the product saves which messages the person deleted (none and an empty list are the same). */
+const deletedChanged = (s: UiState, prev: UiState) => s.stash !== prev.stash && Object.keys({ ...s.stash, ...prev.stash }).some(id => {
+  const now = own(s.stash, id)?.hidden, was = own(prev.stash, id)?.hidden
+  return now !== was && Object.keys(now ?? {}).length + Object.keys(was ?? {}).length > 0
+})
+/** Whether a store change changes what is saved, so a save is scheduled. */
+export const sessionChanged = (s: UiState, prev: UiState): boolean => (demo === null
+  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || deletedChanged(s, prev)
+  : SESSION_FIELDS.some(k => s[k] !== prev[k]) || answeringKey(s) !== answeringKey(prev))
+
 /** What to save: every chat's additions (the open one's from `extras`) and the open composer's draft filed under its key. */
 export function sessionOf(s: UiState): SavedSession {
   const chats: Record<string, ChatAdds> = { ...s.stash }
@@ -241,12 +332,15 @@ export function sessionOf(s: UiState): SavedSession {
   const key = composerKey(s)
   if (key === 'today') { if (s.atts.length) drafts.today = { text: '', atts: s.atts } }
   else if (key !== null && (s.chatDraft || s.atts.length)) drafts[key] = { text: s.chatDraft, atts: s.atts }
-  // A message sent into a run waits in the run until its turn starts: saved at the front of its chat's queue.
+  // The demo: a message sent into a run waits in the run until its turn starts, saved at the front of its chat's queue.
+  // The product's server holds those (its runs go on through a reload): only the person's own paused queue is saved.
+  const product = demo === null
   const queued: Record<string, QueuedMsg[]> = {}
   for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued)])) {
-    const list = [...(own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
+    const list = [...(product ? [] : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
     if (list.length) queued[id] = list
   }
-  return { started: s.started, chats, todayDraft: s.todayDraft, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued }
+  const session = { started: s.started, chats, todayDraft: s.todayDraft, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued }
+  return product ? withoutContent(session) : session
 }
 // ---------- end phase 1 memory ----------

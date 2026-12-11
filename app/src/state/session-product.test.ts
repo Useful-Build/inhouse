@@ -1,0 +1,232 @@
+// The product's saved session (store-session.ts), on the real client over a fake server. It keeps ids, drafts and view
+// choices only, and only for the member signed in. Ways it could fail, written first:
+//  1. a chat's messages (seen live or added here), a started chat's title or a message sent into a run reach the saved
+//     session, from this tab's state or from what another tab (or an older build) left in storage;
+//  2. a session saved before sessions had a member (it may hold chat text) is read, or stays in storage;
+//  3. a reload loses the drafts, the model pick, the Library view or the messages the person deleted;
+//  4. another member signing in on this browser sees the drafts of the one before, or their session stays saved;
+//  5. Sign out leaves the session saved, or the page saves it again as it leaves (pagehide);
+//  6. a Sign out in another tab is undone by this tab's next save;
+//  7. every live part schedules a save (the whole session written to storage while an answer streams).
+// The demo's own session (everything, until Reset demo) is session.property.test.ts; started-chat.test.ts proves a
+// reload creates no chat.
+import { fc } from '@fast-check/vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { SocketLike } from '../agent/http/stream/socket'
+import type { ChatMessage } from '../agent/types'
+import type { UiState } from './store'
+import { ME_ID, chatRow, me, reads, server } from '../agent/http/testing/fake-server'
+import { runs } from '../../shared/testing/prop-runs.ts'
+import { STARTED_CHAT_PREFIX } from './chatIds'
+
+const KEY = 'inhouse.ui.session.v1'
+const CHAT = 'c_Stored'
+/** In every message, started chat title and run here, never in a draft: fc.string() makes printable ASCII only. */
+const MARK = 'ÆmsgÆ'
+const params: fc.Parameters<unknown> = { numRuns: runs('default') }
+
+let storage: Map<string, string>
+let writes: number
+let listeners: { pagehide: (() => void)[]; storage: ((e: { key: string | null; newValue: string | null }) => void)[] }
+beforeEach(() => {
+  storage = new Map()
+  writes = 0
+  listeners = { pagehide: [], storage: [] }
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { writes++; storage.set(k, v) },
+    removeItem: (k: string) => { storage.delete(k) },
+  })
+  vi.stubGlobal('window', { addEventListener: (type: 'pagehide' | 'storage', fn: never) => { listeners[type]?.push(fn) } })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
+
+class IdleSocket implements SocketLike {
+  onopen: (() => void) | null = null
+  onmessage: ((e: { data: unknown }) => void) | null = null
+  onclose: ((e: { code: number }) => void) | null = null
+  send() {}
+  close() {}
+}
+
+/** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs). */
+async function load(member = ME_ID) {
+  for (const fn of listeners.pagehide.splice(0)) fn()
+  listeners.storage = []
+  vi.resetModules()
+  const be = server({ ...reads({ chats: [chatRow(CHAT)] }), 'GET /api/me': { body: me({ memberId: member }) }, 'GET /api/runs/active': { body: { runs: [] } } })
+  vi.doMock('@client', async () => {
+    const { HttpAgent } = await import('../agent/http/client')
+    const agent = new HttpAgent({ fetch: be.fetch, origin: '', openSocket: () => new IdleSocket() })
+    return { default: { agent, demo: null, now: () => Date.now() } }
+  })
+  const store = await import('./store')
+  const { agent } = await import('../agent')
+  await (agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
+  const ui = () => store.useUi.getState()
+  /** The page leaves now (a reload, a close): a save scheduled by a change runs. */
+  const leave = () => { for (const fn of listeners.pagehide.splice(0)) fn() }
+  return { store, ui, leave }
+}
+const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
+
+/** What a product session may hold: these keys, chats with no messages, no started chat, no run. */
+function expectContentFree(s: Record<string, unknown> | null, member: string) {
+  expect(s).not.toBeNull()
+  // A view choice another tab's save left out merges as missing (read back as its default).
+  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'started', 'todayDraft'])
+  expect(Object.keys(s!).filter(k => !allowed.has(k))).toEqual([])
+  expect(s!.member).toBe(member)
+  expect(s!.started).toEqual([])
+  expect(s!.answering).toEqual([])
+  for (const c of Object.values(s!.chats as Record<string, { extras: unknown[]; hidden: unknown }>)) {
+    expect(c.extras).toEqual([])
+    expect(Object.keys(c).sort()).toEqual(['extras', 'hidden'])
+  }
+}
+
+// ---------- arbitraries: every place the store holds chat content, each carrying MARK ----------
+const marked = fc.string().map(s => `${MARK}${s}`)
+const id = fc.string({ minLength: 1, maxLength: 12 })
+const message: fc.Arbitrary<ChatMessage> = fc.oneof(
+  fc.record({ id, role: fc.constant('user' as const), text: marked, quote: marked }),
+  fc.record({ id, role: fc.constant('event' as const), text: marked }),
+  fc.record({ id, role: fc.constant('agent' as const), trace: id, part: fc.oneof(
+    fc.record({ type: fc.constant('text' as const), text: marked }),
+    fc.record({ type: fc.constant('error' as const), text: marked, retryQuestion: marked }),
+    fc.record({ type: fc.constant('suggestions' as const), questions: fc.array(marked, { minLength: 1, maxLength: 2 }) }),
+  ) }),
+)
+const adds = fc.record({ extras: fc.array(message, { maxLength: 3 }), hidden: fc.dictionary(id, fc.constant(true as const), { maxKeys: 2 }) })
+const chatId = fc.constantFrom(CHAT, 'c_Other', `${STARTED_CHAT_PREFIX}x1`)
+const queuedMsg = (text: fc.Arbitrary<string>) => fc.record({ id, text, model: fc.constant(null) })
+const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId' | 'runs' | 'drafts' | 'queued' | 'todayDraft'>> = fc.record({
+  started: fc.array(fc.record({ id: chatId, title: marked, at: fc.constant({ iso: new Date(1000).toISOString(), ms: 1000 }), naming: fc.constant(true as const) }), { maxLength: 2 }),
+  stash: fc.dictionary(chatId, adds, { maxKeys: 3 }),
+  extras: fc.array(message, { maxLength: 3 }),
+  chatId: fc.option(chatId, { nil: null }),
+  runs: fc.dictionary(chatId, fc.record({ runId: fc.constant('r_x'), turnId: fc.constant(null), token: fc.nat(), sent: fc.array(queuedMsg(marked), { maxLength: 2 }), sends: fc.constant(0), asked: fc.constant(null) }), { maxKeys: 2 }),
+  // The person's own unsent words: drafts and their paused queue are theirs to keep.
+  drafts: fc.dictionary(chatId, fc.record({ text: fc.string(), atts: fc.constant([]) }), { maxKeys: 2 }),
+  queued: fc.dictionary(chatId, fc.array(queuedMsg(fc.string()), { minLength: 1, maxLength: 2 }), { maxKeys: 2 }),
+  todayDraft: fc.string(),
+})
+/** What another tab, or a build from before this rule, may have left in storage: content and all. */
+const storedBefore = fc.record({
+  started: fc.array(fc.record({ id: chatId, title: marked, at: fc.constant({ iso: new Date(1000).toISOString(), ms: 1000 }) }), { maxLength: 2 }),
+  chats: fc.dictionary(chatId, adds, { maxKeys: 3 }),
+  answering: fc.array(chatId, { maxLength: 2 }),
+  queued: fc.dictionary(chatId, fc.array(queuedMsg(fc.string()), { minLength: 1, maxLength: 2 }), { maxKeys: 2 }),
+  todayDraft: fc.string(),
+})
+
+describe('the product saves no chat content', () => {
+  test('for any store state and anything left in storage, the saved session holds ids, drafts and view choices only', async () => {
+    await fc.assert(fc.asyncProperty(state, storedBefore, fc.boolean(), async (s, before, olderTab) => {
+      storage.clear()
+      const page = await load()
+      page.store.useUi.setState(s)
+      // Another tab of an older build wrote its whole session meanwhile: what this save merges over.
+      if (olderTab) storage.set(KEY, JSON.stringify(before))
+      page.store.useUi.getState().patch({ todayDraft: `${s.todayDraft}.` })
+      page.leave()
+      expect(storage.get(KEY)).not.toContain(MARK)
+      expectContentFree(saved(), ME_ID)
+      // A reload reads it back with nothing of a chat's messages, and creates nothing.
+      const again = await load()
+      expect(JSON.stringify({ started: again.ui().started, stash: again.ui().stash, extras: again.ui().extras, queued: again.ui().queued })).not.toContain(MARK)
+    }), params)
+  })
+
+  test('a session saved with no member (an older build, possibly holding chat text) is removed when the page loads', async () => {
+    storage.set(KEY, JSON.stringify({ started: [{ id: `${STARTED_CHAT_PREFIX}old`, title: MARK, at: { iso: new Date(1000).toISOString(), ms: 1000 } }], chats: { [CHAT]: { extras: [{ id: 'm1', role: 'user', text: MARK }], hidden: {} } }, todayDraft: 'kept?' }))
+    const page = await load()
+    expect(storage.has(KEY)).toBe(false)
+    expect(page.ui().started).toEqual([])
+    expect(page.ui().todayDraft).toBe('')
+  })
+
+  test('a live part or a message seen schedules no save; a deleted message does', async () => {
+    const page = await load()
+    page.store.useUi.setState({ todayDraft: 'first' })
+    page.leave()
+    const after = writes
+    listeners.pagehide.length = 0
+    const again = await load()
+    expect(writes, 'the reload loaded and wrote nothing').toBe(after)
+    const m: ChatMessage = { id: 't_x.0', role: 'agent', trace: 't_x', part: { type: 'text', text: MARK } }
+    again.store.useUi.setState(u => ({ stash: { ...u.stash, [CHAT]: { extras: [m], hidden: {} } }, extras: [m] }))
+    again.leave()
+    expect(writes, 'a part seen is not saved').toBe(after)
+    const back = await load()
+    back.store.useUi.setState(u => ({ stash: { ...u.stash, c_Older: { extras: [], hidden: { 't_x.0': true } } } }))
+    back.leave()
+    expect(writes).toBe(after + 1)
+    expect((saved()!.chats as Record<string, unknown>).c_Older).toEqual({ extras: [], hidden: { 't_x.0': true } })
+  })
+})
+
+describe('a reload keeps what is the person\'s own', () => {
+  test('drafts of a stored chat and of Today, the model pick, the Library view, thumbs and deleted messages survive a reload', async () => {
+    const page = await load()
+    // The stored chat is open, with a message deleted in it; Today's draft and the chat's are filed under their keys.
+    page.store.useUi.setState({
+      page: 'chats', chatId: CHAT, hidden: { 't_x.1': true },
+      todayDraft: 'a Today draft', drafts: { [CHAT]: { text: 'a draft in a stored chat', atts: [] } }, modelSel: 'sonnet', libraryView: 'list',
+      feedback: { 't_x.0': 'up' },
+    })
+    const again = await load()
+    expect(again.ui()).toMatchObject({
+      todayDraft: 'a Today draft', drafts: { [CHAT]: { text: 'a draft in a stored chat', atts: [] } }, modelSel: 'sonnet', libraryView: 'list',
+      feedback: { 't_x.0': 'up' }, stash: { [CHAT]: { extras: [], hidden: { 't_x.1': true } } }, started: [],
+    })
+  })
+})
+
+describe('the saved session is the signed-in member\'s', () => {
+  test('another member signing in on this browser: the session is removed and its drafts never reach the store', async () => {
+    const page = await load('m_Before')
+    page.store.useUi.setState({ todayDraft: 'the first member\'s words', drafts: { [CHAT]: { text: 'theirs', atts: [] } }, modelSel: 'haiku' })
+    const next = await load('m_After')
+    expect(next.ui()).toMatchObject({ todayDraft: '', drafts: {}, modelSel: null })
+    expect(storage.has(KEY), 'removed at once, before any save').toBe(false)
+    next.store.useUi.setState({ todayDraft: 'the second member\'s' })
+    next.leave()
+    expectContentFree(saved(), 'm_After')
+    expect(storage.get(KEY)).not.toContain('first member')
+  })
+
+  test('the same member keeps their session', async () => {
+    const page = await load('m_Same')
+    page.store.useUi.setState({ todayDraft: 'mine' })
+    expect((await load('m_Same')).ui().todayDraft).toBe('mine')
+  })
+
+  test('Sign out removes the session, and the page saves nothing as it leaves', async () => {
+    const page = await load()
+    page.store.useUi.setState({ todayDraft: 'before signing out' })
+    page.leave()
+    expect(storage.has(KEY)).toBe(true)
+    const again = await load()
+    // A change still waiting to be saved when Sign out is chosen.
+    again.store.useUi.setState({ todayDraft: 'typed just before' })
+    const { endSession } = await import('./store-session')
+    endSession()
+    expect(storage.has(KEY)).toBe(false)
+    again.leave()
+    expect(storage.has(KEY), 'pagehide saved it again').toBe(false)
+  })
+
+  test('a Sign out in another tab is not undone by this tab\'s next save', async () => {
+    const page = await load()
+    page.store.useUi.setState({ todayDraft: 'here' })
+    page.leave()
+    const tab = await load()
+    storage.delete(KEY)
+    for (const fn of listeners.storage) fn({ key: KEY, newValue: null })
+    tab.store.useUi.setState({ todayDraft: 'typed after the other tab signed out' })
+    tab.leave()
+    expect(storage.has(KEY)).toBe(false)
+  })
+})

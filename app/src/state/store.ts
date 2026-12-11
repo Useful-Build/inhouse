@@ -25,7 +25,7 @@ import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-t
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
 import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
-import { forgetSession, sessionOf, restoreSession, loadSession, writeSession } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
@@ -204,8 +204,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // The agent's error notice already told the person.
     agent.createChat({ id: c.id, title: c.title }).catch(logFailure('the agent could not make the chat'))
   }
-  // Chats started before a reload: the agent learns them again before anything reads the chat list.
-  session.started?.forEach(createChat)
+  // The demo's agent keeps chats in memory only: the chats started before a reload, it learns again before anything reads
+  // the chat list. The product saves no started chat (its server has each from the create on), so it creates nothing here.
+  if (demoControls) session.started?.forEach(createChat)
 
   /** The run reducer and the words about a turn's end load with the first send, not with the page (Today's JS budget). */
   let chat: typeof import('../screens/chat/run') | null = null
@@ -787,14 +788,13 @@ export function backToSettingsMenu() {
 }
 
 // ---------- phase 1 memory: save on change and on pagehide ----------
-const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued'] as const
-/** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
-const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
 useUi.subscribe((s, prev) => {
-  if (!SESSION_FIELDS.some(k => s[k] !== prev[k]) && answeringKey(s) === answeringKey(prev)) return
+  if (!sessionChanged(s, prev)) return
   clearTimeout(saveTimer)
   saveTimer = setTimeout(saveSession, 300)
 })
 window.addEventListener('pagehide', () => { if (saveTimer !== undefined) saveSession() })
 if (saveAfterSetup) saveSession()
+// The product's saved session is the signed-in member's: another member's goes, with what it put in this tab.
+if (!demoControls) followMember(() => { clearTimeout(saveTimer); saveTimer = undefined; useUi.setState(ownFieldsEmpty()) })
 // Two tabs share one saved session: the last one to save wins. (The agent's own state syncs between tabs; this doesn't.)
