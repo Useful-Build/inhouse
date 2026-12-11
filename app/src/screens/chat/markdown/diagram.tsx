@@ -1,5 +1,7 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
-// States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line; once drawn, a
+// States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line in a box the size
+// of the figure when this tab has drawn it before (its size is kept by source and theme, figure-cache.ts), else
+// DRAWING_BOX_PX tall, so the rows under it hardly move when it lands; once drawn, a
 // bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
 // sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
 // error is logged.
@@ -12,13 +14,15 @@ import { copyText } from '../copy'
 import { drawDiagram } from './diagram-engine'
 import { DiagramError } from './diagram-error'
 import type { DiagramWhy } from './diagram-error'
-import { figureCache } from './figure-cache'
+import { figureCache, figureSizeOf, figureSizes } from './figure-cache'
+import type { FigureSize } from './figure-cache'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { DiagramScopeContext } from './diagram-scope'
 
 /** `why` (U-20): what kept it from being drawn, as the engine's DiagramError says it (diagram-error.ts), never read from an error's words. */
-export type DiagramView = { kind: 'drawing' } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramWhy }
+/** `size` (drawing): the figure's size when this tab drew it before, so its box is held while it draws again. */
+export type DiagramView = { kind: 'drawing'; size?: FigureSize } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramWhy }
 // The reasons with plain words of their own. The others (`draw`, `long`, `sandbox`) get the plain line: no diagram is
 // refused for what it could load any more (S-02b draws it in a frame with no network), so that line is gone.
 const FAILURE_WORDS: Partial<Record<DiagramWhy, string>> = {
@@ -39,6 +43,14 @@ function useDark() { return useSyncExternalStore(subscribeTheme, isDark, () => f
 // re-rendered) shows its figure at once instead of drawing it again. Kept small by size: oldest out first (figure-cache.ts).
 const drawn = figureCache()
 const drawnKey = (n: number, dark: boolean, source: string) => `${n}|${dark ? 'dark' : 'light'}|${source}`
+
+/** The tab's session storage, or null where the browser refuses it (storage turned off): sizes are then kept for this page only. */
+function tabStorage(): Storage | null {
+  try { return sessionStorage } catch (e) { console.warn('Inhouse: no session storage; diagram sizes are kept for this page only.', e); return null }
+}
+// Each figure's size by the same key, for the tab: a reload still reserves a figure's box while it draws again.
+const sizes = figureSizes(typeof window === 'undefined' ? null : tabStorage())
+const remember = (key: string, svg: string) => { const size = figureSizeOf(svg); if (size) sizes.set(key, size) }
 
 // A fresh id for every draw: `mermaid.render(id)` first removes any element with that id, which would take a figure on
 // screen (its root carries the id) away while its redraw runs.
@@ -66,13 +78,15 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     }
     // The last good figure stays up while a redraw (a theme change) runs: it keeps its own id, and the redraw takes a new one.
     draw().then(
-      svg => { drawn.set(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
+      svg => { drawn.set(key, svg); remember(key, svg); if (!stale) setView({ kind: 'ready', svg }) },
       err => { if (stale) return; console.error(`Inhouse: could not draw diagram ${n}.`, err); setView({ kind: 'failed', why: err instanceof DiagramError ? err.why : 'syntax' }) },
     )
     return () => { stale = true }
   }, [source, n, open, dark, key, scope])
-  // A figure drawn before for this source and theme shows at once, from the first render.
-  return <DiagramCard n={n} source={source} view={open ? { kind: 'drawing' } : cached ? { kind: 'ready', svg: cached } : view} />
+  // A figure drawn before for this source and theme shows at once, from the first render; one drawn before this reload
+  // holds its box while it draws.
+  const shown: DiagramView = open ? { kind: 'drawing' } : cached ? { kind: 'ready', svg: cached } : view.kind === 'drawing' ? { kind: 'drawing', size: sizes.get(key) } : view
+  return <DiagramCard n={n} source={source} view={shown} />
 }
 
 const SOURCE_COPIED = 'Diagram source copied'
@@ -80,12 +94,39 @@ const SOURCE_COPIED = 'Diagram source copied'
 /** A wide figure shrinks to fit the card only down to this share of its natural width; any smaller and its text turns unreadable, so the card scrolls instead. */
 export const MIN_FIGURE_SCALE = 0.7
 
+/**
+ * The box a never-drawn figure is given while it draws (px), border to border: about a usual drawn card's height, so its
+ * arrival moves little. On the house, cards grew 47 to 110 px from the 47 px line, so 94 to 157 px drawn.
+ */
+export const DRAWING_BOX_PX = 150
+
 /** The figure box's widths, from the figure's natural width W: as wide as W but never wider than the card, and never under MIN_FIGURE_SCALE of W (the card's region scrolls past that). */
 export function figureBoxStyle(svg: string): { width: string; minWidth: string } | undefined {
   // Its own width only (tidySvg sets it from the viewBox): one without stays at the browser's own size, never stretched.
   const width = Number(/<svg\b[^>]*\swidth="([\d.]+)"/.exec(svg)?.[1] ?? 0)
-  if (!(width > 0)) return undefined
-  return { width: `min(100%, ${width}px)`, minWidth: `${Math.round(width * MIN_FIGURE_SCALE * 100) / 100}px` }
+  return width > 0 ? boxOfWidth(width) : undefined
+}
+
+const boxOfWidth = (width: number) => ({ width: `min(100%, ${width}px)`, minWidth: `${Math.round(width * MIN_FIGURE_SCALE * 100) / 100}px` })
+
+/**
+ * The figure's box while it draws: the card as it will be (its header's height, and the figure's box at its aspect ratio,
+ * sized as the drawn figure will be) for a figure of known size, else DRAWING_BOX_PX tall.
+ */
+function DrawingCard({ size }: { size?: FigureSize }) {
+  const label = <span className="text-sm text-foreground-3">Drawing diagram…</span>
+  if (!size) {
+    return <div data-md-diagram data-state="drawing" aria-busy="true" className="min-w-0 rounded-xl border border-border bg-card px-4 py-3" style={{ height: DRAWING_BOX_PX }}>{label}</div>
+  }
+  return (
+    <div data-md-diagram data-state="drawing" aria-busy="true" className="min-w-0 rounded-xl border border-border bg-card">
+      {/* The drawn card's header: its padding, and a spacer as tall as its buttons. */}
+      <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">{label}<span aria-hidden="true" className="size-7" /></div>
+      <div className="min-w-0 overflow-x-auto px-4 pb-4">
+        <div data-diagram-reserved className="mx-auto" style={{ ...boxOfWidth(size.w), aspectRatio: `${size.w} / ${size.h}` }} />
+      </div>
+    </div>
+  )
 }
 
 /** The look of each state. Takes the state, so a test can render every one. */
@@ -103,9 +144,7 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       </div>
     )
   }
-  if (view.kind === 'drawing') {
-    return <div data-md-diagram data-state="drawing" aria-busy="true" className="min-w-0 rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground-3">Drawing diagram…</div>
-  }
+  if (view.kind === 'drawing') return <DrawingCard size={view.size} />
   return (
     <div data-md-diagram data-state="ready" className="min-w-0 rounded-xl border border-border bg-card">
       <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
