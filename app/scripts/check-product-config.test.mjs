@@ -175,6 +175,12 @@ describe('check-product-config', () => {
     })
   }
 
+  // Send speed 3A (#1562): the product Worker's API handlers run beside D1's primary and the brand's objects (US East),
+  // not near the visitor; dropping the hint puts three Atlantic trips back on every European API call.
+  test('wrangler.product.jsonc places its Worker by region hint at aws:us-east-1', () => {
+    expect(JSON.parse(stripJsonc(readFileSync(template, 'utf8'))).placement).toEqual({ region: 'aws:us-east-1' })
+  })
+
   test('refuses the unfilled wrangler.product.jsonc on INHOUSE_ACCESS only', () => {
     const r = run(template)
     expect(r.status).toBe(1)
