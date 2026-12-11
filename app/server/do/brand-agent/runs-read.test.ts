@@ -200,6 +200,64 @@ describe('route 33: the trace', () => {
     expect(problems(steps)).toBe(2)
   }))
 
+  it('a failed tool\'s error text is scrubbed of credentials when stored and when read; ordinary text is unchanged', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-scrub'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    const KEY = 'sk-ant-api03-abcdefghijklmnop'
+    h.push(a.turnId,
+      ev.started(),
+      uses(['tu_k', 'Bash'], ['tu_b', 'Bash'], ['tu_p', 'Bash']),
+      results(
+        { tool_use_id: 'tu_k', is_error: true, content: `401 from the vendor, key ${KEY} was refused` },
+        { tool_use_id: 'tu_b', is_error: true, content: 'GET /orders failed: Authorization: Bearer abcdef0123456789abcdef' },
+        { tool_use_id: 'tu_p', is_error: true, content: 'Exit code 1: order 4821 not found' },
+      ),
+      ...fullAnswer('done', 2),
+    )
+    await settle()
+    const stored = h.sql.exec<{ error_text: string | null }>('SELECT error_text FROM turn_trace WHERE error_text IS NOT NULL').toArray().map(r => r.error_text).join('\n')
+    const shown = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps).map(o => o[2])
+    for (const text of [stored, shown.join('\n')]) {
+      expect(text).not.toContain(KEY)
+      expect(text).not.toContain('abcdef0123456789abcdef')
+      expect(text).toContain('[secret:anthropic]')
+      expect(text).toContain('[secret:bearer]')
+      expect(text).toContain('Exit code 1: order 4821 not found')
+    }
+    expect(shown[2]).toBe('Exit code 1: order 4821 not found')
+    expect(shown[0]).toBe('401 from the vendor, key [secret:anthropic] was refused')
+  }))
+
+  it('a known secret value is scrubbed from an error text at write and at read', () => inAgent(async h => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const a = ok(await h.submit('c1', 'key-trc-known'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId, ev.started(), uses(['tu_v', 'Bash']),
+      results({ tool_use_id: 'tu_v', is_error: true, content: `bad header ${KNOWN} sent` }), ...fullAnswer('done', 2))
+    await settle()
+    expect(h.sql.exec<{ error_text: string }>('SELECT error_text FROM turn_trace WHERE error_text IS NOT NULL').one().error_text).toBe('bad header [secret:known] sent')
+    expect(outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]).toBe('bad header [secret:known] sent')
+  }, { knownSecrets: ['wrk-secret-value-9f8e7d6c5b'] }))
+
+  it('a row stored unscrubbed before the fix reads scrubbed', () => inAgent(async h => {
+    const KEY = 'sk-ant-api03-abcdefghijklmnop'
+    const a = ok(await h.submit('c1', 'key-trc-old'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId, ev.started(), uses(['tu_o', 'Bash']), results({ tool_use_id: 'tu_o', is_error: true, content: 'x' }), ...fullAnswer('done', 2))
+    await settle()
+    h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", `failed with ${KEY}`)
+    const read = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]
+    expect(read).toBe('failed with [secret:anthropic]')
+    // A full-length old row whose short credential becomes a longer marker still reads within the schema's 2 KiB.
+    h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", 'x'.repeat(2030) + ' password=hunter2 ')
+    const long = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]!
+    expect(new TextEncoder().encode(long).byteLength).toBeLessThanOrEqual(2048)
+    expect(long).not.toContain('hunter2')
+  }))
+
   it('a result over the runner\'s cap keeps its error from the stub; a cut write result stays unknown', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-trc-cut'))
     await settle()
