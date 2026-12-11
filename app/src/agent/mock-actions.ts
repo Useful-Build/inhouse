@@ -26,7 +26,7 @@ import { inOwnWords, storedAnswer } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
 import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
-import { chatQuestion, isChatAsked } from './mock-chat-question'
+import { chatQuestion, chatQuestionReply, isChatAsked } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -141,6 +141,8 @@ export interface MockActionsHost {
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
   /** A card settled or a question answered: the approvals notice the product sends, so an open chat reads its thread again. */
   followedUp(): void
+  /** A question the agent asked in chat `chatId` was answered: the turn the server resumes there, its answer `reply`. */
+  resumed(chatId: string, reply: string): void
   /** A waiting card the mark stopped covering went to the admins: their bell notice, "Approval waiting". */
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
@@ -692,6 +694,8 @@ export class MockActions {
     const choice = storedAnswer({ options: row.q.options, connect: row.q.connect !== undefined }, typeof answer === 'string' ? { choice: answer } : answer)
     if (choice === null) throw new AgentError('invalid', 'Choose one of the options.')
     row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
+    // A question asked in a chat (not a seeded one, whose late line is `followUps`) resumes it, as the server does.
+    if (isChatAsked(row.q) && row.q.chatId !== null) this.h.resumed(row.q.chatId, chatQuestionReply(row.q))
     return row.q
   }
 

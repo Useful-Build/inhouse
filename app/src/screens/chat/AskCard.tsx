@@ -37,7 +37,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { actionRead, noteAction } from './card-fold'
+import { actionRead, noteAction, notePress } from './card-fold'
 import { keepAction, lastAction } from './kept-cards'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
@@ -172,6 +172,8 @@ const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach
 
 // Every card the chat's card reads: kept for the tab, and told to the thread.
 const keepAndNote = (card: ActionCard) => { keepAction(card); noteAction(card) }
+/** A card answered here, before the server's word: nothing more to press. */
+const ANSWERED: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 
 /**
  * The chat's `ask` part.
@@ -365,8 +367,16 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
           : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
     const before = state.current
+    // An answer shows on the click's frame: the card as the server will have it (going out, or "You said no"), and the
+    // thread's line moves on, before the server's word. Its card replaces the guess; a refusal puts back the card pressed.
+    const guess = b.kind === 'level' || b.kind === 'answer' ? (b.kind === 'answer' && b.choice === 'deny' ? 'denied' : 'approved') : null
+    if (guess !== null) {
+      setRead(r => ({ card: { ...shown, state: guess, can: ANSWERED }, at: r?.at ?? 0 }))
+      notePress(shown.id, guess)
+    }
     sent.then(next => {
       take(next)
+      notePress(shown.id, null)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".
@@ -386,6 +396,10 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       showToast(words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)
+      if (guess !== null) {
+        setRead(r => ({ card: shown, at: r?.at ?? 0 }))
+        notePress(shown.id, null)
+      }
       setRefusal(r.text)
       // The card as it is now: from the conflict, else read again (the buttons follow the server's card). A conflict means
       // someone or something moved the card first, so the badge reads again (once: `take` already did if the state moved).

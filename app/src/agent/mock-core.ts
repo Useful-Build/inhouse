@@ -502,6 +502,7 @@ export class MockAgentCore {
       handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
       followedUp: () => { this.approvalsListeners.forEach(l => l()) },
+      resumed: (chatId, reply) => { void this.loadEngine().then(e => e.resume(chatId, reply)) },
     })
     // What an earlier visit left (an answered card, a permission made or removed, an answered question) is taken back.
     try { a.restore(JSON.parse(localStorage.getItem(ACTIONS_KEY) ?? 'null')) } catch (e) { console.warn('Inhouse demo: could not read the saved cards.', e) }

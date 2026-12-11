@@ -35,7 +35,7 @@ function world(o: { marked?: string | null } = {}) {
   const a = new MockActions({
     now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', meName: () => 'Sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
     membersApprove: () => (marked === null ? [] : [marked]),
-    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) }, followedUp: () => {},
+    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) }, followedUp: () => {}, resumed: () => {},
   })
   return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, handedOver, now: () => now }
 }

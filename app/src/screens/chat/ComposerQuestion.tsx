@@ -18,6 +18,7 @@ import { Button, Icon } from '../../ui'
 import { InputGroupAddon } from '@/components/ui/input-group'
 import { questionOutcome } from '../approvals/question-words'
 import { composerQuestion, settledHere, skip, useWaitingQuestions } from './waiting-questions'
+import { carryOn, dropCarry, noteAsking } from './carry-on'
 
 /** What the composer's field hands the question: its keys, and its words on Send. */
 export interface QuestionControl {
@@ -41,16 +42,24 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
   const said = q === null ? null : `Your Inhouse agent asks: ${q.question}. ${q.options.length} ${q.options.length === 1 ? 'option' : 'options'}.`
   useEffect(() => { onAsking(said) }, [said, onAsking])
   useEffect(() => () => onAsking(null), [onAsking])
+  // The thread's status line says the chat waits on this question (carry-on.ts).
+  const asked = q?.id ?? null
+  useEffect(() => {
+    noteAsking(chatId, asked)
+    return () => noteAsking(chatId, null)
+  }, [chatId, asked])
   // Each question starts with no row highlighted and nothing sent.
-  return q === null ? null : <Asking key={q.id} q={q} draft={draft} control={control} toField={toField} />
+  return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} toField={toField} />
 }
 
-function Asking({ q, draft, control, toField }: { q: Question; draft: string; control: Ref<QuestionControl>; toField: (typed?: string) => void }) {
+function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: string; draft: string; control: Ref<QuestionControl>; toField: (typed?: string) => void }) {
   // The highlighted row (hovered or focused), -1 for none. ArrowUp from the field lands on it, else on the last row.
   const [hi, setHi] = useState(-1)
   // Focus is on a row: Enter picks the highlighted one, and its hint says Enter (else it says ArrowUp).
   const [inRows, setInRows] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The option picked, marked on the click's frame while the answer is on its way.
+  const [chosen, setChosen] = useState<string | null>(null)
   // Set at once on a press (state lags a render), so a double press can't send twice.
   const pressing = useRef(false)
   const [error, setError] = useState<{ text: string; retry: Answer | null } | null>(null)
@@ -73,6 +82,9 @@ function Asking({ q, draft, control, toField }: { q: Question; draft: string; co
     pressing.current = true
     setBusy(true)
     setError(null)
+    // On the click's frame: the pick is marked here, and the thread's line says the agent carries on (carry-on.ts).
+    setChosen(typeof a === 'string' ? a : null)
+    carryOn(chatId)
     agent.answerQuestion(q.id, a).then(() => {
       done()
       settledHere(q.id)
@@ -82,6 +94,8 @@ function Asking({ q, draft, control, toField }: { q: Question; draft: string; co
       followActiveRuns()
       showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
+      dropCarry(chatId)
+      setChosen(null)
       if (e instanceof AgentError && (e.code === 'conflict' || e.code === NOT_FOUND)) {
         // Answered by someone else, expired, withdrawn or gone: it no longer waits on this person, so the composer lets go
         // of it and says how it ended. The field keeps any words typed.
@@ -143,11 +157,12 @@ function Asking({ q, draft, control, toField }: { q: Question; draft: string; co
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInRows(false) }} onMouseLeave={() => { if (!inRows) setHi(-1) }}>
         {q.options.map((o, i) => (
           <button key={o} ref={el => { rows.current[i] = el }} type="button" disabled={busy} aria-keyshortcuts={String(i + 1)}
-            data-highlighted={i === hi || undefined} onMouseMove={() => { if (i !== hi) { if (inRows) focusRow(i); else setHi(i) } }} onFocus={() => setHi(i)} onClick={() => pick(i)}
-            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-md text-foreground hover:bg-accent disabled:text-muted-foreground data-highlighted:bg-accent">
+            data-highlighted={i === hi || undefined} data-chosen={o === chosen || undefined} onMouseMove={() => { if (i !== hi) { if (inRows) focusRow(i); else setHi(i) } }} onFocus={() => setHi(i)} onClick={() => pick(i)}
+            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-md text-foreground hover:bg-accent disabled:text-muted-foreground data-highlighted:bg-accent data-chosen:bg-accent data-chosen:text-foreground">
             <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-md border border-border font-mono text-xs text-muted-foreground">{i + 1}</span>
             <span className="min-w-0 flex-1 wrap-anywhere">{o}</span>
             {i === target && !busy && (inRows || empty) && <span aria-hidden="true" className="flex-none font-mono text-xs text-muted-foreground">{inRows ? 'Enter' : '↑'}</span>}
+            {o === chosen && <Icon name="check" size={16} className="flex-none" />}
           </button>
         ))}
       </div>

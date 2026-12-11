@@ -12,11 +12,13 @@ import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
+import type { CardWait } from './status'
 
 /** A settled card, as the steps row tells it. */
 export type CardFold = { kind: 'action'; card: ActionCard } | { kind: 'question'; question: Question }
 
-type Known = { at: 'open' } | { at: 'settled'; fold: CardFold } | { at: 'failed' }
+/** An open action keeps its card: the status line says whom it waits on (`cardWaitOf`). */
+type Known = { at: 'open'; card?: ActionCard } | { at: 'settled'; fold: CardFold } | { at: 'failed' }
 
 /**
  * The states whose card stays in the thread: still waiting on a person, in its hold (Undo), going out or needing a check
@@ -61,7 +63,7 @@ function set(key: string, k: Known): void {
 const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && (card.batch?.failedCount ?? 0) > 0)
 
 function actionKnown(card: ActionCard): Known {
-  return staysOf(card) ? { at: 'open' } : { at: 'settled', fold: { kind: 'action', card } }
+  return staysOf(card) ? { at: 'open', card } : { at: 'settled', fold: { kind: 'action', card } }
 }
 
 function questionKnown(q: Question): Known {
@@ -135,6 +137,37 @@ export function cardFoldOf(part: MessagePart): CardFold | null | undefined {
     readIt()
   }
   return k.at === 'settled' ? k.fold : null
+}
+
+/**
+ * An answer pressed on an action's card, before the server's word: the status line moves on from the click's frame (the
+ * card draws its own guess, AskCard.tsx). Null takes it back (refused, or the server's card landed). Not a fold: the card
+ * never leaves the thread on a guess. By the action's id alone: a press lasts as long as its answer is on its way.
+ */
+const presses = new Map<string, 'approved' | 'denied'>()
+export function notePress(actionId: string, state: 'approved' | 'denied' | null): void {
+  if (state === null ? !presses.delete(actionId) : presses.get(actionId) === state) return
+  if (state !== null) presses.set(actionId, state)
+  version++
+  listeners.forEach(l => l())
+}
+
+
+/**
+ * The newest card of a live turn, as the status line tells it: a press here first, then the card as last read. Null for a
+ * part that isn't an action's card, and while its first read is out.
+ */
+export function cardWaitOf(part: MessagePart): Exclude<CardWait, 'answer'> | null {
+  if (part.type !== 'ask' || part.actionId === '') return null
+  const press = presses.get(part.actionId)
+  if (press !== undefined) return press === 'approved' ? 'sending' : 'carrying'
+  const k = known.get(keyOf('a', part.actionId))
+  if (k === undefined || k.at === 'failed') return null
+  if (k.at === 'settled') return 'carrying'
+  if (k.card === undefined) return null
+  const { state, can } = k.card
+  if (state === 'waiting') return can.approve || can.allowOnce || can.alwaysAllow || can.deny ? 'you' : 'other'
+  return state === 'approved' || state === 'sending' ? 'sending' : 'carrying'
 }
 
 /** An action's card as its card in the thread read it (AskCard's every newer card). */

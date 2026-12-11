@@ -1,0 +1,99 @@
+// The working line's clock (task-clock.ts): one start per task, from the person's message to its end. Ways it could
+// break, written first: a new state, a card or the turn a card's answer resumes starting it again; the anchor becoming
+// known (the send's turn arriving) moving it; a reload counting from the reload instead of the message; a task that
+// follows another counting from the moment its message was queued; ever counting back.
+import { describe, expect, test } from 'vitest'
+import { fc, test as fcTest } from '@fast-check/vitest'
+import { runs } from '../../../shared/testing/prop-runs'
+import type { ChatEvent } from '../../../shared/contract/runs'
+import { elapsedText, taskAnchorOf, taskStart } from './task-clock'
+import { emptyView, reduce } from './view'
+import type { ChatView } from './view'
+
+const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const T1 = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+const T2 = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+const view = (events: [ChatEvent, number][]): ChatView => events.reduce((v, [e, ms]) => reduce(v, e, at(ms), 'r_Rrrrrrrrrrrrrrrrrrrrrr'), emptyView())
+const queued = (turnId: string, source?: 'question' | 'action'): ChatEvent => ({ type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: source ? '' : 'Tag them', attachments: [], priority: 'next', by: 'm_sam', ...(source ? { source } : {}) })
+const started = (turnId: string): ChatEvent => ({ type: 'turn.started', turnId, model: 'sonnet' })
+const finished = (turnId: string): ChatEvent => ({ type: 'turn.finished', turnId, outcome: 'done' })
+
+describe('taskAnchorOf', () => {
+  test('the person\'s turn the running one answers; a resumed turn answers the one that asked; a send before its turn is known', () => {
+    expect(taskAnchorOf(undefined, null)).toEqual({ anchor: null, at: null })
+    expect(taskAnchorOf(emptyView(), T1)).toEqual({ anchor: T1, at: null })
+    const asked = view([[queued(T1), 1000], [started(T1), 1100], [finished(T1), 5000]])
+    // A question ended the turn: the chat waits on the person, still for T1's task.
+    expect(taskAnchorOf(asked, null)).toEqual({ anchor: T1, at: 1000 })
+    const resumed = view([[queued(T1), 1000], [started(T1), 1100], [finished(T1), 5000], [queued(T2, 'question'), 9000], [started(T2), 9100]])
+    expect(taskAnchorOf(resumed, null)).toEqual({ anchor: T1, at: 1000 })
+  })
+})
+
+describe('taskStart', () => {
+  test('a send starts it now; its turn arriving, steps, a card and the resumed turn keep it; the task\'s end ends it', () => {
+    const c = 'c1'
+    expect(taskStart(c, { anchor: null, at: null }, 10_000)).toBe(10_000)
+    expect(taskStart(c, { anchor: T1, at: null }, 10_400)).toBe(10_000)
+    // The server's time for the message differs from this tab's: the clock it started stays.
+    expect(taskStart(c, { anchor: T1, at: 9_000 }, 12_000)).toBe(10_000)
+    expect(taskStart(c, { anchor: T1, at: 9_000 }, 60_000)).toBe(10_000)
+    expect(taskStart(c, null, 61_000)).toBeNull()
+  })
+
+  test('first seen mid-task (a reload, the chat opened again) it counts from the message, never from later than now', () => {
+    expect(taskStart('c2', { anchor: T1, at: 4_000 }, 20_000)).toBe(4_000)
+    expect(taskStart('c3', { anchor: T1, at: 25_000 }, 20_000)).toBe(20_000)
+  })
+
+  test('while a question waits on the person a running clock carries on through the turn it resumes; none starts', () => {
+    expect(taskStart('c5', { anchor: T1, at: 1_000, keep: true }, 9_000)).toBeNull()
+    expect(taskStart('c5', { anchor: T1, at: 1_000 }, 10_000)).toBe(1_000)
+    expect(taskStart('c5', { anchor: T1, at: 1_000, keep: true }, 20_000)).toBe(1_000)
+    expect(taskStart('c5', { anchor: T1, at: 1_000 }, 30_000)).toBe(1_000)
+    expect(taskStart('c5', { anchor: T2, at: 25_000, keep: true }, 31_000)).toBeNull()
+  })
+
+  test('a task that follows another seen here starts as it is seen, not when its message was queued', () => {
+    const c = 'c4'
+    taskStart(c, { anchor: T1, at: 1_000 }, 2_000)
+    expect(taskStart(c, { anchor: T2, at: 3_000 }, 30_000)).toBe(30_000)
+  })
+
+  // Any run of tasks, as the thread renders them: each may begin as a send whose turn isn't known yet, then is known, and
+  // ends or gives way to the next. Within a task the start never moves and the elapsed time never counts back.
+  const task = fc.record({
+    sending: fc.array(fc.integer({ min: 0, max: 3_000 }), { maxLength: 3 }),
+    known: fc.array(fc.integer({ min: 0, max: 5_000 }), { maxLength: 6 }),
+    ends: fc.boolean(),
+  })
+  fcTest.prop([fc.array(task, { maxLength: 8 })], { numRuns: runs('default') })(
+    'within one task the start never moves, and elapsed time never counts back', tasks => {
+      let now = 1_000_000
+      let ended = true
+      taskStart('p', null, now)
+      tasks.forEach((t, k) => {
+        // A send before its turn is known only follows a task that ended (else the running task names the line).
+        const renders = [...(ended ? t.sending.map(gap => ({ gap, anchor: null })) : []), ...t.known.map(gap => ({ gap, anchor: `t${k}` }))]
+        let first: number | null = null
+        let elapsed = 0
+        for (const { gap, anchor } of renders) {
+          now += gap
+          const start = taskStart('p', { anchor, at: anchor === null ? null : now - 500 }, now)!
+          first ??= start
+          expect(start).toBe(first)
+          expect(now - start).toBeGreaterThanOrEqual(elapsed)
+          elapsed = now - start
+        }
+        if (t.ends) taskStart('p', null, now)
+        ended = t.ends || renders.length === 0 && ended
+      })
+    },
+  )
+})
+
+describe('elapsedText', () => {
+  test.each([[999, '0s'], [1000, '1s'], [59_999, '59s'], [60_000, '1m 0s'], [65_000, '1m 5s'], [3_600_000, '1h 0m'], [3_725_000, '1h 2m']])('%i ms', (ms, text) => {
+    expect(elapsedText(ms)).toBe(text)
+  })
+})

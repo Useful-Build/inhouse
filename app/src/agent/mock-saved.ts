@@ -308,6 +308,8 @@ export interface MockTurn {
   state: 'queued' | 'starting' | 'live' | 'ended'
   /** `interrupt` ends this turn and keeps the session; `stop` is the hard stop. Both end only this turn. `cutByMessage` marks a turn ended by a person's `now` message so a running job carries on. */
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
+  /** The turn a question's answer resumes (`source: 'question'`): no question of its own, and this one line its answer. */
+  reply?: string
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
 export interface MockRun {

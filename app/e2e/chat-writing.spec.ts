@@ -19,6 +19,8 @@ const STEP_MS = 800
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const thinking = (page: Page) => log(page).locator('[data-thinking]')
 const lines = (page: Page) => thinking(page).locator('[data-slot=trace-line]')
+/** The line's words, without the task's clock beside them ("· 2s"). */
+const lineWords = (page: Page) => thinking(page).locator('[data-slot=trace-title]')
 /** The answer card's text box (Parts.tsx: the text's measure). */
 const answerText = (answer: Locator) => answer.locator('.max-w-answer-measure').first()
 
@@ -52,10 +54,10 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
 
   // Placed: one row, the waiting dots and Starting (the server took the send).
   await expect(lines(page)).toHaveCount(1)
-  await expect(lines(page).first()).toHaveText('Starting')
+  await expect(lineWords(page)).toHaveText('Starting')
   await expect(thinking(page).locator('[data-mark=wait]')).toHaveCount(1)
   // Started, before any step: one row, running (the agent mark in place of its icon, the title shimmering), Thinking.
-  await advanceUntil(page, async () => (await lines(page).first().innerText()) === 'Thinking', 50, 'Thinking shows')
+  await advanceUntil(page, async () => (await lineWords(page).innerText()) === 'Thinking', 50, 'Thinking shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
   const shimmering = (line: Locator) => line.locator('[data-slot=trace-title]').evaluate(el => getComputedStyle(el).animationName !== 'none')
@@ -67,14 +69,14 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(page.locator('[data-queued]')).toHaveCount(0)
 
   // The first step's own words take its place: still one row.
-  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Thinking', STEP_MS / 8, 'the first step shows')
+  await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Thinking', STEP_MS / 8, 'the first step shows')
   await expect(lines(page)).toHaveCount(1)
-  await expect(lines(page).first()).toHaveText('Searching memory')
+  await expect(lineWords(page)).toHaveText('Searching memory')
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
 
   // U-02 (option B): the line is one row under the newest item; each step takes its place with its own words, still
   // running (the steps themselves are in the steps row once the turn ends).
-  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Searching memory', STEP_MS / 8, 'step 2 shows')
+  await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Searching memory', STEP_MS / 8, 'step 2 shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
   await expect(agentMark(lines(page).first())).toHaveCount(1)

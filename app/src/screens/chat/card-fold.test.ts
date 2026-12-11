@@ -178,3 +178,35 @@ describe('cardFoldOf', () => {
     expect(actionRead(A)).toBeUndefined()
   })
 })
+
+// The status line under the live turn's newest card (status.ts): whom it waits on, then that it goes out, then that the
+// agent carries on. Ways it could break: a press not moving the line until the server answers; a press outliving its
+// answer; a card waiting on someone else read as waiting on this person.
+describe('cardWaitOf', () => {
+  const part = { type: 'ask', actionId: A } as const
+  const can = (o: Partial<ActionCard['can']>) => ({ allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false, ...o })
+  it('says whom a card waits on, that it goes out, and that the agent carries on once it settled', async () => {
+    const { cardWaitOf, noteAction } = await load()
+    expect(cardWaitOf({ type: 'text', text: 'Hi' })).toBeNull()
+    expect(cardWaitOf(part)).toBeNull()
+    noteAction({ ...card('waiting', 1), can: can({ approve: true, deny: true }) })
+    expect(cardWaitOf(part)).toBe('you')
+    noteAction({ ...card('waiting', 2), can: can({ withdraw: true }) })
+    expect(cardWaitOf(part)).toBe('other')
+    noteAction({ ...card('sending', 3), can: can({}) })
+    expect(cardWaitOf(part)).toBe('sending')
+    noteAction({ ...card('sent', 4), can: can({}) })
+    expect(cardWaitOf(part)).toBe('carrying')
+  })
+
+  it('a press moves it on the click\'s frame, before the server\'s card; taking the press back shows the card as read', async () => {
+    const { cardWaitOf, noteAction, notePress } = await load()
+    noteAction({ ...card('waiting', 1), can: can({ approve: true, deny: true }) })
+    notePress(A, 'approved')
+    expect(cardWaitOf(part)).toBe('sending')
+    notePress(A, 'denied')
+    expect(cardWaitOf(part)).toBe('carrying')
+    notePress(A, null)
+    expect(cardWaitOf(part)).toBe('you')
+  })
+})

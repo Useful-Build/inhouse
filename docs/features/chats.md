@@ -54,10 +54,20 @@ Chat: its title in the top bar
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line, its state in `data-status`: `starting`, `thinking`, `step`, `writing`,
-            `held`), `[data-waited]` (its "· 20s"), `[data-live-words]` (the answer's words as they're written),
+            `held`, `waiting`), `[data-elapsed]` (its task clock, "· 12s"), `[data-live-words]` (the answer's words as
+            they're written),
             `[data-queued]` (chips), composer `[data-composer-send]`
   Expected: the "Quiet line" look: one muted mark in every state, light and dark, a tool's logo in its own colours, and
-            a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
+            a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
+            long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
+            starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
+            reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
+            shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
+            approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
+            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
+            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
+            the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
             first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
@@ -93,7 +103,14 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
-            src/screens/chat/status.test.ts (the line's precedence), src/screens/chat/live-render-counts.test.ts (count
+            src/screens/chat/status.test.ts (the line's precedence, card and question waits),
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
+            the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
+            answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
+            (every frame: the clock on every frame of the line from its first second and never back, through a
+            question's wait and the resumed turn; the line from the click on an answer to the reply, never blank), src/screens/chat/live-render-counts.test.ts (count
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
@@ -128,7 +145,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             Black Friday?"; with a table between two notes: "Which purchase orders are running late?")
   Selector: `[data-note]` (a live note), `[data-answer-card]`, `[data-steps][data-folded]`, `[data-fold-note]`,
             `[data-pending-turn]`
-  Expected: while live each text part is its own quiet bubble (no fill, a hairline) and each card sits where it came,
+  Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
+            written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
+            when it steps up at the turn's end), and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
@@ -150,7 +169,10 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             slides into place (no room is added above the question); reduced motion skips the slide; the question bubble
             and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
             note joins the log once
-  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
+            A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
+            answer card from that moment.
+  Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
+            src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
