@@ -535,7 +535,9 @@ Chat: answer actions
             label can end while its host could still parse (`"]-->B` glued after it; more than 8 such places remove the
             diagram, and every such run also goes to the leak check by its spelling, beside a stand-in address, so it is
             removed when it holds a token: the text can't say whether it is one label's unreadable address or two rows
-            the figure draws apart), and a run of more than 16 addresses read address by address, each also with the
+            the figure draws apart; the diagram's text as written is read the same way, so a clean address that ends its
+            node, in any node shape (`[..]`, `(..)`, `{..}`, `((..))`, `{{..}}`), and is followed directly by an edge
+            (`)-->B`) or a `<br/>` keeps its diagram, while a run that parses at none of those places is removed), and a run of more than 16 addresses read address by address, each also with the
             next (one that still doesn't parse removes the diagram); elsewhere only what parses as an address there is
             kept; `htt#112;s://host/?d=<token>` draws a full address), and an address there that leaks removes the whole
             diagram, one written out in its source too; a diagram whose drawing Mermaid's order or HTML's parser decides
