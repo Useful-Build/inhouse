@@ -24,7 +24,8 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('./card-fold', () => ({ noteAction: () => undefined, lastAction: fake.last, actionRead: fake.out }))
+vi.mock('./card-fold', () => ({ noteAction: () => undefined, actionRead: fake.out }))
+vi.mock('./kept-cards', () => ({ keepAction: () => undefined, lastAction: fake.last }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
 const { AskPart } = await import('./AskCard')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }

@@ -14,13 +14,22 @@ vi.mock('./SidePanel', () => ({}))
 vi.mock('./Workbook', () => ({}))
 vi.mock('./PdfView', () => ({}))
 vi.mock('./TextView', () => ({}))
+const { default: source } = await import('./early-read.ts?raw')
 
 const file = (o: Partial<{ fileId: string; contentType: string; bytes: number; previewPages: number }> = {}) =>
-  ({ fileId: 'f_1', name: 'qa-table.csv', contentType: 'text/csv', bytes: 1024, ...o })
+  ({ fileId: 'f_1', contentType: 'text/csv', bytes: 1024, ...o })
 
+/** The module as the file card uses it (FileChip's `warm`): the card finds the panel's kind and hands over the download. */
 async function load() {
   vi.resetModules()
-  return import('./early-read')
+  const { panelKindOf } = await import('../../../state/side-panel')
+  const early = await import('./early-read')
+  const { panelDownload } = await import('./download')
+  const startPanel = (f: ReturnType<typeof file>) => {
+    const kind = panelKindOf(f)
+    if (kind !== null) early.startPanel({ fileId: f.fileId, bytes: f.bytes, kind }, id => fake.downloadFile(id))
+  }
+  return { startPanel, panelDownload }
 }
 
 beforeEach(() => {
@@ -30,6 +39,11 @@ beforeEach(() => {
 })
 
 describe('startPanel and panelDownload', () => {
+  it("imports nothing Today's first load holds (it is loaded on a press; an import of the agent split it into a chunk of its own)", () => {
+    const imports = [...source.matchAll(/^import (?!type )[^\n]*from '([^']+)'/gm)].map(m => m[1])
+    expect(imports).toEqual(['./limits'])
+  })
+
   it("a press starts the file's read once; its view takes it once, and a later read (Try again) is a new one", async () => {
     const { startPanel, panelDownload } = await load()
     startPanel(file())

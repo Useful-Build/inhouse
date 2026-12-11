@@ -58,8 +58,8 @@ vi.mock('../../agent', () => ({
 }))
 const badge = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++ } }))
-// The chat's fold store keys by the demo's scenario, which this test's store doesn't have; the part's word to it is checked below.
-vi.mock('./card-fold', () => ({ noteAction: fake.noted, lastAction: () => undefined, actionRead: () => undefined }))
+// The fold store and the kept cards key by the demo's scenario, which this test's store doesn't have (the fold's word: below).
+vi.mock('./card-fold', () => ({ noteAction: fake.noted, actionRead: () => undefined })); vi.mock('./kept-cards', () => ({ keepAction: () => undefined, lastAction: () => undefined }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
 const { AskCard, AskPart } = await import('./AskCard')
 const { settleDelayMs } = await import('./ask-card')

@@ -4,7 +4,7 @@
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
 // Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
 // the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
-// (card-fold.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
+// (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -15,7 +15,8 @@ import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
 import { isSkipped, useWaitingQuestions } from './waiting-questions'
-import { lastQuestion, noteNoQuestion, noteQuestion } from './card-fold'
+import { noteQuestion } from './card-fold'
+import { keepQuestion, lastQuestion } from './kept-cards'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -44,8 +45,8 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
         question => {
           if (n !== latest.current) return
           // What it read tells the thread too: one settled elsewhere (on Approvals) folds into its turn's steps.
+          keepQuestion(questionId, question)
           if (question) noteQuestion(question)
-          else noteNoQuestion(questionId)
           setRead(question ? { state: 'card', question } : { state: 'settled' })
         },
         (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
@@ -65,7 +66,7 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
 
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
   // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
-  const answered = (q: Question) => { noteQuestion(q); followActiveRuns() }
+  const answered = (q: Question) => { keepQuestion(questionId, q); noteQuestion(q); followActiveRuns() }
   if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>

@@ -38,7 +38,8 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { actionRead, lastAction, noteAction } from './card-fold'
+import { actionRead, noteAction } from './card-fold'
+import { keepAction, lastAction } from './kept-cards'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -157,6 +158,9 @@ const ICON: Record<ActionCard['state'], string> = {
   undone: 'undo', denied: 'block', withdrawn: 'block', expired: 'hourglass_empty',
 }
 
+// Every card the chat's card reads: kept for the tab, and told to the thread.
+const keepAndNote = (card: ActionCard) => { keepAction(card); noteAction(card) }
+
 /**
  * The chat's `ask` part.
  */
@@ -167,9 +171,12 @@ export function AskPart({ actionId }: { actionId: string }) {
   // the thread's read of it, while out, is that read (no second request), and one that landed just now (the card drawn
   // because of it, in an ended turn) is the card as read.
   const thread = actionRead(actionId)
+  const initial = thread instanceof Promise ? undefined : thread
+  // What it starts from is kept too (every later card is, through `onChange`).
+  useState(() => { if (initial) keepAction(initial) })
   return (
-    <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} seen={lastAction(actionId)}
-      initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
+    <AskCard key={actionId} actionId={actionId} from="chat" onChange={keepAndNote} seen={lastAction(actionId)}
+      initial={initial} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
 

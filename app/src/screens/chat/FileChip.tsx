@@ -7,6 +7,7 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { PPTX_TYPE } from '../../../shared/files/preview'
 import { saveBlob } from '@/lib/save-file'
 import { useUi } from '../../state/store'
+import { panelKindOf } from '../../state/side-panel'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { AttachmentChip, Icon, IconButton } from '../../ui'
@@ -58,12 +59,14 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
     try { await (what === 'preview' ? downloadSaved(fileId, pdfName(name), { preview: true }) : downloadSaved(fileId, name)) } finally { setBusy(null) }
   }
   // The press that opens the panel starts its file's read and chunks (panel/early-read.ts, loaded on the press: it stays
-  // out of Today's first load); not again for the file it shows. A mouse or pen starts it as the main button goes down; a
-  // touch only on its tap, since a finger going down on the card may be the start of a scroll.
+  // out of Today's first load, and it is handed the agent's download so it imports nothing Today loads: importing it
+  // there split those modules into a chunk of their own); not again for the file it shows. A mouse or pen starts it as
+  // the main button goes down; a touch only on its tap, since a finger going down on the card may be the start of a scroll.
   const warm = () => {
-    if (open) return
+    const kind = panelKindOf({ contentType, previewPages: deck?.previewPages })
+    if (open || kind === null) return
     import('./panel/early-read').then(
-      m => m.startPanel({ fileId, name, contentType, bytes, previewPages: deck?.previewPages }),
+      m => m.startPanel({ fileId, bytes, kind }, id => agent.downloadFile(id)),
       // The panel's view reads the file itself when this didn't start it, and fails loud there.
       (e: unknown) => console.warn('Inhouse: could not start the side panel ahead of its file.', e),
     )

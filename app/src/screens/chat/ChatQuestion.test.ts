@@ -32,7 +32,8 @@ vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
 // The connect card's own body is ConnectBody.test.ts's: here only that the card is drawn.
 vi.mock('../approvals/ConnectBody', () => ({ ConnectBody: () => null }))
 // What the card read and answered tells the thread, which folds a settled question into its turn's steps.
-vi.mock('./card-fold', () => ({ noteQuestion: fake.noted, noteNoQuestion: fake.notedNone, lastQuestion: fake.last }))
+vi.mock('./card-fold', () => ({ noteQuestion: fake.noted }))
+vi.mock('./kept-cards', () => ({ keepQuestion: (id: string, q: unknown) => { if (q === null) fake.notedNone(id) }, lastQuestion: fake.last }))
 vi.mock('../../state/store', () => {
   const ui = { showToast: () => undefined, openChat: () => undefined, openSettings: () => undefined, followActiveRuns: () => { fake.followed++ } }
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }

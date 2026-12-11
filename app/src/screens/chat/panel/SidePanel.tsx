@@ -23,7 +23,7 @@ import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
-import { panelDownload } from './early-read'
+import { panelDownload } from './download'
 import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'

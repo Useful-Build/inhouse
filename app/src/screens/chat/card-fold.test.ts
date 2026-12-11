@@ -139,26 +139,8 @@ describe('cardFoldOf', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  it('keeps each card as last read for the tab, so a card drawn again starts from it; an older card never replaces a newer one', async () => {
-    const { agent, cardFoldOf, noteAction, noteQuestion, noteNoQuestion, lastAction, lastQuestion } = await load()
-    expect(lastAction(A)).toBeUndefined()
-    expect(lastQuestion(Q)).toBeUndefined()
-    vi.spyOn(agent, 'action').mockResolvedValue(card('waiting', 2))
-    cardFoldOf({ type: 'ask', actionId: A })
-    await flush()
-    expect(lastAction(A)?.card).toMatchObject({ state: 'waiting', rev: 2 })
-    noteAction(card('approved', 3))
-    noteAction(card('waiting', 1))
-    expect(lastAction(A)?.card).toMatchObject({ state: 'approved', rev: 3 })
-    expect(lastAction(A)?.at).toBeTypeOf('number')
-    noteNoQuestion(Q)
-    expect(lastQuestion(Q)).toBeNull()
-    noteQuestion(question('answered'))
-    expect(lastQuestion(Q)).toEqual(question('answered'))
-  })
-
   it("an action's read out, or landed this task, is the card's to take, until a change is heard (a newer rev, Approvals changed)", async () => {
-    const { agent, cardFoldOf, recheckOpenCards, lastAction, actionRead } = await load()
+    const { agent, cardFoldOf, recheckOpenCards, actionRead } = await load()
     let heard: (u: { actionId: string; rev: number }) => void = () => {}
     let approvals: () => void = () => {}
     vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
@@ -176,7 +158,6 @@ describe('cardFoldOf', () => {
     expect(actionRead(A)).toMatchObject({ rev: 1 })
     await flush()
     expect(actionRead(A)).toBeUndefined()
-    expect(lastAction(A)).toMatchObject({ card: { rev: 1 } })
     // Read again (a new thread mount), and a newer rev named while that read is out: it may answer from before.
     recheckOpenCards()
     cardFoldOf(part)
@@ -195,20 +176,5 @@ describe('cardFoldOf', () => {
     expect(actionRead(A)).toBeDefined()
     approvals()
     expect(actionRead(A)).toBeUndefined()
-  })
-
-  it('keeps at most CARDS_KEPT cards of each kind for the tab, the least recently read going first', async () => {
-    const { noteAction, noteQuestion, lastAction, lastQuestion, CARDS_KEPT } = await load()
-    const id = (n: number) => `ac_${String(n).padStart(22, '0')}`
-    for (let n = 0; n <= CARDS_KEPT; n++) noteAction({ ...card('waiting', 1), id: id(n) })
-    expect(lastAction(id(0))).toBeUndefined()
-    expect(lastAction(id(1))).toBeDefined()
-    // Read again, the oldest is the newest kept.
-    noteAction({ ...card('waiting', 2), id: id(1) })
-    noteAction({ ...card('waiting', 1), id: id(CARDS_KEPT + 1) })
-    expect(lastAction(id(1))).toBeDefined()
-    expect(lastAction(id(2))).toBeUndefined()
-    noteQuestion(question('answered'))
-    expect(lastQuestion(Q)).toBeDefined()
   })
 })

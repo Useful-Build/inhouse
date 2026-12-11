@@ -184,8 +184,9 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
-            keeps the card, an open card read again per thread mount and drawn as last read meanwhile, each card's last
-            read kept for the tab (500 of each kind), a read out dropped once a change is heard),
+            keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
+            landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
+            the tab, an older card never replacing a newer one, 500 of each kind),
             src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
             render and reads again, its buttons held until then; a failed read again says so with Try again; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
@@ -337,7 +338,7 @@ Chat: side panel (desktop)
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
-            view takes it once, another file's view never does, one that failed untaken is dropped),
+            view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty

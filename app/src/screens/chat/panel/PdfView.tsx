@@ -13,7 +13,7 @@ import { agent } from '../../../agent'
 import { PDFJS_DATA_DIRS } from '../../../../shared/files/pdfjs-data'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
-import { panelDownload } from './early-read'
+import { panelDownload } from './download'
 import { PDF_PAGES_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
