@@ -53,7 +53,7 @@ import {
   TYPED_LINKS_VERSION,
   PREVIEWS_VERSION,
   TITLES_VERSION,
-  SEND_SPEED_VERSION,
+  NO_FILES_VERSION,
   SPEED_VERSION,
   BootMarks,
   RunTiming,
@@ -168,7 +168,7 @@ describe('RunStart', () => {
   // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
   // same way), a new chat's titleFrom (v9, the same way), the late audit route's auditLate (v10, the same way) and the
   // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way), and the chat's
-  // noFiles (v11, the same way).
+  // noFiles (NO_FILES_VERSION, the same way).
   const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'noFiles']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
@@ -297,12 +297,11 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(11)
-    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
-    expect(acceptsVersion('11')).toBe(true)
+  it('v10 accepts itself and v9 (current and previous; v8 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(10)
+    expect(ACCEPTED_VERSIONS).toEqual([10, 9])
     expect(acceptsVersion('10')).toBe(true)
-    expect(acceptsVersion('9')).toBe(false)
+    expect(acceptsVersion('9')).toBe(true)
     expect(acceptsVersion('8')).toBe(false)
     expect(acceptsVersion('7')).toBe(false)
     expect(acceptsVersion('6')).toBe(false)
@@ -410,35 +409,33 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(PREVIEWS_VERSION)
   })
 
-  // v9 is the titles' version; v10 and v11 bumped past it, so both accepted versions speak it (the v8 strips stay, for a
-  // peer no accepted version is any more).
-  it('the titles gate: v9 (v10 and v11 bumped past it: both accepted versions speak it)', () => {
+  // v9 is the titles' version; v10 bumped past it, so both accepted versions speak it (the v8 strips stay, for a peer no
+  // accepted version is any more).
+  it('the titles gate: v9 (v10 bumped past it: both accepted versions speak it)', () => {
     expect(TITLES_VERSION).toBe(9)
     expect(PROTOCOL_VERSION).toBeGreaterThan(TITLES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TITLES_VERSION)
   })
 
-  // v10 is the speed milestone's one bump; v11 bumped past it, so both accepted versions speak it (the v9 strips stay,
-  // for a peer no accepted version is any more).
-  it('the speed gate: v10 (v11 bumped past it: both accepted versions speak it)', () => {
+  // v10 is the speed milestone's one bump, the current version; the one before it is below it, so a v9 Worker is never
+  // sent a terminal event's timing and never asks `/boot`.
+  it('the speed gate: v10, the current version; the previous one is below it', () => {
     expect(SPEED_VERSION).toBe(10)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(SPEED_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
+    expect(PROTOCOL_VERSION).toBe(SPEED_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SPEED_VERSION)
   })
 
-  // v11 is the send speed milestone's one bump, the current version; the one before it is below it, so a v10 runner is
-  // never sent `noFiles`.
-  it('the send speed gate: v11, the current version; the previous one is below it', () => {
-    expect(SEND_SPEED_VERSION).toBe(11)
-    expect(PROTOCOL_VERSION).toBe(SEND_SPEED_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SEND_SPEED_VERSION)
+  // noFiles lands before its version: its gate is above the current one, so no accepted version is sent it yet.
+  it('the noFiles gate: above every accepted version until its bump lands', () => {
+    expect(NO_FILES_VERSION).toBe(11)
+    expect(NO_FILES_VERSION).toBeGreaterThan(Math.max(...ACCEPTED_VERSIONS))
   })
 
-  it('startForPeer and RunStart.noFiles: true or absent, a v10 peer gets none, and never beside an attachment', () => {
+  it('startForPeer and RunStart.noFiles: true or absent, a peer below its gate gets none, and never beside an attachment', () => {
     const start = { runId: 'r', noFiles: true }
-    expect(startForPeer(start, SEND_SPEED_VERSION)).toEqual({ start, dropped: [] })
-    expect(startForPeer(start, 10)).toEqual({ start: { runId: 'r' }, dropped: ['noFiles'] })
-    expect(startForPeer({ runId: 'r' }, 10)).toEqual({ start: { runId: 'r' }, dropped: [] })
+    expect(startForPeer(start, NO_FILES_VERSION)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, NO_FILES_VERSION - 1)).toEqual({ start: { runId: 'r' }, dropped: ['noFiles'] })
+    expect(startForPeer({ runId: 'r' }, NO_FILES_VERSION - 1)).toEqual({ start: { runId: 'r' }, dropped: [] })
     const full = { ...fc.sample(runStartArb, 1)[0]!, attachments: [] }
     const ok = (noFiles: unknown, attachments: string[] = []) => RunStart.safeParse({ ...full, noFiles, attachments }).success
     expect(ok(undefined)).toBe(true)

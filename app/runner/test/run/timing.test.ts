@@ -1,6 +1,6 @@
 // The run's timing record (`SPEED_VERSION`) end to end through the root, with the real session core and a fake query
 // (fixtures/core-session.ts). Ways it could fail, written first: a v9 Worker, whose strict schema has no `timing`, gets a
-// terminal event with one (its whole stream refused) or a `/boot` answer (since v11 it is no longer spoken at all); the root's marks are missing, out of order or
+// terminal event with one (its whole stream refused) or a `/boot` answer; the root's marks are missing, out of order or
 // taken from the session; a tool call loses its id or its duration; a mark is spread to make the phases add up.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BootMarks, PROTOCOL_HEADER, RunTiming, SDK_END_MAX, type RunEvent } from '../../../shared/protocol/index.ts'
@@ -34,25 +34,19 @@ describe('the timing record', () => {
     expect(timing.tools[0]!.at).toBeGreaterThanOrEqual(m.first_text!)
   })
 
-  // Since v11 v9 is no longer spoken: a Worker whose schema has no `timing` never gets a run (the v9 strip stays in
-  // run-stream.ts, for a peer no accepted version is any more).
-  it('a v9 start is refused (426), so no Worker without timing in its schema gets an end; at v11 the end carries it', async () => {
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '9' }, body: JSON.stringify(runStart({ prompt: 'timed' })) })
-    expect(res.status).toBe(426)
-    const events = await postRun(root, runStart({ prompt: 'timed' }), 11)
-    expect(RunTiming.safeParse((terminal(events) as { timing?: unknown }).timing).success).toBe(true)
+  it('a v9 run: no event carries a timing, and the run still ends finished', async () => {
+    const events = await postRun(root, runStart({ prompt: 'timed' }), 9)
+    expect(events.filter((e) => 'timing' in e)).toEqual([])
     expect(terminal(events).type).toBe('finished')
   })
 
-  it('GET /boot answers a v10 and a v11 Worker with the container start, and a v9 one (no longer spoken) with 426', async () => {
+  it('GET /boot answers a v10 Worker with the container start, and a v9 one with the 404 it always got', async () => {
     const at = (v: number) => fetch(`${root.url}/boot`, { headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) } })
-    for (const v of [10, 11]) {
-      const res = await at(v)
-      expect(res.status).toBe(200)
-      expect(BootMarks.parse(await res.json())).toEqual(TEST_BOOT_MARKS)
-    }
+    const v10 = await at(10)
+    expect(v10.status).toBe(200)
+    expect(BootMarks.parse(await v10.json())).toEqual(TEST_BOOT_MARKS)
     const v9 = await at(9)
-    expect(v9.status).toBe(426)
+    expect(v9.status).toBe(404)
     await v9.body?.cancel()
   })
 })

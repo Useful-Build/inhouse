@@ -29,7 +29,7 @@ import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, RunTiming, SEND_SPEED_VERSION, SESSION_LINE_KINDS, SPEED_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
@@ -237,7 +237,7 @@ describe('a session that misbehaves', () => {
     expect(JSON.stringify(root.logs)).not.toContain('STDOUT-TEXT')
   })
 
-  it("a crash's end says how the session ended (numbers only), to every Worker the runner speaks with (none is below SPEED_VERSION)", async () => {
+  it("a crash's end says how the session ended (numbers only), and a Worker below SPEED_VERSION gets none of it", async () => {
     const events = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION)
     const end = events.at(-1)
     expect(end).toMatchObject({ type: 'failed', reason: 'session_crashed' })
@@ -252,11 +252,9 @@ describe('a session that misbehaves', () => {
     expect(exit.last_line_ms!).toBeLessThanOrEqual(timing.marks.end!)
     expect(timing.marks).toMatchObject({ user: expect.any(Number), skills_write: expect.any(Number), spawn: expect.any(Number) })
     expect(root.logs.find((l) => l.type === 'session_exit')).toMatchObject({ code: exit.code, signal: exit.code === 3 ? null : 'SIGKILL', lines: 3, lastKind: 'event' })
-    // Since v11 the oldest version spoken is SPEED_VERSION: its Worker takes the record too.
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
-    const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION)
+    const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION - 1)
     expect(older.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
-    expect(RunTiming.parse((older.at(-1) as { timing?: unknown }).timing).exit).toMatchObject({ lines: 3 })
+    expect(older.at(-1)).not.toHaveProperty('timing')
   })
 
   it('every line kind a session can send has its own code in the end record, so none reads as unreadable', () => {
@@ -910,20 +908,18 @@ describe('protocol version', () => {
     expect(res.status).toBe(426)
   })
 
-  // Since v11 no version below SPEED_VERSION is spoken: such a start is refused before it's read (the 400 below it stays
-  // in start-version.ts, for a peer no accepted version is any more).
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (426): that version is no longer spoken', async (field) => {
+  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (400): no Worker at that version sends it', async (field) => {
     const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: true }
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(start) })
-    expect(res.status).toBe(426)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: `a v${SPEED_VERSION - 1} start carries ${field}, which come only from v${SPEED_VERSION}` })
   })
 
-  it('a start below SEND_SPEED_VERSION carrying noFiles is refused (400): no Worker at that version sends it', async () => {
+  it('a start below NO_FILES_VERSION carrying noFiles is refused (400): no Worker at that version sends it', async () => {
     const start = { ...runStart({ prompt: 'echo:m:1' }), noFiles: true as const }
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SEND_SPEED_VERSION - 1) }, body: JSON.stringify(start) })
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${SEND_SPEED_VERSION - 1} start carries noFiles, which comes only from v${SEND_SPEED_VERSION}` })
-    expect(await postRun(root, { ...start, runId: `${start.runId}-now`, chatId: `${start.chatId}-now` }, SEND_SPEED_VERSION)).toContainEqual(expect.objectContaining({ type: 'finished' }))
+    expect(await res.json()).toEqual({ error: `a v${PROTOCOL_VERSION} start carries noFiles, which comes only from v${NO_FILES_VERSION}` })
   })
 
   it('a non-canonical spelling of the current version gets 426', async () => {
