@@ -20,6 +20,7 @@ import routines from '@sample/routines.json'
 import skillBodies from '@sample/skill-bodies.json'
 import skills from '@sample/skills.json'
 import tools from '@sample/tools.json'
+import traces from '@sample/traces.json'
 
 const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
 const UNSHOWN = new Set(['note', 'fieldGuide', 'usedBy', 'match', 'trace'])
@@ -80,6 +81,16 @@ describe('the sample data shows only what the product can do', () => {
     const bell = (notifications as { notifications: { text?: string; who: string }[] }).notifications.filter(n => /approved/i.test(n.text ?? '') && /refund/i.test(n.text ?? ''))
     expect(bell.length, 'there is a refund notice to check').toBeGreaterThan(0)
     for (const n of bell) expect(admins.has(n.who), n.text).toBe(true)
+  })
+  test("the Kestrel answer and its steps read only a tool the demo connects, never an email the product can't read", () => {
+    const connected = new Set((tools as { connected: string[] }).connected)
+    const answer = (chats as { chats: { id: string; turns: { agent?: { text?: string }[] }[] }[] }).chats.find(c => c.id === 'kestrel')!
+    expect(JSON.stringify(answer)).not.toMatch(/e-?mail/i)
+    const steps = (traces as unknown as { traces: Record<string, { steps: { label: string; kind: string }[] }> }).traces.kestrel.steps
+    const names = new Set([...connected].map(k => k.replace(/-/g, ' ')))
+    const read = steps.filter(s => s.kind === 'tool').map(s => s.label.split(' · ')[0]).filter(n => !['PO sheet', 'Library'].includes(n))
+    expect(read.length).toBeGreaterThan(0)
+    for (const n of read) expect(names.has(n.toLowerCase()), n).toBe(true)
   })
   test('no word names a stage', () => {
     expect(ALL.filter(([, s]) => STAGE_NAME.test(s) || STAGE_WORD.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])
