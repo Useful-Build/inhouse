@@ -19,15 +19,13 @@ import { heldChat } from './held-chat.js'
 
 /**
  * The reload budgets (budget.ts says what a number means). Missed today (10 runs, 2026-12-11): the new-task hero shows for
- * 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows); and the answers' "Worked for"
- * rows pop in when their steps land, a layout shift after the rows of 0.001 to 0.047 (how much depends on how many land
- * after the rows' first paint), so its ceiling is 0.05.
+ * 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows).
  */
 export const MISSED_TODAY = {
   forwardOnly: null,
   noHero: 3,
   noRawMarkdown: null,
-  noShiftAfterRows: 0.05,
+  noShiftAfterRows: null,
 } satisfies MissedToday
 /** The hero sits between the shell and the skeleton: its frames are `noHero`'s, and the order still catches any step back. */
 const ORDER: readonly FrameState[] = ['blank', 'shell', 'hero', 'skeleton', 'rows']
@@ -35,6 +33,8 @@ const MAX_SHIFT = 0.02
 const TURNS = 6
 /** Frames the read is held for after the reload's load event: long enough that a state between them can't hide. */
 const HELD_FRAMES = 20
+/** Frames between the rows and the steps landing: the rows' own first frames are read before anything else lands. */
+const STEPS_AFTER_FRAMES = 10
 const AFTER_FRAMES = 60
 
 test('a reload of a chat\'s address: states only move forward, never the hero or raw markdown, no shift after the rows', async ({ page, context, request }) => {
@@ -56,7 +56,10 @@ test('a reload of a chat\'s address: states only move forward, never the hero or
     await sampler.phase('released')
     chat.release()
     await expect(rows.first()).toBeVisible()
-    // The answers' "Worked for" rows came (their steps read): any shift they cause is in the score.
+    // The turns' steps land after the rows painted, as they do for a person: whatever they change is in the frames.
+    await sampler.more(STEPS_AFTER_FRAMES)
+    await sampler.phase('steps')
+    chat.releaseSteps()
     await expect(page.locator('[data-steps]').first()).toBeVisible()
     await sampler.more(AFTER_FRAMES)
     const run = await sampler.stop()
@@ -84,5 +87,5 @@ test('a reload of a chat\'s address: states only move forward, never the hero or
     budget('hero frames', MISSED_TODAY.noHero, hero, 0, `${hero} hero frames`)
     budget('raw markdown frames', MISSED_TODAY.noRawMarkdown, raw, 0, `${raw} raw markdown frames`)
     budget('layout shift after the rows', MISSED_TODAY.noShiftAfterRows, shift, MAX_SHIFT, `${shift.toFixed(3)}`)
-  } finally { chat.release() }
+  } finally { chat.release(); chat.releaseSteps() }
 })

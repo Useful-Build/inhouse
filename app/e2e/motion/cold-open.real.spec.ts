@@ -13,19 +13,18 @@ import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
 import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/**
- * The cold-open budgets (budget.ts says what a number means). Missed today (5 runs, 2026-12-11): the answers' "Worked for"
- * rows pop in when their steps land, after the rows, and push the rows below them down 68 px (two rows of 34 px in view).
- */
+/** The cold-open budgets: null where the flow meets them (all of them today). budget.ts says what a number means. */
 export const MISSED_TODAY = {
   skeletonFirstFrame: null,
   oneSwap: null,
-  rowsHold: 68,
+  rowsHold: null,
 } satisfies MissedToday
 const ROW_PX = 2
 const TURNS = 6
 /** Frames the read is held for once the skeleton shows: long enough that a state between them can't hide. */
 const HELD_FRAMES = 20
+/** Frames between the rows and the steps landing: the rows' own first frames are read before anything else lands. */
+const STEPS_AFTER_FRAMES = 10
 const AFTER_FRAMES = 60
 
 test('a cold chat: its skeleton in the first frame, one swap to rows, no row moves after it', async ({ page, context, request }) => {
@@ -44,7 +43,10 @@ test('a cold chat: its skeleton in the first frame, one swap to rows, no row mov
     await sampler.phase('released')
     chat.release()
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-chat-msg]').first()).toBeVisible()
-    // The answers' "Worked for" rows came (their steps read): any pop-in they cause is in the frames.
+    // The turns' steps land after the rows painted, as they do for a person: whatever they change is in the frames.
+    await sampler.more(STEPS_AFTER_FRAMES)
+    await sampler.phase('steps')
+    chat.releaseSteps()
     await expect(page.locator('[data-steps]').first()).toBeVisible()
     await sampler.more(AFTER_FRAMES)
     const run = await sampler.stop()
@@ -71,5 +73,5 @@ test('a cold chat: its skeleton in the first frame, one swap to rows, no row mov
     budget('first frames after the click without the skeleton', MISSED_TODAY.skeletonFirstFrame, after[0]?.threadSkeleton === true ? 0 : 1, 0, `first frame: ${states[0] ?? 'none'}`)
     budget('states besides skeleton then rows', MISSED_TODAY.oneSwap, states.join(' > ') === 'skeleton > rows' ? 0 : Math.max(1, states.length - 2), 0, `states: ${states.join(' > ')}`)
     budget('px any row moves after the swap', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
-  } finally { chat.release() }
+  } finally { chat.release(); chat.releaseSteps() }
 })
