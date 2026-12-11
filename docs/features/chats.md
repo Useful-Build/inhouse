@@ -18,7 +18,11 @@ Chat: its title in the top bar
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
             whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
-            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. Once
+            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. A
+            chat opened by its link before the chat list names it shows the same bar in the top bar, never an empty
+            title, unless the list failed to read; on a reload every open chat shows the bar until the list is in, so a
+            chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
+            its cut. Once
             the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
             trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
@@ -39,7 +43,9 @@ Chat: its title in the top bar
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
             runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
             never the question, then its short title), src/state/started-chat.test.ts (a long question's chat is made with its cut and
-            shows the bar until its run ends), e2e/real/live-updates.spec.ts (the product's title replaces the
+            shows the bar until its run ends, or a reload), src/shell/TopBar.test.ts (an open chat not listed yet, or one
+            started here while the list is read, shows the bar, never its first message; a failed list or a listed chat
+            doesn't), e2e/real/live-updates.spec.ts (the product's title replaces the
             placeholder in the open top bar and sidebar, no reload; `@remote`)
   Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
             before the short titles keep their first question; a chat whose first turn was stopped before it started
@@ -122,7 +128,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
             which says how long the turn worked ("Worked for 1m 28s"; a stored turn's row from the steps summary its
             page carries (route 24's `steps`: how many steps, how long), final in the chat's first frame with no trace
-            read, its trace read only when the row or the Sources open (a failed read says so and opens nothing); a
+            read, its trace read ahead when the pointer rests on the row or the Sources, they take focus or are pressed,
+            and at the latest when they open (a failed read opens nothing; the steps row keeps its label with "Couldn't
+            load the steps." and Retry beside it, the Sources say it in a toast); a
             turn this tab saw end from its runs' traces, "Worked" until they are all read, or for good when one can't
             be, so live and a reload say the same; the opened list's foot says the mode) (the
             row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
@@ -136,7 +144,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             note joins the log once
   Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
-            src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open),
+            src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
+            or ahead on hover or press with no second read; a failed read keeps the row, with Retry),
             src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
             (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
@@ -1088,8 +1097,10 @@ Chat: the product's chat (real client)
             carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
             and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
             rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing)). Opening a chat reads
-            its runs and its answers' steps summaries in one BrandAgent call, then the chat, the history page, its files
-            and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the runs before the history);
+            its runs and its answers' steps summaries in one BrandAgent call (the turns of the page's 50 positions only;
+            a turn whose records can't be read gets none and is logged, never failing the open), then the chat, the
+            history page, its files and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the
+            runs before the history);
             the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
             focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
             started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
@@ -1114,14 +1125,34 @@ Chat: speed marks and the speed bench
   Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen
   Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
             start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
-            `chat-painted` (a chat asked for), `nav-start`, `nav-painted` (a page asked for), `app-shell`, `app-ready` (a
-            load). A mark is set once per action by the first thing that qualifies, one entry per name, and sends nothing.
-            The bench prints one JSON line per scenario (S1 to S10) of numbers and scenario names only
-  Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
-            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done, their timing records
-            parse and its marks are set)
+            `chat-painted`, `chat-settled` (a chat asked for; settled is the last DOM, size or scroll change in the page's
+            main region before 150 ms of quiet after the paint, none when it keeps changing for 10 s), `nav-start`, `nav-painted` (a
+            page asked for), `app-shell`, `app-ready` (a load). A mark is set once per action by the first thing that
+            qualifies, one entry per name, and sends nothing. The bench prints one JSON line per scenario (S1 to S10) of
+            numbers and scenario names only, with a settled number beside each painted one for the chat opens
+  Covered:  src/lib/marks.test.ts, src/lib/marks-settled.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named
+            runs only: `-f full=true -f only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end
+            done, their timing records parse and its marks are set)
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
+
+Chat: frame checks for switching, opening, reloading and coming back
+  Path:     the sidebar to another chat (read ahead, or seen in this tab); the sidebar to a cold chat; a reload of a
+            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again
+  Selector: no screen of its own; the frame sampler (`e2e/support/frames.ts`) reads `[data-app-loading]` and
+            `[data-page-loading]` (the shell loading), `[data-new-task]` (the hero), `[data-chat-loading]` (the thread's
+            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`) in every frame
+  Expected: nothing a person sees changes; the checks hold the Smooth UI budgets. A switch shows the new chat's rows in the
+            first frame after the click, never a blank or skeleton frame, and no row moves more than 2 px. A cold chat shows
+            its skeleton in the first frame, swaps once to rows, and no row moves after. A reload's states only move
+            forward (blank, shell, skeleton, rows), with no hero or raw markdown frame and a layout shift of at most 0.02
+            after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. A budget
+            a flow misses today is recorded as its baseline (each spec's `MISSED_TODAY`) until the item that fixes it turns
+            the check on
+  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
+            e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
+            MOTION=1; not in CI's normal run)
+  Gaps:     answers the reader opened (steps, Show more) still open on coming back isn't checked yet
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write

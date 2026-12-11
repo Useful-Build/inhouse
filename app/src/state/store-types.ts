@@ -38,7 +38,8 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
 
 /** A chat in the lists: one the person started in this session (listed in Recent chats and See all until Reset demo) or
  *  the agent's. `at` is when it was last active: the lists show it and group by its day. */
-export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean; naming?: boolean }
+/** `made`: the product's server confirmed the create of a chat started in this tab (the saved session drops it then). */
+export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean; naming?: boolean; made?: true }
 
 /** Every chat that wasn't deleted, newest first (the ones started here, then the agent's), with the person's titles. A chat
  *  started here that the agent lists too (the real client lists it once saved) is listed once, as the agent's. */

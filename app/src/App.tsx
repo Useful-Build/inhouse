@@ -8,6 +8,7 @@ import type { AgentErrorCode, RefreshList } from './agent/types'
 import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
 import { PAGE_SLUG } from './shell/page-slug'
+import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { AppSplit } from './shell/split'
@@ -67,9 +68,16 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
 ]
-const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Library)
+const libraryChunk = chunk(() => import('./screens/Library'))
+const settingsChunk = chunk(() => import('./screens/Settings'))
+const Library = lazyRoute(libraryChunk, m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
-const Settings = lazyRoute(chunk(() => import('./screens/Settings')), m => m.Settings)
+const Settings = lazyRoute(settingsChunk, m => m.Settings)
+// The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
+setPageChunks({
+  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: toolsChunk.load, skills: skillsChunk.load,
+  library: libraryChunk.load, settings: settingsChunk.load,
+})
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
@@ -125,8 +133,8 @@ const SCREENS: Record<Page, React.ComponentType> = {
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
-// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts,
-// chats) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
+// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts and
+// view choices) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
 // The stamp stops a loop: a second failure within 30 s is left to throw into the screen's error boundary (RouteBoundary), which offers Reload.
 const RELOAD_KEY = 'inhouse.preload-reload'
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
