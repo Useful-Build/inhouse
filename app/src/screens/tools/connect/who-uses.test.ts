@@ -106,7 +106,7 @@ describe('who uses it', () => {
     await check()
     expect(picked()).toBe('Just me')
     await press('Continue to Kestreldesk')
-    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'kestreldesk', personal: true })
+    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^kestreldesk[a-z0-9]{4}$/), personal: true })
     // Made: the choice is gone (it can't change now).
     expect(text()).not.toContain('Who uses it')
   })
@@ -126,7 +126,7 @@ describe('who uses it', () => {
     expect(text()).toContain(LIBRARY_NOTE)
     await press('Continue to Notion')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
-    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'notion', personal: true })
+    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^notion[a-z0-9]{4}$/), personal: true })
   })
 
   test('back to Whole team takes the note away', async () => {

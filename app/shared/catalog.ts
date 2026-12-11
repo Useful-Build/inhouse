@@ -224,6 +224,14 @@ export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
 /** A connection's slug made from a tool's name, as the connect page makes it: a catalog entry's connection is `mcp:<slug>`. */
 export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
 
+const SUFFIX_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
+/** Four random lower-case letters or digits. */
+export function randomSuffix(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), b => SUFFIX_CHARS[b % SUFFIX_CHARS.length]).join('')
+}
+/** A personal connection's slug: the name's own letters (20 at most) and a random suffix, so it never takes the team's base slug or another person's. 24 at most. */
+export const personalSlugOf = (name: string, suffix: string = randomSuffix()): string => slugOfName(name).slice(0, 20) + suffix
+
 /** The entries a brand is offered: proven ones that aren't closed to Inhouse, the first entries before the rest. */
 export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): CatalogEntry[] {
   return entries.filter(e => e.proven !== null && e.closed === undefined).sort((a, b) => Number(b.first) - Number(a.first))

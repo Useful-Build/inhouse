@@ -27,7 +27,7 @@ import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
   DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  slugOfName, stepOfState,
+  personalSlugOf, slugOfName, stepOfState,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
@@ -266,7 +266,7 @@ export function ConnectTool() {
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
-    const slug = slugOfName(nm)
+    const slug = who === 'me' ? personalSlugOf(nm) : slugOfName(nm)
     // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't). It takes no
     // settings (the hub refuses any on one), and startConnector has already refused a connector detect didn't name.
     const binding: PrepareConnectionInput['binding'] = kind === 'connector'

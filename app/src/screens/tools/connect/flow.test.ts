@@ -13,7 +13,7 @@ import { reviewGroups } from '../page/levels'
 import { CATALOG } from '../../../../shared/catalog'
 import {
   RESERVED_SLUGS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
-  signInHost, slugOfId, slugOfName, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
+  signInHost, slugOfId, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -84,6 +84,18 @@ describe('names', () => {
     for (const ok of ['HubSpot (EU)', 'Zapier + Gmail', 'Stripe, test', 'Notion: Sales', 'Sales/Ops']) expect(nameProblem(ok), ok).toBeNull()
     for (const bad of ['Notion [EU]', 'Notion {x}', 'Notion `x`', 'Notion\nx', 'Notion; x']) expect(nameProblem(bad), bad).toMatch(/^Start with a letter or number/)
   })
+
+  test('a personal slug is the name and four random characters, never the base slug, and still a valid slug', () => {
+    expect(personalSlugOf('Notion', 'ab12')).toBe('notionab12')
+    const a = personalSlugOf('Notion')
+    const b = personalSlugOf('Notion')
+    for (const s of [a, b]) expect(s).toMatch(/^notion[a-z0-9]{4}$/)
+    expect(a).not.toBe(b)
+    const long = personalSlugOf('x'.repeat(50))
+    expect(long).toHaveLength(24)
+    expect(long).toMatch(/^[a-z][a-z0-9]{1,23}$/)
+  })
+
   test('the reserved slugs are the contract\'s, and an id round-trips only for a well-formed slug', () => {
     expect([...RESERVED_SLUGS].sort()).toEqual([...RESERVED_CONNECTION_SLUGS].sort())
     expect(slugOfId('mcp:kestrel')).toBe('kestrel')
