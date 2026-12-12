@@ -144,8 +144,9 @@ test('two admins answering at once give one approval, and it goes out once', asy
   const [a, b] = await Promise.all([answer(request, admin, id, 'approve', rev), answer(request, kit, id, 'approve', rev)])
   expect([a.status, b.status].sort()).toEqual([200, 409])
   const winner = a.status === 200 ? a : b
-  expect(winner.json).toMatchObject({ state: 'approved', can: { undo: true } })
-  // Only the admin who approved it may undo it.
+  // It goes out at once: no Undo for either admin.
+  expect(winner.json).toMatchObject({ can: { undo: false } })
+  expect(['approved', 'sending', 'sent']).toContain(winner.json.state)
   const other = a.status === 200 ? kit : admin
   expect((await card(request, other, id)).can.undo).toBe(false)
   await until(request, id, 'sent')

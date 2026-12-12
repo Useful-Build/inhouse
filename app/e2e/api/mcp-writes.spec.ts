@@ -10,10 +10,9 @@
 //  - the first turn after the confirm (no GET /api/tools in between) didn't offer the confirmed write: the prompt the
 //    Worker builds then (the hook's `prompt` op, the turn's own builder) must name the connection in its acting line,
 //    since that line's presence is the turn's `actions` flag, which decides whether the tool is offered at all (the strict
-//    guard is server/api/tool-connections/copy-sync.test.ts; this is its end to end check on the test build);
-//  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
-// The first two tests use the open address; the third runs the same write on the helpdesk fixture, whose connection
-// holds an API key; the fourth on a built connector (the kit's example over the REST fixture). The tests of one file run
+//    guard is server/api/tool-connections/copy-sync.test.ts; this is its end to end check on the test build).
+// The first test uses the open address; the second runs the same write on the helpdesk fixture, whose connection
+// holds an API key; the third on a built connector (the kit's example over the REST fixture). The tests of one file run
 // one at a time.
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
@@ -107,25 +106,6 @@ test('a write on a connected tool asks an admin, goes out once and shows as sent
     await until(request, actionId, 'sent')
     expect((await card(request, actionId)).result).toContain(`${slug}_notes_write ran`)
     expect(await writesOf(request, text)).toEqual([{ endpoint: '/open/mcp', tool: 'notes_write', args: { folder: 'ops', text } }])
-  } finally {
-    await remove(request, id)
-  }
-})
-
-test('a trust flip during the hold stops the send: nothing reaches the tool, and the card says it didn\'t go out', async ({ request }) => {
-  const slug = unique()
-  const id = await connect(request, slug)
-  const text = `flip ${slug}`
-  try {
-    const actionId = (await ask(request, slug, text)).action.id as string
-    const ok = await answer(request, admin, actionId, (await card(request, actionId)).rev)
-    expect(ok.status, ok.text).toBe(200)
-    const view = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
-    expect(view.status, view.text).toBe(200)
-    const flipped = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: view.json.rev } })
-    expect(flipped.status, flipped.text).toBe(200)
-    await until(request, actionId, 'failed')
-    expect(await writesOf(request, text)).toEqual([])
   } finally {
     await remove(request, id)
   }
