@@ -328,7 +328,7 @@ describe('the Permissions tab', () => {
     await setLevel('Permission for Reply to a ticket', 'Always allow')
     expect(fake.confirmTools).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('Always allow Reply to a ticket?')
-    expect(document.body.textContent).toContain('without asking first. Each use waits 10 seconds so it can be undone')
+    expect(document.body.textContent).toContain('without asking first. Each use goes out at once')
     await inWindow('Cancel')
     expect(fake.confirmTools).not.toHaveBeenCalled()
     await setLevel('Permission for Reply to a ticket', 'Always allow')

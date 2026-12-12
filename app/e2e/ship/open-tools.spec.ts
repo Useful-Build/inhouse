@@ -121,7 +121,7 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
   await write.getByRole('button', { name: 'Permission for Notes write: Needs approval' }).click()
   await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
   const confirm = page.getByRole('dialog', { name: /^Always allow / }).or(page.getByRole('alertdialog', { name: /^Always allow / }))
-  await expect(confirm).toContainText('Each use waits 10 seconds so it can be undone')
+  await expect(confirm).toContainText('Each use goes out at once')
   await shot(page, 'S2-turn-on')
   await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
   await expect(write).toHaveAttribute('data-level', 'allow')

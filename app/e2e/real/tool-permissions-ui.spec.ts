@@ -109,7 +109,7 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await writeGroup.click()
     await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
     const confirm = page.getByRole('dialog', { name: /^Always allow / })
-    await expect(confirm).toContainText('Each use waits 10 seconds so it can be undone')
+    await expect(confirm).toContainText('Each use goes out at once')
     await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
     await expect(writes).toHaveAttribute('data-level', 'allow')
     expect((await modes(request, id)).notes_write).toBe('write')
