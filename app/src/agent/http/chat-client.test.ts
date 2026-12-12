@@ -280,6 +280,36 @@ describe('send, interrupt and stop', () => {
     expect(json(s.calls.at(-1)!)).not.toHaveProperty('title')
   })
 
+  test.each([['before', true], ['after', false]])('a new chat\'s save that fails %s its first message (which carried the title) is answered: the chat stays, with no notice', async (_n, saveFirst) => {
+    const held = new Map<string, () => void>()
+    const hold = (path: string) => new Promise<void>(r => { held.set(path, r) })
+    const s = server({ ...reads(), 'POST /api/chats': refusal(503, 'unavailable'), 'POST /api/chats/c1/turns': { body: sent } })
+    const slow: typeof fetch = async (i, init) => { const p = `${init?.method ?? 'GET'} ${new URL(String(i), 'http://x.test').pathname}`; if (p.startsWith('POST /api/chats')) await hold(p); return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
+    const heard: AgentNotice[] = []
+    agent.onNotice(n => heard.push(n))
+    await agent.whenLoaded()
+    const tick = () => new Promise(r => setTimeout(r, 0))
+    const made = agent.createChat({ id: 'c1', title: 'Hi' })
+    const first = agent.send('c1', input)
+    await tick()
+    const answer = (p: string) => held.get(p)!()
+    if (saveFirst) { answer('POST /api/chats'); await tick(); answer('POST /api/chats/c1/turns') } else { answer('POST /api/chats/c1/turns'); await first; answer('POST /api/chats') }
+    expect(await first).toEqual(sent)
+    await made
+    expect(agent.allChatIds()).toEqual(['c1'])
+    expect(heard.filter(n => n.type === 'error')).toEqual([])
+  })
+
+  test('a new chat\'s save that fails while its first message is refused too takes the chat back, with its notice', async () => {
+    const { agent, heard } = await loaded({ ...reads(), 'POST /api/chats': refusal(503, 'unavailable'), 'POST /api/chats/c1/turns': refusal(503, 'unavailable') })
+    const made = agent.createChat({ id: 'c1', title: 'Hi' })
+    await errorOf(agent.send('c1', input))
+    expect(await errorOf(made)).toMatchObject({ code: 'unavailable' })
+    expect(agent.allChatIds()).toEqual([])
+    expect(heard.filter(n => n.type === 'error')).toHaveLength(1)
+  })
+
   test('any other write to the chat on its way goes first: a rename, and a rename queued behind the chat\'s own save', async () => {
     const held = new Map<string, () => void>()
     const hold = (path: string) => new Promise<void>(r => { held.set(path, r) })

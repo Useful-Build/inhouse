@@ -5,7 +5,8 @@
 //     (or an older build) left in storage;
 //  2. a session saved before sessions had a member (it may hold chat text) is read, or stays in storage;
 //  3. a reload loses the drafts, the model pick, the Library view or the messages the person deleted;
-//  4. another member signing in on this browser sees the drafts of the one before, or their session stays saved;
+//  4. another member signing in on this browser sees the drafts of the one before, or their session stays saved, or a
+//     page open as the one before keeps showing (and saving) what it held;
 //  5. Sign out leaves the session saved, or the page saves it again as it leaves (pagehide);
 //  6. a Sign out in another tab is undone by this tab's next save, or ends the saves of a tab loaded after it;
 //  7. every live part schedules a save (the whole session written to storage while an answer streams);
@@ -59,8 +60,9 @@ class IdleSocket implements SocketLike {
 async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false } = {}) {
   for (const fn of listeners.pagehide.splice(0)) fn()
   vi.resetModules()
+  let signedIn = member
   const be = server({
-    ...reads({ chats: [CHAT, ...listed].map(c => chatRow(c)) }), 'GET /api/me': { body: me({ memberId: member }) }, 'GET /api/runs/active': { body: { runs: [] } },
+    ...reads({ chats: [CHAT, ...listed].map(c => chatRow(c)) }), 'GET /api/me': () => ({ body: me({ memberId: signedIn }) }), 'GET /api/runs/active': { body: { runs: [] } },
     'POST /api/chats': r => ({ body: chatRow((JSON.parse(r.body ?? '{}') as { id: string }).id) }),
   })
   vi.doMock('@client', async () => {
@@ -87,7 +89,9 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
     const off = store.useUi.subscribe(st => { if (ok(st)) { off(); resolve() } })
   })
   const creates = () => be.calls.filter(c => c.method === 'POST' && c.path === '/api/chats').map(c => (JSON.parse(c.body ?? '{}') as { id: string }).id)
-  return { store, ui, leave, until, creates }
+  /** Someone else signs in on this browser (another tab), and this page reads who is signed in again. */
+  const signInElsewhere = async (other: string) => { signedIn = other; await (agent as unknown as { refreshMe(): Promise<void> }).refreshMe() }
+  return { store, ui, leave, until, creates, signInElsewhere }
 }
 const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
 
@@ -284,8 +288,10 @@ describe('the saved session is the signed-in member\'s', () => {
     // A change still waiting to be saved when Sign out is chosen.
     again.store.useUi.setState({ todayDraft: 'typed just before' })
     const { endSession } = await import('./store-session')
+    localStorage.setItem('inhouse.figure-sizes', '[["abc",640,300]]')
     endSession()
     expect(storage.has(KEY)).toBe(false)
+    expect(storage.has('inhouse.figure-sizes'), 'the diagram sizes kept across tabs go too').toBe(false)
     again.leave()
     expect(storage.has(KEY), 'pagehide saved it again').toBe(false)
   })
@@ -324,6 +330,24 @@ describe('the saved session is the signed-in member\'s', () => {
     next.store.useUi.setState({ todayDraft: 'after signing in again' })
     next.leave()
     expect(saved()?.todayDraft).toBe('after signing in again')
+  })
+
+  test('another member signing in while this page is open reloads it, and it saves nothing of the one before', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    const page = await load('m_Before')
+    page.store.useUi.setState({ todayDraft: 'saved before' })
+    page.leave()
+    page.store.useUi.setState({ todayDraft: 'typed as the switch happened' })
+    await page.signInElsewhere('m_After')
+    expect(reload).toHaveBeenCalledTimes(1)
+    page.leave()
+    expect(saved()?.member, 'the page as it leaves wrote nothing').toBe('m_Before')
+    expect(saved()?.todayDraft).toBe('saved before')
+    // The next page is the new member's: the one before's session goes, with what it put in this tab.
+    const next = await load('m_After')
+    expect(next.ui().todayDraft).toBe('')
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 
   test('two tabs of one member, then another member: the second tab to learn of it keeps what the first saved', async () => {

@@ -312,8 +312,9 @@ describe('ComposerQuestion', () => {
     fake.answerQuestion.mockReturnValueOnce(new Promise<Question>(r => { land = r }))
     await show([q])
     act(() => { rows()[0]!.click() })
-    // Asked until the server answers; meanwhile the turn the answer resumes is already answering.
-    expect(composerWait(CHAT, 4, false)).toBe('answer')
+    // Asked until the server answers, but the line carries on from the click; meanwhile the turn the answer resumes is
+    // already answering, which ends carrying on (the question still shows as asked until the answer lands).
+    expect(composerWait(CHAT, 4, false)).toBe('carrying')
     expect(composerWait(CHAT, 4, true)).toBe('answer')
     fake.questions.mockResolvedValue([])
     await act(async () => { land({ ...q, state: 'answered', answer: OPTIONS[0]! }) })

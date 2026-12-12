@@ -14,16 +14,13 @@ import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
 import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/**
- * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. Missed today: a turn with
- * no steps summary draws its "Worked for" row only once its trace lands, so it grows 34 px and the row above it moves.
- */
+/** The cold-open budgets: null where the flow meets them. budget.ts says what a number means. */
 export const MISSED_TODAY = {
   skeletonFirstFrame: null,
   oneSwap: null,
-  rowsHold: 34,
+  rowsHold: null,
   noShiftAfterRows: null,
-  rowsKeepSize: 34,
+  rowsKeepSize: null,
 } satisfies MissedToday
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the swap to rows: as the reload budget. */

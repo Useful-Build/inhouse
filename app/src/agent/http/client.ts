@@ -36,6 +36,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * that finds only that save in the lane carries the title instead of waiting.
    */
   private readonly saving = new Map<string, { title: string; save: Promise<void> | undefined }>()
+  /** Each chat whose first message carried its title (route 29 saves the chat with it): whether that message was taken. */
+  private readonly savedByTurn = new Map<string, Promise<boolean>>()
 
   /** Saves the chat the person started (route 23, idempotent): it shows at once, and a failed save takes it back with a notice. */
   createChat = this.needs((k, chat: Parameters<AgentClient['createChat']>[0]): Promise<void> => {
@@ -46,13 +48,15 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const saved = this.write({
       lane: `chat:${temp.id}`,
       apply: s => (known ? s : { ...s, chats: [temp, ...s.chats].sort(byRecent) }),
-      send: () => saveChat(this.http, k, body.data),
-      done: (s, c) => { this.confirmed.set(`chat:${c.id}`, c); return { ...s, chats: replaceChat(s.chats, c).sort(byRecent) } },
+      // A first message that carried the title saved the chat already, whichever answer comes first: the chat exists and
+      // its answer is running, so this save failing changes nothing and takes nothing back.
+      send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (await this.savedByTurn.get(temp.id)) return null; throw e }),
+      done: (s, c) => { if (c === null) return s; this.confirmed.set(`chat:${c.id}`, c); return { ...s, chats: replaceChat(s.chats, c).sort(byRecent) } },
       undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
     const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
     this.saving.set(temp.id, mine)
-    return guard(saved.finally(() => { if (this.saving.get(temp.id) === mine) this.saving.delete(temp.id) }))
+    return guard(saved.finally(() => { if (this.saving.get(temp.id) === mine) { this.saving.delete(temp.id); this.savedByTurn.delete(temp.id) } }))
   })
 
   /** A new chat's page is open (`prepare` on the chat socket): sent at once on an open socket, else held for its open (stream/socket.ts). */
@@ -134,7 +138,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const title = save !== undefined && pending === save.save ? save.title : undefined
     if (title === undefined) await pending
     try {
-      const sent = await postTurn(this.http, k, chatId, input, title)
+      const posting = postTurn(this.http, k, chatId, input, title)
+      if (title !== undefined) this.savedByTurn.set(chatId, posting.then(() => true, () => false))
+      const sent = await posting
       // The agent took the message, so it is not paused now: the page read the pause state when it loaded and nothing tells it
       // an Admin resumed since, so the send is the proof. (A send is the one moment the person acts on that state.)
       if (this.s.pause.paused) this.patch({ pause: { paused: false, at: null, by: null } })
