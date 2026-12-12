@@ -134,9 +134,11 @@ test('a batch on a removed permission\'s tag is not run under it: it waits on a 
   // Four distinct orders (a repeated id is `invalid_args`); 9004 isn't in the fake store, which doesn't matter: nothing is sent.
   const orders = ['9001', '9002', '9003', '9004'].map(n => `gid://shopify/Order/${n}`)
   const b = await ask(request, chatId, TAG_ADD, { orderIds: orders, tags: [tag] })
-  expect(b.action, JSON.stringify(b)).toMatchObject({ kind: 'batch', items_n: 4, state: 'waiting' })
+  // Under the bulk threshold and no permission covers it now: one card asks for all four (a grant would have run it as a
+  // batch at once).
+  expect(b.action, JSON.stringify(b)).toMatchObject({ kind: 'single', records: 4, state: 'waiting' })
   const after = await card(request, b.action.id)
-  const no = await call(request, dana, 'POST', `/api/actions/${b.action.id}/answer`, { json: { choice: 'deny', ifRev: after.rev, upTo: 4, totals: { records: 4, units: 4 } } })
+  const no = await call(request, dana, 'POST', `/api/actions/${b.action.id}/answer`, { json: { choice: 'deny', ifRev: after.rev } })
   expect(no.status, no.text).toBe(200)
   expect(await writesTagged(request, tag)).toBe(1)
   await ceiling(request, TAG_ADD, false)

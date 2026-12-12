@@ -80,7 +80,8 @@ test('Act: Reset demo after an approval puts the draft back, waiting, with nothi
 
   await page.clock.runFor(11_000)
   await expect(badge(page)).toContainText(String(3 + ASKS))
-  await expect(approved(page)).not.toContainText('Posted to #ops-alerts for Dana')
+  // Nothing approved after the reset, so no post is listed (the section may be gone altogether).
+  await expect(approved(page).filter({ hasText: 'Posted to #ops-alerts for Dana' })).toHaveCount(0)
 })
 
 test('Act: two tabs, an approval in one shows as sent in the other', async ({ fx, page, context }) => {

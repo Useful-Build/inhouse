@@ -1,11 +1,11 @@
 // What the thread's status line needs to know of a chat's question, which ends its turn (status.ts): the composer asks
 // one now (ComposerQuestion.tsx, outside Today's first load, tells this), or the person just answered one and the agent
 // carries on, though the turn the answer resumes hasn't reached this tab yet. Carrying on lasts from the click's frame
-// until the chat answers (that turn is here) or its thread holds more messages than it did (the demo's follow-up joins as
-// a stored message), or the answer was refused.
+// until the chat answers (that turn is here) or its thread holds more of the agent's messages than it did (the demo's
+// follow-up joins as a stored message), or the answer was refused.
 import { useSyncExternalStore } from 'react'
 
-/** Each carrying chat, with how many messages its thread held when it was answered (null until its thread first asks). */
+/** Each carrying chat, with how many agent messages its thread held when it was answered (null until its thread first asks). */
 const carried = new Map<string, number | null>()
 /** The question the composer asks in each chat. */
 const asked = new Map<string, string>()
@@ -25,8 +25,8 @@ export function dropCarry(chatId: string): void {
 }
 
 /**
- * Whether chat `chatId`, whose thread holds `messages` messages, carries on from an answer: true until it answers or holds
- * more messages than at the first ask after the answer (its thread asks on the answer's own render, long before anything
+ * Whether chat `chatId`, whose thread holds `messages` agent messages, carries on from an answer: true until it answers
+ * or holds more than at the first ask after the answer (its thread asks on the answer's own render, long before anything
  * the answer resumes can come). Either ends it for good.
  */
 export function carrying(chatId: string, messages: number, answering: boolean): boolean {

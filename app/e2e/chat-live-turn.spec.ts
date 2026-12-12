@@ -103,7 +103,8 @@ test('the clock counts the task on every frame of the line, and the answer is in
   await startProbe(page, REPLY)
   await field.fill(QUESTION)
   await page.locator('[data-composer] [data-composer-send]').click()
-  await expect(log(page).locator('[data-answer-card]').last()).toContainText('Lisbon', { timeout: 20_000 })
+  // The demo answers an off-script question by saying what it can read (chat-writing.spec.ts).
+  await expect(log(page).locator('[data-answer-card]').last()).toContainText("can't answer that from your tools yet", { timeout: 20_000 })
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
   const p = await stopProbe(page)
 

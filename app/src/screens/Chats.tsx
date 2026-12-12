@@ -223,7 +223,8 @@ function Thread() {
   // What the newest card says about the turn (status.ts `CardWait`): an action card the live turn ends on, a question the
   // composer asks, or an answer here the agent carries on from.
   const newest = thinking && view?.live ? msgs.findLast(m => m.role === 'agent' && m.trace === view.live) : undefined
-  const composerCard = openId === null ? null : composerWait(openId, msgs.length, thinking)
+  // Counted by the agent's messages: the person's own message the answer queues isn't what it resumes.
+  const composerCard = openId === null ? null : composerWait(openId, msgs.reduce((n, m) => n + (m.role === 'agent' ? 1 : 0), 0), thinking)
   const cardWait = newest?.role === 'agent' ? cardWaitOf(newest.part) : composerCard
   const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null, cardWait)
   const thinkingText = statusWords(line)
