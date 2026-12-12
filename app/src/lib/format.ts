@@ -187,12 +187,12 @@ export const fmtShare = (cost: number, total: number): string => (total > 0 && N
 export const fmtCapFill = (spent: number, cap: number, reached: boolean): string => (reached ? '100%' : cap > 0 ? `${Math.min(100, Math.round((spent / cap) * 100))}%` : '0%')
 export const fmtCount = (n: number, d: Display): string => nf(d.locale, {}).format(n)
 
-/** ISO 4217's digits, as the hub converts a shop's amounts (`shared/currency-digits.ts`); never the runtime's Intl data. */
-const minorDigits = (currency: string): number => {
-  const digits = currencyDigits(currency)
-  if (digits === undefined) throw new Error(`minorDigits: not a known currency: ${currency}`)
-  return digits
-}
+/**
+ * ISO 4217's digits, as the hub converts a shop's amounts (`shared/currency-digits.ts`); never the runtime's Intl data.
+ * A code the table doesn't have can only be old stored data (every write refuses one). It counts as 0 digits, so its
+ * amount is shown as stored, with its code (`fmtMoney`), and a screen never fails on it or guesses where a decimal point goes.
+ */
+const minorDigits = (currency: string): number => currencyDigits(currency) ?? 0
 /** An amount in its major unit (12.5 for 1250 cents). */
 export const majorOf = (m: Money): number => m.minor / 10 ** minorDigits(m.currency)
 /** An amount from a number in the major unit (dollars): rounded to the minor unit. */
@@ -208,6 +208,8 @@ export interface MoneyOptions {
 export const hasAmount = (m: Money): boolean => m.minor > 0
 /** An amount: "$1,190", "$0.03", "$250.00". */
 export const fmtMoney = (m: Money, d: Display, o: MoneyOptions = {}): string => {
+  // A code outside the table: the stored amount and its code ("1,250 XTS").
+  if (currencyDigits(m.currency) === undefined) return `${nf(d.locale, { maximumFractionDigits: 0, useGrouping: o.grouping ?? true }).format(m.minor)} ${m.currency}`
   const digits = minorDigits(m.currency)
   const whole = m.minor % 10 ** digits === 0
   const frac = o.cents === 'always' || !whole ? digits : 0

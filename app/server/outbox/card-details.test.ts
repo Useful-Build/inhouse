@@ -94,6 +94,9 @@ describe('the text rules (failure 1)', () => {
     expect(cardText('www`.evil`.example', 80)).toBe('[link removed]')
     expect(amountWords('642.1', 'USD')).toBe('$642.10')
     expect(amountWords('2490', 'JPY')).toBe('¥2,490')
+    // ISO 4217's digits, not the runtime's (CLDR shows HUF and IQD with none).
+    expect(amountWords('4990.5', 'HUF')).toMatch(/^HUF\s4,990\.50$/)
+    expect(amountWords('12.345', 'IQD')).toMatch(/^IQD\s12\.345$/)
   })
 
   it("reads only an answer about the ids asked, and only one that parses", () => {

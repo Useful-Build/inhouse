@@ -164,8 +164,9 @@ export function recoverable(
  * is our release, not the agent failing, so the turn is placed once more instead of ending, and its chat keeps the session
  * state it has (never `damaged` for it), as a held stop before anything ran is (A9). Never a person's turn (they see the
  * try-again), a job's (the job retries from its checkpoint), a re-run already, a turn whose mirror failed (its chat is
- * damaged already) or one that made a call that can propose a write (a re-run could write twice). A session that crashed by
- * itself (`session_crashed`) and every other end still end the turn as before.
+ * damaged already) or one that made a call that can propose a write (invocations.ts `turnCalledWrite`: a re-run could
+ * write twice; a script whose kept result proposed nothing doesn't count). A session that crashed by itself
+ * (`session_crashed`) and every other end still end the turn as before.
  */
 export function rerunsAfterStop(
   t: { source: string | null; job_id: string | null; requeues: number; mirror_error: number },

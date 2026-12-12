@@ -5,7 +5,7 @@
 // Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
 // the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
 // (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { Button } from '../../ui'
@@ -18,6 +18,7 @@ import { isSkipped, useWaitingQuestions } from './waiting-questions'
 import { noteQuestion } from './card-fold'
 import { keepQuestion, lastQuestion } from './kept-cards'
 import { carryOn } from './carry-on'
+import { ComposerAsksContext } from './composer-asks'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -60,9 +61,11 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
-  // Open, not a connect card and not skipped: the composer asks it. Once the live list no longer holds it, it is read again (settled).
+  // Open, not a connect card and not skipped: the composer asks it, on a page that has one (a routine run's has none: the
+  // card is drawn there). Once the live list no longer holds it, it is read again (settled).
+  const composerAsks = useContext(ComposerAsksContext)
   const waiting = useWaitingQuestions()
-  const inComposer = read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
+  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
   useEffect(() => {
     if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
   }, [inComposer, waiting, questionId, load])
