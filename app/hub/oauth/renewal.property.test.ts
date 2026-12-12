@@ -462,7 +462,8 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(after.token).not.toEqual(signed.token)
   })
 
-  it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together and they answer a temporary error, not sign in again; the next read runs', async () => {
+  // They answer a temporary error, not sign in again: the login works again.
+  it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together; the next read runs', async () => {
     const { w, id, tool, seen, refreshes } = await revokedWorld('rev401read')
     const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
     const refused = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' }
