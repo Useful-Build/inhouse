@@ -95,6 +95,9 @@ async function start(be: ReturnType<typeof backend>) {
 
 async function load(be: ReturnType<typeof backend>) {
   const page = await start(be)
+  // The store loads the chat's run code with the first send: warm, so a send never waits on a real module load (a busy
+  // run of several files took longer than vi.waitFor's second).
+  await import('../screens/chat/run')
   await (page.agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
   await settle()
   return page
@@ -111,7 +114,8 @@ test("the first question of a new chat shows at once, and its turn leaves beside
   const id = page.ui().chatId as string
   expect(page.ui().extras.map(m => (m.role === 'user' ? m.text : m.role)), 'the question is on screen').toEqual([Q])
   expect(Object.keys(page.ui().runs), 'and the chat is answering').toEqual([id])
-  // The chat's run code loads with the first send (a dynamic import), so the turn is waited for, with the save still held.
+  // The chat's run code loads with the first send (a dynamic import, warm here), so the turn is waited for, with the save
+  // still held.
   await vi.waitFor(() => expect(be.asked.filter(a => a.endsWith('/turns')), 'the turn is out while the save is still held').toEqual([`POST /api/chats/${id}/turns`]))
   be.releaseSave()
   await settle()

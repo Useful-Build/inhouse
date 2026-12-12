@@ -11,6 +11,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { MockAgent } from '../../agent/mock'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -24,7 +25,7 @@ Element.prototype.scrollTo = () => undefined
 Element.prototype.scrollBy = () => undefined
 Element.prototype.scrollIntoView = () => undefined
 
-const { demo } = await import('../../agent')
+const { agent, demo } = await import('../../agent')
 const { useUi } = await import('../../state/store')
 const { liveWords } = await import('../../state/live-words')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
@@ -32,6 +33,9 @@ const { Chats } = await import('../Chats')
 const { AgentPart } = await import('./Parts')
 // The renderer's chunk is in, as the idle prefetch has it on the page: the raw text before it loads is another item's frame.
 await (await import('./markdown')).preloadMarkdown()
+// The demo loads its chat engine and stores with the first read: warm, so the fake clock never runs its steps out while
+// the answer waits on a real module load (on a loaded runner the load took longer than every step).
+await (agent as unknown as MockAgent).preload()
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
