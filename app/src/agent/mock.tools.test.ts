@@ -5,6 +5,9 @@ import { describe, expect, test, vi } from 'vitest'
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
 const { MockAgent } = await import('./mock')
+// A MockAgent loads its chat engine and traces in the background: loaded here first, so a load still under way when these
+// short tests end can't outlive the test environment.
+await Promise.all([import('./mock-chat'), import('./traces')])
 
 describe('the demo Tools calls', () => {
   test('connect answers an address of the app itself, never another site', async () => {

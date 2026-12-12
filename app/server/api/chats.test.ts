@@ -69,9 +69,13 @@ const call = async (h: (c: HandlerContext) => Promise<Response>, principal: Prin
 }
 type ChatMark = { id: string; rev: number }[]
 /** The env with some of the BrandAgent's calls replaced (a barrier, a failure); the rest go to the real object. */
-function agentEnv(o: { chatRuns?: (ids: string[]) => Promise<unknown>; endChats?: (c: ChatMark) => Promise<void>; restoreChats?: (c: ChatMark) => Promise<void> }): Env {
+type ChatOpen = (chatId: string, scope: { owner: string }, before: number | null, rows: number) => Promise<unknown>
+function agentEnv(o: { chatRuns?: (ids: string[]) => Promise<unknown>; chatOpen?: ChatOpen; endChats?: (c: ChatMark) => Promise<void>; restoreChats?: (c: ChatMark) => Promise<void> }): Env {
   const real = brandAgent(env)
-  const stub = { chatRuns: (ids: string[]) => real.chatRuns(ids), endChats: (c: ChatMark) => real.endChats(c), restoreChats: (c: ChatMark) => real.restoreChats(c), ...o }
+  const stub = {
+    chatRuns: (ids: string[]) => real.chatRuns(ids), chatOpen: ((...a) => real.chatOpen(...a)) satisfies ChatOpen,
+    endChats: (c: ChatMark) => real.endChats(c), restoreChats: (c: ChatMark) => real.restoreChats(c), ...o,
+  }
   return { ...env, BRAND_AGENT: { getByName: () => stub } } as unknown as Env
 }
 const list = (p: Principal, query = '') => call(listChats, p, { path: `/api/chats${query}` })
@@ -256,7 +260,7 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(await get(smoke, `${id}-a`)).toMatchObject({ status: 404, objects: [] })
   })
 
-  it('reads the chat beside the runs, the history after the runs, and the files beside the question cards (the order, not the clock)', async () => {
+  it('reads the runs, then the page in one D1 batch (the order, not the clock)', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     await insertMessages(id, 2)
@@ -269,20 +273,62 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
       log.push(`${name} ends`)
       return out
     }
-    const e = agentEnv({ chatRuns: watched('runs', ids => brandAgent(env).chatRuns(ids)) })
-    const s: Stores = {
-      ...stores,
-      chats: { ...stores.chats, get: watched('chat', stores.chats.get), messages: watched('history', stores.chats.messages), withQuestionCards: watched('cards', stores.chats.withQuestionCards) },
-      files: { ...stores.files, savedOfTurns: watched('files', stores.files.savedOfTurns) },
-    }
+    const e = agentEnv({ chatOpen: watched('runs', (...a: Parameters<ChatOpen>) => brandAgent(env).chatOpen(...a)) })
+    const s: Stores = { ...stores, chats: { ...stores.chats, page: watched('page', stores.chats.page) } }
     const page = await call(getChat, me(alice), { path: `/api/chats/${id}`, params: { id } }, s, e)
     expect(page.status).toBe(200)
     expect((page.body.messages as unknown[]).length).toBe(2)
-    const at = (x: string) => log.indexOf(x)
-    expect(at('chat starts') < at('runs ends') && at('runs starts') < at('chat ends'), 'the chat and the runs are read together').toBe(true)
-    expect(at('history starts') > Math.max(at('runs ends'), at('chat ends')), 'the history is read after the runs').toBe(true)
-    expect(at('files starts') < at('cards ends') && at('cards starts') < at('files ends'), 'the files and the cards are read together').toBe(true)
-    expect(at('files starts') > at('history ends'), 'both after the page is read').toBe(true)
+    expect(log).toEqual(['runs starts', 'runs ends', 'page starts', 'page ends'])
+  })
+
+  /** The BrandAgent's record of `turns` of `chatId` (one run): each with its stored positions, its length and `steps[k]` tool steps. */
+  const agentTurns = async (chatId: string, owner: string, turns: { turnId: string; pos: [number, number]; ms: number; steps: number }[]) => {
+    const runId = `r_${uniq().replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'r').slice(0, 22)}`
+    await runInDurableObject(brandAgent(env), (_i, st) => {
+      st.storage.sql.exec("INSERT INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms, ended_at_ms) VALUES (?, ?, ?, 'ended', 9, 1000, 90000)", runId, chatId, owner)
+      turns.forEach((t, ord) => {
+        st.storage.sql.exec(`INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, state, priority, text,
+          attachments_json, model, picker_id, side_model, effort, max_turns, answer_position, created_at_ms, started_at_ms, ended_at_ms, pos_from, pos_to, d1_flushed)
+          VALUES (?, ?, ?, ?, ?, ?, 'h', 'ended', 'next', 'q', '[]', 'm', 'sonnet', 'm', 'medium', 25, 'queued', 1000, 2000, ?, ?, ?, 1)`,
+        t.turnId, runId, chatId, owner, ord, `k${t.turnId}`, 2000 + t.ms, t.pos[0], t.pos[1])
+        for (let n = 0; n < t.steps; n++) {
+          st.storage.sql.exec("INSERT INTO turn_trace (turn_id, n, at_ms, json, outcome) VALUES (?, ?, ?, ?, 'ok')",
+            t.turnId, n, 2100 + n, JSON.stringify({ step: `Shopify · orders ${n}`, tool: 'mcp__apps__shopify_orders' }))
+        }
+      })
+    })
+  }
+
+  it("each stored answer carries its turn's steps summary, the trace's own count and length; nothing for another person", async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    // Five answered turns: a question and an answer each.
+    await insertMessages(id, 10)
+    await agentTurns(id, alice, [0, 1, 2, 3, 4].map(k => ({ turnId: tid(id, k), pos: [2 * k, 2 * k + 1], ms: (k + 1) * 1000, steps: k + 1 })))
+    const page = ChatPageSchema.parse((await get(me(alice), id)).body)
+    const answers = page.messages.flatMap(m => (m.role === 'agent' ? [m] : []))
+    expect(answers.map(m => [m.trace, m.steps])).toEqual([4, 3, 2, 1, 0].map(k => [tid(id, k), { count: k + 1, durationMs: (k + 1) * 1000 }]))
+    // What the row opens to (route 33's trace) says the same: its steps, the root left out, and its length.
+    for (const m of answers) {
+      const trace = await brandAgent(env).getTrace(m.trace, { owner: alice })
+      expect(m.steps, m.trace).toEqual({ count: trace!.steps.filter(x => x.kind !== 'root').length, durationMs: trace!.durationMs })
+    }
+    // A question stays as it was stored.
+    expect(page.messages.filter(m => m.role === 'user').every(m => !('steps' in m))).toBe(true)
+    // Another person's chat: the same 404 as before, nothing of the chat or its steps in it.
+    for (const p of [me(bob), me(admin, 'admin')]) expect(await get(p, id)).toEqual({ status: 404, body: { error: { code: 'not_found' } }, objects: [] })
+  })
+
+  it('a turn past the summaries\' reach, or one the BrandAgent has no record of, has none (the client reads its trace)', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    await insertMessages(id, 6)
+    // The newest turn holds 100 positions in the BrandAgent (as if most of its rows were hidden): the reach ends there.
+    // The oldest turn has no record.
+    await agentTurns(id, alice, [{ turnId: tid(id, 1), pos: [2, 3], ms: 500, steps: 1 }, { turnId: tid(id, 2), pos: [4, 103], ms: 700, steps: 2 }])
+    const page = ChatPageSchema.parse((await get(me(alice), id)).body)
+    const steps = Object.fromEntries(page.messages.flatMap(m => (m.role === 'agent' ? [[m.trace, m.steps ?? null]] : [])))
+    expect(steps).toEqual({ [tid(id, 2)]: { count: 2, durationMs: 700 }, [tid(id, 1)]: null, [tid(id, 0)]: null })
   })
 
   it("a turn whose flush lands between getChat's two reads is still in the page (runs, then history)", async () => {
@@ -305,12 +351,12 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
         .bind(`${turnId}.u`, id, runId, turnId, alice).run()
       await runInDurableObject(brandAgent(env), (_i, s) => { s.storage.sql.exec('UPDATE turns SET d1_flushed = 1 WHERE turn_id = ?', turnId) })
     }
-    const e = agentEnv({ chatRuns: async ids => { asked = true; return brandAgent(env).chatRuns(ids) } })
-    const s: Stores = { ...stores, chats: { ...stores.chats, messages: async (chatId, before, limit) => {
-      if (asked) { await land(); return stores.chats.messages(chatId, before, limit) }
-      const rows = await stores.chats.messages(chatId, before, limit)
+    const e = agentEnv({ chatOpen: async (...a) => { asked = true; return brandAgent(env).chatOpen(...a) } })
+    const s: Stores = { ...stores, chats: { ...stores.chats, page: async (chatId, ownerId, before, size) => {
+      if (asked) { await land(); return stores.chats.page(chatId, ownerId, before, size) }
+      const read = await stores.chats.page(chatId, ownerId, before, size)
       await land()
-      return rows
+      return read
     } } }
     const page = await call(getChat, me(alice), { path: `/api/chats/${id}`, params: { id } }, s, e)
     expect(page.body.runs).toEqual([{ runId, chatId: id, lastSeq: 2, live: false }])

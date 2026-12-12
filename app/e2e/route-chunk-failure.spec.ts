@@ -1,4 +1,5 @@
-// A lazy route's chunk failing to load (an old tab after a deploy) and focus staying put on in-page hash changes (desktop).
+// A lazy route's chunk failing to load (an old tab after a deploy, or only read ahead), a chunk read ahead on intent,
+// and focus staying put on in-page hash changes (desktop).
 // Production plan H3: P-2, A-10.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -44,6 +45,68 @@ test('A lazy chunk that fails once reloads into the route, keeps the draft and n
 
   await sidebar(page).getByRole('button', { name: 'Today' }).click()
   await expect(composer).toHaveValue('A question I had half typed')
+})
+
+test("A page's chunk loads while the pointer rests on its nav item, so the first click shows no loading fallback", async ({ fx, page }) => {
+  // Every moment the page's loading fallback is in the DOM, recorded from the start (a flash is too quick to catch by polling).
+  await page.addInitScript(() => {
+    new MutationObserver(() => { if (document.querySelector('[data-page-loading]')) sessionStorage.setItem('inhouse.e2e.fallback-seen', '1') })
+      .observe(document, { childList: true, subtree: true })
+  })
+  // The scripts still on their way: a chunk is ready once it and the chunks it imports have all arrived.
+  const pending = new Set<string>()
+  page.on('request', r => { if (r.url().includes('/assets/')) pending.add(r.url()) })
+  page.on('requestfinished', r => { pending.delete(r.url()) })
+  page.on('requestfailed', r => { pending.delete(r.url()) })
+  await start(page, fx, '#/today')
+  // Library and Settings are left out of the idle prefetch (the big ones): only a pointer resting on the item asks for them.
+  const library = sidebar(page).getByRole('button', { name: 'Library', exact: true })
+  const account = sidebar(page).getByRole('button', { name: /account and settings/i })
+  for (const [chunk, item] of [[/\/assets\/Library-[^/]*\.js(\?.*)?$/, library], [/\/assets\/Settings-[^/]*\.js(\?.*)?$/, account]] as const) {
+    const asked = page.waitForRequest(r => chunk.test(r.url()))
+    await item.hover()
+    await asked
+  }
+  await expect.poll(() => pending.size).toBe(0)
+  await library.click()
+  await expect(page).toHaveTitle('Library · Inhouse')
+  await expect(page.locator('main h1').first()).toBeVisible()
+  await account.click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings\//)
+  await expect(page.locator('main h1').first()).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('inhouse.e2e.fallback-seen')), 'the loading fallback never showed').toBeNull()
+})
+
+// A stale tab's read-ahead: the pointer resting on a nav item asks for a chunk the deploy removed. That alone mustn't
+// reload the tab (the person may be half way through a form); going to the page does, as any visit's failure does.
+test('A chunk read ahead under a resting pointer that fails keeps the tab; going to the page reloads into it', async ({ fx, page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { preloadErrors: number }
+    w.preloadErrors = 0
+    window.addEventListener('vite:preloadError', () => { w.preloadErrors++ })
+  })
+  await start(page, fx, '#/today')
+  let loads = 0
+  page.on('load', () => { loads++ })
+  // Only this document has it: a reload starts a new one without.
+  await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true })
+  // The Library's chunk is gone until the tab reloads (it isn't in the idle prefetch, so only the read-ahead asks for it).
+  await page.route(/\/assets\/Library-[^/]*\.js(\?.*)?$/, route => (loads === 0 ? route.abort() : route.continue()))
+  const library = sidebar(page).getByRole('button', { name: 'Library', exact: true })
+  await library.hover()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { preloadErrors: number }).preloadErrors), 'the read-ahead failed').toBe(1)
+  // Two frames later: a reload would have replaced this document by now.
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), 'the read-ahead kept the tab').toBe(true)
+  expect(loads).toBe(0)
+  await expect(crashHeading(page)).toHaveCount(0)
+
+  await library.click()
+  await expect(page.getByRole('list', { name: 'Files' })).toBeVisible()
+  expect(loads, 'the visit reloaded the tab once').toBe(1)
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), 'a new document').toBeUndefined()
+  expect(await crashSeen(page), 'the crash screen was never in the page').toBe(false)
 })
 
 test('A second chunk failure inside the guard window reaches the error screen instead of looping', async ({ fx, page }) => {

@@ -46,6 +46,17 @@ function atPin(vp: HTMLElement, question: HTMLElement, log: HTMLElement): boolea
   return vp.scrollTop <= PIN_SLOP_PX ? top <= line + PIN_SLOP_PX : Math.abs(top - line) <= PIN_SLOP_PX
 }
 
+/**
+ * Where a chat opens and follows to: the very end, or its newest question at the pin. A reader here hasn't scrolled away,
+ * so coming back to the chat needs no place of theirs (view-memory.ts).
+ */
+export function atOpening(vp: HTMLElement): boolean {
+  if (atEndOf(vp)) return true
+  const question = vp.querySelector<HTMLElement>('[data-scroll-anchor="true"]')
+  const log = spacerOf(vp)?.parentElement
+  return !!question && !!log && atPin(vp, question, log)
+}
+
 /** Keys typed into a field edit it; they don't scroll the thread. */
 const inField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select'))
 

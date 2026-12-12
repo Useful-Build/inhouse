@@ -5,7 +5,7 @@
 //  - a failed list read judges every link unknown (the person's chat is bounced because the network blinked);
 //  - the demo (no server list; its Loading scenario) changes: it is judged as before, so its checks hold.
 import { describe, expect, test } from 'vitest'
-import { isChatUnknown } from './chat-known'
+import { isChatUnknown, waitsToMoveOn } from './chat-known'
 
 const base = { page: 'chats', chatList: false, openKey: 'c_x', ids: ['c_a'], serverList: 'ready' as 'loading' | 'ready' | 'error' | null, looked: true }
 
@@ -36,5 +36,29 @@ describe('isChatUnknown', () => {
     expect(isChatUnknown({ ...base, page: 'today' })).toBe(false)
     expect(isChatUnknown({ ...base, chatList: true })).toBe(false)
     expect(isChatUnknown({ ...base, openKey: null })).toBe(false)
+  })
+})
+
+// The thread of a chat whose read found it gone waits in its loading state only while the app is about to move on from it.
+// It would break if a chat the list still shows (a listed chat that 404s) waited: the app never moves on from a listed chat,
+// so the skeleton would stay for good, with no error line and no Try again.
+describe('waitsToMoveOn', () => {
+  const lists = ['loading', 'ready', 'error', null] as const
+  test('with the list in, the thread waits exactly when the app moves on from the chat', () => {
+    for (const gone of [true, false]) for (const listed of [true, false]) {
+      const unknown = isChatUnknown({ ...base, ids: listed ? ['c_a', 'c_x'] : ['c_a'], looked: gone })
+      expect(waitsToMoveOn({ gone, listed, serverList: 'ready' }) && !unknown, `gone ${gone}, listed ${listed}`).toBe(false)
+    }
+  })
+  test('a chat the list still shows never waits, whatever its read said: it shows the failed state with Try again', () => {
+    for (const serverList of lists) expect(waitsToMoveOn({ gone: true, listed: true, serverList })).toBe(false)
+  })
+  test('a gone chat the list lacks waits while the list loads or is in, and not once the list failed (nothing moves on)', () => {
+    expect(waitsToMoveOn({ gone: true, listed: false, serverList: 'loading' })).toBe(true)
+    expect(waitsToMoveOn({ gone: true, listed: false, serverList: 'ready' })).toBe(true)
+    expect(waitsToMoveOn({ gone: true, listed: false, serverList: 'error' })).toBe(false)
+  })
+  test('a chat not found gone never waits', () => {
+    for (const serverList of lists) for (const listed of [true, false]) expect(waitsToMoveOn({ gone: false, listed, serverList })).toBe(false)
   })
 })

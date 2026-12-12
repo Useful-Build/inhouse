@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import type { ChatMessage } from '../../agent/types'
 import type { StoredMessage } from '../../../shared/contract/chats'
 import type { ChatEvent } from '../../../shared/contract/runs'
-import { historyWanted, mergeHistory } from './notes'
+import { chatSource, mergeHistory } from './notes'
 import { historyMessages } from './turn-text'
 import { emptyView, reduce } from './view'
 
@@ -47,16 +47,28 @@ describe('mergeHistory', () => {
   })
 })
 
-describe('historyWanted', () => {
+describe('chatSource', () => {
   const chats = [{ id: 'kept', turns: [] }, { id: 'sample', turns: [{}] }]
-  test('only a chat the agent has, with no sample turns, reads its history', () => {
-    expect(historyWanted(chats, 'kept')).toBe(true)
-    expect(historyWanted(chats, 'sample')).toBe(false)
+  const list = (status: 'loading' | 'ready' | 'error' | null, held = chats) => ({ chats: held, status })
+  test('a chat the list holds with no sample turns is stored, and read; one with sample turns is fresh, and not', () => {
+    for (const status of ['loading', 'ready', 'error', null] as const) {
+      expect(chatSource('kept', list(status))).toBe('stored')
+      expect(chatSource('sample', list(status))).toBe('fresh')
+    }
   })
-  test('an unknown chat (a stale link) reads nothing, so its failed read can\'t raise a second notice beside the app\'s own', () => {
-    expect(historyWanted(chats, 'no-such-chat')).toBe(false)
-    expect(historyWanted(chats, null)).toBe(false)
-    expect(historyWanted([], 'kept')).toBe(false)
+  test('a new chat is fresh: the only one that shows the new-task screen with nothing in it', () => {
+    expect(chatSource(null, list('loading'))).toBe('fresh')
+    expect(chatSource(null, list(null))).toBe('fresh')
+  })
+  test('a chat the address names while the list is still loading is stored until the server says otherwise, never fresh', () => {
+    expect(chatSource('kept', list('loading', []))).toBe('stored-pending')
+  })
+  test('a chat the list lacks once it is in (older than its first page, or gone) is read too; with the list failed as well', () => {
+    expect(chatSource('older', list('ready'))).toBe('stored-pending')
+    expect(chatSource('older', list('error'))).toBe('stored-pending')
+  })
+  test('the demo has no server list: an unlisted chat is unknown there and reads nothing (its read would be a second notice)', () => {
+    expect(chatSource('no-such-chat', list(null))).toBe('fresh')
   })
 })
 

@@ -30,6 +30,16 @@ export function liveKind(v: ChatView | undefined, live: LiveTurn | undefined): L
 }
 
 /**
+ * The live blocks with words on screen in this turn, as their block numbers joined by commas, or null: a string, so the
+ * thread redraws when a block starts or is stored, never for each batch of words (`useLiveSelect`).
+ */
+export function liveBlocks(v: ChatView | undefined, live: LiveTurn | undefined): string | null {
+  if (live === undefined || live.over || v?.live !== live.turnId) return null
+  const shown = live.blocks.filter(b => b.text.length > 0)
+  return shown.length === 0 ? null : shown.map(b => b.block).join(',')
+}
+
+/**
  * The status line, or null when none shows. `answering`: the open chat is answering (store `openAnswering`). `live`: the
  * kind of the chat's live words (`liveKind`). `acked`: the server has taken the chat's send (its run is known).
  */

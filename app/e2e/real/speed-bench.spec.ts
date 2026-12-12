@@ -33,6 +33,7 @@
 //    since 2026-12-10). Before that, `load_earlier_ms` was Playwright's wall clock around the clicks with an
 //    `expect.poll` in between, whose backoff (checks at 0, 100, 350 and 850 ms) rounded every page up to its next check:
 //    a page of 120 ms read as about 260 and one of 400 ms as about 950. The two names never compare.
+//  - since 2026-12-11 an open also waits for and prints the click to `chat-settled` (`open_to_settled_ms`, S10's `back_to_chat_settled_ms`: the thread's last change before 150 ms of quiet, src/lib/marks.ts), so its longest task runs to then;
 //  - S5 to S10 print where each run's page landed (`colos`, a count per data centre code): a page's every read crosses
 //    from that data centre to the database, so runs on two data centres measure two distances. S8 and S9 also print a
 //    line per data centre when their runs reached more than one, and the page reads' own times (`open_read_ms`,
@@ -46,7 +47,7 @@
 // 20) are each within the larger of 5 ms or 25% of each other. Otherwise the write-up says "not comparable" and compares
 // counts and container marks instead.
 // It would fail if: a turn doesn't end `done`; a turn's timing record isn't `TurnTimingSchema`; a page never sets a mark
-// its action should (the app lost one); a fixture chat can't be built; or a page waits for its first reads for over a
+// its action should (the app lost one, or a thread never settled); a fixture chat can't be built; or a page waits for its first reads for over a
 // minute.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -82,7 +83,7 @@ type Marks = Record<string, number>
 /**
  * Taps each page of the context for what the bench reads from it: every `turn.finished` event the chat socket brings
  * (the timing record rides on it), the time of each `prepare` the page sends (that it went, never what it carried) and the
- * main thread's long tasks (50 ms or more, the browser's own threshold).
+ * main thread's long tasks (50 ms or more, the browser's own threshold); and asks the app for its `chat-settled` mark.
  */
 const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const finished: Finished[] = []
@@ -90,7 +91,7 @@ const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const seen = new PerformanceObserver(list => { for (const e of list.getEntries()) tasks.push({ at: e.startTime, ms: e.duration }) })
   seen.observe({ type: 'longtask', buffered: true })
   const prepares: number[] = []
-  ;(window as unknown as Win).__speed = { finished, tasks, seen, prepares }
+  ;(window as unknown as Win).__speed = { finished, tasks, seen, prepares }; (window as unknown as { __ihSettle: boolean }).__ihSettle = true
   const Native = window.WebSocket
   window.WebSocket = class extends Native {
     override send(data: Parameters<WebSocket['send']>[0]): void { if (typeof data === 'string' && data.startsWith('{"type":"prepare"')) prepares.push(Date.now()); super.send(data) }
@@ -420,11 +421,10 @@ async function fixture(request: APIRequestContext, name: string, turns: number, 
   return made
 }
 
-/** Clicks the chat's row in the sidebar and waits for its history to be on screen (the `chat-painted` mark). */
+/** Clicks the chat's row in the sidebar and waits for its thread to settle (`chat-settled`, which waits for `chat-painted`). */
 async function openFromSidebar(page: Page, title: string): Promise<void> {
-  const row = page.getByRole('group', { name: 'Recent tasks' }).getByText(title, { exact: true })
-  await row.click()
-  await hasMark(page, 'chat-painted', MINUTE)
+  await page.getByRole('group', { name: 'Recent tasks' }).getByText(title, { exact: true }).click()
+  await hasMark(page, 'chat-settled', MINUTE)
   await expect(page.locator('[data-chat-msg]').last()).toBeVisible()
 }
 
@@ -439,10 +439,10 @@ const readMs = (page: Page, chatId: string, earlier: boolean): Promise<number | 
   return e === undefined ? undefined : e.responseEnd - e.startTime
 }, [chatId, earlier] as const)
 
-/** What the chat-open marks say: the click to the history painted, and the longest task in between. */
+/** What the chat-open marks say: the click to the history painted and to the thread settled, and the longest task since. */
 async function openMetrics(page: Page): Promise<Record<string, number>> {
   const m = await marksOf(page)
-  return defined({ open_to_painted_ms: between(m, 'chat-open', 'chat-painted'), longest_task_ms: m['chat-open'] === undefined ? undefined : await longestTask(page, m['chat-open']) })
+  return defined({ open_to_painted_ms: between(m, 'chat-open', 'chat-painted'), open_to_settled_ms: between(m, 'chat-open', 'chat-settled'), longest_task_ms: m['chat-open'] === undefined ? undefined : await longestTask(page, m['chat-open']) })
 }
 
 // ---------- S1 to S4: sending ----------
@@ -770,8 +770,8 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
         const routines = await step('to_routines', 'nav-start', 'nav-painted', () => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Routines' }).click())
         // Settings by its address, as a link or Back would reach it: the account menu adds only its own click.
         const settings = await step('to_settings', 'nav-start', 'nav-painted', () => page.evaluate(() => { location.hash = '#/settings/you-general' }))
-        const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => page.getByRole('group', { name: 'Recent tasks' }).getByText(chat.title, { exact: true }).click())
-        runs.push({ ...routines, ...settings, ...back })
+        const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => openFromSidebar(page, chat.title))
+        runs.push({ ...routines, ...settings, ...back, ...defined({ back_to_chat_settled_ms: between(await marksOf(page), 'chat-open', 'chat-settled') }) })
         colos.push(await coloOf(page))
       })
     }

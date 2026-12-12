@@ -14,6 +14,8 @@
 //   last-word     the last text part is fully on screen, painted (set again by each later part; the last one stays)
 //   chat-open     a chat was asked for: a sidebar row, a link, Back
 //   chat-painted  that chat's history is on screen, painted
+//   chat-settled  that chat's page stopped changing: its last DOM, size or scroll change before 150 ms of quiet (`settled`;
+//                 only on a page that asks for it)
 //   nav-start     another page was asked for
 //   nav-painted   that page is on screen, painted
 //   app-shell     the first screen of the app is on screen, painted
@@ -22,7 +24,7 @@
 /** The marks' names, without the `ih:` prefix. */
 export type MarkName =
   | 'send' | 'send-ack' | 'first-frame' | 'badge-live' | 'first-words' | 'last-word'
-  | 'chat-open' | 'chat-painted' | 'nav-start' | 'nav-painted' | 'app-shell' | 'app-ready'
+  | 'chat-open' | 'chat-painted' | 'chat-settled' | 'nav-start' | 'nav-painted' | 'app-shell' | 'app-ready'
 
 const PREFIX = 'ih:'
 const mark = (name: MarkName) => performance.mark(PREFIX + name)
@@ -68,4 +70,21 @@ export function painted(name: MarkName, where?: string, latest = false): void {
     else waiting.delete(name)
     mark(name)
   }, 0))
+}
+
+/**
+ * Sets `name` once the page's main region stops changing after `after` (`chat-settled` after `chat-painted`), on a page
+ * that asked for it: the speed bench and the motion checks set `__ihSettle` before the app starts. Nothing else reads the
+ * mark, so a person's page never runs the watcher (it observes the whole page region for up to 10 s). The watcher,
+ * settle-watch.ts, loads on first use so the entry chunk doesn't carry it, which can only put a first open's mark later.
+ * Call right after the `begin` whose family holds `name`; a newer `begin` ends the watch.
+ */
+export function settled(name: MarkName, after: MarkName): void {
+  if ((globalThis as { __ihSettle?: boolean }).__ihSettle !== true) return
+  const was = stamp.get(name)
+  void import('./settle-watch').then(w => w.watchSettled({
+    live: () => was === stamp.get(name) && waiting.has(name),
+    set: startTime => { waiting.delete(name); performance.mark(PREFIX + name, { startTime }) },
+    after: PREFIX + after,
+  }))
 }

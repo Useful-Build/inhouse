@@ -68,14 +68,24 @@ export function mergeHistory(history: readonly ChatMessage[] | undefined, seed: 
 }
 
 /**
- * Whether opening chat `id` reads its history from the agent: the chat is one the agent has and has no sample turns. An unknown
- * id (a stale or typed link, a deleted chat) reads nothing: the app's own "That chat isn't available" notice is the one answer,
- * and a read that fails with the same words would be a second toast for one navigation.
+ * Where chat `id`'s messages come from, which decides whether opening it reads its stored history and what shows until then:
+ *  - `fresh`: the tab holds all it has (a new chat, a sample chat's turns, an unlisted chat in the demo). Nothing to read;
+ *    with no messages it is the new-task screen.
+ *  - `stored`: the list holds it and it has no sample turns (a chat started here joins the list when it is started). Its
+ *    history is read; until it is in, the thread's skeleton.
+ *  - `stored-pending`: named by the address and not in the list: the list hasn't answered yet, the chat is older than the
+ *    list's first page, it was started before a reload and its save wasn't confirmed, or it is gone. A stored chat until
+ *    the server says otherwise, so it is read at once (with the list, not after it) and the new-task screen never shows
+ *    for it. A read that answers "not found" marks it gone (`ChatHistory.gone`), and the app moves on from the link (App.tsx).
+ * `list.status` is null where there is no server list (the demo, whose agent holds every chat): an unlisted chat there is
+ * unknown, never read.
  */
-export const historyWanted = (chats: readonly { id: string; turns: readonly unknown[] }[], id: string | null): boolean => {
-  if (id === null) return false
-  const thread = chats.find(c => c.id === id)
-  return thread !== undefined && thread.turns.length === 0
+export type ChatSource = 'fresh' | 'stored' | 'stored-pending'
+export function chatSource(id: string | null, list: { chats: readonly { id: string; turns: readonly unknown[] }[]; status: 'loading' | 'ready' | 'error' | null }): ChatSource {
+  if (id === null) return 'fresh'
+  const listed = list.chats.find(c => c.id === id)
+  if (listed !== undefined) return listed.turns.length === 0 ? 'stored' : 'fresh'
+  return list.status === null ? 'fresh' : 'stored-pending'
 }
 
 /** Each saved file once, where it first comes (a turn on two history pages, or a followed run's replay of a stored turn). */

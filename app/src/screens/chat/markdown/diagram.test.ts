@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from './renderer'
 import { rehypeNumberBlocks } from './plugins'
-import { DiagramCard, MIN_FIGURE_SCALE, figureBoxStyle } from './diagram'
+import { DRAWING_BOX_PX, DiagramCard, MIN_FIGURE_SCALE, figureBoxStyle } from './diagram'
+import { figureSizeOf } from './figure-cache'
 import { MERMAID_CONFIG, readTheme } from './diagram-theme'
 import { endsInOpenFence } from './policy'
 
@@ -154,6 +155,43 @@ describe('the inline figure fits the card', () => {
     expect(box).toContain('[&amp;&gt;svg]:w-full')
     expect(box).toContain('[&amp;&gt;svg]:h-auto')
     expect(html).toMatch(/aria-label="Diagram 1" tabindex="0"[^>]*overflow-x-auto/)
+  })
+})
+
+describe('a figure drawing holds its box, so the rows under it hardly move when it lands', () => {
+  const drawing = (size?: { w: number; h: number }) => renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'drawing', size } }))
+  const ready = (w: number, h: number) => renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'ready', svg: `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"></svg>` } }))
+  const tag = (html: string, attr: string) => new RegExp(`<div ${attr}[^>]*>`).exec(html)?.[0] ?? ''
+
+  it("reads a drawn figure's natural size from its root, and nothing without both numbers", () => {
+    expect(figureSizeOf('<svg viewBox="0 0 640 300" width="640" height="300" role="img"><rect width="5" height="9"/></svg>')).toEqual({ w: 640, h: 300 })
+    expect(figureSizeOf('<svg width="640" role="img"><rect height="9"/></svg>')).toBeUndefined()
+    expect(figureSizeOf('<svg role="img"></svg>')).toBeUndefined()
+  })
+
+  it('a figure of known size reserves the drawn card: the same header row and its box at its width and aspect ratio', () => {
+    const html = drawing({ w: 700, h: 350 })
+    expect(html).toContain('Drawing diagram…')
+    expect(html).toContain('data-state="drawing"')
+    const box = tag(html, 'data-diagram-reserved')
+    expect(box).toContain('width:min(100%, 700px)')
+    expect(box).toContain('min-width:490px')
+    expect(box).toContain('aspect-ratio:700 / 350')
+    // The header and the figure's region take the drawn card's classes, so the two are one height at any column width.
+    const header = 'class="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4"'
+    expect(html).toContain(header)
+    expect(ready(700, 350)).toContain(header)
+    expect(html).toContain('class="min-w-0 overflow-x-auto px-4 pb-4"')
+    expect(ready(700, 350)).toMatch(/aria-label="Diagram 1" tabindex="0" class="min-w-0 overflow-x-auto px-4 pb-4"/)
+    // The spacer stands for the drawn card's buttons (icon-sm is size-7).
+    expect(html).toContain('<span aria-hidden="true" class="size-7"></span>')
+  })
+
+  it('a figure never drawn in this tab reserves the default box', () => {
+    expect(DRAWING_BOX_PX).toBe(150)
+    const html = drawing()
+    expect(tag(html, 'data-md-diagram')).toContain(`height:${DRAWING_BOX_PX}px`)
+    expect(html).not.toContain('data-diagram-reserved')
   })
 })
 

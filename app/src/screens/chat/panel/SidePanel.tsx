@@ -23,6 +23,7 @@ import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
+import { panelDownload } from './download'
 import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
@@ -35,7 +36,7 @@ async function readOutside(src: string, signal: AbortSignal): Promise<boolean> {
 }
 
 async function readSheet(fileId: string): Promise<SheetView> {
-  const { blob } = await agent.downloadFile(fileId)
+  const { blob } = await panelDownload(fileId)
   const table = parseCsv(await blob.slice(0, SHEET_BYTES_READ).text(), SHEET_ROWS_SHOWN)
   return sheetView(table, { cut: blob.size > SHEET_BYTES_READ, columns: SHEET_COLUMNS_SHOWN })
 }
@@ -66,7 +67,7 @@ function Page({ file }: { file: PanelFile }) {
 function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
   if (table.state === 'loading') return <PreviewLoading />
-  if (table.state === 'failed') return <Failed what="sheet" />
+  if (table.state === 'failed') return <Failed what="sheet" onRetry={table.retry} />
   return <div className="flex min-h-0 flex-1 flex-col"><SheetTable view={table.value} /></div>
 }
 

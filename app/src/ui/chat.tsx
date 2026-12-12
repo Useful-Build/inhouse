@@ -1,14 +1,15 @@
 // Managing chats: the "···" menu on a chat (sidebar rows, See all rows, the top bar), the inline rename field and
 // the chat row itself, with its running marker and a tooltip for a title that is cut off.
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent, ReactElement } from 'react'
 import { cva } from 'class-variance-authority'
 import { CHAT_TITLE_MAX } from '../agent/types'
 import type { ChatEntry } from '../state/store'
-import { useAgentState, useUi } from '../state/store'
+import { useUi } from '../state/store'
 import { fmtWhen } from '@/lib/format'
 import { display, nowOf } from '../state/display'
 import { cn } from '@/lib/utils'
+import { REST_MS } from '@/lib/intent'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,9 +17,6 @@ import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
 import type { SampleQuestion } from '../state/sample-questions'
-
-/** How long the pointer rests on a chat's row before its page is read ahead. */
-const REST_MS = 100
 
 /** Set by Pin and Delete for the menu's close, which may come after the row (and its menu) was replaced. One menu is open at a time. */
 let restoreFocusAfterMenu: (() => void) | null = null
@@ -160,19 +158,54 @@ const chatButtonVariants = cva('flex h-full min-w-0 flex-1 items-center text-lef
   defaultVariants: { place: 'sidebar', reserve: false, open: false, hush: false },
 })
 
+// One tick a minute for every time label in the lists, so a label never needs the agent's whole state to stay current. A
+// label's words change only at midnight (the time of day, then the day's name), so a minute late at most is fine.
+const minutes = (() => {
+  const heard = new Set<() => void>()
+  let n = 0
+  let timer: ReturnType<typeof setInterval> | undefined
+  return {
+    subscribe: (l: () => void) => {
+      heard.add(l)
+      timer ??= setInterval(() => { n++; for (const f of heard) f() }, 60_000)
+      return () => { heard.delete(l); if (!heard.size) { clearInterval(timer); timer = undefined } }
+    },
+    now: () => n,
+  }
+})()
+
+/** A chat's time in See all: the time of day for today, else the day. It reads the clock on the shared minute tick. */
+function ChatTime({ at, className }: { at: ChatEntry['at']; className: string }) {
+  useSyncExternalStore(minutes.subscribe, minutes.now)
+  return <span className={className}>{fmtWhen(at, nowOf(), display())}</span>
+}
+
+type ChatRowProps = {
+  chat: ChatEntry; place?: 'sidebar' | 'list'; open?: boolean; running?: boolean
+  /** Select mode: whether this row is picked. Undefined outside Select mode. */
+  picked?: boolean
+  /** Gets the row's chat id, so one stable handler serves every row. */
+  onClick: (id: string) => void
+}
+
+// How a row tells its chat changed: field by field, since the lists make new entries on every read. Typed over every
+// field of ChatEntry, so one added later can't be missed (the row would keep showing the old value).
+const SAME_CHAT: { [K in keyof ChatEntry]-?: (a: ChatEntry[K], b: ChatEntry[K]) => boolean } = {
+  id: Object.is, title: Object.is, pinned: Object.is, naming: Object.is, made: Object.is, at: (a, b) => a.ms === b.ms,
+}
+const sameChat = (a: ChatEntry, b: ChatEntry) =>
+  (Object.keys(SAME_CHAT) as (keyof ChatEntry)[]).every(k => (SAME_CHAT[k] as (x: unknown, y: unknown) => boolean)(a[k], b[k]))
+/** A row renders again only when what it shows changed: a frame streaming into one chat, or any change to the agent's state, redraws no other row. */
+const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
+  a.place === b.place && a.open === b.open && a.running === b.running && a.picked === b.picked && a.onClick === b.onClick && sameChat(a.chat, b.chat)
+
 /**
  * One chat in the sidebar or in See all: a button that opens it, and its "···" menu as a separate button next to it
  * (shown on hover and focus, always on a phone or touch screen). `running` marks a chat whose answer is streaming.
  * In See all's Select mode (`picked` set) a click picks the row instead, and the menu is hidden.
  */
-export function ChatRow({ chat, place = 'sidebar', open = false, running = false, picked, onClick }: {
-  chat: ChatEntry; place?: 'sidebar' | 'list'; open?: boolean; running?: boolean
-  /** Select mode: whether this row is picked. Undefined outside Select mode. */
-  picked?: boolean
-  onClick: () => void
-}) {
+export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = false, running = false, picked, onClick }: ChatRowProps) {
   const phone = useUi(s => s.phone)
-  useAgentState() // re-renders the row when the agent state changes (its time label reads the clock)
   const renameChat = useUi(s => s.renameChat)
   const prefetchChat = useUi(s => s.prefetchChat)
   const [editing, setEditing] = useState(false)
@@ -251,7 +284,7 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
       ) : (
         <Tooltip open={tip} onOpenChange={o => setTip(o && cut())}>
           <TooltipTrigger asChild>
-            <button ref={row} data-chat-open type="button" onClick={onClick} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
+            <button ref={row} data-chat-open type="button" onClick={() => onClick(chat.id)} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
               aria-describedby={running ? runningId : undefined} className={cn(chatButtonVariants({ place, reserve: phone, open, hush: !phone }), place === 'list' && phone && selecting && 'pr-3')}>
               {selecting && (
                 <span aria-hidden="true" className={cn('box-border flex size-5 flex-none items-center justify-center rounded-full text-primary-foreground', picked ? 'bg-primary' : 'border-hairline border-border-strong bg-card')}>
@@ -265,8 +298,8 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
               {running && <span aria-hidden="true" className="size-2 flex-none animate-pulse rounded-full bg-brand" />}
               {/* On the selected fill muted text falls under 4.5:1, so a picked or open row's time steps up a level. */}
               {/* Where the "···" trigger shows over it (hover, focus, an open menu; not on a phone or touch screen), the time fades. */}
-              {place === 'list' && <span className={cn('flex-none text-sm tabular-nums transition-opacity duration-120', open || picked ? 'text-foreground-3' : 'text-muted-foreground',
-                !phone && !selecting && 'pointer-fine:group-hover/chat:opacity-0 pointer-fine:group-focus-within/chat:opacity-0 pointer-fine:group-has-[[aria-expanded=true]]/chat:opacity-0')}>{fmtWhen(chat.at, nowOf(), display())}</span>}
+              {place === 'list' && <ChatTime at={chat.at} className={cn('flex-none text-sm tabular-nums transition-opacity duration-120', open || picked ? 'text-foreground-3' : 'text-muted-foreground',
+                !phone && !selecting && 'pointer-fine:group-hover/chat:opacity-0 pointer-fine:group-focus-within/chat:opacity-0 pointer-fine:group-has-[[aria-expanded=true]]/chat:opacity-0')} />}
             </button>
           </TooltipTrigger>
           <TooltipContent side={place === 'sidebar' ? 'right' : 'top'} className="max-w-72">{chat.title}</TooltipContent>
@@ -277,6 +310,26 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
         <ChatMenu chat={chat} onRename={() => setEditing(true)} focusAfter={focusAfter} box={place === 'sidebar' ? 'icon-sm' : 'icon'}
           className={cn(editing ? 'invisible' : reveal, 'absolute top-1/2 -translate-y-1/2', place === 'sidebar' ? 'right-0.5' : 'right-1.5', place === 'sidebar' && !phone && trigger)} />
       )}
+    </div>
+  )
+}, sameRow)
+
+// Varied, so the rows read as titles of different lengths, not a grid.
+const SKELETON_WIDTHS = ['w-32', 'w-24', 'w-36', 'w-28', 'w-20', 'w-30']
+
+/**
+ * Recent tasks while the chat list is read: a row's height and its title's inset each, so the rows that replace them
+ * take the same lines. Quiet (no pulse), and a hidden status line a screen reader hears once.
+ */
+export function ChatRowsLoading({ count = 6 }: { count?: number }) {
+  return (
+    <div role="status" className="flex flex-none flex-col">
+      <span className="sr-only">Loading tasks</span>
+      {SKELETON_WIDTHS.slice(0, count).map(w => (
+        <div key={w} aria-hidden="true" data-chat-skeleton className="flex h-8 flex-none items-center pl-2.5">
+          <span className={cn('h-3.5 rounded-sm bg-fill', w)} />
+        </div>
+      ))}
     </div>
   )
 }

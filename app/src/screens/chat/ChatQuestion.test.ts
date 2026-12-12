@@ -6,7 +6,11 @@
 //  - a connect card (answered here, never in the composer) left out of the thread;
 //  - one read of the questions list per card when a thread mounts several at once;
 //  - after a reload, a question this person answered drawn as "isn't waiting" instead of what they chose;
-//  - a failed read drawn as "settled", with no way to try again.
+//  - a failed read drawn as "settled", with no way to try again;
+//  - a card read before in this tab (the chat opened again) shows "Loading the question." again instead of the card as
+//    last read, or isn't read again behind it; the open list and the settled read of one last read settled wait on each
+//    other; a question in the open list is read by its id too (a request per open card per mount); its answers can be
+//    pressed before that read lands (it may have settled meanwhile).
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  questions: vi.fn(), settledQuestion: vi.fn(), answerQuestion: vi.fn(), noted: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
+  questions: vi.fn(), settledQuestion: vi.fn(), answerQuestion: vi.fn(), noted: vi.fn(), notedNone: vi.fn(), last: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -30,6 +34,7 @@ vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
 vi.mock('../approvals/ConnectBody', () => ({ ConnectBody: () => null }))
 // What the card read and answered tells the thread, which folds a settled question into its turn's steps.
 vi.mock('./card-fold', () => ({ noteQuestion: fake.noted }))
+vi.mock('./kept-cards', () => ({ keepQuestion: (id: string, q: unknown) => { if (q === null) fake.notedNone(id) }, lastQuestion: fake.last }))
 vi.mock('../../state/store', () => {
   const ui = { showToast: () => undefined, openChat: () => undefined, openSettings: () => undefined, followActiveRuns: () => { fake.followed++ } }
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }
@@ -52,7 +57,7 @@ const question = (o: Partial<Question> = {}): Question => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.questions.mockReset(); fake.settledQuestion.mockReset().mockResolvedValue(null); fake.answerQuestion.mockReset(); fake.noted.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
+  fake.questions.mockReset(); fake.settledQuestion.mockReset().mockResolvedValue(null); fake.answerQuestion.mockReset(); fake.noted.mockReset(); fake.notedNone.mockReset(); fake.last.mockReset().mockReturnValue(undefined); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -165,5 +170,63 @@ describe('ChatQuestion', () => {
     expect(host.textContent).toContain("Couldn't read the question.")
     await press('Try again')
     expect(host.textContent).toContain('You answered: Large')
+  })
+
+  // The open list held until the test lets it go: it is shared across cards (and so across tests), so a read held for
+  // ever would hold every later one.
+  const held = () => {
+    let release: (list: Question[]) => void = () => undefined
+    fake.questions.mockReturnValue(new Promise<Question[]>(r => { release = r }))
+    return () => act(async () => { release([]); await Promise.resolve() })
+  }
+  test('a card read before in this tab draws as it was from the first render, and reads itself again behind it', async () => {
+    fake.last.mockReturnValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
+    const release = held()
+    // The first render alone, before any effect or read: the card, never the loading line.
+    act(() => { root.render(createElement(ChatQuestion, { questionId: Q })) })
+    expect(host.textContent).toContain('You answered: Large')
+    expect(host.textContent).not.toContain('Loading the question.')
+    await flush()
+    expect(fake.questions).toHaveBeenCalledTimes(1)
+    // The open list and the settled read go out together: the settled read is out before the list answers.
+    expect(fake.settledQuestion).toHaveBeenCalledWith(Q)
+    await release()
+  })
+  test('a card drawn as last read holds its answers until it is read again', async () => {
+    const id = 'q_HHHHHHHHHHHHHHHHHHHHHH'
+    await act(async () => { skip(id) })
+    fake.last.mockReturnValue(question({ id }))
+    let release: (list: Question[]) => void = () => undefined
+    fake.questions.mockReturnValue(new Promise<Question[]>(r => { release = r }))
+    act(() => { root.render(createElement(ChatQuestion, { questionId: id })) })
+    const options = () => [...host.querySelectorAll('button')].filter(b => ['Small', 'Large'].includes(b.textContent ?? ''))
+    expect(options().map(b => b.disabled)).toEqual([true, true])
+    await act(async () => { release([question({ id })]); await Promise.resolve() })
+    await flush()
+    expect(options().map(b => b.disabled)).toEqual([false, false])
+  })
+  test('one its card could not find last time says it is not waiting from the first render; one never read here loads', async () => {
+    fake.last.mockReturnValue(null)
+    const release = held()
+    act(() => { root.render(createElement(ChatQuestion, { questionId: Q })) })
+    expect(host.textContent).toContain("isn't waiting for an answer any more")
+    fake.last.mockReturnValue(undefined)
+    act(() => { root.render(createElement(ChatQuestion, { key: 'other', questionId: 'q_DDDDDDDDDDDDDDDDDDDDDD' })) })
+    expect(host.textContent).toContain('Loading the question.')
+    await release()
+  })
+  test('a question the open list holds is not read by its id, whether never read here or last read open', async () => {
+    fake.questions.mockResolvedValue([question({ connect: { kind: 'catalog', catalogKey: 'klaviyo' } })])
+    await show(Q)
+    fake.last.mockReturnValue(question({ connect: { kind: 'catalog', catalogKey: 'klaviyo' } }))
+    act(() => { root.render(createElement(ChatQuestion, { key: 'again', questionId: Q })) })
+    await flush()
+    expect(host.querySelector('[data-question="open"]')).not.toBeNull()
+    expect(fake.settledQuestion).not.toHaveBeenCalled()
+  })
+  test('a question found neither open nor settled is kept as such for the next time its card is drawn', async () => {
+    fake.questions.mockResolvedValue([])
+    await show(Q)
+    expect(fake.notedNone).toHaveBeenCalledWith(Q)
   })
 })

@@ -89,7 +89,8 @@ export const createChat: Handler = async c => {
 
 /**
  * Route 24, `GET /api/chats/:id?cursor`: the chat, a page of its history (`pos DESC`) and the runs a reload attaches
- * to: the live run and every ended run whose turns aren't all in D1 yet.
+ * to: the live run and every ended run whose turns aren't all in D1 yet. Each stored answer carries its turn's steps
+ * summary (`steps`), so its steps row is final in the first frame without reading the trace.
  */
 export const getChat: Handler = async c => {
   const who = reader(c)
@@ -98,14 +99,16 @@ export const getChat: Handler = async c => {
   if (!chatId.success) return apiError('not_found')
   const before = historyCursor(c)
   if (typeof before === 'object' && before !== null) return before.error
-  const stores = storesOf(c)
-  // The chat beside the runs: the runs are read before the history either way (a turn whose flush lands between the two
-  // reads is then in one or both; the client keys messages by id, so both is fine; read the other way round, it could be
-  // in neither). A chat that isn't the caller's throws the runs away: they are never read out.
-  const [chat, runs] = await Promise.all([stores.chats.get(chatId.data), brandAgent(c.env).chatRuns([chatId.data])])
-  if (!chat || chat.ownerId !== who.ownerId) return apiError('not_found')
-  c.access.requireObject({ ownerId: chat.ownerId })
-  return apiJson({ chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))), ...await historyPage(stores, chatId.data, before), runs })
+  // The runs before the history: a turn whose flush lands between the two reads is then in one or both (the client keys
+  // messages by id, so both is fine; read the other way round, it could be in neither). The steps summaries come in the
+  // same call, since the page's ids aren't known before it is read. Then the page, in one D1 batch. A chat that isn't
+  // the caller's throws the BrandAgent's answer away (its steps are the caller's own only) and reads nothing of the chat.
+  const open = await brandAgent(c.env).chatOpen(chatId.data, { owner: who.ownerId }, before, HISTORY_PAGE)
+  const page = await historyPage(storesOf(c), chatId.data, who.ownerId, before)
+  if (!page) return apiError('not_found')
+  c.access.requireObject({ ownerId: page.chat.ownerId })
+  const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
+  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs })
 }
 
 /** A history page's `cursor` (`p<pos>`): the position it reads before, null for the newest page, or the 400 answer. */
@@ -117,18 +120,14 @@ export function historyCursor(c: HandlerContext): number | null | { error: Respo
   return m ? Number(m[1]) : { error: apiError('invalid') }
 }
 
-/** A page of a chat's history (`pos DESC`), the files its turns saved and the question cards owed to them. */
-export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, before: number | null): Promise<{ messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null }> {
-  const rows: StoredMessage[] = await stores.chats.messages(chatId, before, HISTORY_PAGE + 1)
-  const page = rows.slice(0, HISTORY_PAGE)
-  const last = page.at(-1)
-  // The files the page's turns saved (the chips and inline pictures their live `file` events showed) and the question
-  // cards owed to its turns are two reads of the same page: together.
-  const [files, messages] = await Promise.all([
-    stores.files.savedOfTurns(chatId, [...new Set(page.map(m => m.turnId))]),
-    stores.chats.withQuestionCards(chatId, page),
-  ])
-  return { messages, files, nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null }
+/**
+ * A page of `ownerId`'s chat's history (`pos DESC`), the files its turns saved and the question cards owed to them, with
+ * the chat: one D1 batch (db/chats.ts `page`). Null when the chat isn't there or isn't `ownerId`'s.
+ */
+export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null } | null> {
+  const page = await stores.chats.page(chatId, ownerId, before, HISTORY_PAGE)
+  if (!page) return null
+  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`) }
 }
 
 /** The owner's own chat for a write (25, 26), or the 404 answer; `requireObject` passed. */

@@ -10,7 +10,7 @@ import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
-import type { Trace } from '../../../shared/contract/trace.ts'
+import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
@@ -371,6 +371,13 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** Route 24's `runs` and every summary's `running` (4.8): the chats' live runs and ended runs not yet all in D1. */
   async chatRuns(chatIds: string[]): Promise<ActiveRun[]> {
     return this.core.chatRuns(chatIds)
+  }
+  /**
+   * Route 24, in one call: the chat's runs (`chatRuns`) and the steps summaries of its turns at the newest `rows` positions
+   * below `before` (runs-read.ts `chatSteps`), in the reader's scope.
+   */
+  async chatOpen(chatId: string, scope: RunScope, before: number | null, rows: number): Promise<{ runs: ActiveRun[]; steps: Record<string, StepsSummary> }> {
+    return { runs: this.core.chatRuns([chatId]), steps: this.core.chatSteps(chatId, scope, before, rows) }
   }
   /** Route 27: the chats were deleted (each with its D1 rev); their queued turns are cancelled, their running ones fenced. */
   async endChats(chats: { id: string; rev: number }[]): Promise<void> {
