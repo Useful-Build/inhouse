@@ -8,7 +8,8 @@
 // Both steps read the tool first: it must still be listed, not hidden, and still on Needs approval (`ask`), so a tool
 // another Admin set meanwhile is never overridden. A server's update of its text since the card doesn't stop either step:
 // the approval follows the tool, not its text (decision 0033 as amended on 2026-12-10), and the level is set at the
-// definition the hub holds now.
+// definition the hub holds now. A tool the server added after connect runs as a write unless a reviewed manifest classes
+// it a read (levels.ts `allowMode`): its own read-only hint never makes it a read.
 import { agent } from '../../agent'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import type { ActionCard } from '../../agent/types'
@@ -50,6 +51,6 @@ export async function setLevelAfter(accountId: string, want: LevelTool): Promise
   const now = await askingTool(accountId, want)
   if (now === null) return 'changed'
   const { snap, tool } = now
-  await agent.connections.confirmTools(accountId, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode: modeFor(tool, 'allow') }] })
+  await agent.connections.confirmTools(accountId, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode: modeFor(tool, 'allow', snap.manifest) }] })
   return 'set'
 }

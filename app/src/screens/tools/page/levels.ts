@@ -3,8 +3,12 @@
 // the groups, a group's level (Mixed when its tools differ), a bulk change and what the toast says.
 //
 // The levels map onto the hub's modes (decision 0033) with no new mode:
-//  - Always allow: `read` for a read-only tool (it runs as a read), `write` for any other (it runs without a card, each
-//    use going out at once). A tool an Admin marked as only reading (`read`) is Always allow too.
+//  - Always allow: `read` for a read-only tool Inhouse trusts as one (it runs as a read), `write` for any other (it runs
+//    without a card, each use going out at once). A tool an Admin marked as only reading (`read`) is Always allow too.
+//    Trusted as read-only (`allowMode`): a reviewed manifest classes it a read, or the server's own read-only hint
+//    does for a tool it offered at connect (the first connect's defaults take that word too). A tool the server added
+//    after connect (`added`) is never trusted on its own word: Always allow runs it as a write, so a server can't add a
+//    write labelled read-only and have it run as a read (no card, no record of what went out).
 //  - Needs approval: `ask` (a card for every use).
 //  - Blocked: `off`.
 // A tool's group is its class (the hub's: a reviewed manifest's word, else the server's `readOnlyHint`): `read` is a
@@ -43,11 +47,15 @@ export function levelOf(mode: Mode): Level | null {
   return null
 }
 
+/** The mode Always allow takes for a tool (the module header). `manifest`: the classes are a reviewed manifest's. */
+export const allowMode = (t: Pick<ConnectionTool, 'class' | 'added'>, manifest: boolean): 'read' | 'write' =>
+  t.class === 'read' && (manifest || t.added !== true) ? 'read' : 'write'
+
 /** The mode route 169 takes for a level (the module header). */
-export function modeFor(t: Pick<ConnectionTool, 'class'>, level: Level): 'read' | 'write' | 'ask' | 'off' {
+export function modeFor(t: Pick<ConnectionTool, 'class' | 'added'>, level: Level, manifest: boolean): 'read' | 'write' | 'ask' | 'off' {
   if (level === 'approve') return 'ask'
   if (level === 'blocked') return 'off'
-  return t.class === 'read' ? 'read' : 'write'
+  return allowMode(t, manifest)
 }
 
 export type Kind = 'read' | 'write'
@@ -70,6 +78,8 @@ export interface PermRow {
   status: 'Waiting for review' | 'Hidden' | null
   /** A reviewed manifest classes it destructive. */
   destructive: boolean
+  /** The mode Always allow takes for it (`allowMode`). */
+  allow: 'read' | 'write'
   /** A line under the name in a review: the tool is new since the last confirm, or its text changed. */
   note: string | null
   tool: ConnectionTool
@@ -86,7 +96,7 @@ const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a s
 const byTitle = <R extends { title: string }>(a: R, b: R): number => a.title.localeCompare(b.title)
 
 /** The tools in their groups, each by title; the ones the agent can't use apart. */
-export function permissionGroups(tools: readonly ConnectionTool[], state: State): Groups {
+export function permissionGroups(tools: readonly ConnectionTool[], state: State, manifest: boolean): Groups {
   const lost = lostOf(state)
   const held = lost !== null ? HELD[lost] : null
   const out: Groups = { read: [], write: [], notUsed: [] }
@@ -99,7 +109,7 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
     const level = changed ? null : levelOf(t.mode)
     const status = changed ? 'Hidden' : level === null ? 'Waiting for review' : null
     const text = held ?? (changed ? 'Hidden until Inhouse reads the tools again. An admin can review it now.' : described)
-    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', note: null, tool: t })
+    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', allow: allowMode(t, manifest), note: null, tool: t })
   }
   out.read.sort(byTitle)
   out.write.sort(byTitle)
@@ -165,14 +175,14 @@ function noteOf(t: ConnectionTool): string | null {
 }
 
 /** The review's rows, in the Permissions tab's groups and order, each at its pick or where Confirm would leave it. Every one can be set. */
-export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pick<Groups, 'read' | 'write'> {
+export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks, manifest: boolean): Pick<Groups, 'read' | 'write'> {
   const fresh = firstConnect(tools)
   const out: Pick<Groups, 'read' | 'write'> = { read: [], write: [] }
   for (const t of tools) {
     const start = reviewStart(t, fresh)
     if (start === null) continue
     const level = pickOf(t, picks) ?? levelOf(start)!
-    out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
+    out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, destructive: t.class === 'destructive', allow: allowMode(t, manifest), note: noteOf(t), tool: t })
   }
   out.read.sort(byTitle)
   out.write.sort(byTitle)
@@ -185,13 +195,13 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
  * a moved one takes the mode for its level (Always allow on a write is `write`; the hub still holds it to its class,
  * the Members mark and the volume cap).
  */
-export function reviewConfirm(tools: readonly ConnectionTool[], picks: Picks):
+export function reviewConfirm(tools: readonly ConnectionTool[], picks: Picks, manifest: boolean):
   { defaults: { name: string; defHash: string }[] } | { tools: { name: string; defHash: string; mode: Mode4 }[] } {
   const fresh = firstConnect(tools)
   const listed = tools.flatMap(t => { const start = reviewStart(t, fresh); return start === null ? [] : [{ t, start }] })
   const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }) => { const p = pickOf(t, picks); return p !== null && p !== levelOf(start) }
   if (fresh && !listed.some(moved)) return { defaults: defaultTools(tools) }
-  return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ? modeFor(x.t, pickOf(x.t, picks)!) : x.start })) }
+  return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ? modeFor(x.t, pickOf(x.t, picks)!, manifest) : x.start })) }
 }
 
 /** A group's level from the rows that have one: Mixed when they differ, null when none has one. */
@@ -209,13 +219,16 @@ export function bulkChanges(rows: readonly PermRow[], level: Level): Change[] {
   return rows.filter(r => r.settable && r.level !== level).map(row => ({ row, level }))
 }
 
+/** The mode a change sends: its row's Always allow mode, or the level's. */
+const modeOfChange = (c: Change): 'read' | 'write' | 'ask' | 'off' => (c.level === 'allow' ? c.row.allow : c.level === 'approve' ? 'ask' : 'off')
+
 /** Route 169's tools for the changes, at the hashes the page read. */
 export function confirmTools(changes: readonly Change[]): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {
-  return changes.map(c => ({ name: c.row.name, defHash: c.row.tool.defHash, mode: modeFor(c.row.tool, c.level) }))
+  return changes.map(c => ({ name: c.row.name, defHash: c.row.tool.defHash, mode: modeOfChange(c) }))
 }
 
 /** A change that lets a write run without a card: the Admin says so once before it's saved. */
-export const turnsOnWrites = (changes: readonly Change[]): Change[] => changes.filter(c => modeFor(c.row.tool, c.level) === 'write')
+export const turnsOnWrites = (changes: readonly Change[]): Change[] => changes.filter(c => modeOfChange(c) === 'write')
 
 /** The changes the hub's answer doesn't show: each tool, read again, isn't at its new level (or is gone or hidden). */
 export function unchanged(changes: readonly Change[], now: readonly ConnectionTool[]): Change[] {
@@ -243,7 +256,7 @@ export function savedToast(changes: readonly Change[]): string {
   const c = changes[0]!
   const t = c.row.title
   if (level === 'allow') {
-    return modeFor(c.row.tool, 'allow') === 'write'
+    return c.row.allow === 'write'
       ? `${t} is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.`
       : `${t} is always allowed. Your Inhouse agent uses it without asking.`
   }

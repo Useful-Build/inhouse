@@ -462,13 +462,73 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(after.token).not.toEqual(signed.token)
   })
 
-  it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together; the next read runs', async () => {
+  it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together and they answer a temporary error, not sign in again; the next read runs', async () => {
     const { w, id, tool, seen, refreshes } = await revokedWorld('rev401read')
     const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
-    const refused = { ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' }
+    const refused = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' }
     expect(await Promise.all([read(), read()])).toMatchObject([refused, refused])
     expect([seen, refreshes()]).toEqual([['old', 'old'], 1])
     expect((await read()).ok).toBe(true)
     expect([seen.slice(2).every(s => s === 'new'), refreshes()]).toEqual([true, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'live' })
+  })
+
+  it('a server that refuses every token backs off: one renewal, then none until the wait is over, and the wait grows', async () => {
+    const { w, fx, id, refreshes } = await revokedWorld('rev401all')
+    const base = w.upstream
+    w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
+    const list = () => w.core(id).connectionCall(id, { kind: 'list' })
+    const step = (ms: number) => {
+      w.clock.ms += ms
+      fx.setClock(w.clock.ms)
+    }
+    const rejected = { ok: false, error: { code: 'credentials_rejected' }, sent: 'no' }
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(1)
+    expect(await list()).toMatchObject(rejected)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(1)
+    step(renewalBackoffMs(1) + 1)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(2)
+    step(renewalBackoffMs(1) + 1)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(2)
+    step(renewalBackoffMs(2))
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(3)
+    expect(w.raw(id)).toMatchObject({ state: 'live' })
+  })
+
+  it('a renewal the server ends (invalid_grant) after the 401: the login ends (sign_in_again) and nothing is sent again', async () => {
+    const { w, id, seen } = await revokedWorld('rev401ended')
+    const base = w.upstream
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+      tokenCalls++
+      return Response.json({ error: 'invalid_grant' }, { status: 400 })
+    }
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    const sent = seen.length
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    expect([seen.length, seen.includes('new'), tokenCalls]).toEqual([sent, false, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
+  })
+
+  it('a renewal that fails for now (503) after the 401: the login stays live with its tokens, and backs off', async () => {
+    const { w, id, seen } = await revokedWorld('rev401down')
+    const signed = w.raw(id) as ConnectionRecord
+    const base = w.upstream
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+      tokenCalls++
+      return Response.json({ error: 'temporarily_unavailable' }, { status: 503 })
+    }
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(false)
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(false)
+    expect([seen.includes('new'), tokenCalls]).toEqual([false, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: signed.token, refresh: signed.refresh })
   })
 })

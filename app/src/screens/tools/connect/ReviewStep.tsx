@@ -73,7 +73,7 @@ export function ToolReview({ name, tools, notStored, manifest, picks, onPick, ta
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [asking, setAsking] = useState<Change[] | null>(null)
-  const { read, write } = reviewGroups(tools, picks)
+  const { read, write } = reviewGroups(tools, picks, manifest)
   const rows = [...read, ...write]
   const total = rows.length
   const count = (l: Level) => rows.filter(r => r.level === l).length

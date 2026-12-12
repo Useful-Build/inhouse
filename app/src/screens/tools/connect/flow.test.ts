@@ -10,7 +10,6 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
-import { CATALOG } from '../../../../shared/catalog'
 import {
   RESERVED_SLUGS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
   signInHost, slugOfId, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
@@ -193,7 +192,7 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
     // The review's groups are the Permissions tab's (by class), each tool at the level its start means.
-    const g = reviewGroups(tools, {})
+    const g = reviewGroups(tools, {}, true)
     expect([g.read, g.write].map(l => l.map(r => [r.name, r.level]))).toEqual([[['a_read', 'allow'], ['b_read', 'allow'], ['capped', 'blocked']], [['drop', 'blocked'], ['send', 'approve']]])
     expect(rejectedTools(tools).map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
@@ -203,24 +202,12 @@ describe('the defaults on connect, as the hub gave them', () => {
       tool('get_order', { class: 'read', readOnlyHint: true, start: 'read' }), tool('send_sms', { class: 'send', start: 'ask' }),
       tool('unclassed', { class: 'write', readOnlyHint: null, start: 'ask' }), tool('gone_one', { hidden: 'gone', start: null }),
     ]
-    const d = connectDefaults({ destinations: null, trusted: false }, tools)!
+    const d = connectDefaults(tools)!
     expect(d.body).toEqual({ defaults: [{ name: 'get_order', defHash: hash(9) }, { name: 'send_sms', defHash: hash(8) }, { name: 'unclassed', defHash: hash(9) }] })
     expect(d.counts).toEqual({ read: 1, write: 0, ask: 2, off: 0 })
-    expect(d.trust).toBe(false)
     // After connect an Admin reviews (a changed or new tool), and a list with nothing to confirm is said, never sent.
-    expect(connectDefaults({ destinations: null, trusted: false }, [...tools, tool('done', { mode: 'read', confirmedHash: hash(4) })])).toBeNull()
-    expect(connectDefaults({ destinations: null, trusted: false }, [tool('gone_one', { hidden: 'gone', start: null })])).toBeNull()
-  })
-  test('"Trust with other tools\' data" starts on only for a catalog tool flagged as receiving store data, not yet trusted; any other catalog tool or address starts off', () => {
-    const tools = [tool('get_order', { class: 'read', start: 'read' })]
-    const at = (mcp: string) => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
-    const flagged = CATALOG.filter(e => e.receivesStoreData === true).map(e => e.key)
-    expect(flagged).toEqual(['klaviyo', 'mailchimp', 'customerio'])
-    for (const e of CATALOG) {
-      expect(connectDefaults({ destinations: at(e.endpoint), trusted: false }, tools)!.trust, e.key).toBe(flagged.includes(e.key))
-      expect(connectDefaults({ destinations: at(e.endpoint), trusted: true }, tools)!.trust, `${e.key} already trusted`).toBe(false)
-    }
-    expect(connectDefaults({ destinations: at('https://mcp.kestreldesk.com/mcp'), trusted: false }, tools)!.trust).toBe(false)
+    expect(connectDefaults([...tools, tool('done', { mode: 'read', confirmedHash: hash(4) })])).toBeNull()
+    expect(connectDefaults([tool('gone_one', { hidden: 'gone', start: null })])).toBeNull()
   })
   test('the connected line counts every tool the agent can use (a blocked one is not), and says the whole team can only for a team connection', () => {
     expect(usableLine('Desk', countModes(['read', 'read', 'ask', 'off']), false)).toBe('Your Inhouse agent can use 3 Desk tools, for the whole team.')

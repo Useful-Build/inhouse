@@ -127,6 +127,12 @@ describe('"Always allow this tool"', () => {
     await settle('sent')
     expect(fake.confirmTools.mock.calls[0]![1].tools).toEqual([{ name: 'close_ticket', defHash: HASH, mode: 'read' }])
   })
+  test('a tool the server added after connect, labelled read-only by itself, is set to run as a write', async () => {
+    await approve(toolOf({ class: 'read', readOnlyHint: true, added: true }))
+    fake.confirmTools.mockResolvedValueOnce({ rev: 7 })
+    await settle('sent')
+    expect(fake.confirmTools.mock.calls[0]![1].tools).toEqual([{ name: 'close_ticket', defHash: HASH, mode: 'write' }])
+  })
   test('a tool the server updated since the card is still approved and set Always allow, at the definition the hub holds now', async () => {
     const NEW = 'd'.repeat(64)
     await approve(toolOf({ defHash: NEW }))
