@@ -58,6 +58,10 @@ describe('a reason on the fixed list', () => {
   test("a vendor deferred for later reads as not available yet, calm, with somewhere to go: never as asking the tool's team", () => {
     const n = noticeOf(new AgentError('invalid', 'x', { reason: 'not_approved' }), 'detect')
     expect(n).toMatchObject({ text: "This tool isn't available in Inhouse yet.", advice: "It's on our list for later. You can connect any other tool now.", reason: 'not_approved' })
+    // Nothing went wrong: a calm heading, never "We couldn't check that address", from an error or an answer alike.
+    expect(n).toMatchObject({ title: "This tool isn't available yet", calm: true })
+    expect(noticeOfReason('not_approved', 'detect')).toMatchObject({ title: "This tool isn't available yet", calm: true })
+    expect(noticeOf(new AgentError('invalid', 'x', { reason: 'not_mcp' }), 'detect')).not.toHaveProperty('calm')
     expect(`${n.text} ${n.advice}`).not.toMatch(/team|ask|approved/i)
   })
 })

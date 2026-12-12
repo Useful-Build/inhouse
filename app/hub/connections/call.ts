@@ -23,11 +23,12 @@ import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { markOutcome, withSpan } from '../../server/trace/span'
-import type { Envelope } from '../crypto/envelope'
+import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
 import type { RenewalTracker } from '../oauth/flow'
+import { renewalBackoffMs, renewalKey } from '../oauth/exceptions'
 import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
@@ -372,17 +373,48 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   /**
    * A sign-in's 401 (the token revoked, or expired before it said) with a refresh token held: the token renewed once,
    * whatever its expiry says, so the next call works. The request is sent once more with the new token only when no
-   * `tools/call` left (a list, a handshake): one that may have acted is never sent twice. Never a second renewal or a
+   * `tools/call` left (a list, a handshake): one that may have acted is never sent twice, and answers a temporary
+   * error, not "sign in again": the login works again, so trying the call once more does. Never a second renewal or a
    * third send; a script's call (`budget`) is left as it is. Calls refused together renew once (oauth/flow.ts: one
-   * renewal in flight, and a token renewed since is used as it is).
+   * renewal in flight, and a token renewed since is used as it is). A renewal that fails for now (the token server down
+   * or busy) answers that, not "sign in again": the login is kept.
+   *
+   * A server that refuses the renewed token too backs off: no renewal for this login until the wait is over, growing
+   * with each refusal in a row, and "sign in again" from the second. A refusal at a `tools/call` counts as one, since its
+   * renewed token can't be tried there; a call the server takes clears the count. A refusal of a token another call has
+   * renewed since is no new one: not counted, and answered with a retry.
    */
   const renewingOn401 = async <O extends { kind: string }>(run: (t: typeof target) => Promise<O | McpFail>): Promise<O | McpFail> => {
     const out = await run(target)
     const failed = (o: O | McpFail): o is McpFail => o.kind === 'error'
-    if (!failed(out) || out.reason !== 'unauthorized' || stopped || used === null || r0.binding.path !== 'signin' || r0.refresh === null || (req.kind !== 'write' && req.budget)) return out
+    if (r0.binding.path !== 'signin' || r0.refresh === null) return out
+    const key = renewalKey(r0)
+    if (!failed(out)) {
+      if (host.renewal.backoff.get(key)?.code === 'credentials_rejected') host.renewal.backoff.delete(key)
+      return out
+    }
+    if (out.reason !== 'unauthorized' || stopped || used === null || (req.kind !== 'write' && req.budget)) return out
+    const refusedBefore = host.renewal.backoff.get(key)?.failures ?? 0
+    const renewedSince = !sameEnvelope(host.read()?.token ?? null, used)
+    const refusedAgain = () => {
+      const failures = refusedBefore + 1
+      host.renewal.backoff.set(key, { failures, notBeforeMs: host.now() + renewalBackoffMs(failures), code: 'credentials_rejected' })
+    }
     const c = await credentialNow(used)
-    if (!c.ok || toolCallsLeft > 0 || recheck()) return out
-    return run({ ...target, credential: c.value.credential })
+    if (!c.ok) {
+      const { code, retryAfterMs } = c.error
+      const wait = retryAfterMs !== undefined ? { retryAfterMs } : {}
+      return code === 'rate_limited' ? { ...out, reason: 'rate_limited', ...wait } : code === 'upstream_unavailable' ? { ...out, reason: 'unavailable', ...wait } : out
+    }
+    if (recheck()) return out
+    if (toolCallsLeft > 0) {
+      if (renewedSince) return { ...out, reason: 'unavailable' }
+      refusedAgain()
+      return refusedBefore === 0 ? { ...out, reason: 'unavailable' } : out
+    }
+    const again = await run({ ...target, credential: c.value.credential })
+    if (failed(again) && again.reason === 'unauthorized') refusedAgain()
+    return again
   }
   /** An SDK answer, read through the fence: a stop that landed during the send wins over the answer. */
   const settle = (out: McpFail | { kind: 'ok' }): CallResult | null => {

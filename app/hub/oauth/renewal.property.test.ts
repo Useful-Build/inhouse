@@ -462,13 +462,121 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(after.token).not.toEqual(signed.token)
   })
 
+  // They answer a temporary error, not sign in again: the login works again.
   it('a read refused at its own tools/call (it may have left) is not sent again, but the token is renewed once for reads refused together; the next read runs', async () => {
     const { w, id, tool, seen, refreshes } = await revokedWorld('rev401read')
     const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
-    const refused = { ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' }
+    const refused = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' }
     expect(await Promise.all([read(), read()])).toMatchObject([refused, refused])
     expect([seen, refreshes()]).toEqual([['old', 'old'], 1])
     expect((await read()).ok).toBe(true)
     expect([seen.slice(2).every(s => s === 'new'), refreshes()]).toEqual([true, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'live' })
+  })
+
+  it('a server that refuses every token backs off: one renewal, then none until the wait is over, and the wait grows', async () => {
+    const { w, fx, id, refreshes } = await revokedWorld('rev401all')
+    const base = w.upstream
+    w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
+    const list = () => w.core(id).connectionCall(id, { kind: 'list' })
+    const step = (ms: number) => {
+      w.clock.ms += ms
+      fx.setClock(w.clock.ms)
+    }
+    const rejected = { ok: false, error: { code: 'credentials_rejected' }, sent: 'no' }
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(1)
+    expect(await list()).toMatchObject(rejected)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(1)
+    step(renewalBackoffMs(1) + 1)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(2)
+    step(renewalBackoffMs(1) + 1)
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(2)
+    step(renewalBackoffMs(2))
+    expect(await list()).toMatchObject(rejected)
+    expect(refreshes()).toBe(3)
+    expect(w.raw(id)).toMatchObject({ state: 'live' })
+  })
+
+  it('a server that refuses every token at the tools/call: the first read renews and answers a retry; the retry, refused again, says sign in again and renews nothing until the wait is over', async () => {
+    const { w, fx, id, tool, refreshes } = await revokedWorld('rev401call')
+    const base = w.upstream
+    w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
+    const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(refreshes()).toBe(1)
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' })
+    expect(refreshes()).toBe(1)
+    w.clock.ms += renewalBackoffMs(1) + 1
+    fx.setClock(w.clock.ms)
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' })
+    expect(refreshes()).toBe(2)
+    // The server takes the token again: the count clears, so a later refusal is a first one, answered with a retry.
+    w.upstream = fx.fetch
+    w.clock.ms += renewalBackoffMs(2) + 1
+    fx.setClock(w.clock.ms)
+    expect((await read()).ok).toBe(true)
+    w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(refreshes()).toBe(3)
+  })
+
+  it('a read whose 401 comes back after another read renewed the token is no new refusal: both answer a retry, one renewal', async () => {
+    const { w, id, tool, refreshes } = await revokedWorld('rev401late')
+    const base = w.upstream
+    let bearers = 0
+    let releaseSecond!: () => void
+    const held = new Promise<void>(r => (releaseSecond = r))
+    w.upstream = async req => {
+      if (req.headers.get('Authorization')?.startsWith('Bearer ') && ++bearers === 2) await held
+      return base(req)
+    }
+    const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
+    let firstDone!: () => void
+    const first = new Promise<void>(r => (firstDone = r))
+    const both = [read(), read()].map(p => p.finally(() => firstDone()))
+    await first
+    releaseSecond()
+    const retry = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' }
+    expect(await Promise.all(both)).toMatchObject([retry, retry])
+    expect(refreshes()).toBe(1)
+    expect((await read()).ok).toBe(true)
+  })
+
+  it('a renewal the server ends (invalid_grant) after the 401: the login ends (sign_in_again) and nothing is sent again', async () => {
+    const { w, id, seen } = await revokedWorld('rev401ended')
+    const base = w.upstream
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+      tokenCalls++
+      return Response.json({ error: 'invalid_grant' }, { status: 400 })
+    }
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    const sent = seen.length
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    expect([seen.length, seen.includes('new'), tokenCalls]).toEqual([sent, false, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
+  })
+
+  it('a renewal that fails for now (503) after the 401: the login stays live with its tokens, and backs off', async () => {
+    const { w, id, seen } = await revokedWorld('rev401down')
+    const signed = w.raw(id) as ConnectionRecord
+    const base = w.upstream
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+      tokenCalls++
+      return Response.json({ error: 'temporarily_unavailable' }, { status: 503 })
+    }
+    // The login is kept, so the answer is the token server's own, never "sign in again".
+    const down = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' }
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject(down)
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject(down)
+    expect([seen.includes('new'), tokenCalls]).toEqual([false, 1])
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: signed.token, refresh: signed.refresh })
   })
 })
