@@ -669,10 +669,9 @@ describe('the turn cache', () => {
     expect(lists).toEqual(['*', '*'])
   })
 
-  // A random walk of calls over a few turns, runs, people and switched-off sets, with the clock moving (backwards too)
-  // and the hub's listing changing. Against a model of what may be served: the hub is asked exactly when the same grant
-  // read that value less than 5 minutes ago (by this clock) is not on record, and the acting member every call carries
-  // is its own grant's.
+  // A random walk of calls over a few turns, runs, people and switched-off sets, the clock moving (backwards too) and the
+  // hub's listing changing, against a model of what may be served: the hub is asked exactly when the same grant read that
+  // value less than 5 minutes ago (by this clock) is not on record, and every call's acting member is its own grant's.
   const grantArb = fc.record({ turn: fc.constantFrom('t_a', 't_b'), run: fc.constantFrom('r_a', 'r_b'), member: fc.constantFrom('m_alice', 'm_bea'), off: fc.constantFrom<string[]>([], ['mcp:desk'], ['mcp:notes', 'mcp:desk'], ['mcp:desk', 'mcp:notes']) })
   const stepArb = fc.record({ grant: grantArb, method: fc.constantFrom('tools/call', 'initialize', 'tools/list'), tool: fc.constantFrom('orders_search', 'products_get'), listed: fc.boolean(), advance: fc.integer({ min: -60_000, max: 4 * 60_000 }) })
   it.prop([fc.array(stepArb, { minLength: 1, maxLength: 30 })], { numRuns: runs('default') })(
@@ -707,8 +706,9 @@ describe('the turn cache', () => {
           expect(acting.length - actingBefore).toBe(actingFresh ? 0 : 1)
           if (!actingFresh) read.set(key(g, 'acting'), clock.now)
           if (s.method === 'initialize') {
-            // A connect always reads the list now, and keeps it for its grant's next list.
+            // A connect reads the list now and keeps it for its grant's next list; like the cache, it drops every read 5 minutes old by this clock (a clock going back doesn't revive one).
             expect(lists.length - listsBefore).toBe(1)
+            for (const [ck, c] of connects) if (clock.now - c.at >= HUB_TURN_CACHE_MS) connects.delete(ck)
             connects.set(k, { at: clock.now, names: listedNow() })
           } else {
             // A list takes its own grant's connect read once (when young enough), else reads now.
