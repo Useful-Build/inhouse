@@ -14,16 +14,13 @@ import { mockClient } from './support/clients/mock.js'
 async function growToContent(page: Page) {
   const { width } = page.viewportSize()!
   // A chat's Message Scroller holds room under its newest question while the view is pinned to it, and sizes that room
-  // to the viewport: grown, the room grew too, so a chat came out at one of two heights by when the resize landed. A
-  // wheel event is the reader taking the view (the scroller lets go of the pin), and the room it held is given back, so
-  // the shot is the thread's own height.
+  // to the viewport: grown, the room grew too, so a chat came out at one of two heights by when the resize landed (and
+  // the scroller sets it again on each resize). The shot is the thread's own height: the room takes no space. A
+  // constructed style sheet, which the page's CSP allows (an inline style tag it would refuse).
   await page.evaluate(() => {
-    for (const spacer of document.querySelectorAll<HTMLElement>('[data-message-scroller-spacer]')) {
-      spacer.parentElement?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 0 }))
-      spacer.hidden = true
-      spacer.style.height = '0px'
-      spacer.style.marginTop = ''
-    }
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('[data-message-scroller-spacer] { display: none !important }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   })
   let last = Infinity
   for (let i = 0; i < 4; i++) {
