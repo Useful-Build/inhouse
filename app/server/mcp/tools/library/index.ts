@@ -28,6 +28,9 @@ import type { LibraryRow } from '../../../files/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 
+/** What to do when a search finds nothing: try once more, then say so, never guess the file. */
+export const NO_LIBRARY_MATCH_TEXT = "Try fewer or other words; if it still isn't there, tell the person (in a routine, say it's missing) and don't guess what it holds."
+
 /** The most files one search returns. */
 export const LIBRARY_SEARCH_MAX = 25
 /** The most words of a query that count (the rest are left out). */
@@ -82,7 +85,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       // A word search reads only the newest files; when it stopped there, the answer says so (an older file may match).
       const scanNote = capped ? ` Searched the newest ${FIND_SCAN_MAX.toLocaleString('en-US')} files.` : ''
       if (rows.length === 0) {
-        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}.${scanNote} Try fewer or other words; if it still isn't there, tell the person (in a routine, say it's missing) and don't guess what it holds.`, { files: [] })
+        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}.${scanNote} ${NO_LIBRARY_MATCH_TEXT}`, { files: [] })
       }
       const files = rows.map(r => {
         const { type: badge, kind: k } = kindOf(r.content_type)

@@ -38,8 +38,8 @@ const REASON: Record<string, string> = {
   app_origin_missing: "app_origin_missing (the app link isn't set up: send it without `link`, and tell an admin)",
 }
 
-export const NOT_A_ROUTINE_TEXT = '`to.creator` is only for a routine\'s run. Nothing was sent: name the members or channels instead.'
-export const NO_CREATOR_TEXT = 'The routine\'s creator is no longer an active person on the team. Nothing was sent to them: say so in your summary.'
+export const NOT_A_ROUTINE_TEXT = '`to.creator` is only for a routine\'s run. Nothing was sent.'
+export const NO_CREATOR_TEXT = 'This run\'s routine has no active person as its creator, so nothing was sent, to anyone in this call. Say so in your summary.'
 
 /** A listed channel that went to the bell instead (a repeat of a row written while the Slack legs were closed). */
 const channelToBell = (r: RecipientOutcome) => r.detail === 'channel_to_bell' || r.detail === 'to_bell'

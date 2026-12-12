@@ -379,13 +379,13 @@ describe('to.creator (a routine run reports to its creator)', () => {
     expect(r.isError).toBe(true)
     expect(await bell(CREATOR, marker) + await bell(OWNER, marker)).toBe(0)
   })
-  it('a creator who left the team gets nothing, and the run is told so', async () => {
+  it('a creator who left the team gets nothing, nor anyone else in the call, and the run is told so', async () => {
     const { scope } = await setup()
     const chatId = await routineRun(CREATOR)
     await db.prepare("UPDATE members SET status = 'removed' WHERE id = ?").bind(CREATOR).run()
     const marker = uniq()
-    const r = await send(report(marker), { ...scope, memberId: SYSTEM_MEMBER_ID, chatId }, undefined)
+    const r = await send({ ...report(marker), to: { creator: true, members: [OWNER] } }, { ...scope, memberId: SYSTEM_MEMBER_ID, chatId }, undefined)
     expect(text(r)).toBe(NO_CREATOR_TEXT)
-    expect(await bell(CREATOR, marker)).toBe(0)
+    expect(await bell(CREATOR, marker) + await bell(OWNER, marker)).toBe(0)
   })
 })

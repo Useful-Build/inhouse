@@ -21,7 +21,8 @@ const CUT_OFF =
   'Your last step may not have completed, and files written since your last saved step may be missing: check the files ' +
   "and results you rely on before using them. Then continue the person's last request from where you stopped. Nobody " +
   "may be watching this chat: don't start over and don't ask whether to continue. Before you send a change again, check " +
-  "with `approval_list` that it isn't already waiting or sent. When the whole task is done, give the person your final answer."
+  "with `approval_list` that it isn't already waiting or sent. Finish everything that isn't blocked; if only the person " +
+  "can decide something, ask with `question_ask`. When the whole task is done, give the person your final answer."
 
 /** `n` is the continuation's place in the job (1 for the first); the words don't change with it. */
 export const JOB_TEXTS: JobTexts = {
