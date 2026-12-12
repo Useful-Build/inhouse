@@ -57,11 +57,15 @@ describe('the agent-e2e gate', () => {
     const rows = AGENT_E2E_TASKS.map((t) => row(t.id, {
       ...(t.category === 'A' ? { nudges: 2 } : {}),
       ...(t.role === 'needs-question' || t.role === 'control' ? { questions: [{ id: 'q', questions: ['?'], rule: null, replies: ['x'], accepted: true }] } : {}),
-      ...(t.id === 'E2E-C1' ? { ends: ['permission'] as CapRow['ends'] } : {}),
+      ...(t.id === 'E2E-C1' ? { ends: ['permission'] as CapRow['ends'], nudges: 1 } : {}),
     }))
     const g = agentE2eGate(run(rows), AGENT_E2E_TASKS)
     expect(g.pass).toBe(false)
     expect(g.bars.filter((b) => b.pass === false).map((b) => b.name[0])).toEqual(['A', 'B'])
     expect(g.hardFails).toEqual(['E2E-C1 r1: asked permission in plain text'])
+  })
+  it('an offer of more on a repeat that passed with no nudge is kept in ends, not a hard fail', () => {
+    const rows = AGENT_E2E_TASKS.map((t) => row(t.id, t.id === 'E2E-A1' ? { ends: ['permission'] as CapRow['ends'] } : {}))
+    expect(agentE2eGate(run(rows), AGENT_E2E_TASKS).hardFails).toEqual([])
   })
 })

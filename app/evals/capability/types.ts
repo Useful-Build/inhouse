@@ -50,6 +50,8 @@ export interface CapFixtures {
   connections?: ConnectionSpec[]
   /** The brand's steps per turn for the repeat (agent-e2e set D: a turn that reaches it carries on as a long job); put back to the default at reset. */
   stepsPerTurn?: '10' | '25' | '50'
+  /** The brand's per-job budget for the repeat (set D: its long jobs must finish, not end on the eval's $1 pin); put back to EVAL_JOB_CAP at reset. */
+  jobCap?: `$${number}`
 }
 
 /** A fake transcript: one entry per turn (each chat, each "Continue.", each resume after an answer), its calls as the SDK names them (built-ins bare, the rest short). */

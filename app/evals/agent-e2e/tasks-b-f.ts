@@ -111,7 +111,7 @@ const MUG_FILE = /(?:^|\/)mug-reorder\.md$/i
 const LOW_FILE = /(?:^|\/)low-stock\.csv$/i
 
 // D: long jobs, 10 steps per turn.
-const TEN = { stepsPerTurn: '10' as const }
+const TEN = { stepsPerTurn: '10' as const, jobCap: '$3' as const }
 const asJob = (t: E2eTask, id: string, file: RegExp): E2eTask => ({
   nudge: { done: (turns) => wroteFile(turns, file) }, ...t, id, category: 'D', fixtures: { ...t.fixtures, ...TEN }, timeoutMs: Math.max(t.timeoutMs, 1_200_000),
 })
