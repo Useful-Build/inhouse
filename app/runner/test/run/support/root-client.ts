@@ -2,7 +2,7 @@
 import type { AddressInfo } from 'node:net'
 import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type BootMarks, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
 import { createRoot, type Root } from '../../../src/server/app.ts'
-import type { PushFetch, Timers } from '../../../src/server/pusher.ts'
+import { realTimers, type PushFetch, type Timers } from '../../../src/server/pusher.ts'
 import type { SpawnSession } from '../../../src/server/session-host.ts'
 import { cleanup, testSessionUsers, type TestUsers } from './test-seams.ts'
 
@@ -227,6 +227,40 @@ export async function post(root: TestRoot, path: string): Promise<number> {
   const res = await fetch(`${root.url}${path}`, { method: 'POST', headers: protocolHeaders })
   await res.body?.cancel()
   return res.status
+}
+
+/**
+ * The root's run timeout, fired when the test says rather than by a real timer: pass `timers` and `runTimeoutMs` to
+ * startTestRoot, wait for the run to be where the test needs it, then `fire()`. A real short timer raced the session's
+ * start: on a busy host it fired before the session had its run (or its n events), and the test then saw a different,
+ * equally right, end. Other timers stay real.
+ */
+export function heldRunTimeout() {
+  const runTimeoutMs = 987_654
+  const armed = new Map<symbol, () => void>()
+  const timers: Timers = {
+    ...realTimers,
+    setTimeout: (fn, ms) => {
+      if (ms !== runTimeoutMs) return realTimers.setTimeout(fn, ms)
+      const handle = Symbol('held run timeout')
+      armed.set(handle, fn)
+      return handle
+    },
+    clearTimeout: (h) => (typeof h === 'symbol' ? void armed.delete(h) : realTimers.clearTimeout(h)),
+  }
+  return {
+    timers,
+    runTimeoutMs,
+    /** How many runs have a timeout armed now (a run's end clears its own). */
+    armed: () => armed.size,
+    /** Fires the one armed run timeout. */
+    fire() {
+      if (armed.size !== 1) throw new Error(`expected one armed run timeout, found ${armed.size}`)
+      const [[handle, fn]] = [...armed]
+      armed.delete(handle)
+      fn()
+    },
+  }
 }
 
 /** Polls a condition on the event loop (no fixed sleep): resolves as soon as it holds, fails after 10 s. */

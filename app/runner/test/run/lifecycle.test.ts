@@ -18,8 +18,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { RunStatus, type RunEvent } from '../../../shared/protocol/index.ts'
 import { pickToken } from '../../src/server/app.ts'
-import { realTimers, type Timers } from '../../src/server/pusher.ts'
-import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 
 function expectOneEnd(events: RunEvent[]) {
@@ -213,14 +212,25 @@ describe('a start that throws before its lifecycle', () => {
 })
 
 describe('timeouts', () => {
-  // The fixture is held mid-run (after n events) until a stop, and answers the stop with its own finished: the timer
-  // always lands mid-run, and the session's finish always races the timeout the root has just decided.
+  // The fixture is held mid-run (after n events) until a stop, and answers the stop with its own finished. The timeout
+  // fires once the fixture says it is held and the root has its n events, so it always lands mid-run, and the session's
+  // finish always races the timeout the root has just decided. A real 800 ms timer could fire on a slow host before the
+  // session had sent any (or, for n = 0, before it had its run, so it was killed after the grace instead of exiting).
   it.prop([fc.integer({ min: 0, max: 6 })], { numRuns: 5 })(
     'a timeout landing mid-run, raced by the session finishing: one end, the timeout, and the session exits by itself',
     async (n) => {
       const spawned: ChildProcess[] = []
-      await withRoot(await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { runTimeoutMs: 800, stopGraceMs: 5000 }), async (root) => {
-        const events = await postRun(root, runStart({ prompt: `finish-on-stop:${n}` }))
+      let held = false
+      const onSpawn = (c: ChildProcess) => {
+        spawned.push(c)
+        c.stderr?.on('data', (d: Buffer) => void (held ||= d.toString().includes('fake-session: held')))
+      }
+      const timeout = heldRunTimeout()
+      await withRoot(await startTestRoot(spawnFixture('fake-session.ts', { onSpawn }), { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 5000 }), async (root) => {
+        const run = openRun(root, runStart({ prompt: `finish-on-stop:${n}` }))
+        await waitFor(() => held && timeout.armed() === 1 && run.events.filter((e) => e.type === 'sdk').length === n, `the session held after ${n} events`)
+        timeout.fire()
+        const events = await run.done
         expectOneEnd(events)
         expect(events.filter((e) => e.type === 'sdk')).toHaveLength(n)
         expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'timeout' })
@@ -439,18 +449,12 @@ describe('released (protocol v2): the last event of every run, with the checkpoi
     // The run's timeout fires when the test says, once the session is in its query (its sdk event reached the egress).
     // With a real 300 ms timer it raced the session's start: on a busy host it could fire before the session had its
     // run, and the run then rightly ended with no query and no checkpoint (seen on CI, run 44794810540).
-    const RUN_TIMEOUT = 987_654
-    let fireTimeout: (() => void) | undefined
-    const timers: Timers = {
-      ...realTimers,
-      setTimeout: (fn, ms) => (ms === RUN_TIMEOUT ? ((fireTimeout = fn), 'held-run-timeout') : realTimers.setTimeout(fn, ms)),
-      clearTimeout: (h) => (h === 'held-run-timeout' ? undefined : realTimers.clearTimeout(h)),
-    }
-    await withRoot(await startTestRoot(spawnFixture('fake-session.ts'), { stopGraceMs: 2000, runTimeoutMs: RUN_TIMEOUT, timers }), async (root) => {
+    const timeout = heldRunTimeout()
+    await withRoot(await startTestRoot(spawnFixture('fake-session.ts'), { stopGraceMs: 2000, runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers }), async (root) => {
       const start = runStart({ prompt: 'cp:wait' })
       const run = openRun(root, start)
-      await waitFor(() => fireTimeout !== undefined && run.events.some((e) => e.type === 'sdk'), 'the session in its query')
-      fireTimeout!()
+      await waitFor(() => timeout.armed() === 1 && run.events.some((e) => e.type === 'sdk'), 'the session in its query')
+      timeout.fire()
       const events = await run.done
       expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'timeout' })
       // The checkpoint came after the terminal event: not on the stream (one end), but in released.
