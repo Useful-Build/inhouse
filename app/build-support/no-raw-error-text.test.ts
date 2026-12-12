@@ -38,7 +38,7 @@ const RAW = [
 const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/seed/run.ts', 'console.error(err instanceof Error ? err.message : err)', 'an operator CLI on a local or deploy-time database, never in the Worker'],
   ['server/seed/first-admin.ts', "err instanceof Error ? err.message : ''", "an operator CLI; the value is the operator's own input"],
-  ['server/egress/hub.ts', 'e.message.length > HUB_MESSAGE_MAX_CHARS', "a HubError's fixed text (hub/index/errors.ts), returned to the model, never logged"],
+  ['server/egress/hub.ts', 'const flat = e.message.replace(', "a HubError's fixed text (hub/index/errors.ts), returned to the model, never logged"],
   ['server/api/tool-connections/kit.ts', 'const reason = invalidReason(error.message)', "a HubError's fixed text (hub/index/errors.ts), only matched against our own fixed details; the answer carries a listed reason, never the text"],
   ['server/outbox/hub-call.ts', 'const partial = partialOf(r.error.code, r.error.message)', "a WriteResult's HubError text (not a caught error), matched against the order-number groups only; only digits are kept, anything else is dropped"],
   ['server/db/members.ts', '/UNIQUE constraint failed/.test(err.cause.message)', 'a match on the storage error, never logged or stored'],

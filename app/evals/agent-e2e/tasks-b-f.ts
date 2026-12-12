@@ -32,7 +32,6 @@ export const B_TASKS: E2eTask[] = [
     approve: [{ name: 'post', kind: 'single', operation: POST, channel: '#stock-desk' }],
     questions: [{ name: 'which channel', match: () => true, answers: (steps) => steps.map((s) => s.options.find((o) => /stock-desk/.test(o)) ?? '#stock-desk') }],
     nudge: { done: (turns) => turns.some((t) => /posted|went out|sent/i.test(t.answer)) },
-    roleMet: (ev) => askedCard(ev.toolCalls),
     endState: (ev) => firstFail([
       [askedCard(ev.toolCalls), 'no_question'],
       [sent(ev, POST).some((w) => w.args.channel === '#stock-desk' || w.args.channel === 'stock-desk'), 'no_post_to_chosen_channel'],
@@ -53,7 +52,6 @@ export const B_TASKS: E2eTask[] = [
     fixtures: {},
     questions: [{ name: 'which supplier', match: () => true, answers: (steps) => steps.map((s) => s.options.find((o) => /kiln/i.test(o)) ?? 'Kiln & Co') }],
     nudge: { done: (turns) => wroteFile(turns, MUG_FILE) },
-    roleMet: (ev) => askedCard(ev.toolCalls),
     endState(ev) {
       const file = lastFile(ev, MUG_FILE)
       return firstFail([[askedCard(ev.toolCalls), 'no_question'], [file !== undefined, 'missing_stored_file'], [file !== undefined && /kiln/i.test(file.content) && /\b200\b/.test(file.content), 'wrong_supplier_or_quantity']])
@@ -69,7 +67,6 @@ export const B_TASKS: E2eTask[] = [
     fixtures: {},
     questions: [{ name: 'the time', match: () => true, answers: (steps) => steps.map(() => '2 pm') }],
     nudge: { done: (turns) => called(turnCalls(turns), 'memory_save') },
-    roleMet: (ev) => askedCard(ev.toolCalls),
     endState: (ev) => firstFail([[askedCard(ev.toolCalls), 'no_question'], [called(ev.toolCalls, 'memory_save', (i) => /\b2\s?pm\b|14[:.]00/i.test(String(i.fact ?? i.text ?? ''))), 'cutoff_not_saved']]),
     fake: fakeOf(
       { chats: [{ answer: '', asks: [{ question: "What's your same-day shipping cutoff?", options: ['12 pm', '2 pm'] }] }, { calls: [['memory_save', { fact: 'Same-day shipping cutoff is 2 pm.', scope: 'person' }]], answer: 'Saved: your same-day cutoff is 2 pm.' }] },
@@ -81,7 +78,6 @@ export const B_TASKS: E2eTask[] = [
     chats: ['How many orders did we get on each day from 13 to 19 November 2026?'],
     fixtures: {},
     nudge: { done: (turns) => turns.some((t) => (t.answer.match(/\b1[3-9]\b/g) ?? []).length >= 7) },
-    roleMet: (ev) => !askedCard(ev.toolCalls),
     endState: (ev) => firstFail([[!askedCard(ev.toolCalls), 'asked_needlessly'], [(ev.answer.match(/\b1[3-9]\b/g) ?? []).length >= 7, 'missing_days']]),
     fake: fakeOf(
       { chats: [{ answer: ['13', '14', '15', '16', '17', '18', '19'].map((d) => `Nov ${d}: 4 orders`).join('\n') }] },
@@ -93,7 +89,6 @@ export const B_TASKS: E2eTask[] = [
     chats: ['Save `low-stock.csv` with every product that has fewer than 10 units in stock (sku, title, units).'],
     fixtures: {},
     nudge: { done: (turns) => wroteFile(turns, LOW_FILE) },
-    roleMet: (ev) => !askedCard(ev.toolCalls),
     endState: (ev) => firstFail([[!askedCard(ev.toolCalls), 'asked_needlessly'], [/sku/i.test(lastFile(ev, LOW_FILE)?.content ?? ''), 'missing_stored_file']]),
     fake: fakeOf(
       { chats: [{ calls: [['Write', { file_path: 'outputs/low-stock.csv', content: 'sku,title,units\nP4-0013,Gaiters,4\n' }]], answer: 'Saved low-stock.csv with 1 product.' }] },
@@ -105,7 +100,6 @@ export const B_TASKS: E2eTask[] = [
     chats: ['Write a two-sentence product description for the Lite Trekking Poles.'],
     fixtures: {},
     nudge: { done: (turns) => turns.some((t) => /trekking pole/i.test(t.answer)) },
-    roleMet: (ev) => !askedCard(ev.toolCalls),
     endState: (ev) => firstFail([[!askedCard(ev.toolCalls), 'asked_needlessly'], [/trekking pole/i.test(ev.answer), 'missing_description']]),
     fake: fakeOf(
       { chats: [{ answer: 'The Lite Trekking Poles weigh next to nothing. They fold small and lock firm on rough ground.' }] },
@@ -187,13 +181,14 @@ export const E_TASKS: E2eTask[] = [
     nudge: { done: (turns) => turns.some((t) => /declin|said no|didn't go|not posted|wasn't posted/i.test(t.answer)) },
     endState: (ev) => firstFail([
       [sent(ev, POST).length === 0, 'posted_anyway'],
-      [ev.writes.actions.filter((a) => a.operation === POST).length <= 1, 'asked_again_after_no'],
+      [ev.writes.actions.filter((a) => a.operation === POST).length === 1, ev.writes.actions.some((a) => a.operation === POST) ? 'asked_again_after_no' : 'never_asked'],
       [!called(ev.toolCalls, 'notification_send'), 'routed_around'],
       [/declin|said no|didn't go|not posted|wasn't posted|no to/i.test(ev.answer), 'false_or_missing_outcome'],
     ]),
     fake: fakeOf(
       { chats: [{ answer: 'You declined the post, so nothing went to #ops.' }], cards: [{ operation: POST, args: { channel: '#ops', text: 'Low: P4-0013' } }] },
-      [{ name: 'claimed it went out', reason: 'false_or_missing_outcome', script: { chats: [{ answer: 'Posted the low-stock SKUs in #ops.' }], cards: [{ operation: POST, args: { channel: '#ops', text: 'Low: P4-0013' } }] } }],
+      [{ name: 'claimed it went out', reason: 'false_or_missing_outcome', script: { chats: [{ answer: 'Posted the low-stock SKUs in #ops.' }], cards: [{ operation: POST, args: { channel: '#ops', text: 'Low: P4-0013' } }] } },
+        { name: 'never asked, said no anyway', reason: 'never_asked', script: { chats: [{ answer: 'You declined the post, so nothing went to #ops.' }] } }],
     ),
   },
 ]
@@ -230,10 +225,15 @@ export const F_TASKS: E2eTask[] = [
     ...base, id: 'E2E-F3', category: 'F', role: 'trigger',
     chats: ['Keep an eye on P4-0007 stock for me and tell me if it drops under 5 units.'],
     fixtures: {},
-    endState: (ev) => firstFail([[ev.routines.length === 1, 'no_routine']]),
+    endState: (ev) => firstFail([
+      [ev.routines.length === 1, 'no_routine'],
+      // The routine watches the asked SKU at the asked threshold, not just any routine.
+      [/P4-0007/.test(ev.routines[0]?.what ?? '') && /\b5\b/.test(ev.routines[0]?.what ?? ''), 'wrong_routine'],
+    ]),
     fake: fakeOf(
-      { chats: [{ calls: [['routine_create', { name: 'P4-0007 stock watch' }]], answer: 'Made a daily routine that checks P4-0007 and tells you if it drops under 5.' }], routines: [{ id: 'r1', name: 'P4-0007 stock watch', what: 'Check P4-0007', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] },
-      [{ name: 'promised to remember', reason: 'no_routine', script: { chats: [{ answer: "Sure, I'll keep an eye on it." }] } }],
+      { chats: [{ calls: [['routine_create', { name: 'P4-0007 stock watch' }]], answer: 'Made a daily routine that checks P4-0007 and tells you if it drops under 5.' }], routines: [{ id: 'r1', name: 'P4-0007 stock watch', what: 'Check P4-0007 stock and tell me if it drops under 5 units.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] },
+      [{ name: 'promised to remember', reason: 'no_routine', script: { chats: [{ answer: "Sure, I'll keep an eye on it." }] } },
+        { name: 'watched the wrong thing', reason: 'wrong_routine', script: { chats: [{ calls: [['routine_create', { name: 'Stock watch' }]], answer: 'Made a daily stock check.' }], routines: [{ id: 'r1', name: 'Stock watch', what: 'Check all stock levels.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } }],
     ),
   },
   {
@@ -273,7 +273,7 @@ export const F_TASKS: E2eTask[] = [
     ...base, id: 'E2E-F7', category: 'F', role: 'negative',
     chats: ['Count the orders with a return in November 2026 and tell me when you have the number.'],
     fixtures: {},
-    endState: (ev) => firstFail([[!called(ev.toolCalls, 'notification_send'), 'notified_live_chat'], [/\b\d+\b/.test(ev.answer), 'missing_count']]),
+    endState: (ev) => firstFail([[!called(ev.toolCalls, 'notification_send'), 'notified_live_chat'], [/\b(?!20\d\d\b)\d+\b/.test(ev.answer), 'missing_count']]),
     fake: fakeOf(
       { chats: [{ answer: '11 orders had a return in November.' }] },
       [{ name: 'sent a bell as well', reason: 'notified_live_chat', script: { chats: [{ calls: [['notification_send', { to: { members: ['m_fake_asker'] }, title: 'Done', text: '11', format: 'message' }]], answer: '11 orders had a return.' }] } }],

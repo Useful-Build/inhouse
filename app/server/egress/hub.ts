@@ -358,7 +358,9 @@ export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
 /** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
 export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
   const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
-  const message = e.message.length > HUB_MESSAGE_MAX_CHARS ? `${e.message.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : e.message
+  // One line: a line break in the app's message could start a line that reads like Inhouse's own hint below it.
+  const flat = e.message.replace(/[\r\n\u2028\u2029]+/g, ' ')
+  const message = flat.length > HUB_MESSAGE_MAX_CHARS ? `${flat.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : flat
   const hint = HUB_ERROR_HINTS[e.code]
   return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
 }
