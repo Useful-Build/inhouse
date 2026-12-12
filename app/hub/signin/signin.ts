@@ -3,6 +3,7 @@
 // This module also holds the runtime glue the entrypoints share (the registry load and the upstream), since it's the
 // one place that may hold the guarded test branch: node tests never import this file (it imports cloudflare:workers).
 // Docs read 2026-11-20: SQLite storage API (ctx.storage.kv, transactionSync), Alarms, Durable Objects rules, lifecycle.
+import { homeObject } from '../../shared/home-region'
 import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
@@ -66,7 +67,7 @@ const TEST_THROW_HEADER = 'X-Inhouse-Test-Throw'
  */
 export async function upstreamFor(env: HubEnv): Promise<Upstream> {
   if (__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1') {
-    const stub = env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))
+    const stub = homeObject(env.SIGNIN, TEST_FAKES_DO_NAME)
     return async req => {
       const res = await stub.fetch(req)
       if (res.status === TEST_THROW_STATUS && res.headers.get(TEST_THROW_HEADER) === '1') {
@@ -97,7 +98,7 @@ export function flushTestLogs(env: HubEnv): Promise<void> {
       const lines = drainPendingTestLogs()
       if (lines.length === 0) return
       try {
-        await env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)).testAppendLogs(lines)
+        await homeObject(env.SIGNIN, TEST_FAKES_DO_NAME).testAppendLogs(lines)
       } catch (e) {
         console.error(`hub test logs: flushing ${lines.length} line${lines.length === 1 ? '' : 's'} failed and they are lost (${safeError(e)})`)
       }
@@ -111,7 +112,7 @@ export async function envRecord(env: HubEnv): Promise<Readonly<Record<string, un
   // The hub's TEST bundle only: the test-fakes hook's var overrides (hub/testing/fakes.ts, op `var`), held in the
   // singleton test-fakes DO's SQLite KV and cleared by its reset. The deployable bundle drops the branch (the define is "false").
   if (__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1') {
-    const vars = await env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)).testGetVars()
+    const vars = await homeObject(env.SIGNIN, TEST_FAKES_DO_NAME).testGetVars()
     if (Object.keys(vars).length > 0) return { ...(env as unknown as Record<string, unknown>), ...vars }
   }
   return env as unknown as Readonly<Record<string, unknown>>
@@ -133,10 +134,10 @@ const READ_PROVIDER = readProviderOf(connectors as readonly HubConnector[])
 /** Env only: a connector is configured when its own read provider reads its settings (H0's three, for Shopify; none: unconfigured). */
 export const isConfiguredFrom = (env: HubEnv, connector: HubConnector): boolean => (connector.provider?.readConfig(env) ?? null) !== null
 
-export const signInFor = (env: Env, accountId: string) => env.SIGNIN.get(env.SIGNIN.idFromName(accountId))
+export const signInFor = (env: Env, accountId: string) => homeObject(env.SIGNIN, accountId)
 
 /** The `__connections__` index object. */
-export const connectionsIndexFor = (env: Env) => env.SIGNIN.get(env.SIGNIN.idFromName(INDEX_OBJECT))
+export const connectionsIndexFor = (env: Env) => homeObject(env.SIGNIN, INDEX_OBJECT)
 
 /**
  * The DNS half of a connection's address check (connections/destinations.ts): the pinned DNS over HTTPS resolver. In the
@@ -173,7 +174,7 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
         if (!version) return err('invalid_args', 'apiVersion')
         const query = { accountId: c.accountId, document, variables, apiVersion: version }
         if (testShop === null) return (await settledAnswer(signInFor(env, c.accountId).query(query))) as HubResult<{ data: unknown }>
-        return (await settledAnswer(env.SIGNIN.get(env.SIGNIN.idFromName(signInName(c.accountId, testShop))).query({ ...query, testShop }))) as HubResult<{ data: unknown }>
+        return (await settledAnswer(homeObject(env.SIGNIN, signInName(c.accountId, testShop)).query({ ...query, testShop }))) as HubResult<{ data: unknown }>
       },
     }),
     nowMs: () => Date.now(),
@@ -181,7 +182,7 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
     // pause or state never decides a test-shop read.
     isReady: async accountId => {
       const shopify = testShop !== null && registry.modules.some(c => c.accountId === accountId)
-      const stub = shopify ? env.SIGNIN.get(env.SIGNIN.idFromName(signInName(accountId, testShop))) : signInFor(env, accountId)
+      const stub = shopify ? homeObject(env.SIGNIN, signInName(accountId, testShop)) : signInFor(env, accountId)
       const r = await settledAnswer(stub.ready(accountId))
       return r.ok ? r.value : { ready: false, code: 'not_configured' }
     },

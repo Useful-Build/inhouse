@@ -11,7 +11,7 @@ import { SendTurnInputSchema, TurnIdSchema } from '../../shared/contract/runs.ts
 import type { ActiveRuns } from '../../shared/contract/runs.ts'
 import { MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from '../../shared/contract/settings-table.ts'
 import { apiError, apiJson } from '../http.ts'
-import { readCapped, storesOf } from '../db/handler-kit.ts'
+import { readCapped, storesOf, writer } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { mayReadRoutineTrace } from '../routines/store.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
@@ -143,11 +143,15 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     const body = SendTurnInputSchema.safeParse(await readJson(c.request, SEND_BODY_MAX_BYTES))
     if (!body.success) return apiError('invalid')
     const stores = storesOf(c)
+    // A new chat's first turn carries the chat's title and doesn't wait for the chat's own save (route 23): it saves the
+    // chat with that route's insert, which leaves a chat that is there as it is. So a save and a turn racing for one id make
+    // one row, and another person's id stays theirs and answers 404 below. The title is the chat's, never the turn's.
+    const { title, ...input } = body.data
     // The chat's owner and the brand's settings are read together (`START_PARALLEL`): the settings are the brand's, not
     // the chat's, so reading them early tells no one anything. They are judged in this order either way: a chat that
     // isn't the caller's is 404 whatever the settings read says.
-    const owner = stores.chats.ownerOf(chatId.data)
-    const early = SPEED_SWITCHES.START_PARALLEL ? resolveTurnSettings(stores.settings, body.data.model, catalog) : null
+    const owner = title === undefined ? stores.chats.ownerOf(chatId.data) : stores.chats.create({ id: chatId.data, title }, writer(c))
+    const early = SPEED_SWITCHES.START_PARALLEL ? resolveTurnSettings(stores.settings, input.model, catalog) : null
     // A settings read that fails is still thrown below, once the chat is the caller's; this only keeps it from
     // counting as unhandled while the owner is judged first (or when the chat answers 404 and it is never awaited).
     early?.catch(() => {})
@@ -155,9 +159,9 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     const chat = await owner
     if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
     c.access.requireObject({ ownerId: chat.ownerId })
-    const resolved = await (early ?? resolveTurnSettings(stores.settings, body.data.model, catalog))
+    const resolved = await (early ?? resolveTurnSettings(stores.settings, input.model, catalog))
     if ('refused' in resolved) return refused(resolved)
-    const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input: body.data, by, ...resolved, requestId: c.requestId })
+    const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input, by, ...resolved, requestId: c.requestId })
     return 'refused' in answer ? refused(answer) : apiJson(answer)
   }
 }

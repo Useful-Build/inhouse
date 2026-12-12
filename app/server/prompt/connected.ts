@@ -45,7 +45,7 @@ import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { connectionState, syncConnections } from '../db/tool-connections.ts'
-import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
+import { readHubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
@@ -238,12 +238,46 @@ export const UNFILLED_RETRY_MS = 5 * 60_000
 export type UnfilledMemo = Map<string, { until: number; sync: Promise<void> }>
 
 /**
+ * The prompt's two reads of the hub: the brand's accounts, and whether the hub lists a connected write tool the acting
+ * member may ask for now. BrandAgent keeps their answers (do/brand-agent/prompt-copy.ts) and hands its copy to
+ * `turnPromptDeps` in their place, so a turn's prompt asks the hub nothing.
+ */
+export type PromptHubReads = {
+  /** `HUB_CONNECT`'s account list, or null when the binding is missing (read as "couldn't check"). */
+  gateway: Pick<ConnectGateway, 'listAccounts'> | null
+  /**
+   * Whether the hub lists at least one write tool an Admin confirmed `write`, on a live, unpaused connection, for the
+   * acting member (do/brand-agent/write-tools.ts): the same read the `actions` server lists them from, so the prompt
+   * never names a write it won't list. Null: the answer couldn't be read (the prompt then names no write).
+   */
+  writes: (acting: string | null) => Promise<boolean | null>
+}
+
+/** The hub's own answers, read now (no binding: no accounts, and no connection is named, below). */
+export function promptHubReads(env: { DB: D1Database; HUB_CONNECT?: unknown; INHOUSE_TEST_BUILD?: string }): PromptHubReads {
+  const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
+  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
+  return {
+    // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
+    // #337): the line then names the account the turn will read. Every other build gets the off module (the gateway as is).
+    gateway: gateway === null ? null : withTestShopConnect(gateway, env.DB, env),
+    writes: async acting => {
+      if (connect === null) return null
+      const tools = await readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })
+      return tools === null ? null : tools.length > 0
+    },
+  }
+}
+
+/**
  * The production deps from the product Worker's env. `run`: the turn's owner and chat, which name the acting member
  * (routines/acting.ts) whose personal connections the prompt may name; null names none. `unfilled`: held by the
- * BrandAgent for its life; a fresh one (a test's) syncs for every unfilled row.
+ * caller for its life; a fresh one (a test's) syncs for every unfilled row. `kept`: BrandAgent's copy of the hub's
+ * answers, read in place of the hub; with it nothing here waits on the hub, so an unfilled row waits for the sync
+ * beside the turn's start rather than one before the prompt.
  */
-export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null, unfilled: UnfilledMemo = new Map()): TurnPromptDeps {
-  const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null, unfilled: UnfilledMemo = new Map(), kept?: PromptHubReads): TurnPromptDeps {
+  const hub = kept ?? promptHubReads(env)
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
   // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
   // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
@@ -251,16 +285,13 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
   // sync for them again for `UNFILLED_RETRY_MS` (logged once per try). No binding: none can be
   // checked, so none is named. No connection in the brand's copy: the hub isn't asked. The copy's state and the acting
   // member are read side by side (the member is used only when a connection exists).
-  // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
-  // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
-  // `actions` server lists them from, so the prompt never names a write it won't list. An answer that can't be read: none.
   const connections = async () => {
     if (connect === null) return { list: [], dropped: 0, unknown: 0 }
     const [state, acting] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run)])
     if (!state.any) return { list: [], dropped: 0, unknown: 0 }
     const now = Date.now()
     for (const [id, memo] of unfilled) if (memo.until <= now) unfilled.delete(id)
-    const due = state.unfilled.filter(id => !unfilled.has(id))
+    const due = kept === undefined ? state.unfilled.filter(id => !unfilled.has(id)) : []
     // Another turn's sync still filling one of these rows: this prompt reads after it too, as that turn's does.
     const running = new Set(state.unfilled.flatMap(id => unfilled.get(id)?.sync ?? []))
     const requestId = `prompt-${crypto.randomUUID()}`
@@ -272,15 +303,13 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
       if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
     }
     await Promise.all(running)
-    const writes = (await hubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
+    const writes = (await hub.writes(acting)) === true
     const named = await promptConnections(env.DB, writes, acting)
     if (due.length > 0 && named.unknown > 0) console.warn({ event: 'prompt_connections_unfilled', requestId, unknown: named.unknown, retryMs: UNFILLED_RETRY_MS })
     return named
   }
   return {
-    // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
-    // #337): the line then names the account the turn will read. Every other build gets the off module (the gateway as is).
-    gateway: gateway === null ? null : withTestShopConnect(gateway, env.DB, env),
+    gateway: hub.gateway,
     delivery: env.HUB_DELIVERY !== undefined,
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),

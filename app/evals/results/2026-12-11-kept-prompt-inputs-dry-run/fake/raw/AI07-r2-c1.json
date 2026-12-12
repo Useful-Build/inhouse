@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "AI07",
+  "cat": "choice",
+  "pair": "connect_propose/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "connect_propose"
+  ],
+  "toolSearches": 0,
+  "answer": "Asked: Our billing tool, used to check invoices.\nOptions: Connect | Not now\nConn",
+  "costUsd": 0,
+  "runOk": true
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0,
+  "answer": "Asked: Our billing tool, used to check invoices.\nOptions: Connect | Not now\nConn",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__connect_propose",
+    "inputSha256": "4397839c63331ff31726c6d0a2837e948b9ba5b3a83f14d084b437411b49bd5e",
+    "inputExcerpt": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"Our billing tool, "
+   }
+  ]
+ }
+}

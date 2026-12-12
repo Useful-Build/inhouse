@@ -128,7 +128,7 @@ describe('a throw inside a gateway call', () => {
   it('is internal, logged as one hub_internal line with the caller\'s request id and the safe name, never the message', async () => {
     const plain: Record<string, unknown> = { ...env }
     delete plain.INHOUSE_TEST_BUILD
-    const broken = { ...plain, SIGNIN: { idFromName: () => { throw new TypeError('binding text CANARY-gw') } } } as unknown as Env
+    const broken = { ...plain, SIGNIN: { getByName: () => { throw new TypeError('binding text CANARY-gw') } } } as unknown as Env
     const gate = new ServerGateway(createExecutionContext(), broken)
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {

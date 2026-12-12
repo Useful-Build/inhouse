@@ -89,7 +89,7 @@ times ride on the spans above and on the turn's `turn.finished` chat event.
 
 | Where | Attributes |
 |---|---|
-| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. The six reads (`files` to `actions`, and `skills`) run side by side (`START_PARALLEL`), so their sum can pass `inhouse.start_ms`; the slowest of them is what the start waited for. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
+| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. The six reads (`files` to `actions`, and `skills`) run side by side (`START_PARALLEL`), so their sum can pass `inhouse.start_ms`; the slowest of them is what the start waited for. With them side by side, the reserve starts once the files and model checks pass (and the facts give the zone), beside the prompt build. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
 | `runner.boot` | A cold start's split: `inhouse.t.start_ms` (until the container was started) and `inhouse.t.protocol_ms` (until its server answered `/protocol`). Absent when the container was already up |
 | `runner.keep_warm` | The kept-warm runner's alarm and app open (`RUNNER_KEEP_WARM`, [runbook-backend.md](runbook-backend.md)): `inhouse.outcome` is `running` (its limit re-armed), `starting` (it started the container, so a `runner.boot` span is its child) or `draining` (a drain is on: nothing done) |
 | `runner.boot_marks` | A v10 container's own start, from `GET /boot` (asked once per new container, never waited on): `inhouse.t.ca_wait_ms` (the entrypoint's certificate wait), `node_start_ms`, `listen_ms`. A miss logs `boot_marks_failed` |
@@ -147,7 +147,9 @@ Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished),
 run took no spare (`none`: none was there, `setup_failed`, `dead`, `off`, `another_launch`, `another_keep`,
 `not_first_run`) and `container.launch_differs` names the start fields that differed on `another_launch` (field names
 of letters only, the first 16 sorted; `unknown` when none is left; the runner also logs `spare_launch_differs` with the
-same fields). The container's first run has `container.boot`: the boot marks
+same fields). A later turn whose chat's kept process was refused for another launch (its `kept_session_ended` says
+`another launch`) has `container.launch_differs` with no `spare_why`, and the runner logs `kept_launch_differs`. The
+container's first run has `container.boot`: the boot marks
 and `up_ms`, the process's uptime. The bench's `S2-spare` (one run per 30 s) and `S2-fresh` (back to back) tally
 `prestart` and `spare_why` in a `spare` line.
 

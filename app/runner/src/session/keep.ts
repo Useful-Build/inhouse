@@ -23,7 +23,7 @@ export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
-export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live'] as const satisfies readonly (keyof RunConfig)[]
+export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'toolStamp', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
 export function canonical(v: unknown): string {
@@ -55,12 +55,12 @@ const LAUNCH_DIFF_MAX = 16
 const LAUNCH_DIFF_NAME = /^[A-Za-z]{1,40}$/
 
 /**
- * The names of the launch fields that differ between a spare's launch (its `launchKey`) and a run's, sorted and joined by
- * commas: for the timing record and the log, names only, never a value. Only names of letters (1 to 40), the first 16:
- * a field named otherwise is left out, so the record always parses; `unknown` when none is left.
+ * The names of the launch fields that differ between a spare's or kept process's launch (its `launchKey`) and a run's,
+ * sorted and joined by commas: for the timing record and the log, names only, never a value. Only names of letters (1 to
+ * 40), the first 16: a field named otherwise is left out, so the record always parses; `unknown` when none is left.
  */
-export function launchDiff(spareLaunch: string, config: Launch | RunConfig, protocol: number): string {
-  const a = JSON.parse(spareLaunch) as Record<string, unknown>
+export function launchDiff(launch: string, config: Launch | RunConfig, protocol: number): string {
+  const a = JSON.parse(launch) as Record<string, unknown>
   const b = JSON.parse(launchKey(config, protocol)) as Record<string, unknown>
   const names = [...new Set([...Object.keys(a), ...Object.keys(b)])]
     .filter((k) => LAUNCH_DIFF_NAME.test(k) && canonical(a[k]) !== canonical(b[k]))
@@ -90,6 +90,8 @@ export type KeptState = {
   bornAt: number
   /** Each tool server's list as its CLI was last given it (src/server/kept-tools.ts): what the next turn's are checked against. */
   lists: KeptLists
+  /** The last turn's `toolStamp`: a start with the same one takes the process without reading the lists again. */
+  stamp?: string
 }
 
 /**
@@ -115,6 +117,7 @@ export function keptAfterTurn(
     turns,
     bornAt,
     lists: turn.lists,
+    ...(config.toolStamp === undefined ? {} : { stamp: config.toolStamp }),
   }
 }
 

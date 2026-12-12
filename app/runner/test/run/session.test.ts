@@ -125,6 +125,10 @@ function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilIn
         if (after === undefined) throw new Error(`MCP server "${name}" did not reconnect`)
         status.set(name, after)
       },
+      // Only a spare's first turn sets its servers (session-spare.test.ts).
+      setMcpServers: async () => {
+        throw new Error('a run that is no spare set its servers')
+      },
     })
   }
   return { query, calls, trace, interrupts: () => interrupted, release: () => release() }
@@ -931,6 +935,38 @@ describe('the run lifecycle', () => {
       await h.done
       expect(seen).toEqual([['brief.txt'], [], true])
       expect(h.logs).toContainEqual({ type: 'files_swept', removed: 2 })
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+
+  // Ways it could fail, written first: a start that says the chat holds no files still asks for the list (the round trip
+  // the word is there to save), or skips the sweep with it, so a warm folder's leftovers reach the turn; a start without
+  // the word no longer lists, so the chat's files never come in.
+  it.each([
+    { noFiles: true, held: [], listed: false, inputs: [] },
+    { noFiles: undefined, held: ['inputs/brief.txt'], listed: true, inputs: ['brief.txt'] },
+  ] satisfies { noFiles: true | undefined; held: string[]; listed: boolean; inputs: string[] }[])('files: noFiles $noFiles lists the chat\'s files: $listed; the folder holds only what the chat holds', async ({ noFiles, held, listed, inputs }) => {
+    const egress = fakeEgress()
+    for (const path of held) egress.files.set(path, { body: new TextEncoder().encode('brief') })
+    const cwd = mkdtempSync(join(tmpdir(), 'runner-nofiles-'))
+    for (const [rel, text] of [['inputs/old.txt', 'gone'], ['outputs/old/answer.txt', 'gone'], ['scratch.txt', 'S']]) {
+      mkdirSync(join(cwd, rel, '..'), { recursive: true })
+      writeFileSync(join(cwd, rel), text)
+    }
+    const seen: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      seen.push(readdirSync(join(options.cwd!, 'inputs')), readdirSync(join(options.cwd!, 'outputs', 'old')), existsSync(join(options.cwd!, 'scratch.txt')))
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress, cwd })
+    try {
+      h.deliver({ type: 'run', config: config({ noFiles }) })
+      await h.done
+      expect(egress.calls.includes('GET /files/')).toBe(listed)
+      expect(seen).toEqual([inputs, [], true])
+      expect(h.logs).toContainEqual({ type: 'files_swept', removed: 2 })
+      expect(types(h.events()).at(-1)).toBe('finished')
     } finally {
       rmSync(cwd, { recursive: true, force: true })
     }

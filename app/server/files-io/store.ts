@@ -266,6 +266,19 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       ))).map(file)
     },
 
+    /**
+     * Whether the chat holds a file a run's start could list: a saved one (`listCurrent`'s) or an output still pending,
+     * whose confirm may land after the next turn's start (the confirm is drained after the turn that saved it ended).
+     * False means `listCurrent` answers none, and keeps answering none until something is uploaded or saved again.
+     */
+    async holdsAny(chatId: string): Promise<boolean> {
+      return (await first(db, stmt(
+        `SELECT 1 FROM chat_files WHERE chat_id = ? AND state = 'saved' AND replaced_at_ms IS NULL
+         UNION ALL SELECT 1 FROM chat_files WHERE chat_id = ? AND state = 'pending' LIMIT 1`,
+        chatId, chatId,
+      ))) !== null
+    },
+
     /** The chat's current saved file at `path`, or null. */
     async currentAt(chatId: string, path: string): Promise<StoredFile | null> {
       const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE chat_id = ? AND path = ? AND state = 'saved' AND replaced_at_ms IS NULL", chatId, path))

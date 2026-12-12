@@ -105,6 +105,8 @@ export interface HubParts {
   burst?: number
   /** A person's v2 socket says a new chat's page is open (prestart.ts); absent: the signal is dropped. Never awaited. */
   prepare?: (memberId: string, chatId: string, pickerId: string) => void
+  /** Every change `changed` hears of, after its notice (the prompt's copy reads the hub again on `tools`). Never throws. */
+  listsChanged?: (lists: readonly LiveList[]) => void
 }
 
 /** The upgrade's answer: refused before any socket, closed at once with a code, or accepted. */
@@ -389,6 +391,7 @@ export class SocketHub implements LiveNotices {
     } catch (err) {
       console.warn({ event: 'live_recent_failed', error: err instanceof Error ? err.name : 'unknown' })
     }
+    this.d.listsChanged?.(names)
   }
 
   private remember(lists: readonly LiveList[], ownerId: string) {

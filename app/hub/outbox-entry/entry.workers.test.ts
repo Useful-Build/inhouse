@@ -241,7 +241,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
   })
 
   it('a throw inside a write is internal, sent unknown, logged as one hub_internal line: the request id and the safe name only', async () => {
-    const broken = { ...deployableEnv(), SIGNIN: { idFromName: () => { throw new TypeError('binding text CANARY-wr') } } } as unknown as Env
+    const broken = { ...deployableEnv(), SIGNIN: { getByName: () => { throw new TypeError('binding text CANARY-wr') } } } as unknown as Env
     const gate = new WriteGatewayClass(createExecutionContext(), broken)
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
