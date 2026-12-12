@@ -10,7 +10,7 @@
 //
 // Ops (body `{ op, ... }`):
 // - `state`, `reset`, `set`, `alarm`, `var`, `seed`, `authorize` (the fixture login server approves one authorize
-//   address and answers its redirect): forwarded as they are to the hub's ConnectGateway.testFakes (the
+//   address and answers its redirect), `place` (a connection's sign-in object made near a region): forwarded as they are to the hub's ConnectGateway.testFakes (the
 //   fakes, the alarm, the var override and the seeds live in the hub isolate: hub/testing/fakes.ts). `state` gets
 //   `serverDay` added here: the UTC day key the notice day caps count by (notify-slack/store.ts `utcDay`).
 // - `hub`: { method: 'listTools' | 'callTool', name?, args?, capture?, system? }: the egress `/hub/` route's own handler
@@ -80,6 +80,7 @@ import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
 import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
+import { homeObject } from '../../shared/home-region.ts'
 import { first, runBatch } from '../db/sql.ts'
 import { stmt } from '../db/sql-statement.ts'
 import { operationDayInUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
@@ -101,7 +102,7 @@ export type TestFakesEnv = { DB: D1Database; FILES?: KeyedBucket; HUB?: unknown;
 export type TestFakesAnswer = { status: number; body: unknown }
 
 /** The ops forwarded to the hub as they are (hub/testing/fakes.ts validates their fields). */
-export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize'] as const
+export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'authorize', 'place'] as const
 
 const id = z.string().min(1).max(200)
 const ProductOpSchema = z.discriminatedUnion('op', [
@@ -252,7 +253,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
     if (!member) return refuse(400, 'unknown_member')
     const agent = env.BRAND_AGENT as DurableObjectNamespace<BrandAgent> | undefined
     if (!agent) return refuse(502, 'no_brand_agent')
-    const stub = agent.getByName('brand')
+    const stub = homeObject(agent, 'brand')
     grant.memberId = member.id
     grant.chatId = op.script.chatId ?? grant.chatId
     grant.turnId = op.script.turnId ?? grant.turnId
@@ -355,7 +356,7 @@ async function notifyOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'notify'
   }
   const message = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notification_send', arguments: op.args } }
   const agent = env.BRAND_AGENT as DurableObjectNamespace<BrandAgent> | undefined
-  const stub = agent?.getByName('brand')
+  const stub = agent ? homeObject(agent, 'brand') : undefined
   const wiring = stub
     ? notifyWiring(
       {
@@ -456,7 +457,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
   }
   const agent = env.BRAND_AGENT as DurableObjectNamespace<BrandAgent> | undefined
   if (!agent) return refuse(502, 'no_brand_agent')
-  const stub = agent.getByName('brand')
+  const stub = homeObject(agent, 'brand')
   const chatId = op.as.chatId ?? `c_fakes_${tail()}`
   const routineId = op.routine ? `rt_${tail()}` : undefined
   if (op.routine && routineId !== undefined) {

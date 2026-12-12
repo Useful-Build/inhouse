@@ -4,6 +4,8 @@
 // - a run on another launch than the spare's is served by it;
 // - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads the
 //   lists itself (the root reads them for the next turn, src/server/kept-tools.ts);
+// - a server that doesn't connect again on the first turn (the CLI's error for it, its status, or a call that throws)
+//   lets the turn's message go in without its tools;
 // - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
 // - a start-up that fails once the run came fails the run rather than start it as any first run starts;
 // - the spare's `keep` is lost when its run comes without one;
@@ -131,11 +133,16 @@ describe('runSession: a spare (the root said `spare`)', () => {
     }
     let cli!: ReturnType<typeof connectedMcp>
     const sdkBefore: boolean[] = []
+    const sets: unknown[] = []
     const s = fakeStartup({
       mcp: (params) => {
         cli = connectedMcp(params, egress)
-        // Whether the run had said anything from the SDK by each reconnect: nothing may come before the last.
-        return { ...cli, reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), sdkBefore.push(h.events().some((e: { type: string }) => e.type === 'sdk')), cli.reconnectMcpServer(name)) }
+        // Whether the run had said anything from the SDK by the connect: nothing may come before it.
+        return {
+          ...cli,
+          reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), cli.reconnectMcpServer(name)),
+          setMcpServers: async (servers) => (trace.push(`set ${Object.keys(servers).join(',')}`), sets.push(servers), sdkBefore.push(h.events().some((e: { type: string }) => e.type === 'sdk')), cli.setMcpServers(servers)),
+        }
       },
     })
     const { run, launch } = firstRun({ actions: true })
@@ -146,8 +153,10 @@ describe('runSession: a spare (the root said `spare`)', () => {
     await h.done
     const servers = Object.keys(s.calls[0]!.mcpServers ?? {})
     expect(servers).toEqual(['inhouse', 'apps', 'actions'])
-    expect(trace).toEqual(servers.map((n) => `reconnect ${n}`))
-    expect(sdkBefore).toEqual(servers.map(() => false))
+    // All in one call, the run's own server configs: the CLI connects them together (test/store/spare-startup.test.ts).
+    expect(trace).toEqual([`set ${servers.join(',')}`])
+    expect(sets).toEqual([s.calls[0]!.mcpServers])
+    expect(sdkBefore).toEqual([false])
     expect(h.events().some((e: { type: string }) => e.type === 'sdk')).toBe(true)
     // The run's tools are the ones its servers give under its token, not the refused start-up's (none).
     for (const st of await cli.mcpServerStatus()) expect(st.tools!.map((t) => t.name)).toEqual(egress.mcpTools[{ inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }[st.name]!]!.map((t) => t.name))
@@ -156,6 +165,38 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(types(terminals(h))).toEqual(['finished'])
     expect(h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'inhouse (spare), apps (spare), actions (spare)' })
     expect(h.timing().reconnects).toBe(3)
+  })
+
+  it.each([
+    ['the CLI names it in its errors', { errors: { apps: 'Error POSTing to endpoint' } }, 'apps', 'apps (reconnect failed)', 'not connected'],
+    ['its status is not connected, though the CLI named no error', { status: 'failed' }, 'apps', 'apps (failed)', null],
+    ['the call throws', { throws: true }, null, 'inhouse (reconnect failed), apps (reconnect failed), actions (reconnect failed)', 'Error'],
+  ] as const)("a server that doesn't connect again on the first turn (%s) is down: the message never goes in", async (_what, cliSays, failed, down, logged) => {
+    const egress = fakeEgress()
+    const s = fakeStartup({
+      mcp: (params) => {
+        const cli = connectedMcp(params, egress)
+        return {
+          mcpServerStatus: async () => (await cli.mcpServerStatus()).map((st) => ('status' in cliSays && st.name === 'apps' ? { ...st, status: cliSays.status } : st)),
+          setMcpServers: async (servers) => {
+            if ('throws' in cliSays) throw new Error('the CLI went away')
+            const r = await cli.setMcpServers(servers)
+            return 'errors' in cliSays ? { ...r, errors: cliSays.errors } : r
+          },
+        }
+      },
+    })
+    const { run, launch } = firstRun({ actions: true })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    await h.done
+    expect(s.texts).toEqual([])
+    expect(terminals(h)).toEqual([expect.objectContaining({ type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${down}` })])
+    if (logged !== null) for (const n of failed === null ? ['inhouse', 'apps', 'actions'] : [failed]) expect(h.logs).toContainEqual({ type: 'mcp_reconnect_failed', server: n, status: 'spare', error: logged })
+    // The CLI's own words for a failed server may quote what it answered: never logged.
+    expect(JSON.stringify(h.logs)).not.toContain('POSTing')
   })
 
   it.each([

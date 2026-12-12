@@ -172,7 +172,10 @@ export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   spare: z.literal(true).optional(),
   spare_why: z.enum(SPARE_WHYS).optional(),
-  /** `another_launch` only: the names of the launch fields that differed (the spare's against this run's), sorted. */
+  /**
+   * The names of the launch fields that differed, sorted, when the chat's process was refused for another launch: its
+   * spare's against this run's (with `spare_why: another_launch`) or, with no `spare_why`, its kept process's.
+   */
   launch_differs: z.string().regex(/^[A-Za-z]{1,40}(,[A-Za-z]{1,40}){0,15}$/).optional(),
   boot: RunBoot.optional(),
   reconnects: z.int().nonnegative().max(16).optional(),

@@ -151,8 +151,21 @@ export class RunLists {
     return readLists({ ...this.#io, token }, this.#servers, this.#cut.signal).catch((e: unknown) => Object.fromEntries(this.#servers.map((s) => [s, { unread: safeError(e) }])))
   }
 
-  /** A kept turn: the lists now, against the ones the kept process's CLI was last given (`keptTurnLists`). */
-  async kept(token: string, before: KeptLists): Promise<KeptTurn> {
+  /**
+   * A kept turn: the lists now, against the ones the kept process's CLI was last given (`keptTurnLists`). A start whose
+   * `toolStamp` is the kept process's (`stamp`, its last turn's) lists what that turn listed, so nothing is read: the
+   * baseline is the lists now. Read as before when either stamp is missing, they differ, or the baseline itself would
+   * end the process (a server with none, a tool its CLI held that the list lacks).
+   */
+  async kept(token: string, before: KeptLists, stamp: { was?: string; now?: string } = {}): Promise<KeptTurn> {
+    if (stamp.now !== undefined && stamp.now === stamp.was) {
+      const same: ListReads = Object.fromEntries(Object.entries(before).map(([s, l]) => [s, { tools: l.tools }]))
+      const turn = keptTurnLists(before, same, this.#servers)
+      if ('lists' in turn) {
+        this.#reads = Promise.resolve(same)
+        return turn
+      }
+    }
     const reads = await this.#read(token)
     this.#reads = Promise.resolve(reads)
     return keptTurnLists(before, reads, this.#servers)

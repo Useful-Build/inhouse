@@ -23,4 +23,8 @@ export class FakeFileLedger implements FileLedgerPort {
     const missing = fileIds.filter(id => !have.some(f => f.id === id))
     return missing.length === 0 ? { ok: true, files: fileIds.map(id => have.find(f => f.id === id)!) } : { missing }
   }
+  async holdsAny(chatId: string): Promise<boolean> {
+    this.calls.push({ method: 'holdsAny', args: [chatId] })
+    return (this.inputs.get(chatId) ?? []).length > 0 || [...this.pending.keys()].some(k => k.startsWith(`${chatId} `))
+  }
 }
