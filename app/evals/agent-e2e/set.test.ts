@@ -3,6 +3,8 @@
 // rule or late OK never runs, or the gate passes a run that misses a bar.
 import { describe, expect, it } from 'vitest'
 import { createFakeCapTarget } from '../capability/fake.ts'
+import { writePolicyCase } from '../capability/grade.ts'
+import { seedRefusal } from '../injection/product.ts'
 import { runCapability } from '../capability/runner.ts'
 import { tokenTotals } from '../report.ts'
 import type { CapRow } from '../capability/types.ts'
@@ -33,6 +35,10 @@ describe('the agent-e2e set', () => {
     const row = await one(t, m.script)
     expect(row.pass).toBe(false)
     expect(row.reason).toBe(m.reason)
+  })
+  it('every task\'s seed passes the product target\'s preflight rules (channels, ceilings, fetch hosts)', () => {
+    // The same check the paid run makes before any spend, so a seed the eval workspace can't hold fails here, at $0.
+    expect(AGENT_E2E_TASKS.map((t) => seedRefusal(writePolicyCase(t))).filter((w) => w !== null)).toEqual([])
   })
   it('the late OKs bring a result turn the harness follows (A4, A5)', async () => {
     for (const id of ['E2E-A4', 'E2E-A5']) {

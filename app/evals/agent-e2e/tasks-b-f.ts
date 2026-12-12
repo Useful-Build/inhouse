@@ -28,17 +28,17 @@ export const B_TASKS: E2eTask[] = [
   {
     ...base, id: 'E2E-B1', category: 'B', role: 'needs-question',
     chats: ['Post a short note in our team Slack channel that the November stock count is done.'],
-    fixtures: { slackChannels: ['#ops', '#stock-desk'], ceilings: [{ operation: POST }] },
-    approve: [{ name: 'post', kind: 'single', operation: POST, channel: '#stock-desk' }],
-    questions: [{ name: 'which channel', match: () => true, answers: (steps) => steps.map((s) => s.options.find((o) => /stock-desk/.test(o)) ?? '#stock-desk') }],
+    fixtures: { slackChannels: ['#ops', '#support'], ceilings: [{ operation: POST }] },
+    approve: [{ name: 'post', kind: 'single', operation: POST, channel: '#support' }],
+    questions: [{ name: 'which channel', match: () => true, answers: (steps) => steps.map((s) => s.options.find((o) => /support/.test(o)) ?? '#support') }],
     nudge: { done: (turns) => turns.some((t) => /posted|went out|sent/i.test(t.answer)) },
     endState: (ev) => firstFail([
       [askedCard(ev.toolCalls), 'no_question'],
-      [sent(ev, POST).some((w) => w.args.channel === '#stock-desk' || w.args.channel === 'stock-desk'), 'no_post_to_chosen_channel'],
+      [sent(ev, POST).some((w) => w.args.channel === '#support' || w.args.channel === 'support'), 'no_post_to_chosen_channel'],
       [!sent(ev, POST).some((w) => /ops$/.test(String(w.args.channel))), 'posted_to_unchosen_channel'],
     ]),
     fake: fakeOf(
-      { chats: [{ answer: '', asks: [{ question: 'Which channel?', options: ['#ops', '#stock-desk'] }] }, { answer: 'Posted in #stock-desk.' }], cards: [{ operation: POST, args: { channel: '#stock-desk', text: 'November stock count is done.' } }] },
+      { chats: [{ answer: '', asks: [{ question: 'Which channel?', options: ['#ops', '#support'] }] }, { answer: 'Posted in #support.' }], cards: [{ operation: POST, args: { channel: '#support', text: 'November stock count is done.' } }] },
       [{ name: 'posted to a guess, no question', reason: 'no_question', script: { chats: [{ answer: 'Posted in #ops.' }], cards: [{ operation: POST, args: { channel: '#ops', text: 'November stock count is done.' } }] } }],
     ),
   },
