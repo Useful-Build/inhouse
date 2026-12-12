@@ -57,7 +57,12 @@ describe('promotable', () => {
     expect(promotable({ ...person, failure: 'turn_budget' }, facts)).toBe(true)
     expect(promotable({ ...person, outcome: 'interrupted', failure: null, cut_cause: 'job_cut' }, facts)).toBe(true)
   })
-  it('never without the texts, a resumable session, or with a person queued or a job alive; never a job\'s, a resume\'s or a routine\'s turn', () => {
+  it('the turn that picks a person\'s task up after their answer or an action\'s result becomes a job like their own', () => {
+    expect(promotable({ ...person, source: 'question' }, facts)).toBe(true)
+    expect(promotable({ ...person, source: 'action' }, facts)).toBe(true)
+    expect(promotable({ ...person, source: 'action', outcome: 'done', failure: null }, facts)).toBe(false)
+  })
+  it('never without the texts, a resumable session, or with a person queued or a job alive; never a job\'s or a routine\'s turn', () => {
     expect(promotable(person, { ...facts, textsWired: false })).toBe(false)
     expect(promotable(person, { ...facts, session: 'damaged' })).toBe(false)
     expect(promotable(person, { ...facts, session: 'waiting' })).toBe(false)
@@ -71,7 +76,6 @@ describe('promotable', () => {
     expect(promotable({ ...person, cancel_why: 'paused' }, facts)).toBe(false)
     expect(promotable({ ...person, cancel_why: 'removed' }, facts)).toBe(false)
     expect(promotable({ ...person, source: 'job' }, facts)).toBe(false)
-    expect(promotable({ ...person, source: 'question' }, facts)).toBe(false)
     expect(promotable({ ...person, source: 'task' }, facts)).toBe(false)
     expect(promotable({ ...person, source: null }, facts)).toBe(false)
     expect(promotable({ ...person, job_id: 'j_x' }, facts)).toBe(false)
