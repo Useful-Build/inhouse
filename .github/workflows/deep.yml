@@ -14,7 +14,7 @@
 #     when VITE_PROP_RUNS >= 1000, PR-2 #957). scripts/deep-checks.mjs reads them from the source, lists each with its
 #     status, and fails the run when any was skipped, missing or failed.
 #   planted-faults: the planted-fault check (CH-30, scripts/planted-faults.mjs) on the nightly's 2 fixed seeds, 1 and 2
-#     (each shown to catch all 11 faults, with each seed's runs to catch, in #968): its faults split over 3 jobs, each
+#     (each shown to catch all 10 faults, with each seed's runs to catch, in #968): its faults split over 3 jobs, each
 #     seed's baseline (no fault) first.
 #   report: when deep.yml last passed on main, in every run's summary. notify: one issue on a failure on main.
 # Every job prints its seeds (replay a failure with its PROP_SEED and PROP_SHARE, or PLANTED_FAULT, from the summary)
@@ -189,7 +189,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-      # The nightly's 2 fixed seeds, each shown to catch all 11 faults (#968's body has each seed's runs to catch). A
+      # The nightly's 2 fixed seeds, each shown to catch all 10 faults (#968's body has each seed's runs to catch). A
       # nightly gate on new random seeds could go red on a seed that's merely slow to catch, and say nothing about the
       # code.
       - name: Every fault in this group caught, on the 2 fixed seeds

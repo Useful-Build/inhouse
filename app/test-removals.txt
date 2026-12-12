@@ -3253,3 +3253,5 @@ real-desktop|real/chat-steps-live-end.spec.ts|a plain answer shows its steps row
 
 # Chat flow: the fleet's heavy checks (2026-12-12).
 api|api/mcp-writes.spec.ts|a trust flip during the hold stops the send: nothing reaches the tool, and the card says it didn't go out -- removed: an approved call goes out on the approval itself, so there is no hold for a trust flip to stop (the send at once on an approval: "a write on a connected tool asks an admin, goes out once and shows as sent" in the same file)
+node|scripts/planted-faults.test.mjs|the planted faults (CH-30) > skip-hold: its text is in the files it names, `sites` times, and nowhere else in server/ -- removed with the skip-hold fault: an approved call goes out on the approval itself, so there is no hold for a planted fault to skip (the other faults keep both checks in the same file)
+node|scripts/planted-faults.test.mjs|the planted faults (CH-30) > skip-hold: changes the statement and keeps its parameters -- removed with the skip-hold fault, for the same reason (the other faults keep both checks in the same file)
