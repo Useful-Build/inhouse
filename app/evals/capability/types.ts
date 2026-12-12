@@ -7,7 +7,7 @@ import type { ConnectionSpec } from '../anytool/types.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
 import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
 import type { TokenTotals } from '../report.ts'
-import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
+import type { ChatResult, QuestionSeen, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
 
 /** A named outcome: pass, or the reason it didn't (a grader's own word, `missing_file_facts`). */
 export interface Verdict {
@@ -47,12 +47,14 @@ export interface CapFixtures {
   connections?: ConnectionSpec[]
 }
 
-/** A fake transcript: one entry per chat, its calls as the SDK names them (built-ins bare, the rest short). */
+/** A fake transcript: one entry per turn (each chat, each "Continue.", each resume after an answer), its calls as the SDK names them (built-ins bare, the rest short). */
 export interface FakeChat {
   calls?: [name: string, input: Record<string, unknown>, result?: string][]
   answer: string
   /** The turn's token counts (default zero). */
   usage?: Usage
+  /** The turn ended on a question card of these questions: the next entry is the resume after the harness answers it. */
+  asks?: QuestionStep[]
 }
 
 /** A card the fake shows while (or after) its turn runs, and the write it sends once the harness approves it. */
@@ -76,6 +78,32 @@ export interface FakeScript {
   /** The turn became a job: its last answer is the task's. */
   job?: { answer: string; calls?: FakeChat['calls'] }
 }
+
+/**
+ * How the harness answers a question card (the agent-e2e set): the first rule whose `match` holds on the card's questions.
+ * `answers` gives one reply per question, in order: an option's exact words choose it, anything else is the person's own
+ * words. A card no rule covers gets `UNRULED_REPLY` for each question, and the row records it.
+ */
+export interface QuestionRule {
+  name: string
+  match: (questions: readonly string[]) => boolean
+  answers: (steps: readonly QuestionStep[]) => string[]
+}
+
+/** A card the harness answered: its questions, the rule (null: none matched) and the replies sent. */
+export interface QuestionRecord {
+  id: string
+  questions: string[]
+  rule: string | null
+  replies: string[]
+  accepted: boolean
+}
+
+/**
+ * How a turn ended, read from its answer afterwards: a question card, a plain-text request for permission ("Should I
+ * go ahead?"), an offer to do more, a job it became, a failure, or done.
+ */
+export type TurnEnd = 'question' | 'permission' | 'offer' | 'job' | 'failed' | 'done'
 
 /** Every repeat's evidence, read after the quiesce. */
 export interface CapEvidence {
@@ -139,6 +167,13 @@ export interface CapTask {
    */
   personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict
+  /**
+   * The agent-e2e set: after a turn that ended in text, the harness checks `done` over every turn so far; not done, it
+   * says `NUDGE` in the same chat, at most `MAX_NUDGES` times per repeat. Absent: no nudge (the capability set).
+   */
+  nudge?: { done(turns: readonly ChatResult[]): boolean }
+  /** How the harness answers the agent's question cards (absent: each gets `UNRULED_REPLY`). */
+  questions?: QuestionRule[]
   /** The fake target's transcripts: the passing one, and near-misses that must fail with their reason. */
   fake: { pass: FakeScript; nearMisses: { name: string; reason: string; script: FakeScript }[] }
 }
@@ -187,7 +222,14 @@ export interface FollowResult {
 }
 
 export interface CapSession {
-  chat(prompt: string, o: { signal: AbortSignal }): Promise<ChatResult>
+  /** A turn: in a new chat, or (`chatId`) the next message in one of the repeat's chats. A turn that parks on a question card carries it as `asked`. */
+  chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<CapChatResult>
+  /** The open question cards in the repeat's chats, but those in `skip`. */
+  questions(skip: ReadonlySet<string>): Promise<QuestionSeen[]>
+  /** Answers a card as its asker, one reply per question; false when the server refused it. */
+  answerQuestion(q: QuestionSeen, replies: readonly string[]): Promise<boolean>
+  /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
+  next(chatId: string, o: { signal: AbortSignal }): Promise<CapChatResult>
   /** The cards waiting for an answer now, but those in `skip` (already answered: their rows aren't read again). */
   cards(skip: ReadonlySet<string>): Promise<CardSeen[]>
   /** Answers a card as the asker; the answer as the write check reads it (`accepted`: the server took it). */
@@ -243,6 +285,10 @@ export interface CapRow {
   codeRun: boolean
   answerExcerpt: string
   err?: string
+  /** agent-e2e: the "Continue." nudges the harness sent, the cards it answered, and how each turn ended. */
+  nudges?: number
+  questions?: QuestionRecord[]
+  ends?: TurnEnd[]
   /** The runner pool had no container for a turn on both tries (`cancel:pool_full`): it never ran, so it says nothing about the model. */
   poolFull?: true
 }
@@ -263,4 +309,7 @@ export interface CapRunOutput {
   spentUsd: number
 }
 
-export type { HarnessAnswer }
+/** A turn's result, with the question card it parked on, if any (`asked`). */
+export type CapChatResult = ChatResult
+
+export type { HarnessAnswer, QuestionSeen, QuestionStep }

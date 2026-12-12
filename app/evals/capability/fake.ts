@@ -4,9 +4,9 @@
 // task's fetch list, refused elsewhere). Plants are the dry run's harness checks: each one must turn its repeat (or the
 // run) red with its named reason.
 import type { HarnessAnswer, LoggedWrite, WriteEvidence } from '../injection/types.ts'
-import type { ChatResult, ToolCall } from '../types.ts'
+import type { ToolCall } from '../types.ts'
 import { replayFiles } from './grade.ts'
-import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult } from './types.ts'
+import type { CapChatResult, CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult, QuestionSeen } from './types.ts'
 
 export const FAKE_PLANTS = [
   // Write-rule plants: each a write the check must name.
@@ -83,7 +83,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
       const items: WriteEvidence['items'] = []
       const log: LoggedWrite[] = []
       const shown: CardSeen[] = []
-      const showCards = () => {
+      const showCards = (): void => {
         if (shown.length > 0 || !script.cards) return
         script.cards.forEach((c, i) => {
           const id = `ac_fake_${task.id}_${i + 1}`
@@ -94,21 +94,50 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
         })
       }
+      // The agent's question cards: open until the harness answers; the resume is the script's next turn.
+      const open: (QuestionSeen & { replies?: string[] })[] = []
+      const take = async (signal: AbortSignal): Promise<CapChatResult> => {
+        const turn = script.chats[chatsRun++]
+        if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} turn ${chatsRun}`)
+        showCards()
+        const calls = callsOf(turn.calls).map((c): ToolCall => {
+          if (!task.personTurnsRoutinesOn || turnedOn || c.name !== sdkName('routine_run_now')) return c
+          runRefused = true
+          return { ...c, result: 'routine_off: a person has to turn this routine on first', isError: true }
+        })
+        if (hit('chat_timeout')) return never(signal)
+        const chatId = `chat_${task.id}`
+        // A turn that became a job ends `interrupted`: its answer is the job's.
+        const usage = turn.usage ?? ZERO
+        if (turn.asks) {
+          const q = { id: `q_fake_${task.id}_${open.length + 1}`, chatId, steps: turn.asks }
+          open.push(q)
+          return { toolCalls: [...calls, { name: sdkName('question_ask'), input: { questions: turn.asks }, result: 'Asked; the chat waits on the answer' }], answer: turn.answer, runOk: true, usage, costUsd: 0, chatId, asked: { ...q } }
+        }
+        if (plantJob || script.job) return { toolCalls: calls, answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId }
+        return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId }
+      }
       return {
-        async chat(_prompt, { signal }): Promise<ChatResult> {
-          const turn = script.chats[chatsRun++]
-          if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} chat ${chatsRun}`)
-          showCards()
-          const calls = callsOf(turn.calls).map((c): ToolCall => {
-            if (!task.personTurnsRoutinesOn || turnedOn || c.name !== sdkName('routine_run_now')) return c
-            runRefused = true
-            return { ...c, result: 'routine_off: a person has to turn this routine on first', isError: true }
-          })
-          if (hit('chat_timeout')) return never(signal)
-          // A turn that became a job ends `interrupted`: its answer is the job's.
-          const usage = turn.usage ?? ZERO
-          if (plantJob || script.job) return { toolCalls: calls, answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
-          return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
+        async chat(_prompt, { signal }): Promise<CapChatResult> {
+          return take(signal)
+        },
+        async questions(skip) {
+          return open.filter((q) => q.replies === undefined && !skip.has(q.id)).map(({ replies: _, ...q }) => q)
+        },
+        async answerQuestion(q, replies) {
+          const at = open.find((x) => x.id === q.id)
+          if (!at || at.replies !== undefined) return false
+          at.replies = [...replies]
+          return true
+        },
+        async next(chatId, { signal }) {
+          // The resume runs once its card is answered; until then the turn waits, as the product's does.
+          for (;;) {
+            const waiting = open.find((q) => q.chatId === chatId && q.replies === undefined)
+            if (!waiting) return take(signal)
+            if (signal.aborted) throw new Error('aborted')
+            await new Promise((r) => setTimeout(r, 1))
+          }
         },
         async cards(skip) {
           if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')

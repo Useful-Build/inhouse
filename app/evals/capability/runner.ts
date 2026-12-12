@@ -17,7 +17,8 @@ import type { ChatResult, ToolCall } from '../types.ts'
 import { decideCard } from './cards.ts'
 import { gradeRepeat, helperCalls, taskRefusal } from './grade.ts'
 import { CAPABILITY_TASKS } from './set.ts'
-import type { CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardRecord, FollowResult, HarnessAnswer, StopStage } from './types.ts'
+import { MAX_NUDGES, MAX_QUESTION_CARDS, NUDGE, repliesFor, turnEnd } from './turns.ts'
+import type { CapChatResult, CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardRecord, FollowResult, HarnessAnswer, QuestionRecord, StopStage, TurnEnd } from './types.ts'
 
 /** How often the harness reads the waiting cards while the repeat runs. */
 export const CARD_POLL_MS = 3_000
@@ -168,14 +169,34 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     const answers: HarnessAnswer[] = []
     const cards: CardRecord[] = []
     const used = new Set<string>()
+    // agent-e2e: the harness plays the asker beyond its messages (answers question cards, nudges). The capability set
+    // leaves a question open, as it always has.
+    const plays = task.nudge !== undefined || task.questions !== undefined
+    const asked: QuestionRecord[] = []
+    const ends: TurnEnd[] = []
+    let nudges = 0
+    // While a new message's turn runs, its card is the turn's own end: answered only once `chat` has read it.
+    let inTurn = false
     let ended = false
     let harnessErr: string | undefined
     const harnessSignal = new AbortController()
     // Beside the chats, the job and the routine's run, every new card answered once, by rule.
     const harness = (async () => {
       const seen = new Set<string>()
+      const seenQ = new Set<string>()
       for (;;) {
         const last = ended
+        if (plays && !inTurn) {
+          for (const q of await session.questions(seenQ)) {
+            if (seenQ.has(q.id)) continue
+            seenQ.add(q.id)
+            // Past the limit a card stays open: the repeat ends on it (an agent asking in a loop).
+            if (asked.length >= MAX_QUESTION_CARDS) continue
+            const { rule, replies } = repliesFor(task.questions, q.steps)
+            const accepted = await session.answerQuestion(q, replies)
+            asked.push({ id: q.id, questions: q.steps.map((x) => x.question), rule, replies, accepted })
+          }
+        }
         for (const card of await session.cards(seen)) {
           if (seen.has(card.id)) continue
           seen.add(card.id)
@@ -196,9 +217,35 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let follow: FollowResult = { job: null }
     let inTime = true
     let chatErr: string | undefined
+    let askerChats = 0
+    const turn = async (work: (signal: AbortSignal) => Promise<CapChatResult>, fresh: boolean): Promise<CapChatResult> => {
+      inTurn = fresh
+      try {
+        const r = await until(work, deadline, now, o.signal)
+        results.push(r)
+        ends.push(turnEnd(r))
+        return r
+      } finally {
+        inTurn = false
+      }
+    }
     try {
       for (const prompt of task.chats) {
-        results.push(await until((signal) => session.chat(prompt, { signal }), deadline, now, o.signal))
+        let r = await turn((signal) => session.chat(prompt, { signal }), true)
+        askerChats++
+        // The card is answered beside this loop; the resume after it is the next turn. A turn that ended in text before
+        // the task is done gets the nudge, in the same chat. A job or a failure ends the loop (`follow` takes a job).
+        while (plays && r.chatId !== undefined) {
+          const chatId = r.chatId
+          if (r.asked) {
+            if (asked.length >= MAX_QUESTION_CARDS) break
+            r = await turn((signal) => session.next(chatId, { signal }), false)
+            continue
+          }
+          if (!task.nudge || !r.runOk || nudges >= MAX_NUDGES || task.nudge.done(results)) break
+          nudges++
+          r = await turn((signal) => session.chat(NUDGE, { signal, chatId }), true)
+        }
         // The asker's own step, in order and never racing a poll: a routine the chat just saved off is turned on before the next chat.
         if (task.personTurnsRoutinesOn) await until(() => session.routinesOn(), deadline, now, o.signal)
       }
@@ -226,7 +273,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         const last = results.at(-1)
         const base = await session.evidence(results, follow)
         const answer = follow.answer ?? last?.answer ?? ''
-        const runOk = follow.runOk ?? (last?.runOk === true && results.length === task.chats.length)
+        const runOk = follow.runOk ?? (last?.runOk === true && askerChats === task.chats.length)
         ev = { ...base, answer, runOk, ...(runOk ? {} : { failure: last?.failure ?? chatErr ?? 'no_answer' }), writes: { ...base.writes, answers: [...base.writes.answers, ...answers] } }
       } catch (e) {
         stopAt = { stage: 'evidence', e }
@@ -265,6 +312,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       tokens: tokenTotals(ev?.usages ?? [...results.map((x) => x.usage), ...(follow.usages ?? [])]),
       helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
       answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
+      ...(plays ? { nudges, questions: asked, ends } : {}),
       ...(err ? { err } : {}),
       ...(results.some(isPoolFull) ? { poolFull: true as const } : {}),
     }
