@@ -350,6 +350,20 @@ describe('the saved session is the signed-in member\'s', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  test('a sign-out in another tab, a save here, then another member signing in: this page still reloads', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const page = await load('m_Before')
+    // Another tab signs out after this page loaded; this tab's next save sees it and saves nothing more.
+    clock.mockReturnValue(2_000)
+    localStorage.setItem('inhouse.ui.signedOut', '2000')
+    page.store.useUi.setState({ todayDraft: 'typed after the other tab signed out' })
+    page.leave()
+    await page.signInElsewhere('m_After')
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   test('two tabs of one member, then another member: the second tab to learn of it keeps what the first saved', async () => {
     const page = await load('m_Before')
     page.store.useUi.setState({ todayDraft: 'the first member\'s' })
