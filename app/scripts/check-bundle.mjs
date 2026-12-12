@@ -38,6 +38,9 @@
 // Raised to 307 on 2026-12-12 (Wasim's standing OK for the Agent end to end milestone): the multi-question card measures
 // 306.1 KB in CI (the composer's question stepper and its answer words load with Today, as the one-question card did).
 // The fleet's final PR tightens it to the measured size plus 1 KB.
+// Raised to 308 on 2026-12-13 (Wasim's standing OK for the Bug fixes 2 milestone): the fleet's chat polish (the folded
+// approval's Show details, the first-frame steps row, the member-change reload) loads with Today, and the fleet review's
+// reload fix puts it at 307.0 KB in CI. The fleet's final PR tightens it to the measured size plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -46,7 +49,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 307)
+const budgetKb = Number(process.env.BUDGET_KB ?? 308)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)
