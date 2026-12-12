@@ -87,7 +87,7 @@ export type ConnectionToolRecord = {
   /**
    * The server added it after connect (it was `added`), and an Admin has confirmed it since: unlike `added`, a confirm
    * keeps this. Its read-only hint is the server's word alone, so it never classes the tool a read (defaults.ts
-   * `classOf`); only a reviewed manifest can.
+   * `classOn`); only a reviewed manifest can.
    */
   addedLate?: true
   /** The `policyRev` its mode or confirm last changed at (`withRevs`). Absent: taken as the record's `policyRev`. */

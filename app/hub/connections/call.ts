@@ -23,7 +23,7 @@ import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { markOutcome, withSpan } from '../../server/trace/span'
-import type { Envelope } from '../crypto/envelope'
+import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
@@ -381,7 +381,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
    *
    * A server that refuses the renewed token too backs off: no renewal for this login until the wait is over, growing
    * with each refusal in a row, and "sign in again" from the second. A refusal at a `tools/call` counts as one, since its
-   * renewed token can't be tried there; a call the server takes clears the count.
+   * renewed token can't be tried there; a call the server takes clears the count. A refusal of a token another call has
+   * renewed since is no new one: not counted, and answered with a retry.
    */
   const renewingOn401 = async <O extends { kind: string }>(run: (t: typeof target) => Promise<O | McpFail>): Promise<O | McpFail> => {
     const out = await run(target)
@@ -394,6 +395,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     }
     if (out.reason !== 'unauthorized' || stopped || used === null || (req.kind !== 'write' && req.budget)) return out
     const refusedBefore = host.renewal.backoff.get(key)?.failures ?? 0
+    const renewedSince = !sameEnvelope(host.read()?.token ?? null, used)
     const refusedAgain = () => {
       const failures = refusedBefore + 1
       host.renewal.backoff.set(key, { failures, notBeforeMs: host.now() + renewalBackoffMs(failures), code: 'credentials_rejected' })
@@ -406,6 +408,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     }
     if (recheck()) return out
     if (toolCallsLeft > 0) {
+      if (renewedSince) return { ...out, reason: 'unavailable' }
       refusedAgain()
       return refusedBefore === 0 ? { ...out, reason: 'unavailable' } : out
     }

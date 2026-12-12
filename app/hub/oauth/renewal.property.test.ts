@@ -523,6 +523,28 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(refreshes()).toBe(3)
   })
 
+  it('a read whose 401 comes back after another read renewed the token is no new refusal: both answer a retry, one renewal', async () => {
+    const { w, id, tool, refreshes } = await revokedWorld('rev401late')
+    const base = w.upstream
+    let bearers = 0
+    let releaseSecond!: () => void
+    const held = new Promise<void>(r => (releaseSecond = r))
+    w.upstream = async req => {
+      if (req.headers.get('Authorization')?.startsWith('Bearer ') && ++bearers === 2) await held
+      return base(req)
+    }
+    const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
+    let firstDone!: () => void
+    const first = new Promise<void>(r => (firstDone = r))
+    const both = [read(), read()].map(p => p.finally(() => firstDone()))
+    await first
+    releaseSecond()
+    const retry = { ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' }
+    expect(await Promise.all(both)).toMatchObject([retry, retry])
+    expect(refreshes()).toBe(1)
+    expect((await read()).ok).toBe(true)
+  })
+
   it('a renewal the server ends (invalid_grant) after the 401: the login ends (sign_in_again) and nothing is sent again', async () => {
     const { w, id, seen } = await revokedWorld('rev401ended')
     const base = w.upstream
