@@ -41,6 +41,11 @@ async function growToContent(page: Page) {
       }
       requestAnimationFrame(tick)
     }))
+    const probe = await page.evaluate(() => [...document.querySelectorAll('main, main *')]
+      .filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight >= 200)
+      .map(e => `${e.tagName}.${String(e.className).slice(0, 40)} sh=${e.scrollHeight} ch=${e.clientHeight} kids=${[...e.querySelectorAll('[data-bottom-dock], [role=log], [data-message-scroller-spacer]')].map(k => `${k.getAttribute('role') ?? k.tagName}:${Math.round(k.getBoundingClientRect().height)}`).join(',')}`)
+      .concat(`dock=${Math.round(document.querySelector('[data-bottom-dock]')?.getBoundingClientRect().height ?? -1)} vh=${innerHeight}`))
+    if (page.url().includes('/chats/')) console.log(`GROWPROBE ${page.url().split('#')[1]} i=${i} extra=${extra} ${probe.join(' | ')}`)
     if (extra <= 1 || extra >= last) break
     last = extra
     await page.setViewportSize({ width, height: page.viewportSize()!.height + extra })
