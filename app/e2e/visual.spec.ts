@@ -13,6 +13,18 @@ import { mockClient } from './support/clients/mock.js'
 // grows, and measuring before that grew the same chat to different heights from run to run.
 async function growToContent(page: Page) {
   const { width } = page.viewportSize()!
+  // A chat's Message Scroller holds room under its newest question while the view is pinned to it, and sizes that room
+  // to the viewport: grown, the room grew too, so a chat came out at one of two heights by when the resize landed. A
+  // wheel event is the reader taking the view (the scroller lets go of the pin), and the room it held is given back, so
+  // the shot is the thread's own height.
+  await page.evaluate(() => {
+    for (const spacer of document.querySelectorAll<HTMLElement>('[data-message-scroller-spacer]')) {
+      spacer.parentElement?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 0 }))
+      spacer.hidden = true
+      spacer.style.height = '0px'
+      spacer.style.marginTop = ''
+    }
+  })
   let last = Infinity
   for (let i = 0; i < 4; i++) {
     const extra = await page.evaluate(() => new Promise<number>((resolve, reject) => {
