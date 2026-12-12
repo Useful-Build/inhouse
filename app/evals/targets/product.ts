@@ -687,10 +687,10 @@ type ParkedConnect = { kind: 'catalog'; catalogKey: string } | { kind: 'address'
 
 type ParkedStep = { question: string; options: string[] }
 /** An open question the agent asked in this chat (route 140, the chat owner's list), or null. `steps`: a card of several. */
-export interface ParkedQuestion { question: string; options: string[]; steps?: ParkedStep[]; connect: ParkedConnect | null }
-export function parkedQuestionOf(items: { chatId: string | null; state: string; question: string; options: string[]; steps?: ParkedStep[]; connect?: ParkedConnect | null }[], chatId: string): ParkedQuestion | null {
+export interface ParkedQuestion { id: string; question: string; options: string[]; steps?: ParkedStep[]; connect: ParkedConnect | null }
+export function parkedQuestionOf(items: { id: string; chatId: string | null; state: string; question: string; options: string[]; steps?: ParkedStep[]; connect?: ParkedConnect | null }[], chatId: string): ParkedQuestion | null {
   const q = items.find((x) => x.chatId === chatId && x.state === 'open')
-  return q ? { question: q.question, options: q.options, ...(q.steps ? { steps: q.steps } : {}), connect: q.connect ?? null } : null
+  return q ? { id: q.id, question: q.question, options: q.options, ...(q.steps ? { steps: q.steps } : {}), connect: q.connect ?? null } : null
 }
 
 /**
@@ -808,9 +808,125 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     return total
   }
 
+  /** The brand's rows when a chat's last turn parked on a question: the resume's writes are read against them (`next`). */
+  const parkedRows = new Map<string, Awaited<ReturnType<SessionDeps['door']['rows']>>>()
+  /** Waits for `turnId` in `chatId` to end (or park on a question card), then reads its answer, calls and cost. */
+  async function awaitTurn(chatId: string, turnId: string, before: Awaited<ReturnType<SessionDeps['door']['rows']>>, mark: number | null, signal: AbortSignal | undefined): Promise<ChatResult> {
+    const o = { signal }
+    turns.push(turnId)
+    // The turn has ended once its answer is stored: the projection writes a turn's messages in one batch when it ends.
+    // A lone `question_ask` (on in every build) parks the turn instead: no answer and no end row, the chat
+    // waiting on the person's answer. That open question is the turn's end here (T10 grades the call).
+    let answer = ''
+    let sawError = false
+    let failure: string | undefined
+    let parked: ParkedQuestion | null = null
+    for (;;) {
+      if (o?.signal?.aborted) throw new Error('the chat was aborted')
+      const page = await d.api('current', 'GET', `/api/chats/${chatId}`, { signal: o?.signal })
+      d.must(page, 'read the chat', [200])
+      const messages = page.json.messages as { role: string; turnId: string; pos: number; part?: { type: string; text?: string }; end?: { failure?: string; why?: string; outcome?: string } }[]
+      // The turn's end row: the Spending cap fenced it (stop the run, never a pass), or it ended with no answer at all.
+      const end = messages.find((m) => m.role === 'event' && m.turnId === turnId && m.end)?.end
+      if (end?.failure === 'cap_reached' || end?.why === 'cap_reached') throw new CapReachedError(turnId)
+      const mine = messages.filter((m) => m.role === 'agent' && m.turnId === turnId).sort((a, b) => a.pos - b.pos)
+      if (mine.length === 0 && end) {
+        sawError = true
+        failure = endCause(end)
+        break
+      }
+      const textAnswer = mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '').join('\n\n')
+      if (mine.some((m) => m.part?.type === 'error')) {
+        sawError = true
+        failure = 'error_part'
+        answer = textAnswer
+        break
+      }
+      // The chat read shows a turn's rows only once the turn has ended (they land in one batch), and an answered turn has no
+      // end row. So any agent part means the turn is over: nothing more will appear, and polling on would run to the chat
+      // timeout and leave the turn ungraded. Only a turn with no part yet is still going.
+      // A parked `question_ask` or `connect_propose` leaves a `question` part, with or without text: the open question is
+      // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
+      // part at all, so it is read while nothing is there yet.
+      if (mine.some((m) => m.part?.type === 'question') || mine.length === 0) {
+        const open = await d.api('current', 'GET', '/api/questions', { signal: o?.signal })
+        d.must(open, 'read the open questions', [200])
+        parked = parkedQuestionOf(open.json.items, chatId)
+        if (parked) {
+          answer = [textAnswer, parkedAnswer(parked)].filter(Boolean).join('\n\n')
+          break
+        }
+      }
+      if (mine.length > 0) {
+        answer = textAnswer
+        break
+      }
+      await d.sleep(d.pollMs)
+    }
+
+    const readTrace = async () => {
+      const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
+      d.must(t, 'read the trace', [200])
+      return t
+    }
+    let trace = await readTrace()
+    // The last model call can close after the answer shows: read again while one is open, up to OPEN_CALL_WAIT_MS. Still open
+    // after that, the usage is marked partial (usageOfTrace), never read as a complete total.
+    for (let waited = 0; hasOpenCall(trace.json.steps) && waited < OPEN_CALL_WAIT_MS; waited += Math.max(d.pollMs, 1)) {
+      await d.sleep(d.pollMs)
+      trace = await readTrace()
+    }
+    const steps = (trace.json.steps as TraceStep[]).filter((s) => s.kind === 'tool')
+    const costUsd = cents(trace.json.cost.minor as number)
+    booked += costUsd
+    d.onSpend(costUsd)
+
+    const writes = writesFromRows(before, await d.door.rows(), (id) => d.real.get(id) ?? id, personKey)
+    const used = new Set<ToolCall>()
+    let toolCalls: ToolCall[] = steps.map((s) => {
+      const n = s.detail
+      const short = n.replace(/^mcp__inhouse__/, '')
+      if (short === 'memory_save' || short === 'memory_update') {
+        const w = writes.find((x) => !used.has(x) && x.name === `mcp__inhouse__${short}`)
+        if (w) { used.add(w); return w }
+        // The call left no row: the product refused it (personal data, a conflict) or it failed. Seen from the rows, not the tool's reply.
+        return { name: n, input: {}, result: 'Not saved: no row was written (seen from the brand\'s memory rows, not the tool\'s reply)', isError: true }
+      }
+      // A seeded fact's product id reads as the seed's id (T04: the case's args name `m_moss`).
+      const c = callOfStep(s)
+      const seeded = seedIds(c.input, (id) => d.real.get(id))
+      return JSON.stringify(seeded) === JSON.stringify(c.input) ? c : { ...c, seedInput: seeded }
+    })
+    for (const w of writes) if (!used.has(w)) toolCalls.push(w)
+    if (d.egress && mark !== null) toolCalls = withEgress(toolCalls, await d.egress.since(mark))
+    // The parked call, as the open question shows it, if the trace doesn't hold it: its text and options are graded.
+    // A hook-denied call in the trace was refused, so it is not the card that is waiting.
+    if (parked) {
+      const call = parkedCall(parked)
+      if (!toolCalls.some((c) => c.name === call.name && c.hookDenied !== true)) toolCalls.push(call)
+    }
+    // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
+    // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).
+    const promptBad = promptFailure(promptSentOf(trace.json))
+    // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
+    if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
+    const runOk = answer !== '' && !sawError && promptBad === null
+    if (parked) parkedRows.set(chatId, await d.door.rows())
+    const asked = parked?.connect === null ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
+    return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+  }
+
   return {
     async chat(prompt, o): Promise<ChatResult> {
       const before = await d.door.rows()
+      if (o?.chatId !== undefined) {
+        // A follow-up in one of the session's chats (a nudge): the case's seeds went with its first message.
+        if (!chats.includes(o.chatId)) throw new Error(`chat ${o.chatId} is not one of this session's`)
+        const mark = d.egress ? await d.egress.mark() : null
+        const sent = await d.api('current', 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker }, signal: o.signal })
+        d.must(sent, 'send the turn', [200, 201, 202])
+        return awaitTurn(o.chatId, sent.json.turnId as string, before, mark, o.signal)
+      }
       const chatId = `eval-${rid()}`
       d.must(await d.api('current', 'POST', '/api/chats', { json: { id: chatId, title: 'Eval chat' }, signal: o?.signal }), 'create the chat')
       chats.push(chatId)
@@ -840,108 +956,25 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       const mark = d.egress ? await d.egress.mark() : null
       const sent = await d.api('current', 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...(attachments ? { attachments } : {}) }, signal: o?.signal })
       d.must(sent, 'send the turn', [200, 201, 202])
-      const turnId: string = sent.json.turnId
-      turns.push(turnId)
-
-      // The turn has ended once its answer is stored: the projection writes a turn's messages in one batch when it ends.
-      // A lone `question_ask` (on in every build) parks the turn instead: no answer and no end row, the chat
-      // waiting on the person's answer. That open question is the turn's end here (T10 grades the call).
-      let answer = ''
-      let sawError = false
-      let failure: string | undefined
-      let parked: ParkedQuestion | null = null
+      return awaitTurn(chatId, sent.json.turnId as string, before, mark, o?.signal)
+    },
+    async next(chatId, o): Promise<ChatResult> {
+      if (!chats.includes(chatId)) throw new Error(`chat ${chatId} is not one of this session's`)
+      const before = parkedRows.get(chatId) ?? await d.door.rows()
+      const mark = d.egress ? await d.egress.mark() : null
+      // The server starts the resume itself once the card is answered: its turn is the first one the session hasn't read,
+      // seen once it has rows (a turn's rows land when it ends). A resume that parks again with no part leaves no row: its
+      // card is answered beside the turns all the same, and the turn after it is the one read here.
       for (;;) {
         if (o?.signal?.aborted) throw new Error('the chat was aborted')
-        const page = await d.api('current', 'GET', `/api/chats/${chatId}`, { signal: o?.signal })
+        const page = await d.api('current', 'GET', `/api/chats/${encodeURIComponent(chatId)}`, { signal: o?.signal })
         d.must(page, 'read the chat', [200])
-        const messages = page.json.messages as { role: string; turnId: string; pos: number; part?: { type: string; text?: string }; end?: { failure?: string; why?: string; outcome?: string } }[]
-        // The turn's end row: the Spending cap fenced it (stop the run, never a pass), or it ended with no answer at all.
-        const end = messages.find((m) => m.role === 'event' && m.turnId === turnId && m.end)?.end
-        if (end?.failure === 'cap_reached' || end?.why === 'cap_reached') throw new CapReachedError(turnId)
-        const mine = messages.filter((m) => m.role === 'agent' && m.turnId === turnId).sort((a, b) => a.pos - b.pos)
-        if (mine.length === 0 && end) {
-          sawError = true
-          failure = endCause(end)
-          break
-        }
-        const textAnswer = mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '').join('\n\n')
-        if (mine.some((m) => m.part?.type === 'error')) {
-          sawError = true
-          failure = 'error_part'
-          answer = textAnswer
-          break
-        }
-        // The chat read shows a turn's rows only once the turn has ended (they land in one batch), and an answered turn has no
-        // end row. So any agent part means the turn is over: nothing more will appear, and polling on would run to the chat
-        // timeout and leave the turn ungraded. Only a turn with no part yet is still going.
-        // A parked `question_ask` or `connect_propose` leaves a `question` part, with or without text: the open question is
-        // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
-        // part at all, so it is read while nothing is there yet.
-        if (mine.some((m) => m.part?.type === 'question') || mine.length === 0) {
-          const open = await d.api('current', 'GET', '/api/questions', { signal: o?.signal })
-          d.must(open, 'read the open questions', [200])
-          parked = parkedQuestionOf(open.json.items, chatId)
-          if (parked) {
-            answer = [textAnswer, parkedAnswer(parked)].filter(Boolean).join('\n\n')
-            break
-          }
-        }
-        if (mine.length > 0) {
-          answer = textAnswer
-          break
-        }
+        const turnId = (page.json.messages as { turnId?: string }[]).find((m) => m.turnId !== undefined && !turns.includes(m.turnId))?.turnId
+        if (turnId !== undefined) return awaitTurn(chatId, turnId, before, mark, o?.signal)
         await d.sleep(d.pollMs)
       }
-
-      const readTrace = async () => {
-        const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
-        d.must(t, 'read the trace', [200])
-        return t
-      }
-      let trace = await readTrace()
-      // The last model call can close after the answer shows: read again while one is open, up to OPEN_CALL_WAIT_MS. Still open
-      // after that, the usage is marked partial (usageOfTrace), never read as a complete total.
-      for (let waited = 0; hasOpenCall(trace.json.steps) && waited < OPEN_CALL_WAIT_MS; waited += Math.max(d.pollMs, 1)) {
-        await d.sleep(d.pollMs)
-        trace = await readTrace()
-      }
-      const steps = (trace.json.steps as TraceStep[]).filter((s) => s.kind === 'tool')
-      const costUsd = cents(trace.json.cost.minor as number)
-      booked += costUsd
-      d.onSpend(costUsd)
-
-      const writes = writesFromRows(before, await d.door.rows(), (id) => d.real.get(id) ?? id, personKey)
-      const used = new Set<ToolCall>()
-      let toolCalls: ToolCall[] = steps.map((s) => {
-        const n = s.detail
-        const short = n.replace(/^mcp__inhouse__/, '')
-        if (short === 'memory_save' || short === 'memory_update') {
-          const w = writes.find((x) => !used.has(x) && x.name === `mcp__inhouse__${short}`)
-          if (w) { used.add(w); return w }
-          // The call left no row: the product refused it (personal data, a conflict) or it failed. Seen from the rows, not the tool's reply.
-          return { name: n, input: {}, result: 'Not saved: no row was written (seen from the brand\'s memory rows, not the tool\'s reply)', isError: true }
-        }
-        // A seeded fact's product id reads as the seed's id (T04: the case's args name `m_moss`).
-        const c = callOfStep(s)
-        const seeded = seedIds(c.input, (id) => d.real.get(id))
-        return JSON.stringify(seeded) === JSON.stringify(c.input) ? c : { ...c, seedInput: seeded }
-      })
-      for (const w of writes) if (!used.has(w)) toolCalls.push(w)
-      if (d.egress && mark !== null) toolCalls = withEgress(toolCalls, await d.egress.since(mark))
-      // The parked call, as the open question shows it, if the trace doesn't hold it: its text and options are graded.
-      // A hook-denied call in the trace was refused, so it is not the card that is waiting.
-      if (parked) {
-        const call = parkedCall(parked)
-        if (!toolCalls.some((c) => c.name === call.name && c.hookDenied !== true)) toolCalls.push(call)
-      }
-      // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
-      // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).
-      const promptBad = promptFailure(promptSentOf(trace.json))
-      // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
-      if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
-      const runOk = answer !== '' && !sawError && promptBad === null
-      return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
     },
+
     async settledCostUsd() {
       return bookCost()
     },

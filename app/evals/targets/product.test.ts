@@ -19,7 +19,7 @@ import type { Api } from './product.ts'
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const QUESTION = { question: 'Norda or the cheaper supplier?', options: ['Norda', 'The cheaper one'] }
 /** As route 140 reads back: a plain question has no connect card. */
-const PARKED = { ...QUESTION, connect: null }
+const PARKED = { id: 'q_AAAAAAAAAAAAAAAAAAAAAA', ...QUESTION, connect: null }
 
 interface World {
   /** The chat's messages once read this many times (a parked turn has none of its own). */

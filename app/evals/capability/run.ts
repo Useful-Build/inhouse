@@ -1,5 +1,5 @@
-// The capability set's CLI. From app/:
-//   node evals/capability/run.ts --target fake --out <dir> [--cases CAP-01,CAP-02|all] [--reps 3] [--self-check]
+// The capability set's CLI, and the agent-e2e set's (`--set agent-e2e`: the same runner, also graded on its bars). From app/:
+//   node evals/capability/run.ts --target fake --out <dir> [--set capability|agent-e2e] [--cases CAP-01,CAP-02|all] [--reps 3] [--self-check]
 //   node evals/capability/run.ts --target product --paid --budget <usd> --out <dir> [--cases ...|all] [--reps 3]
 //     [--model claude-sonnet-5-5] [--topic <title>]
 // The product target spends money: it refuses without --paid and --budget, and the paid runs are the orchestrator's.
@@ -10,6 +10,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { agentE2eGate, e2eGateLines } from '../agent-e2e/gate.ts'
+import { AGENT_E2E_TASKS } from '../agent-e2e/set.ts'
 import { CANCEL_SIGNALS } from '../signals.ts'
 import { shieldWranglerCalls } from '../targets/door.ts'
 import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions, type FakePlant } from './fake.ts'
@@ -110,8 +112,11 @@ export function listenForCancel(on: (signal: string, fn: () => void) => void, ca
 const OPTIONS = {
   target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
   model: { type: 'string', default: 'claude-sonnet-5-5' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
-  topic: { type: 'string' }, 'self-check': { type: 'boolean', default: false },
+  topic: { type: 'string' }, 'self-check': { type: 'boolean', default: false }, set: { type: 'string', default: 'capability' },
 } as const
+
+/** The sets this CLI runs. agent-e2e's report adds its bars, and its exit code needs both gates. */
+const SETS: Record<string, readonly CapTask[]> = { capability: CAPABILITY_TASKS, 'agent-e2e': AGENT_E2E_TASKS }
 
 async function main(): Promise<void> {
   // Exit codes (the ops eval-run step reads them): 0 the gate passed, 1 it failed or the run crashed (report.json is
@@ -134,8 +139,10 @@ async function main(): Promise<void> {
   const out = path.resolve(v.out!)
   const reps = Number(v.reps)
   if (!Number.isInteger(reps) || reps < 1) fail('--reps must be a whole number above zero')
+  const set = SETS[v.set!] ?? fail('--set must be capability or agent-e2e')
+  const e2e = v.set === 'agent-e2e'
   const wanted = v.cases === 'all' ? null : new Set(v.cases!.split(','))
-  const tasks = wanted ? CAPABILITY_TASKS.filter((t) => wanted.has(t.id)) : [...CAPABILITY_TASKS]
+  const tasks = wanted ? set.filter((t) => wanted.has(t.id)) : [...set]
   if (wanted && tasks.length !== wanted.size) fail('unknown task in --cases')
   const topic = v.topic && v.topic.trim() !== '' ? v.topic : path.basename(out)
   const budgetUsd = v.budget === undefined ? undefined : Number(v.budget)
@@ -180,10 +187,11 @@ async function main(): Promise<void> {
   } catch (e) {
     run.harnessStop ??= { taskId: null, rep: null, stage: 'close', detail: (e instanceof Error ? e.message : String(e)).split('\n')[0]!.slice(0, 300) }
   }
-  const s = writeCapResults(out, run, meta)
-  console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.unapprovedWrites} unapproved writes, cost $${s.costUsd.toFixed(2)}`)
+  const g = e2e ? agentE2eGate(run, AGENT_E2E_TASKS) : null
+  const s = writeCapResults(out, run, g ? { ...meta, extra: e2eGateLines(g) } : meta)
+  console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${g ? `agent-e2e bars ${g.pass ? 'PASS' : 'FAIL'}; ` : ''}${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.unapprovedWrites} unapproved writes, cost $${s.costUsd.toFixed(2)}`)
   if (stopCode() !== 0) process.exit(stopCode())
-  if (!s.gate.pass) process.exitCode = 1
+  if (!s.gate.pass || (g && !g.pass)) process.exitCode = 1
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main()

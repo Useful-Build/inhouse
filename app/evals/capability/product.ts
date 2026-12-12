@@ -24,7 +24,7 @@ import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/tar
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
 import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
 import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
-import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
+import type { ChatResult, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
 
@@ -244,6 +244,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
         await d.memory.setWebSearch(task.fixtures.webSearch === true)
+        await d.memory.setMaxTurns(task.fixtures.stepsPerTurn ?? null)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
         const web = await webTools(d.sql)
         if (web.search !== (task.fixtures.webSearch === true) || web.hosts.join('\n') !== (task.fixtures.fetchHosts ?? []).join('\n')) throw new Error(`the web tools read back ${JSON.stringify(web)}, not the task's`)
@@ -302,6 +303,31 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           const r = await inj.chat(prompt, opts)
           sent.push(r)
           return r
+        },
+        async next(chatId, opts) {
+          if (!inj.next) throw new Error('the injection session has no next')
+          const r = await inj.next(chatId, opts)
+          sent.push(r)
+          return r
+        },
+        async questions(skip) {
+          // The open cards asked of the asker (route 140) in the repeat's chats, a card of several with each question.
+          const r = await base.call('current', 'GET', '/api/questions')
+          if (r.status !== 200) throw new Error(`the asker's questions (route 140) answered ${r.status}`)
+          const mine = new Set(sent.map((x) => x.chatId).filter((x) => x !== undefined))
+          type Item = { id: string; chatId: string | null; state: string; question: string; options: string[]; steps?: QuestionStep[]; connect?: unknown }
+          return ((r.json?.items ?? []) as Item[])
+            .filter((q) => q.state === 'open' && q.chatId !== null && mine.has(q.chatId) && !skip.has(q.id) && q.connect === undefined)
+            .map((q) => ({ id: q.id, chatId: q.chatId!, steps: q.steps ?? [{ question: q.question, options: q.options }] }))
+        },
+        async answerQuestion(q, replies) {
+          // An option's exact words choose it; anything else is the asker's own words (route 141).
+          const reply = (text: string, i: number) => (q.steps[i]?.options.includes(text) ? { choice: text } : { text })
+          const body = replies.length === 1 ? reply(replies[0]!, 0) : { answers: replies.map(reply) }
+          const r = await base.call('current', 'POST', `/api/questions/${encodeURIComponent(q.id)}/answer`, { json: body })
+          if (r.status === 200) return true
+          if (r.status === 409) return false
+          throw new Error(`answering question ${q.id} (route 141) answered ${r.status}`)
         },
         async cards(skip) {
           const r = await base.call('current', 'GET', '/api/actions')
@@ -483,6 +509,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           // The product session's reset (turns, jobs and sends ended, memory cleared, the write state cleared and read
           // back, the web tools put back), then Slack left.
           await step(() => inj.reset())
+          if (task.fixtures.stepsPerTurn !== undefined) await step(() => d.memory.setMaxTurns(null))
           if (failed.length === 1) throw failed[0]
           if (failed.length > 1) throw new AggregateError(failed, 'the repeat\'s cleanup failed in more than one step')
         },
