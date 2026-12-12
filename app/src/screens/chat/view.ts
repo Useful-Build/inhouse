@@ -150,7 +150,7 @@ const retryOf = (v: ChatView, t: TurnInfo): string => {
 }
 /**
  * A person's turn ended this way may become a long job in the same step (N3, `promotable`): its end waits. So may the
- * turn that picks their task up after their answer or an action's result, outside a job (#1691).
+ * turn that picks their task up after their answer or an action's result, outside a job.
  */
 const CARRY_FAILURES: ReadonlySet<string> = new Set([FAIL.maxTurns, FAIL.turnBudget])
 const mayCarry = (v: ChatView, t: TurnInfo, ev: Extract<ChatEvent, { type: 'turn.finished' }>): boolean =>

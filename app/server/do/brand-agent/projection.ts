@@ -168,7 +168,7 @@ function jobQuestion(sql: SqlStorage, t: TurnForRows): string {
     console.error({ event: 'projection_job_question_missing', turnId: t.turn_id, jobId: t.job_id })
     return ''
   }
-  // A root that was a question's or an action's resume (#1691) holds the server's note, never the person's words.
+  // A root that was a question's or an action's resume holds the server's note, never the person's words.
   return isServerTurnSource(r.source) ? '' : r.text
 }
 

@@ -108,7 +108,7 @@ describe('a turn that hits a limit', () => {
     expect(errors(other).map(m => m.id)).toEqual([`${ROOT}.f`])
     expect(other.pendingEnd).toBeNull()
   })
-  // #1691: the turn after a person's answer or an action's result becomes a job like the person's own turn.
+  // The turn after a person's answer or an action's result becomes a job like the person's own turn.
   test.each([['question', ''], ['action', 'The action was approved and sent.']] as const)('a resume (%s) that hits its limit and becomes a job: no failure, live', (source, text) => {
     const resume = [queued(ROOT, text, source), started(ROOT)]
     const v = run(...resume, failed(ROOT, 'max_turns'), jobStarted)

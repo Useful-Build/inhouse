@@ -79,7 +79,7 @@ describe("a long job's turns after a reload", () => {
     expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'sdk_error', retryQuestion: 'question key-rows3' })
   }))
 
-  it("a job whose root was an action's resume (#1691): its failure's Try again offers no question, never the server's note (failure 3)", () => inAgent(async h => {
+  it("a job whose root was an action's resume: its failure's Try again offers no question, never the server's note (failure 3)", () => inAgent(async h => {
     const { root, cont } = await promoted(h, 'key-rows6')
     // The root as an action's resume stores it: the server's result note as its text, `action` as its source.
     h.sql.exec("UPDATE turns SET source = 'action', text = 'The action was approved and sent.' WHERE turn_id = ?", root.turnId)
