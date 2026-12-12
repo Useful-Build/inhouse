@@ -60,7 +60,8 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await details.click()
   const panel = page.getByRole('dialog', { name: WHOLESALE })
   await expect(panel.getByRole('region', { name: 'All details' }).locator('li').first()).toBeVisible()
-  await expect(panel.getByRole('region', { name: 'All details' })).toContainText(firstRow)
+  // The row's lines one by one: its text runs together in the panel's list (no line breaks in its text content).
+  for (const line of firstRow.split('\n').map(l => l.trim()).filter(Boolean)) await expect(panel.getByRole('region', { name: 'All details' })).toContainText(line)
   await expect(panel.locator('[data-sheet-actions]')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
