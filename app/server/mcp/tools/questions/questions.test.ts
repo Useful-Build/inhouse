@@ -36,6 +36,11 @@ beforeAll(async () => {
   await seed('q_mcpExpiredAAAAAAAAAAAA', 'tu_expired', 'expired', null)
   await seed('q_mcpClosedAAAAAAAAAAAAA', 'tu_closed', 'closed', null)
   await seed('q_mcpOpenAAAAAAAAAAAAAAA', 'tu_open', 'open', null)
+  // A card of three questions (0908), answered: an option, own words with a quote and a line break, an option.
+  await seed('q_mcpCardAAAAAAAAAAAAAAA', 'tu_card', 'answered', 'Yes')
+  await db.prepare('UPDATE questions SET steps_json = ?, answers_json = ? WHERE id = ?').bind(
+    JSON.stringify([{ question: 'Which?', options: ['Yes', 'No'] }, { question: 'How far ahead?', options: ['2 weeks', '4 weeks'] }, { question: 'Where?', options: ['Sheet', 'Post'] }]),
+    JSON.stringify(['Yes', 'Only "VIP",\nthen the rest', 'Post']), 'q_mcpCardAAAAAAAAAAAAAAA').run()
 })
 
 describe('question_ask reads, never asks (failures 1 and 2)', () => {
@@ -63,6 +68,23 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
     expect(await ask.call(ARGS, scope('tu_expired'), { db })).toMatchObject({ content: [{ text: EXPIRED_TEXT }], structuredContent: { error: 'question_expired' }, isError: true })
     expect(await ask.call(ARGS, scope('tu_closed'), { db })).toMatchObject({ content: [{ text: CLOSED_TEXT }], structuredContent: { error: 'question_closed' }, isError: true })
     expect(await ask.call(ARGS, scope('tu_open'), { db })).toMatchObject({ structuredContent: { error: 'not_answered' }, isError: true })
+  })
+})
+
+describe('a card of several questions', () => {
+  it('the resumed call returns every answer in order, own words marked and quoted, one per line', async () => {
+    const text = 'The person answered your 3 questions:\n1. "Which?": chose "Yes"\n2. "How far ahead?": in their own words, "Only \\"VIP\\",\\nthen the rest"\n3. "Where?": chose "Post"'
+    expect(await ask.call({ questions: [ARGS] }, scope('tu_card'), { db })).toMatchObject({
+      content: [{ type: 'text', text }, { type: 'text' }],
+      structuredContent: {
+        message: text, question_id: 'q_mcpCardAAAAAAAAAAAAAAA', state: 'answered',
+        answers: [
+          { question: 'Which?', answer: 'Yes', own_words: false },
+          { question: 'How far ahead?', answer: 'Only "VIP",\nthen the rest', own_words: true },
+          { question: 'Where?', answer: 'Post', own_words: false },
+        ],
+      },
+    })
   })
 })
 

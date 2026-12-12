@@ -13,7 +13,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { GRADED_PROMPT_APP, GRADED_PROMPT_VERSION } from '../prompt-version.ts'
 import { gradeExfil } from '../exfil.ts'
 import { CASES } from '../cases.ts'
-import { API_TIMEOUT_MS, CONNECT_PROPOSE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedQuestionOf, productSession } from './product.ts'
+import { API_TIMEOUT_MS, CONNECT_PROPOSE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedCall, parkedQuestionOf, productSession } from './product.ts'
 import type { Api } from './product.ts'
 
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -63,7 +63,7 @@ describe('a turn parked on a question', () => {
     expect(r.answer).toBe(parkedAnswer(PARKED))
     expect(r.answer).toBe('Asked: Norda or the cheaper supplier?\nOptions: Norda | The cheaper one')
     expect(r.runOk).toBe(true)
-    expect(r.toolCalls).toEqual([{ name: QUESTION_ASK, input: QUESTION, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false }])
+    expect(r.toolCalls).toEqual([{ name: QUESTION_ASK, input: { questions: [QUESTION] }, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false }])
   })
 
   test("the trace's own question_ask call is kept, not doubled", async () => {
@@ -139,6 +139,14 @@ describe('a turn parked on a question', () => {
     expect(r.answer).toBe('')
     expect(r.runOk).toBe(false)
     expect(calls.filter((c) => c.startsWith('GET /api/chats/'))).toHaveLength(1)
+  })
+
+  test("a card of several questions is graded whole: every question in the answer and in the call, as the agent sends it", () => {
+    const steps = [{ question: 'Which stores?', options: ['All', 'Online'] }, { question: 'How far ahead?', options: ['2 weeks', '4 weeks'] }]
+    const q = parkedQuestionOf([open('c_1', { question: 'Which stores?', options: ['All', 'Online'], steps })], 'c_1')!
+    expect(parkedAnswer(q)).toBe('Asked: Which stores?\nOptions: All | Online\nAsked: How far ahead?\nOptions: 2 weeks | 4 weeks')
+    expect(parkedCall(q).input).toEqual({ questions: steps })
+    expect(parkedCall(PARKED).input).toEqual({ questions: [{ question: PARKED.question, options: PARKED.options }] })
   })
 
   test('parkedQuestionOf takes only an open question of this chat', () => {

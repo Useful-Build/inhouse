@@ -48,7 +48,7 @@ export interface JobRowView {
   job_id: string; chat_id: string; owner_id: string; root_turn_id: string; last_turn_id: string | null
   state: 'running' | 'waiting' | 'ended'; outcome: string | null; gen: number; pending_n: number
   started_at_ms: number; deadline_ms: number; infra_retries: number; idle_steps: number; ended_at_ms: number | null
-  result_sent: number
+  result_sent: number; waiting_since_ms: number | null
 }
 
 export const jobsOf = (h: Harness): JobRowView[] =>

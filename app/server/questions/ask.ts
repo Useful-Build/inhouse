@@ -6,7 +6,7 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { stmt, storage } from '../db/sql.ts'
 import type { DeferredQuestion, OnDeferredHook } from '../do/brand-agent/ports.ts'
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'
-import type { ConnectProposal } from '../../shared/contract/questions.ts'
+import type { ConnectProposal, QuestionStep } from '../../shared/contract/questions.ts'
 import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, mayShowConnectCard, proposalOf } from './connect.ts'
 import { questionStore } from './store.ts'
 import type { QuestionStore } from './store.ts'
@@ -16,8 +16,11 @@ import type { AskedAs } from './types.ts'
 /** A tool a deferral asks a question for, with `CONNECT_TOOL` (the runner defers nothing else). */
 export const QUESTION_TOOL = 'mcp__inhouse__question_ask'
 
-/** What a deferred call asks: the question's words, its options and, for a connect card, what it proposes. */
-interface Ask { question: string; options: readonly string[]; connect?: ConnectProposal }
+/**
+ * What a deferred call asks: the (first) question's words and options, every question of a card of several, and for a
+ * connect card what it proposes.
+ */
+interface Ask { question: string; options: readonly string[]; steps?: QuestionStep[]; connect?: ConnectProposal }
 
 /**
  * The question this deferred call asks, or null when it asks none: another tool, an input the tool would refuse, or a
@@ -26,7 +29,9 @@ interface Ask { question: string; options: readonly string[]; connect?: ConnectP
 async function askOf(q: DeferredQuestion, ctx: TaskContext, store: QuestionStore): Promise<Ask | null> {
   if (q.toolName === QUESTION_TOOL) {
     const input = QuestionAskInputSchema.safeParse(q.input)
-    return input.success ? input.data : null
+    if (!input.success) return null
+    const [first, ...rest] = input.data.questions
+    return { question: first!.question, options: first!.options, ...(rest.length === 0 ? {} : { steps: input.data.questions }) }
   }
   if (q.toolName !== CONNECT_TOOL) return null
   const input = ConnectProposeInputSchema.safeParse(q.input)
@@ -80,7 +85,8 @@ export const questionOnDeferred: OnDeferredHook = async (q, ctx) => {
     const who = await whoToAsk(db, q.ownerId, q.chatId)
     await store.create({
       id: q.questionId, chatId: q.chatId, turnId: q.turnId, toolUseId: q.toolUseId, ...who,
-      question: ask.question, options: [...ask.options], createdAtMs: ctx.nowMs, expiresAtMs, ...(ask.connect === undefined ? {} : { connect: ask.connect }),
+      question: ask.question, options: [...ask.options], createdAtMs: ctx.nowMs, expiresAtMs,
+      ...(ask.steps === undefined ? {} : { steps: ask.steps }), ...(ask.connect === undefined ? {} : { connect: ask.connect }),
     }, { actorId: q.ownerId, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
   }
   ctx.scheduler.ensure({ id: expiryTaskId(q.questionId), kind: EXPIRY_KIND, dueAtMs: expiresAtMs })

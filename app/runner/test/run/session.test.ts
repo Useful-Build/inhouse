@@ -1434,6 +1434,8 @@ describe('sessionEnv', () => {
       [
         'PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'INHOUSE_PROXY_URL',
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
+        // Claude Code's commit and PR workflow text stays out of the agent's context.
+        'CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS',
         'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS', 'MCP_PROTOCOL_NEGOTIATION', 'MCP_DISCOVERY_CACHE',
         // The prompt cache lifetime, for the conversation and the helpers.
         'CLAUDE_CODE_PROMPT_CACHE_TTL', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL',
@@ -1446,6 +1448,7 @@ describe('sessionEnv', () => {
     )
     expect(env.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${port}/model`)
     expect(new URL(env.INHOUSE_PROXY_URL!).username + new URL(env.INHOUSE_PROXY_URL!).password).toBe('')
+    expect(env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS).toBe('1')
     expect(env.MCP_CONNECTION_NONBLOCKING).toBe('0')
     expect(env.MCP_CONNECT_TIMEOUT_MS).toBe('15000')
     // One connect is initialize, initialized, then the list (no `server/discover` probe first); lists come from the server.
