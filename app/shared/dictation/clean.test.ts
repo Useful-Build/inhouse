@@ -177,9 +177,14 @@ describe('properties', () => {
   test.prop([fc.constantFrom('order', 'Order', 'ticket', 'invoice', 'order number', 'ticket number'), idOnly, fc.constantFrom('', '.', ',', '?')])('hyphenated digit groups after an id word become their digits', (id, groups, trail) => {
     expect(cleanDictation(`${id} ${groups.join('-')}${trail} go`)).toBe(`${id} ${groups.join('')}${trail} go`)
   })
-  test.prop([idGroups, fc.constantFrom('', '.', ',')])('a "#" token or a spoken "hash" gives #digits', (groups, trail) => {
+  // A year and month or a fiscal year (#2026-12, hash 2025-26) stays as written after "#" too, so the joined case leaves them out.
+  const hashGroups = idGroups.filter(g => !readsAsYear(g))
+  test.prop([hashGroups, fc.constantFrom('', '.', ',')])('a "#" token or a spoken "hash" gives #digits', (groups, trail) => {
     expect(cleanDictation(`#${groups.join('-')}${trail}`)).toBe(`#${groups.join('')}${trail}`)
     expect(cleanDictation(`hash ${groups.join('-')}${trail}`)).toBe(`#${groups.join('')}${trail}`)
+  })
+  test('a year and month or a fiscal year after "#" or "hash" stays as written', () => {
+    for (const text of ['#2026-12', 'hash 2026-12', '#2025-26.']) expect(cleanDictation(text)).toBe(text)
   })
   test.prop([fc.constantFrom('sku', 'SKU', 'call', 'page', 'of', 'the', 'number'), idGroups])('hyphenated groups after any other word stay as written', (word, groups) => {
     const text = `${word} ${groups.join('-')} go`

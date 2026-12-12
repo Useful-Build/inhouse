@@ -606,9 +606,13 @@ describe('a big file is never held whole (S-16 round 1)', () => {
     const size = 4 * 1024 * 1024
     out('big.csv', Buffer.alloc(size, 0x61))
     const upstream = createServer((req, res) => {
-      // As the Worker's egress refuses an answer that has no room: at once, without reading the body.
-      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' }).end('{"error":"answer_too_large"}')
+      // As the Worker's egress refuses an answer that has no room: its 413 goes out at once, before any of the body is
+      // read. The body is then drained before the connection closes: a socket closed on unread bytes is reset, and a
+      // reset can drop the 413 before the proxy reads it, an ordering no proxy can recover from.
+      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' })
+      res.flushHeaders()
       req.on('error', () => undefined)
+      req.resume().on('end', () => res.end('{"error":"answer_too_large"}'))
     })
     await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r))
     const proxy = createProxy({

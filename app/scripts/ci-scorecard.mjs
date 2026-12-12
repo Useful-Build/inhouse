@@ -27,7 +27,9 @@
 //       not passed yet, or unknown PR head (no run of the PR before the group). With --write-issues (the scheduled job
 //       only), one open issue per test that failed in a group requeued unchanged, labelled `flake`; a second hit within
 //       7 days adds `flake-due` and a comment naming the owner (the test's area) and the due date (that day: VERIFY.md
-//       §4, a second flake is fixed the same day).
+//       §4, a second flake is fixed the same day). A hit is skipped when its test is declared removed in
+//       app/test-removals.txt, or when the test's flake issue was closed after the hit ran: a window reaching back past a
+//       fix would otherwise file every old hit again for a test already fixed, deleted or renamed.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -384,15 +386,43 @@ const HIT = runId => `<!-- flake-hit: ${runId} -->`
  */
 export const issueText = id => id.replace(/@/g, '@\u200d').replace(/`/g, "'")
 
+/** A removal line of app/test-removals.txt, `<project>|<file>[|<title>] -- why`, as what it names. */
+export function parseRemovals(text) {
+  return text.split('\n').filter(l => l.trim() && !l.startsWith('#')).map(l => {
+    const [project, file, title] = l.split(' -- ')[0].split('|')
+    return { project, file, title: title?.trim() || null }
+  })
+}
+
+/**
+ * Why a hit files nothing, or null when it should be filed: its test is declared removed (the file, the exact title,
+ * or a title stem ending in `*`), or the test's flake issue was closed after the hit's group ran (the fix came later).
+ * `closed` holds the closed flake issues as `{ body, closedAt }`.
+ */
+export function staleHit(t, g, closed, removals) {
+  const removed = removals.some(r => r.project === t.project && r.file === t.file && (r.title === null || r.title === t.title || (r.title.endsWith('*') && t.title.startsWith(r.title.slice(0, -1)))))
+  if (removed) return 'declared removed'
+  const mark = MARK(t.id)
+  if (closed.some(i => i.body?.includes(mark) && Date.parse(i.closedAt) >= Date.parse(g.created))) return 'closed after this hit'
+  return null
+}
+
 /** One open `flake` issue per test; a comment per new hit; `flake-due` on a second hit within 7 days. */
 function writeIssues(repo, groups, log) {
   for (const label of [['flake', 'A test failed a merge-queue group that later passed unchanged (CI scorecard)'], ['flake-due', 'A second flake within 7 days: fix it today (VERIFY.md §4)']]) {
     gh(['label', 'create', label[0], '--repo', repo, '--description', label[1], '--force'])
   }
   const open = JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', 'flake', '--state', 'open', '--limit', '200', '--json', 'number,title,body']))
+  const closed = JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', 'flake', '--state', 'closed', '--limit', '500', '--json', 'number,body,closedAt']))
+  const removals = parseRemovals(readFileSync(new URL('../test-removals.txt', import.meta.url), 'utf8'))
   const hits = groups.filter(g => g.outcome === 'requeued unchanged and passed').flatMap(g => g.tests.map(t => ({ t, g })))
   for (const { t, g } of hits) {
     const mark = MARK(t.id)
+    const stale = staleHit(t, g, closed, removals)
+    if (stale) {
+      log(`skipped ${t.id} in ${g.id}: ${stale}`)
+      continue
+    }
     let issue = open.find(i => i.body?.includes(mark))
     const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${seedText(t)}`
     if (!issue) {

@@ -34,6 +34,20 @@ const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
   return m
 })()
 
+
+/**
+ * The engine loads a constructor starts and nothing awaits, kept where a test run can await them before a test file
+ * ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest tore the file's
+ * environment down fails the run though every test passed. The demo app never reads it.
+ */
+const BACKGROUND_LOADS = Symbol.for('inhouse.mock.backgroundLoads')
+function backgroundLoad(load: Promise<unknown>): void {
+  const g = globalThis as { [BACKGROUND_LOADS]?: Set<Promise<unknown>> }
+  const loads = (g[BACKGROUND_LOADS] ??= new Set())
+  const tracked = load.finally(() => loads.delete(tracked))
+  loads.add(tracked)
+}
+
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
   protected state: AgentState
@@ -107,7 +121,7 @@ export class MockAgentCore {
     if (!started) this.commit({})
     this.sendApproved()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
-    void this.loadEngine()
+    backgroundLoad(this.loadEngine())
     // Another tab changed the saved state: take it, so two open tabs don't overwrite each other.
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', e => { if (e.key === STORAGE_KEY || e.key === null) this.syncFromStorage() })

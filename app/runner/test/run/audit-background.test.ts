@@ -22,7 +22,7 @@ import type { AuditEntry, AuditPost, RunEvent, RunStart } from '../../../shared/
 import { proposesWrite } from '../../../shared/protocol/writes.ts'
 import { AUDIT_BACKGROUND_MAX, AUDIT_RETRY_MS, createAuditSender } from '../../src/server/app.ts'
 import { AUDIT_LOST_MESSAGE } from '../../src/server/session-host.ts'
-import { openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { heldRunTimeout, openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { gate, spawnFixture } from './support/test-seams.ts'
 
 /** A start from a Worker whose audit route stays open until `released` (its `AUDIT_BACKGROUND` switch on). */
@@ -322,15 +322,17 @@ describe('every way a run ends keeps a record of every call that started', () =>
     fenced: async (r: TestRoot, runId: string) => {
       r.egress.stopRuns.add(runId)
     },
-    'timed out': async () => {},
+    'timed out': async (_r: TestRoot, _runId: string, fire: () => void) => fire(),
   }
   const outcome = { interrupted: { reason: 'interrupted' }, stopped: { reason: 'stopped' }, fenced: { reason: 'stopped' }, 'timed out': { reason: 'timeout' } }
 
   it.each(Object.keys(how) as (keyof typeof how)[])('%s: every entry is posted with the run token, in order, before released', async (end) => {
-    // A timeout's root has a short limit; a fence's a short heartbeat, so its stop answer comes without waiting 30 s.
+    // A timeout's root fires its limit once every call is acked; a fence's has a short heartbeat, so its stop answer
+    // comes without waiting 30 s.
+    const timeout = heldRunTimeout()
     let closed: Promise<void> | null = null
     const spawn = spawnFixture('fake-session.ts', { onSpawn: (c) => void (closed = new Promise((res) => c.once('close', () => res()))) })
-    const r = await startTestRoot(spawn, { auditBackground: true, ...(end === 'timed out' ? { runTimeoutMs: 1500, stopGraceMs: 50 } : end === 'fenced' ? { pushHeartbeatMs: 20 } : {}) })
+    const r = await startTestRoot(spawn, { auditBackground: true, ...(end === 'timed out' ? { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 50 } : end === 'fenced' ? { pushHeartbeatMs: 20 } : {}) })
     try {
       const w = watch(r)
       const held = gate()
@@ -338,7 +340,7 @@ describe('every way a run ends keeps a record of every call that started', () =>
       const start = bg({ prompt: 'tools:Bash,Read,mcp__apps__orders_search:wait' })
       const run = openRun(r, start)
       await waitFor(() => sdk(run.events, 'audits').length === 1, 'every call acked')
-      await how[end](r, start.runId)
+      await how[end](r, start.runId, () => timeout.fire())
       // The session has ended and gone; while an entry still waits, the session's own end is held (a timeout's is the
       // root's, out already), nothing is released and the token still opens the route.
       await waitFor(() => closed !== null, 'the spawn')
