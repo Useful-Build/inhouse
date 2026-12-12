@@ -12,8 +12,11 @@ import type { ChatView } from './view'
 
 /** The task's anchor and that turn's time. `keep`: the chat waits on the person, so only a running clock carries on. */
 export interface TaskAnchor { anchor: string | null; at: number | null; keep?: true }
-/** The open chat's clock. */
-let clock: { chatId: string; anchor: string | null; start: number } | null = null
+/**
+ * The open chat's clock. `ended`: its task stopped (no turn and no card): kept so the same task back, a frame later (the
+ * person's answer to a question, before the turn it resumes is known), carries the clock on instead of counting again.
+ */
+let clock: { chatId: string; anchor: string | null; start: number; ended?: true } | null = null
 
 /**
  * The person's turn the chat's task answers: the newest turn they wrote (no `source`) at or before the turn running or
@@ -39,10 +42,17 @@ export function taskAnchorOf(v: ChatView | undefined, asked: string | null): Tas
 export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.now()): number | null {
   const had = clock?.chatId === chatId ? clock : null
   if (task === null) {
-    clock = null
+    clock = had !== null && had.anchor !== null ? { ...had, ended: true } : null
     return null
   }
-  if (had !== null && (had.anchor === null || task.anchor === null || had.anchor === task.anchor)) {
+  if (had?.ended) {
+    if (had.anchor !== task.anchor) clock = null
+    else if (task.keep) return null
+    else {
+      clock = { chatId, anchor: had.anchor, start: had.start }
+      return had.start
+    }
+  } else if (had !== null && (had.anchor === null || task.anchor === null || had.anchor === task.anchor)) {
     if (had.anchor === null && task.anchor !== null) clock = { ...had, anchor: task.anchor }
     return had.start
   }
