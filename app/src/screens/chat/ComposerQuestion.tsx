@@ -4,7 +4,8 @@
 // ArrowUp moves into the rows; there 1 to 9 pick at once, the arrows move, Enter picks, and Escape or a typed character
 // goes back to the field (the character with it). Skip leaves the question waiting on Approvals. Answered
 // anywhere else, it leaves the composer as soon as the list says so (waiting-questions.ts). Loads outside Today's first
-// load (Composer.tsx). A connect card stays in the thread (`composerQuestion`).
+// load (Composer.tsx). A connect card stays in the thread (`composerQuestion`). A card of several questions asks them one
+// at a time ("Question 2 of 3", Back to the one before) and sends every answer together once the last is answered.
 import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type { KeyboardEvent, Ref } from 'react'
 import { agent } from '../../agent'
@@ -12,6 +13,7 @@ import type { Question } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../../shared/question-answers'
+import type { QuestionReply, StepReply } from '../../../shared/question-answers'
 import { useUi } from '../../state/store'
 import { readAsks } from '../../shell/asks-count'
 import { Button, Icon } from '../../ui'
@@ -28,8 +30,6 @@ export interface QuestionControl {
   send(text: string): void
 }
 
-type Answer = string | { text: string }
-
 export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: {
   chatId: string; draft: string
   control: Ref<QuestionControl>
@@ -39,8 +39,9 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
   toField: (typed?: string) => void
 }) {
   const q = composerQuestion(useWaitingQuestions(), chatId)
-  const said = q === null ? null : `Your Inhouse agent asks: ${q.question}. ${q.options.length} ${q.options.length === 1 ? 'option' : 'options'}.`
-  useEffect(() => { onAsking(said) }, [said, onAsking])
+  // What a screen reader hears is the asked step's, so `Asking` says it; with no question it is nothing.
+  const none = q === null
+  useEffect(() => { if (none) onAsking(null) }, [none, onAsking])
   useEffect(() => () => onAsking(null), [onAsking])
   // The thread's status line says the chat waits on this question (carry-on.ts).
   const asked = q?.id ?? null
@@ -49,10 +50,20 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
     return () => noteAsking(chatId, null)
   }, [chatId, asked])
   // Each question starts with no row highlighted and nothing sent.
-  return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} toField={toField} />
+  return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} onAsking={onAsking} toField={toField} />
 }
 
-function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: string; draft: string; control: Ref<QuestionControl>; toField: (typed?: string) => void }) {
+function Asking({ q, chatId, draft, control, onAsking, toField }: {
+  q: Question; chatId: string; draft: string; control: Ref<QuestionControl>; onAsking: (said: string) => void; toField: (typed?: string) => void
+}) {
+  // A card of several questions: the one asked now, and the answers given to the ones before it.
+  const steps = q.steps ?? [{ question: q.question, options: q.options }]
+  const [given, setGiven] = useState<StepReply[]>([])
+  const step = given.length
+  const { question, options } = steps[step]!
+  const ofN = steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
+  const said = `Your Inhouse agent asks${ofN === null ? '' : `, ${ofN.toLowerCase()}`}: ${question}. ${options.length} ${options.length === 1 ? 'option' : 'options'}.`
+  useEffect(() => { onAsking(said) }, [said, onAsking])
   // The highlighted row (hovered or focused), -1 for none. ArrowUp from the field lands on it, else on the last row.
   const [hi, setHi] = useState(-1)
   // Focus is on a row: Enter picks the highlighted one, and its hint says Enter (else it says ArrowUp).
@@ -62,13 +73,15 @@ function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: s
   const [chosen, setChosen] = useState<string | null>(null)
   // Set at once on a press (state lags a render), so a double press can't send twice.
   const pressing = useRef(false)
-  const [error, setError] = useState<{ text: string; retry: Answer | null } | null>(null)
+  // Set when a step is answered from its rows, so the next step's first row takes the keyboard.
+  const refocus = useRef(false)
+  const [error, setError] = useState<{ text: string; retry: QuestionReply | null } | null>(null)
   const { showToast, followActiveRuns, patch } = useUi.getState()
   const titleId = useId()
   const empty = draft === ''
   const rows = useRef<(HTMLButtonElement | null)[]>([])
   const box = useRef<HTMLDivElement>(null)
-  const last = q.options.length - 1
+  const last = options.length - 1
   const target = hi >= 0 ? hi : last
   // The panel is leaving (answered, settled or skipped): focus on it (a row, Skip) would fall to the page, so it goes to
   // the field. Focus the person moved elsewhere stays there.
@@ -77,18 +90,41 @@ function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: s
     if (a === null || a === document.body || box.current?.contains(a)) toField()
   }
 
-  const answer = (a: Answer) => {
+  // A step's answer: the next question, or with the last one every answer goes.
+  const answerStep = (a: StepReply) => {
+    if (busy) return
+    if (step < steps.length - 1) {
+      // Own words for a step before the last are its answer now: the field empties for the next one.
+      if (typeof a !== 'string') patch({ chatDraft: '' })
+      // Focus on a row of this step would fall to the page as the rows change: it goes to the next step's first row.
+      if (inRows) refocus.current = true
+      setHi(-1)
+      setError(null)
+      setGiven([...given, a])
+      return
+    }
+    answer(steps.length === 1 ? a : { answers: [...given, a] })
+  }
+  const back = () => {
+    if (busy || step === 0) return
+    setHi(-1)
+    setError(null)
+    setGiven(given.slice(0, -1))
+  }
+
+  const answer = (a: QuestionReply) => {
     if (pressing.current) return
     pressing.current = true
     setBusy(true)
     setError(null)
     // On the click's frame: the pick is marked here, and the thread's line says the agent carries on (carry-on.ts).
-    setChosen(typeof a === 'string' ? a : null)
+    const lastStep = typeof a === 'object' && 'answers' in a ? a.answers.at(-1)! : a
+    setChosen(typeof lastStep === 'string' ? lastStep : null)
     carryOn(chatId)
     agent.answerQuestion(q.id, a).then(() => {
       done()
       settledHere(q.id)
-      if (typeof a !== 'string') patch({ chatDraft: '' })
+      if (typeof lastStep !== 'string') patch({ chatDraft: '' })
       void readAsks()
       // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
       followActiveRuns()
@@ -110,10 +146,13 @@ function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: s
     }).finally(() => { pressing.current = false; setBusy(false) })
   }
 
-  const pick = (i: number) => { const o = q.options[i]; if (o !== undefined) answer(o) }
+  const pick = (i: number) => { const o = options[i]; if (o !== undefined) answerStep(o) }
   const focusRow = (i: number) => { setHi(i); rows.current[i]?.focus() }
+  useEffect(() => {
+    if (refocus.current) { refocus.current = false; focusRow(0) }
+  }, [step])
   /** A digit that names an option: its index, else -1. */
-  const digit = (key: string) => (/^[1-9]$/.test(key) && Number(key) <= q.options.length ? Number(key) - 1 : -1)
+  const digit = (key: string) => (/^[1-9]$/.test(key) && Number(key) <= options.length ? Number(key) - 1 : -1)
 
   // The composer reads this on each key and Send, so it always holds this render's draft and highlight.
   useImperativeHandle(control, () => ({
@@ -127,7 +166,7 @@ function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: s
       const words = ownWords(text)
       // The server refuses longer words; the field is capped too, so only words past it some other way land here.
       if (words.length > QUESTION_ANSWER_MAX_CHARS) { setError({ text: `Your answer is too long: ${QUESTION_ANSWER_MAX_CHARS} characters at most.`, retry: null }); return }
-      if (words !== '') answer({ text: words })
+      if (words !== '') answerStep({ text: words })
     },
   }))
 
@@ -149,13 +188,14 @@ function Asking({ q, chatId, draft, control, toField }: { q: Question; chatId: s
       className="mb-1 w-auto cursor-default flex-col items-stretch gap-0 p-0 text-left font-normal text-foreground select-text">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Icon name="chat_bubble" size={16} />
-        <span className="min-w-0 flex-1">Your Inhouse agent asks</span>
+        <span className="min-w-0 flex-1">Your Inhouse agent asks{ofN !== null && <span data-question-step className="text-muted-foreground"> · {ofN}</span>}</span>
+        {step > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={back} className="-my-1 flex-none text-sm font-normal text-muted-foreground">Back</Button>}
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => { done(); skip(q.id) }} className="-my-1 -mr-1 flex-none text-sm font-normal text-muted-foreground">Skip</Button>
       </div>
-      <p id={titleId} className="m-0 mt-1.5 text-md font-strong tracking-card whitespace-pre-line wrap-anywhere text-foreground">{q.question}</p>
+      <p id={titleId} className="m-0 mt-1.5 text-md font-strong tracking-card whitespace-pre-line wrap-anywhere text-foreground">{question}</p>
       <div className="mt-2 -ml-2.5 flex flex-col gap-0.5" onKeyDown={onRowKey} onFocus={() => setInRows(true)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInRows(false) }} onMouseLeave={() => { if (!inRows) setHi(-1) }}>
-        {q.options.map((o, i) => (
+        {options.map((o, i) => (
           <button key={o} ref={el => { rows.current[i] = el }} type="button" disabled={busy} aria-keyshortcuts={String(i + 1)}
             data-highlighted={i === hi || undefined} data-chosen={o === chosen || undefined} onMouseMove={() => { if (i !== hi) { if (inRows) focusRow(i); else setHi(i) } }} onFocus={() => setHi(i)} onClick={() => pick(i)}
             className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-md text-foreground hover:bg-accent disabled:text-muted-foreground data-highlighted:bg-accent data-chosen:bg-accent data-chosen:text-foreground">

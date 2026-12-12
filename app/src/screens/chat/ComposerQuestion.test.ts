@@ -10,7 +10,9 @@
 //    them after they were sent;
 //  - answered here, elsewhere (another tab, Approvals) or by someone else, it stays in the composer;
 //  - an answer the chat couldn't take can't be sent again; a refused one doesn't say how the question ended;
-//  - Skip leaves it in the composer, or answers it.
+//  - Skip leaves it in the composer, or answers it;
+//  - a card of several questions (issue 1690) sends before its last question, loses an answer on Back, or sends them out of
+//    order; the keyboard is lost between its questions.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
 import { act } from 'react'
@@ -328,5 +330,61 @@ describe('ComposerQuestion', () => {
     await click(rows()[0]!)
     expect(rows().some(r => r.hasAttribute('data-chosen'))).toBe(false)
     expect(carrying('c_RefusedAAAAAAAAAAAAAAA', 0, false)).toBe(false)
+  })
+
+  describe('a card of several questions (issue 1690)', () => {
+    const STEPS = [
+      { question: 'Which stores?', options: ['Every store', 'Online only', 'The two shops'] },
+      { question: 'How far ahead?', options: ['2 weeks', '4 weeks'] },
+      { question: 'Where should the plan go?', options: ['A sheet', 'A post'] },
+    ]
+    const card = () => question({ question: STEPS[0]!.question, options: STEPS[0]!.options, steps: STEPS })
+    const header = () => panel()!.querySelector('[data-question-step]')?.textContent
+
+    test('one question at a time, Back to the one before, and every answer sent together after the last', async () => {
+      const q = card()
+      fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Online only', answers: ['Online only', '4 weeks', 'A post'] })
+      await show([q])
+      expect(header()).toBe(' · Question 1 of 3')
+      expect(asking.at(-1)).toBe('Your Inhouse agent asks, question 1 of 3: Which stores?. 3 options.')
+      expect(await key('ArrowUp')).toBe(true)
+      expect(await key('2')).toBe(true)
+      // The next question, its rows keep the keyboard, nothing sent yet.
+      expect(header()).toBe(' · Question 2 of 3')
+      expect(panel()!.textContent).toContain('How far ahead?')
+      expect(rows().map(r => r.textContent?.includes('weeks'))).toEqual([true, true])
+      expect(document.activeElement).toBe(rows()[0])
+      expect(fake.answerQuestion).not.toHaveBeenCalled()
+      // Back: the first question again; its answer can change.
+      await click(button('Back'))
+      expect(header()).toBe(' · Question 1 of 3')
+      await click(rows()[1]!)
+      await click(rows()[1]!)
+      expect(header()).toBe(' · Question 3 of 3')
+      expect(fake.answerQuestion).not.toHaveBeenCalled()
+      await click(rows()[1]!)
+      expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
+      expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Online only', '4 weeks', 'A post'] })
+      expect(panel()).toBeNull()
+      expect(fake.toasts).toEqual(['Answer sent. Your Inhouse agent carries on.'])
+    })
+
+    test("own words answer the question they're typed for: the field empties for the next one", async () => {
+      const q = card()
+      fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered' })
+      await show([q], { draft: 'Only the online store, and the outlet' })
+      await click(host.querySelector('[data-send]')!)
+      expect(fake.patches).toEqual([{ chatDraft: '' }])
+      expect(header()).toBe(' · Question 2 of 3')
+      await click(rows()[0]!)
+      await click(rows()[0]!)
+      expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: [{ text: 'Only the online store, and the outlet' }, '2 weeks', 'A sheet'] })
+    })
+
+    test("a single question shows no step and no Back", async () => {
+      await show([question()])
+      expect(header()).toBeUndefined()
+      expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Back')).toBe(false)
+    })
   })
 })

@@ -24,15 +24,17 @@ export function ownWords(text: string): string {
 /** Own words the server takes: clean, not empty, within the cap. */
 export const cleanOwnWords = (text: string): boolean => text !== '' && text.length <= QUESTION_ANSWER_MAX_CHARS && ownWords(text) === text
 
-/** An answer as the route takes it (shared/contract/questions.ts `AnswerQuestionInputSchema`). */
-export type QuestionAnswer = { choice: string } | { text: string }
+/** One question's answer as the route takes it. */
+export type StepAnswer = { choice: string } | { text: string }
+/** An answer as the route takes it (shared/contract/questions.ts `AnswerQuestionInputSchema`): a card of several questions takes one per question. */
+export type QuestionAnswer = StepAnswer | { answers: StepAnswer[] }
 
 /**
  * What an answer stores: the option chosen, or the person's own words (words that are exactly an option are that
  * option). Null when it can't be this question's: a choice that isn't one of its options, own words that aren't clean,
  * or own words on a connect card, whose Connect and Not now are the only answers its flow knows.
  */
-export function storedAnswer(q: { options: readonly string[]; connect: boolean }, answer: QuestionAnswer): string | null {
+export function storedAnswer(q: { options: readonly string[]; connect: boolean }, answer: StepAnswer): string | null {
   if ('choice' in answer) return q.options.includes(answer.choice) ? answer.choice : null
   if (!cleanOwnWords(answer.text)) return null
   return q.options.includes(answer.text) || !q.connect ? answer.text : null
@@ -40,3 +42,28 @@ export function storedAnswer(q: { options: readonly string[]; connect: boolean }
 
 /** The question was answered in the person's own words, not with one of its options. */
 export const inOwnWords = (q: { answer: string | null; options: readonly string[] }): boolean => q.answer !== null && !q.options.includes(q.answer)
+
+/**
+ * What a card's answer stores, one per question in order. Null when it can't be this card's: one answer for a card of
+ * several questions or the other way round, a count that isn't the card's, or any answer `storedAnswer` refuses.
+ */
+export function storedAnswers(steps: readonly { options: readonly string[] }[], connect: boolean, answer: QuestionAnswer): string[] | null {
+  const given = 'answers' in answer ? answer.answers : [answer]
+  if (given.length !== steps.length || ('answers' in answer) !== (steps.length > 1)) return null
+  const out: string[] = []
+  for (const [i, a] of given.entries()) {
+    const stored = storedAnswer({ options: steps[i]!.options, connect }, a)
+    if (stored === null) return null
+    out.push(stored)
+  }
+  return out
+}
+
+/** One question's answer as the app gives it: the option chosen, or the person's own words. */
+export type StepReply = string | { text: string }
+/** An answer as the app gives it: one `StepReply`, or one per question for a card of several. */
+export type QuestionReply = StepReply | { answers: StepReply[] }
+
+const stepBody = (r: StepReply): StepAnswer => typeof r === 'string' ? { choice: r } : { text: r.text }
+/** The route's body for an answer the app gives. */
+export const replyBody = (r: QuestionReply): QuestionAnswer => typeof r === 'object' && 'answers' in r ? { answers: r.answers.map(stepBody) } : stepBody(r)

@@ -308,6 +308,53 @@ describe("own words (failure 4)", () => {
   }))
 })
 
+describe('a card of several questions (#1690)', () => {
+  const STEPS = [
+    { question: 'Which stores?', options: ['Every store', 'Online only'] },
+    { question: 'How far ahead?', options: ['2 weeks', '4 weeks', '8 weeks'] },
+    { question: 'Where should the plan go?', options: ['A sheet', 'A post'] },
+  ]
+  it('asked once with every question; answered only with one answer per question, in order, then resumed once', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-card', MEMBER)
+    const agent = agentOf(h)
+    const me = { memberId: MEMBER, role: 'member' as const }
+    const a = await ask(h, 'c-card', { questions: STEPS })
+    const id = qid(a.turnId)
+    // The row keeps the first question as its own (the bell, the lists) and every question in order.
+    expect(toQuestion(await row(id))).toMatchObject({ state: 'open', question: 'Which stores?', options: ['Every store', 'Online only'], steps: STEPS })
+    // One answer, too few, too many, or a choice that isn't its question's option: refused, still open.
+    for (const answer of [{ choice: 'Every store' }, { answers: [{ choice: 'Every store' }, { choice: '2 weeks' }] },
+      { answers: [{ choice: 'Every store' }, { choice: '2 weeks' }, { choice: 'A sheet' }, { choice: 'A sheet' }] },
+      { answers: [{ choice: 'Every store' }, { choice: 'A sheet' }, { choice: '2 weeks' }] }]) {
+      expect(await answerQuestion(store, agent, { id, answer, viewer: me, at: at(h) })).toMatchObject({ refused: 'invalid' })
+    }
+    expect(resumes(h, id)).toBe(0)
+    const given = { answers: [{ choice: 'Online only' }, { text: 'Six weeks,\nthen check' }, { choice: 'A post' }] }
+    const out = await answerQuestion(store, agent, { id, answer: given, viewer: me, at: at(h) })
+    expect('ok' in out && out.ok).toMatchObject({ state: 'answered', answer: 'Online only', answered_by: MEMBER })
+    expect(toQuestion(await row(id))).toMatchObject({ state: 'answered', answer: 'Online only', answers: ['Online only', 'Six weeks,\nthen check', 'A post'] })
+    // The same answers again are the same answer; any other is a conflict.
+    expect('ok' in (await answerQuestion(store, agent, { id, answer: given, viewer: me, at: at(h) }))).toBe(true)
+    expect(await answerQuestion(store, agent, { id, answer: { answers: [{ choice: 'Online only' }, { choice: '2 weeks' }, { choice: 'A post' }] }, viewer: me, at: at(h) })).toMatchObject({ refused: 'conflict' })
+    expect(await lines('question.answered', id)).toEqual([{ questionId: id }])
+    expect(resumes(h, id)).toBe(1)
+  }))
+
+  it("one question in `questions` is a plain question; a call made before cards (its own `question` and `options`) is too; six questions ask nothing", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    for (const [chat, input] of [['c-card-one', { questions: [STEPS[0]] }], ['c-card-old', STEPS[0]]] as const) {
+      await d1Chat(chat, MEMBER)
+      const q = toQuestion(await row(qid((await ask(h, chat, input)).turnId)))
+      expect(q).toMatchObject({ question: 'Which stores?', options: ['Every store', 'Online only'] })
+      expect(q.steps).toBeUndefined()
+    }
+    await d1Chat('c-card-six', MEMBER)
+    const six = await ask(h, 'c-card-six', { questions: [...STEPS, ...STEPS] })
+    expect(await store.get(qid(six.turnId))).toBeNull()
+  }))
+})
+
 describe('expiry (failure 5)', () => {
   it('7 days on: expired, one closed notice, its line, and the turn resumes once to read that nobody answered', () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)

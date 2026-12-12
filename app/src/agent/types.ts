@@ -28,6 +28,7 @@ import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
 import type { Question } from '../../shared/contract/questions'
+import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import type {
   ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput,
@@ -440,7 +441,7 @@ export interface AgentClient {
    * else, expired or withdrawn: `conflict` with the question as it is now; `unavailable` when the answer is kept but the
    * waiting turn couldn't be reached (the same answer again goes on).
    */
-  answerQuestion(id: string, answer: string | { text: string }): Promise<Question>
+  answerQuestion(id: string, answer: QuestionReply): Promise<Question>
 
   // ---------- Actions and limits ----------
   // Plain calls like the ones above. Admins read and change them; a member is refused both (`forbidden`).

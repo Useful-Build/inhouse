@@ -122,7 +122,7 @@ describe('tools/list (failure 2)', () => {
     const tools = (body as { result: { tools: { name: string; description: string; inputSchema: { type: string }; _meta?: Record<string, unknown>; annotations: Record<string, unknown> }[] } }).result.tools
     expect(tools.map(t => t.name)).toEqual(THE_20)
     expect(tools.filter(t => t._meta?.['anthropic/alwaysLoad'] === true).map(t => t.name)).toEqual(THE_6)
-    expect(Object.keys((tools.find(t => t.name === 'question_ask')!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()).toEqual(['options', 'question'])
+    expect(Object.keys((tools.find(t => t.name === 'question_ask')!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()).toEqual(['questions'])
     for (const t of tools) {
       expect(t.inputSchema.type, t.name).toBe('object')
       expect(t.description.length, t.name).toBeGreaterThan(30)
