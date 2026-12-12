@@ -54,6 +54,17 @@ describe('taskStart', () => {
     expect(taskStart('c5', { anchor: T2, at: 25_000, keep: true }, 31_000)).toBeNull()
   })
 
+  test('a frame with no task between an answer and the turn it resumes: the same task back carries the clock on', () => {
+    const c = 'c6'
+    expect(taskStart(c, { anchor: T1, at: 1_000 }, 2_000)).toBe(1_000)
+    expect(taskStart(c, null, 5_000)).toBeNull()
+    // Not its message's time again (the demo's are hours before this tab's clock): the start it had.
+    expect(taskStart(c, { anchor: T1, at: 1_000 }, 5_016)).toBe(1_000)
+    expect(taskStart(c, null, 9_000)).toBeNull()
+    expect(taskStart(c, { anchor: T1, at: 1_000, keep: true }, 9_016)).toBeNull()
+    expect(taskStart(c, { anchor: T2, at: 8_000 }, 10_000)).toBe(10_000)
+  })
+
   test('a task that follows another seen here starts as it is seen, not when its message was queued', () => {
     const c = 'c4'
     taskStart(c, { anchor: T1, at: 1_000 }, 2_000)
@@ -71,7 +82,8 @@ describe('taskStart', () => {
     'within one task the start never moves, and elapsed time never counts back', tasks => {
       let now = 1_000_000
       let ended = true
-      taskStart('p', null, now)
+      // Another chat asked for: this one's clock from an earlier run is gone (an ended one is kept for its task).
+      taskStart('other', null, now)
       tasks.forEach((t, k) => {
         // A send before its turn is known only follows a task that ended (else the running task names the line).
         const renders = [...(ended ? t.sending.map(gap => ({ gap, anchor: null })) : []), ...t.known.map(gap => ({ gap, anchor: `t${k}` }))]
