@@ -42,7 +42,7 @@ const channelToBell = (r: RecipientOutcome) => r.detail === 'channel_to_bell' ||
 function actionLine(who: string, a: NonNullable<RecipientOutcome['action']>): string {
   const id = ` (approval_id: ${a.id})`
   if (!a.created) return `${who}: already asked: ${a.state}${id}`
-  if (a.state === 'approved') return `${who}: approved under a standing permission: it posts to Slack after a short hold${id}`
+  if (a.state === 'approved') return `${who}: approved under a standing permission: it posts to Slack now${id}`
   if (a.state === 'waiting') return `${who}: waiting for a person's OK: nothing goes to Slack until they approve it in Approvals${id}`
   return `${who}: ${a.state}${id}`
 }

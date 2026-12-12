@@ -8,7 +8,7 @@
     "draftedAt": "when the agent made the problem's draft or finding, like \"0d 06:08\": what Approvals sorts by",
     "draft": "the change the agent asks you to approve (a finding has none: its suggestion is `next`)",
     "draft.money / draft.customer": "sensitive: card shows Review, never one-tap Approve",
-    "draft.rev": "reversible: Undo stays after approval; otherwise 10 s hold then final",
+    "draft.rev": "reversible: a change that can be put back later",
     "draft.cta": "label of the approve button",
     "draft.approver / draft.ask": "usual approver note and the ask-them action",
     "draft.memory": "team-memory note shown on the draft",
