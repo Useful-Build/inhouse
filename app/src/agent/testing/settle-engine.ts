@@ -6,5 +6,8 @@ import { afterAll } from 'vitest'
 
 afterAll(async () => {
   const loads = (globalThis as Record<symbol, Set<Promise<unknown>> | undefined>)[Symbol.for('inhouse.mock.backgroundLoads')]
-  if (loads) await Promise.allSettled([...loads])
+  if (!loads) return
+  // Every load settles first; then one that failed fails the file, as it would have had the file awaited it.
+  const failed = (await Promise.allSettled([...loads])).find(r => r.status === 'rejected')
+  if (failed) throw failed.reason
 })

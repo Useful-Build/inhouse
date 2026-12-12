@@ -34,7 +34,6 @@ const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
   return m
 })()
 
-
 /**
  * The engine loads a constructor starts and nothing awaits, kept where a test run can await them before a test file
  * ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest tore the file's

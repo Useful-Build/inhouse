@@ -61,6 +61,13 @@ beforeAll(async () => {
       res.write('half', () => res.socket!.destroy())
       return
     }
+    // Half a body with no length (it runs until the connection closes), then a reset: written raw, as Node's own
+    // response always frames its body.
+    if (req.url!.endsWith('/cut-unframed')) {
+      req.resume()
+      res.socket!.write('HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\nhalf', () => res.socket!.resetAndDestroy())
+      return
+    }
     // The files route's bodyless answers (a 304 for a held binary file, a 204 for a probe): no body, no content-length.
     if (req.url!.endsWith('/bodyless-304') || req.url!.endsWith('/bodyless-204')) {
       req.resume()
@@ -449,6 +456,13 @@ describe('streams that break', () => {
 
   it('the upstream cuts the body: the caller is cut too, and it is logged', async () => {
     const res = await call('/model/cut')
+    expect(res.status).toBe(200)
+    await expect(res.text()).rejects.toThrow()
+    await waitFor(() => logs.some((l) => l.type === 'proxy_upstream_error'))
+  })
+
+  it('the upstream resets a body with no length: the caller is cut too, never handed half as whole', async () => {
+    const res = await call('/model/cut-unframed')
     expect(res.status).toBe(200)
     await expect(res.text()).rejects.toThrow()
     await waitFor(() => logs.some((l) => l.type === 'proxy_upstream_error'))

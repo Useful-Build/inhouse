@@ -455,14 +455,11 @@ function forwardStream(
 
   let callerGone = false
   let failed = false
-  // The upstream answered: from here its response, not the request side, decides how the caller's answer ends.
-  let answered = false
   // `agent: false`: Node's globalAgent pools keep-alive sockets (`keepAlive: true`), and `forwardStream()` streams `req`
   // directly into `up`, so it cannot retry if the upstream closes an idle socket just as we reuse it (which surfaces
   // as an immediate ECONNRESET -> 502 and breaks MCP startup or a tool call). The upstream is the container's local
   // `http://egress.internal` intercept, so a fresh connection per request avoids stale-socket 502s cleanly.
   const up = send(target, { method: req.method, headers, agent: false, timeout: deps.upstreamTimeoutMs ?? PROXY_UPSTREAM_TIMEOUT_MS }, (upRes) => {
-    answered = true
     res.writeHead(upRes.statusCode ?? 502, responseHeaders(upRes))
     upRes.pipe(res)
     // The upstream cut the body short: the caller must not take a partial body for a whole one.
@@ -479,10 +476,6 @@ function forwardStream(
     // A Node request error names the target URL, whose path can be an output's file name: the log gets our own
     // timeout's fixed text, or the error's name and code.
     logError(e instanceof UpstreamTimeout ? 'upstream timeout' : safeError(e))
-    // An upstream that answers early (a 413 before the body is read) and closes makes the rest of the upload fail
-    // here. Its answer is already on its way to the caller: destroying it would turn a refusal the person can act on
-    // into a broken connection. The response's own close (above) still ends a body cut short.
-    if (answered) return
     if (!res.headersSent) refuse(res, e instanceof UpstreamTimeout ? 504 : 502, 'upstream failed')
     else res.destroy()
   })
