@@ -12,7 +12,7 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { InternalSubmit, Refusal } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { internalSubmit } from './task-ops.ts'
-import { recordInvocation } from './invocations.ts'
+import { CODE_RUN_TOOL, recordInvocation } from './invocations.ts'
 
 const testEnd: TaskHandler = async () => ({ done: true })
 const inRoutines = (fn: (h: Harness) => Promise<void>) => inAgent(fn, { handlers: { 'test-end': testEnd } })
@@ -123,6 +123,26 @@ describe('a real failure still fails (never re-run)', () => {
     expect(ends(h, a)).toEqual([expect.objectContaining({ type: 'turn.finished', outcome: 'failed', reason: 'session_crashed' })])
     expect(chat(h, 'rc-wrote').session).toBe('damaged')
     expect(h.placed()).toEqual([a.turnId])
+  }))
+
+  it.each([
+    ['a script that only read (its kept set proposes nothing)', '[]', true],
+    ['a script cut before its set was kept', null, true],
+    ['a script whose kept set proposes a write', '[{"tool":"shopify_update_product","args":{}}]', false],
+  ])('a cut run that called code_run, %s: re-run only when nothing was proposed', (_label, proposals, reruns) => inRoutines(async h => {
+    const key = `cr${proposals === null ? 'cut' : proposals === '[]' ? 'read' : 'wrote'}`
+    const a = ok(await routine(h, key))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.tool(CODE_RUN_TOOL))
+    recordInvocation(h.sql, a.turnId, {
+      hook: 'PreToolUse', toolName: CODE_RUN_TOOL, toolUseId: 'tu_s', decision: 'allow', input: {}, agentId: null,
+      inputSha256: '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+    }, h.clock.now)
+    if (proposals !== null) h.sql.exec("INSERT INTO script_runs (turn_id, tool_use_id, data_json, proposals_json, at_ms) VALUES (?, 'tu_s', '{}', ?, ?)", a.turnId, proposals, h.clock.now)
+    h.push(a.turnId, ev.failed('stopped'), ev.released(null, true))
+    await settle()
+    expect(h.placed()).toEqual(reruns ? [a.turnId, a.turnId] : [a.turnId])
+    expect(chat(h, `rc-${key}`).session === 'damaged').toBe(!reruns)
   }))
 
   it('a person\'s turn the platform stopped after it showed text: their try-again, as before', () => inRoutines(async h => {

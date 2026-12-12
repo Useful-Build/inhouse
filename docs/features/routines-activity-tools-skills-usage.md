@@ -19,8 +19,9 @@ Routines: details and actions
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
-            damaged, unless it already made a call that can write (then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run
-            now" while it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
+            damaged, unless it already made a call that can write (a script counts only when it proposed a write;
+            then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
             card (route 57) and its ids in an Admin's export (route 95) follow the same rule; the demo follows it with
