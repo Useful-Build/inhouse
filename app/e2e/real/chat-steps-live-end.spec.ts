@@ -1,6 +1,7 @@
 // A plain answer ending live, on the test build: its turn sent no steps while it ran (no tool), so the steps row has none
 // it saw and no stored summary. The row must still show the moment the turn ends ("Worked"), its time filled in once the
-// trace (route 33) arrives, and the answer must not move. The build has no container turns, so the test plays the
+// trace (route 33) arrives, and the answer must not move: whether the turn ended done, or the person stopped it (or it
+// was interrupted) after its words came. The build has no container turns, so the test plays the
 // server's part (route 29 and the socket, as chat-files-reload.spec.ts does), and holds every trace read until it has
 // sampled the frames after the end. The page, the client, the store and the screen are the real ones.
 // It would fail if:
@@ -29,8 +30,8 @@ const TRACE = {
 
 interface Frame { steps: boolean; label: string; offset: number }
 
-test('a plain answer shows its steps row the moment its turn ends, and the answer never moves', async ({ page, context, request }) => {
-  const chatId = await createChat(request, actor('memberA'), undefined, 'Plain answer, live')
+for (const outcome of ['done', 'stopped', 'interrupted'] as const) test(`a plain answer shows its steps row the moment its turn ends (${outcome}), and the answer never moves`, async ({ page, context, request }) => {
+  const chatId = await createChat(request, actor('memberA'), undefined, `Plain answer, ${outcome}`)
   await page.route(`**/api/chats/${chatId}/turns`, route => (route.request().method() === 'POST'
     ? route.fulfill({ json: { runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' } })
     : route.fallback()))
@@ -79,7 +80,7 @@ test('a plain answer shows its steps row the moment its turn ends, and the answe
   frame({ type: 'turn.queued', turnId: TURN, messageId: `${TURN}.u`, text: QUESTION, attachments: [], priority: 'next', by: 'm_dana' })
   frame({ type: 'turn.started', turnId: TURN, model: 'sonnet' })
   frame({ type: 'part', turnId: TURN, messageId: `${TURN}.0`, part: { type: 'text', text: ANSWER }, model: 'sonnet', at: AT })
-  frame({ type: 'turn.finished', turnId: TURN, outcome: 'done' })
+  frame({ type: 'turn.finished', turnId: TURN, outcome })
   frame({ type: 'run.finished', runId: RUN, turns: 1, durationMs: 4200, cost: { minor: 1, currency: 'USD' } })
 
   const log = page.getByRole('log', { name: 'Conversation' })

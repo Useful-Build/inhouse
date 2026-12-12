@@ -180,7 +180,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
             this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
-            in every frame from its turn's end with route 33 held, the answer card 0 px moved),
+            in every frame from its turn's end with route 33 held, the answer card 0 px moved; ended done, stopped or
+            interrupted),
             src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
             (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
