@@ -38,7 +38,7 @@ describe('the seed (failures 1, 2)', () => {
     expect(await db.prepare("SELECT value_json FROM settings WHERE key = 's:cap'").first('value_json')).toBe('"$320"')
     // A newly seeded brand seeds t:websearch = true and uses 50 default steps; an explicit false turns search off.
     expect(await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:websearch'").first('value_json')).toBe('true')
-    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: true, maxTurns: 50 })
+    expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: true, maxTurns: 100 })
     await stores.settings.write({ owner: 'brand', scope: 'brand', key: 't:websearch', value: false, ifRev: 1 }, { actorId: seeded.members.admin, requestId: 'req-ws-off', nowMs: 1_800_000_999_000 })
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })
     await expect(seedBrand(db, stores, 1_800_000_000_000)).rejects.toThrow(/already has people/)

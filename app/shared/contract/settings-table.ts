@@ -66,6 +66,8 @@ export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 acti
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
 /** How many agent steps one turn may take (`t:max_turns`, p3-design 4.9). */
 export const MAX_TURNS = ['10', '25', '50', '100'] as const
+/** `t:max_turns` when unset. A person's turn that reaches it carries on as a long job, so a high cap costs no stop. */
+export const DEFAULT_MAX_TURNS: (typeof MAX_TURNS)[number] = '100'
 
 /** `t:webfetch_mode`'s values: only the brand's listed hosts, or any public host. */
 export const WEBFETCH_MODES = ['list', 'open'] as const

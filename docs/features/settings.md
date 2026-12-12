@@ -310,10 +310,10 @@ Settings: Inhouse agent
             dropdown "Which websites it can read" (Only the listed websites, Any public website); the "Allowed websites"
             list; buttons "Open team memory" and "Open skills"
   Expected: the brand name is the brand's `b:name` setting (an Admin edits it; the product's sidebar subtitle and
-            Library previews read it; the test seed sets it, a new brand starts empty); "Max steps per answer" and the
-            web switches save, survive a reload and Reset demo clears them; Open team memory opens Team memory, Open
-            skills opens Skills; the memory count follows Team memory; on a phone the values read as text and the
-            buttons work
+            Library previews read it; the test seed sets it, a new brand starts empty); "Max steps per answer" (100 by
+            default; past it a person's answer carries on as a long job) and the web switches save, survive a
+            reload and Reset demo clears them; Open team memory opens Team memory, Open skills opens Skills; the memory
+            count follows Team memory; on a phone the values read as text and the buttons work
   Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts, e2e/page-details.spec.ts,
             e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts, src/agent/http/client.test.ts
 
