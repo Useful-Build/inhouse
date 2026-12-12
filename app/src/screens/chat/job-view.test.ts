@@ -31,7 +31,7 @@ const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
 const NOTE = 'Carry on with the task. This is an automatic note from Inhouse, not a message from the person.'
 
 const run = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, RUN), emptyView())
-const queued = (turnId: string, text: string, source?: 'job' | 'action'): ChatEvent =>
+const queued = (turnId: string, text: string, source?: 'job' | 'action' | 'question'): ChatEvent =>
   ({ type: 'turn.queued', turnId, messageId: `${turnId}.u`, text, attachments: [], priority: 'next', by: 'm_sam', ...(source ? { source } : {}) })
 const started = (turnId: string): ChatEvent => ({ type: 'turn.started', turnId, model: 'sonnet' })
 const failed = (turnId: string, reason: Extract<ChatEvent, { type: 'turn.finished' }>['reason']): ChatEvent => ({ type: 'turn.finished', turnId, outcome: 'failed', reason })
@@ -107,6 +107,15 @@ describe('a turn that hits a limit', () => {
     const other = run(...root, failed(ROOT, 'max_turns'), { type: 'job.started', jobId: JOB, rootTurnId: P2 })
     expect(errors(other).map(m => m.id)).toEqual([`${ROOT}.f`])
     expect(other.pendingEnd).toBeNull()
+  })
+  // The turn after a person's answer or an action's result becomes a job like the person's own turn.
+  test.each([['question', ''], ['action', 'The action was approved and sent.']] as const)('a resume (%s) that hits its limit and becomes a job: no failure, live', (source, text) => {
+    const resume = [queued(ROOT, text, source), started(ROOT)]
+    const v = run(...resume, failed(ROOT, 'max_turns'), jobStarted)
+    expect(errors(v)).toEqual([])
+    expect(v.pendingEnd).toBeNull()
+    // Not promoted: the failure still shows when the run ends.
+    expect(errors(run(...resume, failed(ROOT, 'max_turns'), runFinished))).toHaveLength(1)
   })
   test('the same events not promoted: the failure shows when the run ends', () => {
     const v = run(...root, failed(ROOT, 'max_turns'), ...between)

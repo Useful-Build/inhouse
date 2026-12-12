@@ -193,15 +193,19 @@ export class JobEngine {
     if (ready) this.h.scheduler.schedule({ id, kind: STEP_KIND, dueAtMs: this.h.now() })
   }
 
-  /** A job turn ended deferred on a question (its end task waits for the resume turn): the job waits. */
+  /**
+   * A job turn ended deferred on a question (its end task waits for the resume turn): the job waits, and its 8-hour
+   * clock stops until the answer comes (the question's own 7-day expiry bounds the wait).
+   */
   parked(onEnd: OnEnd): void {
     const jobId = this.jobOfStep(onEnd)
-    if (jobId !== null) this.h.sql.exec("UPDATE jobs SET state = 'waiting' WHERE job_id = ? AND state = 'running'", jobId)
+    if (jobId !== null) this.h.sql.exec("UPDATE jobs SET state = 'waiting', waiting_since_ms = ? WHERE job_id = ? AND state = 'running'", this.h.now(), jobId)
   }
   /**
    * The question's resume took the job's end task over (in `admit()`'s step): the resume is the job's turn in the parked
    * turn's place (its hold names the job, its cost counts, Cancel and the cap reach it, a crash recovers it), the job's
-   * last turn, and the job runs again. An ended job stays ended and its resume is no job turn.
+   * last turn, and the job runs again, its deadline moved on by the time it waited. An ended job stays ended and its
+   * resume is no job turn.
    */
   resumed(onEnd: OnEnd, turnId: string, parkedJobN: number | null): void {
     const jobId = this.jobOfStep(onEnd)
@@ -209,7 +213,9 @@ export class JobEngine {
     const job = this.job(jobId)
     if (!job || job.state === 'ended') return
     this.h.sql.exec('UPDATE turns SET job_id = ?, job_n = ? WHERE turn_id = ?', jobId, parkedJobN, turnId)
-    this.h.sql.exec("UPDATE jobs SET state = 'running', last_turn_id = ? WHERE job_id = ?", turnId, jobId)
+    const deadline = job.deadline_ms + (job.waiting_since_ms === null ? 0 : Math.max(0, this.h.now() - job.waiting_since_ms))
+    this.h.sql.exec("UPDATE jobs SET state = 'running', last_turn_id = ?, deadline_ms = ?, waiting_since_ms = NULL WHERE job_id = ?", turnId, deadline, jobId)
+    if (deadline !== job.deadline_ms) this.h.scheduler.schedule({ id: deadlineTaskId(jobId), kind: 'job-deadline', dueAtMs: deadline })
   }
 
   /** A person's own message in the chat (route 29, in `admit()`'s step): Q4 = B leaves the job running. */
@@ -491,11 +497,20 @@ export class JobEngine {
     return 'go'
   }
 
-  /** `job-deadline:<jobId>`: the 8-hour cap, a fence on a live or waiting job. */
+  /**
+   * `job-deadline:<jobId>`: the 8-hour cap, a fence on a running job. A job waiting on a person doesn't use up its time:
+   * while it waits this task looks again when the time it had left would run out from now, and the resume moves the
+   * deadline on by the time waited.
+   */
   deadline(task: DueTask): TaskResult {
     const jobId = task.id.slice('job-deadline:'.length)
     const job = this.job(jobId)
     if (!job || job.state === 'ended') return { done: true }
+    if (job.state === 'waiting' && job.waiting_since_ms !== null) {
+      const left = Math.max(0, job.deadline_ms - job.waiting_since_ms)
+      this.h.scheduler.schedule({ id: task.id, kind: 'job-deadline', dueAtMs: this.h.now() + Math.max(left, jobRetryMs()) })
+      return { done: true }
+    }
     if (this.h.now() < job.deadline_ms) {
       this.h.scheduler.schedule({ id: task.id, kind: 'job-deadline', dueAtMs: job.deadline_ms })
       return { done: true }

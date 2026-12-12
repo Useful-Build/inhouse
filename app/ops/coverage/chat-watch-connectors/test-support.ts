@@ -51,13 +51,18 @@ export async function addRead(db: D1Database, member: string, notice: string, at
 }
 
 /** A question (options A and B) asked of a member or of `admins`; with `answer` and `answeredBy` it is answered. Returns its id. */
-export async function addQuestion(db: D1Database, q: { askedOf: string; atMs: number; answer?: string; answeredBy?: string }): Promise<string> {
+export async function addQuestion(db: D1Database, q: { askedOf: string; atMs: number; answer?: string; answeredBy?: string; card?: string[] }): Promise<string> {
   const id = `q_${crypto.randomUUID().replaceAll('-', '').slice(0, 22)}`
   const answered = q.answer !== undefined && q.answeredBy !== undefined
   await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, answer, answered_by, answered_at_ms,
       created_at_ms, expires_at_ms, ended_at_ms) VALUES (?, ?, ?, ?, ?, ?, 'Which one?', '["A","B"]', ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, `c_${id}`, `t_${id}`, `u_${id}`, q.askedOf, q.askedOf === 'admins' ? 'admins' : 'owner', answered ? 'answered' : 'open',
       q.answer ?? null, q.answeredBy ?? null, answered ? q.atMs : null, q.atMs, q.atMs + 1000, answered ? q.atMs : null).run()
+  // A card of several questions: three, each with the options A and B, and `card` as its answers (the first is `answer`).
+  if (q.card) {
+    await db.prepare('UPDATE questions SET steps_json = ?, answers_json = ? WHERE id = ?')
+      .bind(JSON.stringify(q.card.map((_, i) => ({ question: `Which one, ${i + 1}?`, options: ['A', 'B'] }))), JSON.stringify(q.card), id).run()
+  }
   return id
 }
 

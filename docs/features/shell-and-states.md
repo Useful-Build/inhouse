@@ -188,7 +188,9 @@ Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
   Path:     Chat -> any question (or demo seeded chats `catalog-audit`, `seasonal-restock`, `ad-spend-audit`,
             `competitor-prices`)
   Expected: a person's question that hits its step or spend limit, or runs 25 minutes (or a typed long task in the
-            demo), carries on by itself as a long job (up to 8 hours, within the job budget, `s:job_cap`); each carry-on
+            demo), carries on by itself as a long job (up to 8 hours, within the job budget, `s:job_cap`), and so does the
+            turn that picks the task up after their answer or an action's result (#1691); time the job spends waiting on
+            the person's answer doesn't count toward its 8 hours (the question's 7 days still bound it); each carry-on
             is the server's own note to the agent, which a reloaded chat shows as "Your Inhouse agent carried on with
             this task by itself." and never as the person's message, and a failed carry-on's Try again asks the person's
             own question; the agent can start two helpers (researcher: reads the web, apps, memory and past chats;

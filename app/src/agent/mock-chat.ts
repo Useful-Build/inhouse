@@ -27,7 +27,7 @@ export type { ScriptedTurn }
 export type { Host }
 
 /** A script's `question` part before it is asked: no id yet, as a routine part has none before it is saved. */
-const isPendingQuestion = (p: MessagePart): boolean => p.type === 'question' && p.questionId === ''
+const isPendingQuestion = (p: MessagePart): boolean => p.type === 'question' && (p.questionId === '' || p.questionId === '*')
 const LIVE_JOB_COST_MINOR = 145
 /** Demo ms between a turn's `turn.queued` and its `turn.started` (the runner's placement, U-18). */
 const START_MS = 400
@@ -500,7 +500,7 @@ export class ChatEngine {
           await writeLive(part.text)
           if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, info, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
         }
-        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
+        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.type === 'question' && part.questionId === '*')); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
       saveFiles()

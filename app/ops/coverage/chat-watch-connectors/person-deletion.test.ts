@@ -205,6 +205,25 @@ describe('the parts (failures 1, 2, 4)', () => {
     expect((await planOk(deps({ brandAgent: w.agent }), w.p)).counts.questions).toBe(0)
   })
 
+  it("replaces each answer P typed on a card of several questions asked of every admin, the first one in `answer` too, and keeps the options", async () => {
+    const w = await world(0, false)
+    const second = await addQuestion(db, { askedOf: 'admins', answeredBy: w.p, answer: 'A', card: ['A', 'call me on 555 0100', 'B'], atMs: T })
+    const first = await addQuestion(db, { askedOf: 'admins', answeredBy: w.p, answer: 'my words', card: ['my words', 'B', 'A'], atMs: T })
+    const options = await addQuestion(db, { askedOf: 'admins', answeredBy: w.p, answer: 'B', card: ['B', 'A', 'A'], atMs: T })
+    const plan = await planOk(deps({ brandAgent: w.agent }), w.p)
+    expect(plan.counts.questions).toBe(2)
+    const r = await runPersonDeletion(deps({ brandAgent: w.agent }), plan)
+    expect('ok' in r && r.ok.removed.questions).toBe(2)
+    const row = async (id: string) => {
+      const x = (await db.prepare('SELECT answer, answers_json FROM questions WHERE id = ?').bind(id).first<{ answer: string; answers_json: string }>())!
+      return { answer: x.answer, answers: JSON.parse(x.answers_json) as string[] }
+    }
+    expect(await row(second)).toEqual({ answer: 'A', answers: ['A', ANSWER_REMOVED, 'B'] })
+    expect(await row(first)).toEqual({ answer: ANSWER_REMOVED, answers: [ANSWER_REMOVED, 'B', 'A'] })
+    expect(await row(options)).toEqual({ answer: 'B', answers: ['B', 'A', 'A'] })
+    expect((await planOk(deps({ brandAgent: w.agent }), w.p)).counts.questions).toBe(0)
+  })
+
   it('keeps a personal connection\'s owner id through P\'s deletion, and Q\'s connection as it was', async () => {
     const w = await world(0, false)
     const connection = db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)

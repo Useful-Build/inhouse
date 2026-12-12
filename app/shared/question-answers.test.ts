@@ -10,7 +10,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
 import { AnswerQuestionInputSchema } from './contract/questions.ts'
-import { QUESTION_ANSWER_MAX_CHARS, inOwnWords, ownWords, storedAnswer } from './question-answers.ts'
+import { QUESTION_ANSWER_MAX_CHARS, inOwnWords, ownWords, replyBody, storedAnswer, storedAnswers } from './question-answers.ts'
 
 const HIDDEN = ['\u202E', '\u2066', '\u200B', '\u00AD', '\uFEFF', '\u{E0041}', '\u0007', '\u001B', '\u2028', '\uD800']
 
@@ -79,5 +79,31 @@ describe('AnswerQuestionInputSchema', () => {
     expect(inOwnWords({ answer: 'Yes', options: ['Yes', 'No'] })).toBe(false)
     expect(inOwnWords({ answer: 'Only some', options: ['Yes', 'No'] })).toBe(true)
     expect(inOwnWords({ answer: null, options: ['Yes', 'No'] })).toBe(false)
+  })
+})
+
+// A card of several questions takes one answer per question, in order, each by its own question's rules.
+describe('storedAnswers', () => {
+  const steps = [{ options: ['A', 'B'] }, { options: ['C', 'D', 'E'] }, { options: ['F', 'G'] }]
+  test.prop([fc.array(fc.oneof(fc.constantFrom('A', 'B', 'C', 'D', 'E', 'F', 'G').map(c => ({ choice: c })), fc.constantFrom('x y', 'C').map(t => ({ text: t }))), { minLength: 0, maxLength: 6 })], { numRuns: runs('default') })(
+    'stores one answer per question exactly when every answer is its own question\'s, else nothing',
+    given => {
+      const out = storedAnswers(steps, false, { answers: given })
+      const each = given.map((a, i) => (steps[i] === undefined ? null : storedAnswer({ options: steps[i]!.options, connect: false }, a)))
+      const fits = given.length === steps.length && each.every(x => x !== null)
+      expect(out).toEqual(fits ? each : null)
+      // The route's schema takes 2 to 5 answers: the count alone never makes a card's answer.
+      expect(AnswerQuestionInputSchema.safeParse({ answers: given }).success).toBe(given.length >= 2 && given.length <= 5)
+    },
+  )
+  it('one question takes one answer, never a list; a card never takes one answer', () => {
+    expect(storedAnswers([{ options: ['A', 'B'] }], false, { choice: 'A' })).toEqual(['A'])
+    expect(storedAnswers([{ options: ['A', 'B'] }], false, { answers: [{ choice: 'A' }] })).toBeNull()
+    expect(storedAnswers(steps, false, { choice: 'A' })).toBeNull()
+  })
+  it("the app's reply is the route's body", () => {
+    expect(replyBody('A')).toEqual({ choice: 'A' })
+    expect(replyBody({ text: 'my words' })).toEqual({ text: 'my words' })
+    expect(replyBody({ answers: ['A', { text: 'my words' }] })).toEqual({ answers: [{ choice: 'A' }, { text: 'my words' }] })
   })
 })

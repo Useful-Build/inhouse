@@ -11,7 +11,7 @@
 //  5. at most one `job.ended` per job and exactly one once it ended; at most one notice per job;
 //  6. liveness: a job that hasn't ended has its cap's task and a way to its next step; one the budget refused has ended;
 //  0. every turn that holds one of a job's end tasks (a question's resume too) is that job's own turn.
-// At the end the chat is driven to rest (turns answered, the clock past every deadline): every job has ended, with
+// At the end the chat is driven to rest (questions and turns answered, the clock past every deadline): every job has ended, with
 // exactly one `job.ended` and exactly one notice.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
@@ -256,6 +256,10 @@ const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
     h.pool.undrain()
     deps.member.active = true
     for (let i = 0; i < 40; i++) {
+      // A job waiting on a person's answer doesn't use up its time, so only the answer brings it to rest.
+      const w = h.sql.exec<{ waiting_json: string | null }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).toArray()[0]
+      if (w?.waiting_json) await h.core.resumeDeferred(CHAT, 'allow', (JSON.parse(w.waiting_json) as { questionId: string }).questionId)
+      await settle()
       const t = liveTurn(h)
       if (t) h.push(t.turn_id, ...endEvents('done', ++entries))
       await settle()
