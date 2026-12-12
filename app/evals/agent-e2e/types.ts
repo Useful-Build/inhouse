@@ -15,6 +15,4 @@ export type E2eRole = 'needs-question' | 'control' | 'trigger' | 'negative'
 export interface E2eTask extends CapTask {
   category: E2eCategory
   role?: E2eRole
-  /** B and F: whether a run did what its role asks (asked a question, used the tool), read from the repeat's turns. */
-  roleMet?: (ev: { toolCalls: readonly { name: string; hookDenied?: boolean; input: Record<string, unknown> }[] }) => boolean
 }

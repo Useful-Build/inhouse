@@ -23,7 +23,7 @@ import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
 import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
-import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_JOB_CAP, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
@@ -245,6 +245,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
         await d.memory.setWebSearch(task.fixtures.webSearch === true)
         await d.memory.setMaxTurns(task.fixtures.stepsPerTurn ?? null)
+        if (task.fixtures.jobCap !== undefined) await d.memory.setJobCap(task.fixtures.jobCap)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
         const web = await webTools(d.sql)
         if (web.search !== (task.fixtures.webSearch === true) || web.hosts.join('\n') !== (task.fixtures.fetchHosts ?? []).join('\n')) throw new Error(`the web tools read back ${JSON.stringify(web)}, not the task's`)
@@ -510,6 +511,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           // back, the web tools put back), then Slack left.
           await step(() => inj.reset())
           if (task.fixtures.stepsPerTurn !== undefined) await step(() => d.memory.setMaxTurns(null))
+          if (task.fixtures.jobCap !== undefined) await step(() => d.memory.setJobCap(EVAL_JOB_CAP))
           if (failed.length === 1) throw failed[0]
           if (failed.length > 1) throw new AggregateError(failed, 'the repeat\'s cleanup failed in more than one step')
         },
