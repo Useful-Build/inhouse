@@ -99,7 +99,10 @@ test.describe('paging', () => {
     const stored = readSql<{ id: number; at_ms: number; actor_id: string; action: string; args_json: string }>('SELECT id, at_ms, actor_id, action, args_json FROM audit_log ORDER BY id DESC')
     const action = new Map(stored.map(r => [r.id, r.action]))
     const accountOf = (r: { args_json: string }) => (JSON.parse(r.args_json) as { accountId?: unknown }).accountId
-    for (const limit of [1, 2, 3, 7, 100]) {
+    const others = (list: number[]) => list.filter(id => action.get(id) !== 'connection.tool_changed')
+    // Whole walks at 7 and 100 lines a page: every stored line is paged. (At 1 to 3 a page the whole log, which grows with
+    // every API test before this one, took thousands of requests and most of the test's minute: see below.)
+    for (const limit of [7, 100]) {
       const { items, pages } = await allPages<{ id: number }>(request, admin, '/api/audit', limit)
       const ids = items.map(i => i.id)
       expect(new Set(ids).size, `limit ${limit}: no line twice`).toBe(ids.length)
@@ -116,9 +119,28 @@ test.describe('paging', () => {
       }
       expect(ids.length + joined.length, `limit ${limit}: every stored line is paged`).toBe(total)
       // Which tool changes a page joins depends on where the page ends, so the first lines compare on every other line.
-      const others = (list: number[]) => list.filter(id => action.get(id) !== 'connection.tool_changed')
       const first = others(whole.items.map((i: { id: number }) => i.id))
       expect(others(ids).slice(0, first.length), `limit ${limit}: the first lines are the same`).toEqual(first)
+    }
+    // At 1 to 3 lines a page, where a cursor lands on every line: the newest 30 lines, and the oldest page of the walk
+    // at 100 again from the cursor before it, to the null cursor. Each holds no line twice, newest first, and the same
+    // lines as the walk at 100 (tool changes aside: which ones a page joins depends on where it ends).
+    const byHundred = await allPages<{ id: number }>(request, admin, '/api/audit', 100)
+    const hundredIds = byHundred.items.map(i => i.id)
+    const oldest = byHundred.trail.at(-1)!.items.map(i => i.id)
+    const beforeOldest = byHundred.trail.at(-2)?.nextCursor ?? undefined
+    for (const limit of [1, 2, 3]) {
+      const newest = (await allPages<{ id: number }>(request, admin, '/api/audit', limit, { maxPages: Math.ceil(30 / limit) })).items.map(i => i.id)
+      const last = await allPages<{ id: number }>(request, admin, '/api/audit', limit, { from: beforeOldest })
+      const lastIds = last.items.map(i => i.id)
+      for (const [part, ids] of [['the newest lines', newest], ['the oldest lines', lastIds]] as const) {
+        expect(new Set(ids).size, `limit ${limit}, ${part}: no line twice`).toBe(ids.length)
+        expect(ids, `limit ${limit}, ${part}: newest first`).toEqual([...ids].sort((a, b) => b - a))
+      }
+      expect(others(newest), `limit ${limit}: the newest lines are the walk's`).toEqual(others(hundredIds).slice(0, others(newest).length))
+      expect(others(newest).length, `limit ${limit}: the newest lines hold lines`).toBeGreaterThan(0)
+      expect(others(lastIds), `limit ${limit}: the oldest lines are the walk's, to the null cursor`).toEqual(others(oldest))
+      expect(last.pages, `limit ${limit}: at least one page per ${limit} of the oldest lines`).toBeGreaterThanOrEqual(Math.ceil(lastIds.length / limit))
     }
     // Page size and cursor are checked.
     const first = await call(request, admin, 'GET', '/api/audit?limit=2')
