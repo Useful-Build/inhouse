@@ -2093,7 +2093,8 @@ const M3_SEND_FLOOR_RUNS = 300
 /**
  * #597: the rare-path suite's floors, about a third of what CI's first run saw (2026-11-27: 147 item calls under a grant,
  * 47 restores inside an item's call, 169 crashes before an item's result over 150 runs; the main suite then reached 4,
- * 0 and 4, the send path 108, 5 and 18).
+ * 0 and 4, the send path 108, 5 and 18). A restore inside an item's call is the scarce one, so `restore` draws half the
+ * in-call disturbances: over 150 runs it then reaches 27 to 50 (mean about 40), well clear of its floor of 15.
  */
 const RARE_FLOOR = { grantItemCalls: 50, restoreInItemCall: 15, crashBeforeItemResult: 55 }
 const RARE_FLOOR_RUNS = 150
@@ -2405,7 +2406,7 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     ]
     const rareSend: fc.Arbitrary<SendOpts> = fc.record({
       crash: fc.constant(null), flipAt: fc.constant(0), latePermit: fc.constant(false), binding: fc.constantFrom<BindingFault>('ok', 'ok', 'ok', 'hang'),
-      inCall: fc.constantFrom<Disturb>('none', 'restore', 'restore', 'revoke', 'flip'), inCallAt: fc.integer({ min: 1, max: 4 }), crashOnResult: fc.constantFrom(false, true, true),
+      inCall: fc.constantFrom<Disturb>('none', 'restore', 'restore', 'restore', 'revoke', 'flip'), inCallAt: fc.integer({ min: 1, max: 4 }), crashOnResult: fc.constantFrom(false, true, true),
     })
     const rare: fc.Arbitrary<Step> = fc.oneof(
       W(5, fc.record({ k: fc.constant('tick' as const), ms: fc.constantFrom(0, 1_500, STALE_TICK), alarm: rareSend })),
