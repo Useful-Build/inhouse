@@ -86,6 +86,8 @@ export interface JobRow {
   result_sent: number
   /** Why a `budget` end happened: `month_cap` (the brand's monthly cap), else null (the job's own budget). */
   end_cause: string | null
+  /** When the job began waiting on a person's answer; null while it runs. The deadline moves on by the time waited. */
+  waiting_since_ms: number | null
 }
 
 /** `jobs.progress_json`: the last label and the helpers running now (task ids, for the count). */
