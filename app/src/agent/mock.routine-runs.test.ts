@@ -13,6 +13,7 @@ import { SCENARIOS } from './types'
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 const { routineIdOf } = await import('./data')
 
 const MORNING = routineIdOf('Morning check')

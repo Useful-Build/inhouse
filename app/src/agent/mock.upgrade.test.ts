@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 const { demoDayAt } = await import('./demo-clock')
 const { instantOf } = await import('../lib/format')
 
