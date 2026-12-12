@@ -2387,6 +2387,8 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
       { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false, cut: 3, from: 'approvals' },
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
+    // It reached the case: an item called under the grant, and an item that went out.
+    expect(out.paths.grantItemCalls).toBeGreaterThan(0)
     expect(out.itemEffects).toBeGreaterThan(0)
   })
 
