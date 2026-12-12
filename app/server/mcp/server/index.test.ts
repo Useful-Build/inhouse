@@ -35,7 +35,8 @@ const THE_20 = [
   // The Library tools.
   'library_search', 'library_get',
 ]
-const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
+// v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
+const THE_6 = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
   // The routine tools.
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',

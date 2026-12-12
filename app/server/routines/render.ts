@@ -6,6 +6,7 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { SubmitSettings } from './brand.ts'
 import { endTaskId, slotChatId, slotClientKey } from './keys.ts'
 import { outputFormatOf, routinePrompt } from './prompts.ts'
+import { creatorLine } from '../prompt/routines/common.ts'
 import type { NewSlot, RoutineRow } from './rows.ts'
 
 /** `submit_json`: every field the submit sends besides the text, the chat and the key. */
@@ -28,7 +29,8 @@ export async function renderSlot(
     chat_id: await slotChatId(s.slot_key),
     client_key: await slotClientKey(s.slot_key),
     // The SDK gets our system prompt as a plain string, so nothing else tells the turn the date: the slot's due instant does.
-    prompt_text: `${routinePrompt(r)}\n\nNow: ${new Date(s.due_at_ms).toISOString()}`,
+    // A team routine's reports go to whoever made it (TEAM_ROUTINE_PREAMBLE), so its turn names their member id.
+    prompt_text: `${routinePrompt(r)}\n\nNow: ${new Date(s.due_at_ms).toISOString()}${r.origin === 'team' ? `\n${creatorLine(r.creator_id)}` : ''}`,
     submit_json: JSON.stringify(stored),
     routine_rev: r.rev,
     creator_id: r.creator_id,

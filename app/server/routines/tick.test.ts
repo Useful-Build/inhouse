@@ -9,6 +9,7 @@ import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.t
 import { routinesSignal } from './signal.ts'
 import { runNow } from './store.ts'
 import { POKE_ID, TICK_ID } from './tick.ts'
+import { creatorLine } from '../prompt/routines/common.ts'
 import { MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
 
 const CREATOR = 'm_w2_tick_creator'
@@ -157,7 +158,11 @@ describe('the routine principal (test 7, OC 1)', () => {
     await h.tick(six(D1))
     const [turn] = h.runs.turns.values()
     expect(turn.submit.by).toEqual({ kind: 'service', memberId: 'm_system' })
-    expect(JSON.stringify(turn.submit)).not.toContain(creator)
+    // The creator is never the turn's principal; their id reaches the run only as the prompt's creator line (data the
+    // agent reads to send its report to them), and nowhere else in the submit.
+    const { text, ...rest } = turn.submit.input
+    expect(JSON.stringify({ ...turn.submit, input: rest })).not.toContain(creator)
+    expect(text.endsWith(`\n${creatorLine(creator)}`)).toBe(true)
     expect((await slotsOf(r.id))[0].creator_id).toBe(creator)
     expect(await db.prepare('SELECT owner_id FROM chats WHERE id = ?').bind(turn.chatId).first('owner_id')).toBe('m_system')
     await h.end(turn, six(D1) + 5 * MIN)
