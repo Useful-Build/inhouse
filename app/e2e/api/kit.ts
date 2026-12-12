@@ -157,7 +157,6 @@ export async function me(request: APIRequestContext, who: Actor): Promise<Record
   return r.json
 }
 
-/** Every page of a list route, following `nextCursor` until null. */
 /**
  * Pages `path` to its null cursor, from its start or from the cursor `from`; with `maxPages`, stops there. `trail` is
  * each page as it came: its items and the cursor it handed on.
