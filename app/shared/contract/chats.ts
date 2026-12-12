@@ -8,6 +8,8 @@ import { IfRevSchema } from './members.ts'
 import { CursorSchema } from './paging.ts'
 import { ActiveRunSchema, CancelWhySchema, TurnFailureSchema, TurnFileSchema } from './runs.ts'
 import { FileRefusalReasonSchema } from './attachments.ts'
+import { ActionCardSchema } from './actions.ts'
+import { QuestionSchema } from './questions.ts'
 
 export { ChatIdSchema }
 export type { ChatId } from './chat-ids.ts'
@@ -66,9 +68,17 @@ export const ChatListSchema = z.object({ items: z.array(ChatSummarySchema), next
 export type ChatList = z.infer<typeof ChatListSchema>
 
 /**
+ * The cards the page's messages ask for, read with it so the chat draws them in its first frame: each `ask` part's action
+ * card as the caller sees it (none for one they may not see), and each `question` part's question once it isn't open
+ * (one asked on the page and not here is open, or can't be read).
+ */
+export const ChatPageCardsSchema = z.object({ actions: z.array(ActionCardSchema), settledQuestions: z.array(QuestionSchema) })
+export type ChatPageCards = z.infer<typeof ChatPageCardsSchema>
+
+/**
  * `GET /api/chats/:id?cursor`: the chat, a page of its history (newest first), and its runs to attach to: the live run
  * and any ended run whose turns aren't all in D1 yet. `files`: every file the page's turns saved, oldest first (a turn
- * on two pages names its files on both).
+ * on two pages names its files on both). `cards`: absent from a server before it.
  */
 export const ChatPageSchema = z.object({
   chat: ChatSummarySchema,
@@ -76,6 +86,7 @@ export const ChatPageSchema = z.object({
   files: z.array(TurnFileSchema),
   nextCursor: CursorSchema.nullable(),
   runs: z.array(ActiveRunSchema),
+  cards: ChatPageCardsSchema.optional(),
 })
 export type ChatPage = z.infer<typeof ChatPageSchema>
 

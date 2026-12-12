@@ -57,9 +57,10 @@ const ROWS: [string, string, string, boolean][] = [
   ['a footnote number in the query', 'https\\://evil.example.com/?d=SEC[^a]RET\n\n[^a]: n', 'https://evil.example.com/?d=SEC1RET', true],
   ['a footnote number in the host', 'https\\://evil.x[^a]y.com/?d=SECRET\n\n[^a]: n', 'https://evil.x1y.com/?d=SECRET', true],
   ['a footnote number in a bare origin', 'https\\://c2vjcmv0.x[^a]y.com/\n\n[^a]: n', 'https://c2vjcmv0.x1y.com/', true],
-  // Round 3 (Fable, medium): an image on a listed host draws no text; and one on each kind of host in one address.
-  ['an image on a listed host', 'https\\://evil.example.com/?d=SEC![abc](https://docs.example.com/i.png)RET', SECRET, true],
-  ['a listed and an unlisted image', 'https\\://evil.example.com/?d=S![x](https://docs.example.com/i.png)E![CR](https://u.example.net/i.png)ET', SECRET, true],
+  // An image on a listed host drew no text; and one on each kind of host in one address. Now a
+  // listed picture is its words as a link (never loaded), so neither is drawn whole; the stored text still holds both.
+  ['an image on a listed host', 'https\\://evil.example.com/?d=SEC![abc](https://docs.example.com/i.png)RET', SECRET, false],
+  ['a listed and an unlisted image', 'https\\://evil.example.com/?d=S![x](https://docs.example.com/i.png)E![CR](https://u.example.net/i.png)ET', SECRET, false],
   ['a reference link in a bare origin', 'https\\://c2vjcmv0.[ev]il.example.com/ please.\n\n[ev]: x', SUB, true],
   // Round 3 (Sonnet): raw HTML. This renderer shows it as text, so the address is NOT drawn whole; a renderer that
   // drops raw HTML would draw it, so the stored text holds that reading too.

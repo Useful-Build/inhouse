@@ -2,9 +2,12 @@
 // made as it is asked, answered in its card or on Approvals like the seeded ones (mock-actions.ts holds it with them).
 import actionsRaw from '@sample/actions.json'
 import { instantOf as instant } from '../lib/format'
+import { inOwnWords } from '../../shared/question-answers'
 import type { Question } from './types'
 
-const { question, options } = (actionsRaw as { chatQuestion: { question: string; options: string[] } }).chatQuestion
+const { question, options, next, nextInOwnWords } = (actionsRaw as {
+  chatQuestion: { question: string; options: string[]; next: Record<string, string>; nextInOwnWords: string }
+}).chatQuestion
 
 /** Whether the demo agent asked this question in a chat (`chatQuestion`), not one of the seeded ones. */
 export const isChatAsked = (q: Pick<Question, 'id'>): boolean => q.id.startsWith('q_demoChatAsk')
@@ -15,4 +18,10 @@ export function chatQuestion(n: number, chatId: string, nowMs: number): Question
     id: `q_demoChatAsk${String(n).padStart(11, '0')}`, state: 'open', question, options, chatId,
     askedAt: instant(nowMs), expiresAt: instant(nowMs + 7 * 86_400_000), answer: null, answeredBy: null, answeredAt: null,
   }
+}
+
+/** What the demo agent says in the turn an answer to its chat question resumes (mock-chat.ts `resume`). */
+export function chatQuestionReply(q: Pick<Question, 'answer' | 'options'>): string {
+  if (q.answer === null) throw new Error('chatQuestionReply: the question has no answer')
+  return inOwnWords(q) ? nextInOwnWords : next[q.answer]!
 }

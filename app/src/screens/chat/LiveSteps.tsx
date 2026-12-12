@@ -1,8 +1,8 @@
 // The chat's status line while a turn is live (its words, its place and the "Quiet line" look): one line under the turn's
 // newest item, never inside a bubble. Its mark says the state (status.ts): Starting's dots wait in a row, Thinking and a
 // step move as one, Writing draws a short stroke; always the same muted grey, in light and dark. A step shows the logo of
-// the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A state that lasts a while
-// gets a quiet "· 20s" from 15 seconds on. When the answer's words come as the model writes them, they take the line's
+// the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A quiet "· 12s" says how long
+// the task has run (task-clock.ts), from its first second to its end, through every state and card. When the answer's words come as the model writes them, they take the line's
 // place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
 // and the stored part is announced once, whole.
@@ -13,16 +13,18 @@ import { useCtx } from '../../state/store'
 import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
 import type { StatusLook } from './status'
+import { elapsedText } from './task-clock'
 import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
 import type { LiveStep } from './view'
 
 /** The mark's one colour in every state. */
 const MARK_COLOR = 'var(--foreground-3)'
-/** A state shows how long it has lasted from this long on. */
-export const WAITED_FROM_MS = 15_000
 
-/** The line in a state (status.ts): never `words`, which the turn's live notes show in its place. */
-export function StatusLine({ line, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; steps?: readonly LiveStep[]; className?: string }) {
+/**
+ * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
+ * started (task-clock.ts), null when none runs.
+ */
+export function StatusLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
   const last = steps?.at(-1)
   // The logo only while the line says that step's words (not a notice, not a state).
@@ -31,13 +33,13 @@ export function StatusLine({ line, steps, className }: { line: Exclude<StatusLoo
     <div data-thinking data-status={line.kind} aria-hidden="true" className={className}>
       <Trace className="gap-1.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          {line.kind === 'starting' || line.kind === 'held' ? <WaitMark /> : line.kind === 'writing' ? <PenMark /> : <AgentMark live color={MARK_COLOR} />}
+          {line.kind === 'starting' || line.kind === 'held' || line.kind === 'waiting' ? <WaitMark /> : line.kind === 'writing' ? <PenMark /> : <AgentMark live color={MARK_COLOR} />}
           <TraceLine status="running" className="text-base">
             {/* The tool the step uses: its logo, or the neutral tool glyph when it has none; nothing for a step that uses no tool. */}
             {row?.tool != null && <StepToolTile logo={row.logo} icon={KIND_ICON.tool} size="sm" iconSize={13} />}
             <TraceTitle>{row ? row.title : line.text}</TraceTitle>
-            {/* Counts from this state's start: a new state starts it again. */}
-            <Waited key={`${line.kind}:${line.text}`} />
+            {/* The task's time: the same clock through every state, so a new state never starts it again. */}
+            {start !== null && <Elapsed start={start} />}
           </TraceLine>
         </div>
       </Trace>
@@ -69,16 +71,19 @@ function PenMark() {
   )
 }
 
-/** "· 20s": how long the state has lasted, once that is 15 seconds or more. */
-function Waited() {
-  const [secs, setSecs] = useState<number | null>(null)
+/** "· 12s": how long the task has run, from its first whole second, ticking on each second of it. */
+function Elapsed({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    const start = performance.now()
-    const id = setInterval(() => {
-      const ms = performance.now() - start
-      if (ms >= WAITED_FROM_MS) setSecs(Math.floor(ms / 1000))
-    }, 1000)
-    return () => clearInterval(id)
-  }, [])
-  return secs === null ? null : <span data-waited="" className="flex-none text-muted-foreground tabular-nums">· {secs}s</span>
+    let id: ReturnType<typeof setTimeout>
+    const tick = () => {
+      const at = Date.now()
+      setNow(at)
+      id = setTimeout(tick, 1000 - ((at - start) % 1000))
+    }
+    id = setTimeout(tick, 1000 - ((Date.now() - start) % 1000))
+    return () => clearTimeout(id)
+  }, [start])
+  const ms = Math.max(0, now - start)
+  return ms < 1000 ? null : <span data-elapsed="" className="flex-none text-muted-foreground tabular-nums">· {elapsedText(ms)}</span>
 }

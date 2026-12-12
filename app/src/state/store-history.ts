@@ -9,7 +9,7 @@
 import { NOT_FOUND } from '../../shared/contract/error-codes'
 import { agent, demo } from '../agent'
 import { AgentError } from '../agent/types'
-import type { ChatMessage } from '../agent/types'
+import type { ChatMessage, ChatPage } from '../agent/types'
 import { chatSource, eachFileOnce } from '../screens/chat/notes'
 import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
@@ -20,8 +20,11 @@ import type { GetUi, SetUi, UiActions } from './store-types'
 
 interface Deps {
   followRuns(list: readonly { runId: string; chatId: string }[]): Promise<void>
-  /** The chat code (it loads with the first send, not with the page): the words of a turn's stored end row. */
-  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages'>>
+  /**
+   * The chat code (it loads with the first send, not with the page): the words of a turn's stored end row, and the
+   * thread's card store (card-fold.ts) and the action card's code (card-code.ts), as a chat's page needs them.
+   */
+  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard'>>
 }
 
 /** What a read is for: the page the chat opens on, an older page, the newest page again behind what shows, or the page read ahead of an open. */
@@ -65,9 +68,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     let landed = false
     if (mode === 'ahead') keep.readingAhead(chatId)
     set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: again ? 'ready' : 'loading' } } }))
-    // The chat code and the markdown renderer load beside the page: a turn's end row needs the code's words, and an answer
-    // drawn before the renderer is in shows as raw text, then changes height when it formats.
-    Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
+    const show = (page: ChatPage, code: Awaited<ReturnType<Deps['loadChat']>>) => {
       if (born !== epoch) return
       // Deleted since (another tab, another device): gone, as a 404 is. A chat this tab started is the tab's own, as below:
       // deleting it here moves off it already, and Undo brings it back (store.ts `deleteChats`).
@@ -79,6 +80,8 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       // notes are put in the words the live stream used.
       const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
       const older: ChatMessage[] = code.historyMessages(sorted)
+      // The cards the page asks for, known before the thread draws it (card-fold.ts).
+      code.seedCards(page.messages, page.cards)
       set(s => {
         const cur = own(s.history, chatId)
         if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }
@@ -90,6 +93,13 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
         return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
       })
       landed = true
+    }
+    // The chat code and the markdown renderer load beside the page: a turn's end row needs the code's words, and an answer
+    // drawn before the renderer is in shows as raw text, then changes height when it formats.
+    Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
+      // And the action card's code for a page that asks for one, so the card draws in its first frame, never its loading look.
+      if (!code.cardReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'ask')) return code.preloadCard().then(() => show(page, code))
+      show(page, code)
     }).catch((e: unknown) => {
       if (born !== epoch) return
       // A read ahead nobody has opened since fails quietly and leaves nothing: opening the chat reads it again.

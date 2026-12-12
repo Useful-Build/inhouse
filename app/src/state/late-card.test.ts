@@ -30,6 +30,9 @@ async function load() {
   vi.spyOn(agent, 'onChanged').mockImplementation((lists, l) => { heard.push({ lists, l }); return () => {} })
   const store = await import('./store')
   await import('../screens/chat/run')
+  // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
+  await import('../screens/chat/card-fold')
+  await import('../screens/chat/card-code')
   await (agent as unknown as MockAgent).preload()
   const on = live.mock.calls[0]![0] as LiveHandlers
   /** A live notice naming `list`. */
@@ -113,6 +116,10 @@ describe('the demo (no socket): a follow-up the agent adds once a card settles o
     const { agent } = await import('../agent')
     const store = await import('./store')
     await import('../screens/chat/run')
+    // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
+    await import('../screens/chat/card-fold')
+    // This chat asks for cards: its page waits for the card's code, loaded here first.
+    await (await import('../screens/chat/card-code')).preloadCard()
     await (agent as unknown as MockAgent).preload()
     const ui = () => store.useUi.getState()
     const chat = 'order-tags'

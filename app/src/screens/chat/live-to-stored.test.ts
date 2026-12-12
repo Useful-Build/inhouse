@@ -123,8 +123,8 @@ test('a mermaid fence written live is the diagram box waiting to be drawn, never
   expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
 })
 
-test('live words load no picture and link nowhere, even to a listed host; the same words stored do', async () => {
-  // ups.com is on the demo brand's list of websites, so the checked, stored text may load its picture and link to it.
+test('live words link nowhere, even to a listed host; the same words stored do, and no picture ever loads', async () => {
+  // ups.com is on the demo brand's list of websites, so the checked, stored text may link to it and its picture.
   const text = 'A chart ![chart](https://ups.com/chart.png), a [tracking page](https://ups.com/track) and [Tools](#/tools) here.'
   const turnId = 't_Aaaaaaaaaaaaaaaaaaaaaa'
   const part = (t: string, live?: { turnId: string; block: number }) => createElement(TooltipProvider, null, createElement(AgentPart, { part: { type: 'text', text: t }, trace: '', id: 'p1', chat: 'c1', live }))
@@ -133,8 +133,10 @@ test('live words load no picture and link nowhere, even to a listed host; the sa
   await until(() => (host.textContent ?? '').includes('here.'), 'the live words show')
   expect(host.querySelector('img'), 'a live picture').toBeNull()
   expect(host.querySelector('a'), 'a live link').toBeNull()
-  // Stored and revealed whole (not animated): the listed host's picture and link are drawn, in-app route too.
+  // Stored and revealed whole (not animated): the listed host's picture (its words as a link, never loaded) and link are
+  // drawn, in-app route too.
   await act(async () => root.render(part(text)))
-  expect(host.querySelector('img')?.getAttribute('src')).toBe('https://ups.com/chart.png')
-  expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://ups.com/track', '#/tools'])
+  expect(host.querySelector('img'), 'a picture loaded').toBeNull()
+  expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://ups.com/chart.png', 'https://ups.com/track', '#/tools'])
+  expect(host.querySelector('[data-md-picture]')?.textContent).toBe('chart')
 })

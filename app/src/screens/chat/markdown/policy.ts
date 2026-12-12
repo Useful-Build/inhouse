@@ -46,7 +46,7 @@ export function linkTarget(href: string | undefined, look: Look, linkHosts: read
   return HASH_ROUTE.test(href) ? { href, external: false } : null
 }
 
-/** The address of an image to load, or null when only its text shows. A page or a file loads none (neither is a place for a remote picture), nor do unchecked words. */
+/** The address a picture links to (its words in the chat, never loaded), or null when only its words show. A page or a file links none (neither is a place for a remote picture), nor do unchecked words. */
 export function imageSrc(src: string | undefined, look: Look, linkHosts: readonly string[], unchecked = false): string | null {
   return src && look === 'chat' && !unchecked ? chatUrl(src, linkHosts) : null
 }

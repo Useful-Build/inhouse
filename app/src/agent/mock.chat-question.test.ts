@@ -52,6 +52,22 @@ describe('the demo agent asks a question in a chat', () => {
     expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this task' } })
   })
 
+  // The server resumes the chat with the answer (questions/flow.ts): the demo does too, so the chat's line carries on into a
+  // turn and its reply, never waiting on nothing. Ways it could break: no turn follows; the turn shows as a message the
+  // person sent (an empty bubble); its reply isn't what the answer chose.
+  it('an answer resumes the chat: a turn from the question, no message of the person\'s, and the reply to what they chose', async () => {
+    const a = fresh()
+    const [id] = await asked(a)
+    const before = new Set((await a.getChat('order-tags')).messages.map(m => m.id))
+    vi.useFakeTimers()
+    try {
+      await a.answerQuestion(id!, 'Keep it in this task')
+      await vi.advanceTimersByTimeAsync(30_000)
+    } finally { vi.useRealTimers() }
+    const after = (await a.getChat('order-tags')).messages.filter(m => !before.has(m.id))
+    expect(after.map(m => (m.role === 'agent' && m.part.type === 'text' ? m.part.text : m.role))).toEqual(["Got it. I'll keep the stock summary here in this task."])
+  })
+
   it('refuses an answer that is not one of its options, and the question stays open', async () => {
     const a = fresh()
     const [id] = await asked(a)

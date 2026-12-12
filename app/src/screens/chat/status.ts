@@ -4,7 +4,10 @@
 //   - Thinking and Writing: the run's live state (a model call open with no words yet, words being written);
 //   - a step's label (its tool's logo beside it), the job's own line, or a notice that holds the turn back;
 //   - nothing while the answer's own words show: live words take the line's place, and a stored part ends it until a later
-//     step or state brings it back.
+//     step or state brings it back;
+//   - a card that waits on the person says so under it ("Waiting for your approval", a question "Waiting for your answer"),
+//     and the moment they answer the line carries on ("Sending" while an approval goes out, then "Thinking", or "Starting"
+//     while the turn a question's answer resumes is on its way), so it never goes blank between the card and what's next.
 // A live state is newer than every stored event before it (state/live-words.ts drops it at the turn's next one), so it
 // wins over a step's label until then. Never words the run didn't send (no placeholder of ours).
 import { NOTICE } from '../../../shared/contract/chat-codes'
@@ -15,9 +18,23 @@ import type { ChatView } from './view'
 export const STARTING = 'Starting'
 export const THINKING = 'Thinking'
 export const WRITING = 'Writing'
+export const WAITING_YOU = 'Waiting for your approval'
+export const WAITING_OTHER = "Waiting for an admin's approval"
+export const WAITING_ANSWER = 'Waiting for your answer'
+export const SENDING = 'Sending'
 
-/** What the line shows: live words in its place, or a state with its words. `held`: a notice holds the turn back. */
-export type StatusLook = { kind: 'words' } | { kind: 'starting' | 'thinking' | 'step' | 'writing' | 'held'; text: string }
+/**
+ * What the line shows: live words in its place, or a state with its words. `held`: a notice holds the turn back.
+ * `waiting`: a card waits on a person.
+ */
+export type StatusLook = { kind: 'words' } | { kind: 'starting' | 'thinking' | 'step' | 'writing' | 'held' | 'waiting'; text: string }
+
+/**
+ * What the chat's newest card says about the turn (card-fold.ts `cardWaitOf`, carry-on.ts): an action card waits on this
+ * person or on someone else, or is going out, or was answered; a question waits on this person (`answer`); or an answer
+ * here resumes the chat (`carrying`).
+ */
+export type CardWait = 'you' | 'other' | 'sending' | 'carrying' | 'answer'
 
 /** What the chat's live words say about the line: their text is on screen, or the live state, or nothing of this turn. */
 export type LiveKind = 'words' | 'writing' | 'thinking' | null
@@ -41,18 +58,27 @@ export function liveBlocks(v: ChatView | undefined, live: LiveTurn | undefined):
 
 /**
  * The status line, or null when none shows. `answering`: the open chat is answering (store `openAnswering`). `live`: the
- * kind of the chat's live words (`liveKind`). `acked`: the server has taken the chat's send (its run is known).
+ * kind of the chat's live words (`liveKind`). `acked`: the server has taken the chat's send (its run is known). `card`:
+ * what the newest card says (null when the newest thing isn't a card).
  */
-export function statusLine(answering: boolean, v: ChatView | undefined, live: LiveKind, acked: boolean): StatusLook | null {
-  if (!answering) return null
+export function statusLine(answering: boolean, v: ChatView | undefined, live: LiveKind, acked: boolean, card: CardWait | null = null): StatusLook | null {
+  // A question ends its turn: the chat waits on the person, then on the turn their answer resumes.
+  if (!answering) return card === 'answer' ? { kind: 'waiting', text: WAITING_ANSWER } : card === 'carrying' ? { kind: 'starting', text: STARTING } : null
   if (live === 'words') return { kind: 'words' }
   if (live === 'writing') return { kind: 'writing', text: WRITING }
   if (live === 'thinking') return { kind: 'thinking', text: THINKING }
-  if (v?.writing) return null
+  if (v?.writing) return card === null || card === 'answer' ? null : cardLook(card)
   if (v?.thinking) return { kind: 'step', text: v.thinking }
   if (v?.budgetWait) return { kind: 'held', text: NOTICE_TEXT[NOTICE.budgetBusy] }
   if (v?.notice?.code === NOTICE.poolBusy) return { kind: 'held', text: v.notice.text }
   return acked ? { kind: 'starting', text: STARTING } : null
+}
+
+/** The line under an action card in a live turn. */
+function cardLook(card: Exclude<CardWait, 'answer'>): StatusLook {
+  if (card === 'you') return { kind: 'waiting', text: WAITING_YOU }
+  if (card === 'other') return { kind: 'waiting', text: WAITING_OTHER }
+  return card === 'sending' ? { kind: 'thinking', text: SENDING } : { kind: 'thinking', text: THINKING }
 }
 
 /** The line's words ('' when it shows none, or shows the answer's own words). */

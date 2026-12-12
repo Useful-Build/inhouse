@@ -184,7 +184,7 @@
     {"id": "q_demoMorningStuckOrders", "askedAt": "0d 06:12", "chatId": null, "asker": "The morning check", "question": "Your morning stuck orders routine found 2 orders that have waited on a customer reply for over 10 days. Should it flag those as stuck too?", "options": ["Yes, flag them", "No, leave them out"]},
     {"id": "q_demoWholesaleHeadsUp00", "askedAt": "-3d 15:52", "chatId": "order-tags", "question": "Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?", "options": ["Every wholesale order", "Only over $1,000"], "next": {"Every wholesale order": "Got it. I’ll post the heads-up for every wholesale order.", "Only over $1,000": "Got it. I’ll post the heads-up only for wholesale orders over $1,000."}, "nextInOwnWords": "Got it. I’ll set up the heads-up the way you described."}
   ],
-  "chatQuestion": {"question": "Should I post the stock summary in #ops-alerts, or keep it to this task?", "options": ["Post it in #ops-alerts", "Keep it in this task"]},
+  "chatQuestion": {"question": "Should I post the stock summary in #ops-alerts, or keep it to this task?", "options": ["Post it in #ops-alerts", "Keep it in this task"], "next": {"Post it in #ops-alerts": "Got it. The stock summary goes to #ops-alerts once it's ready.", "Keep it in this task": "Got it. I'll keep the stock summary here in this task."}, "nextInOwnWords": "Got it. I'll do it the way you said."},
   "chats": {
     "order-tags": {
       "messages": [

@@ -54,3 +54,10 @@ test('S-26: a link the person typed (read once in its turn) on an unlisted host 
   expect(html).not.toMatch(/<a\b/)
   expect(html).toContain('>You sent https://typed.example.test/page?id=7 and it (https://typed.example.test/page?id=7).</p>')
 })
+
+// A worded control in a chat says what it does: no tooltip repeats it (kept only on icon-only controls).
+test('the work row opens every step with no tooltip', () => {
+  const out = renderPart({ type: 'workRow', text: 'Checked 3 orders' })
+  expect(out).toContain('aria-label="Checked 3 orders. See every step"')
+  expect(out).not.toContain('tooltip')
+})

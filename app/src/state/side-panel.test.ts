@@ -95,10 +95,11 @@ async function load(before?: (mock: MockAgent) => Promise<void>) {
   vi.resetModules()
   const { agent } = await import('../agent')
   const mock = agent as unknown as MockAgent
-  await import('../screens/chat/run') // the store loads it with the first send; warm, so a fake clock never waits on it
   await mock.preload()
   await before?.(mock)
+  // After `before`: the run code imports the store (the card store reads it), and the store must start on what `before` left.
   const store = await import('./store')
+  await import('../screens/chat/run') // the store loads it with the first send; warm, so a fake clock never waits on it
   return { mock, ui: () => store.useUi.getState() }
 }
 

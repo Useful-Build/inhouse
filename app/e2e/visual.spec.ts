@@ -69,7 +69,7 @@ for (const theme of THEMES) {
     await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
-      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
+      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       // The third note's words all shown (they come a few at a time, on the same paused clock).
       && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
     await expect.poll(async () => {
@@ -113,7 +113,7 @@ for (const theme of THEMES) {
     const log = page.getByRole('log', { name: 'Conversation' })
     const table = log.getByRole('region', { name: 'Table: Open purchase orders' })
     const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
-      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
+      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
     await expect.poll(async () => {
       if (await live()) return true

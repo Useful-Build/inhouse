@@ -129,9 +129,11 @@ export function Sidebar() {
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
   // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
+  // Only a list that was read counts: one that failed (offline) shows no pins, and saving that would drop the next hold.
   const [who, saved] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
   const heldPins = listLoading && (!member || member === who) ? +saved : 0
-  useLayoutEffect(() => { if (!listLoading && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listLoading])
+  const listRead = ctx.data.resources.chat.status === 'ready'
+  useLayoutEffect(() => { if (listRead && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listRead])
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}

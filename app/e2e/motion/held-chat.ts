@@ -2,18 +2,21 @@
 // read answered by the test with turns only it knows (the build runs no turns), held until the test releases it. Each
 // answer carries its steps' summary, as route 24 sends it for a turn with steps, and each turn's steps (route 33) are
 // answered too, held until the test releases them after the rows painted: so whatever changes when the steps land (a
-// "Worked for" row popping in) lands after the rows on every run, and shows in the frames. The page, the client, the
-// store and the screen are the real ones (as e2e/real/chat-open-ahead.spec.ts does it).
+// "Worked for" row popping in) lands after the rows on every run, and shows in the frames. The newest three turns hold
+// the rows a chat draws late most often: an action's card (the page carries it, `cards.actions`), a diagram, and a turn
+// with no steps summary (an older turn's shape). The page, the client, the store and the screen are the real ones (as
+// e2e/real/chat-open-ahead.spec.ts does it).
 import type { APIRequestContext, Page } from '@playwright/test'
 import { createChat } from '../api/chat-kit.ts'
-import { actor, call } from '../api/kit.ts'
+import { actor, call, me } from '../api/kit.ts'
+import type { ActionCard } from '../../shared/contract/actions.ts'
 import type { Trace } from '../../shared/contract/trace.ts'
 import { stepsSummaryOf } from '../../shared/steps-summary.ts'
 import { expect } from '../support/test-build/index.js'
 
 const dana = actor('memberA')
 const AT = { iso: new Date(1_800_000_000_000).toISOString(), ms: 1_800_000_000_000 }
-const id22 = (kind: 't' | 'r', n: number) => `${kind}_${`Motion${n.toString(36)}`.padEnd(22, 'a')}`
+const id22 = (kind: 't' | 'r' | 'ac', n: number) => `${kind}_${`Motion${n.toString(36)}`.padEnd(22, 'a')}`
 
 /** Answers of the kinds a chat holds: a line, a list with bold, a table. Markdown, so its renderer has to load. */
 const ANSWERS = [
@@ -33,17 +36,35 @@ const trace = (turn: string): Trace => ({
   ],
 })
 
-/** `turns` questions and answers, newest first, as route 24 sends them. */
+/** The newest turns' rows: an action's card, a diagram, and a turn with no steps summary. */
+const EXTRA = 3
+const ACTION = id22('ac', 0)
+const DIAGRAM = 'Here is how a refund moves:\n\n```mermaid\nflowchart LR\n  A[Asked] --> B[Approved] --> C[Refunded]\n```'
+
+/** The card the page carries for the card turn's ask part: settled, so nothing reads it again. */
+const card = (askedBy: string): ActionCard => ({
+  id: ACTION, rev: 3, kind: 'ask', state: 'failed', title: 'Tag 41 orders "zip-refund"', lines: ['Tag: zip-refund', 'Orders: 41'],
+  tool: { accountId: 'acct_motion', label: 'Shopify' }, records: 41, reachesCustomer: false, reversible: true, chatId: null, askedBy, askedAt: AT,
+  serverNow: AT, result: 'Shopify said the store was busy. Nothing was tagged.', nudgeAlways: false, approverKind: 'person',
+  can: { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false },
+})
+
+/** `turns` questions and answers, then the `EXTRA` turns, newest first, as route 24 sends them. */
 function messages(turns: number) {
   const out: unknown[] = []
   const run = id22('r', 0)
-  for (let n = 0; n < turns; n++) {
+  for (let n = 0; n < turns + EXTRA; n++) {
     const turn = id22('t', n)
+    const extra = n - turns
+    const agent = { trace: turn, model: 'sonnet', turnId: turn, runId: run, pos: 2 * n + 1, at: AT }
     out.push({ id: `${turn}.u`, role: 'user', text: `Question ${n + 1}: what changed in refunds this week?`, turnId: turn, runId: run, pos: 2 * n, at: AT })
-    out.push({
-      id: `${turn}.0`, role: 'agent', part: { type: 'text', text: ANSWERS[n % ANSWERS.length] }, trace: turn, model: 'sonnet', turnId: turn, runId: run,
-      pos: 2 * n + 1, at: AT, steps: stepsSummaryOf(trace(turn)),
-    })
+    if (extra === 0) {
+      out.push({ ...agent, id: `${turn}.0`, role: 'agent', part: { type: 'text', text: 'I asked before tagging them.' } })
+      out.push({ ...agent, id: `${turn}.1`, role: 'agent', part: { type: 'ask', actionId: ACTION }, steps: stepsSummaryOf(trace(turn)) })
+    } else {
+      const text = extra === 1 ? DIAGRAM : ANSWERS[n % ANSWERS.length]
+      out.push({ ...agent, id: `${turn}.0`, role: 'agent', part: { type: 'text', text }, ...(extra === 2 ? {} : { steps: stepsSummaryOf(trace(turn)) }) })
+    }
   }
   return out.reverse()
 }
@@ -63,13 +84,13 @@ export interface HeldChat {
   releaseSteps(): void
 }
 
-/** Makes the chat, and answers every read of it in `page` with `turns` turns once released. */
+/** Makes the chat, and answers every read of it in `page` with `turns` turns and the `EXTRA` ones once released. */
 export async function heldChat(page: Page, request: APIRequestContext, turns: number): Promise<HeldChat> {
   const title = `Motion ${Date.now().toString(36)}`
   const id = await createChat(request, dana, undefined, title)
   const real = await call(request, dana, 'GET', `/api/chats/${id}`)
   expect(real.status, real.text).toBe(200)
-  const body = { ...real.json, messages: messages(turns) }
+  const body = { ...real.json, messages: messages(turns), cards: { actions: [card((await me(request, dana)).memberId)], settledQuestions: [] } }
   let reads = 0
   let release!: () => void
   let held!: Promise<void>
@@ -84,7 +105,7 @@ export async function heldChat(page: Page, request: APIRequestContext, turns: nu
   let traceReads = 0
   let releaseSteps!: () => void
   const stepsHeld = new Promise<void>(r => { releaseSteps = r })
-  for (let n = 0; n < turns; n++) {
+  for (let n = 0; n < turns + EXTRA; n++) {
     const turn = id22('t', n)
     await page.route(`**/api/traces/${turn}`, async route => { traceReads++; await stepsHeld; return route.fulfill({ json: trace(turn) }) })
   }
