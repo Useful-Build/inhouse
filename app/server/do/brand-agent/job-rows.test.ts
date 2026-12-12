@@ -79,6 +79,15 @@ describe("a long job's turns after a reload", () => {
     expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'sdk_error', retryQuestion: 'question key-rows3' })
   }))
 
+  it("a job whose root was an action's resume (#1691): its failure's Try again offers no question, never the server's note (failure 3)", () => inAgent(async h => {
+    const { root, cont } = await promoted(h, 'key-rows6')
+    // The root as an action's resume stores it: the server's result note as its text, `action` as its source.
+    h.sql.exec("UPDATE turns SET source = 'action', text = 'The action was approved and sent.' WHERE turn_id = ?", root.turnId)
+    h.push(cont.turn_id, ev.started(), ev.failed('sdk_error'), ev.released(cp(3)))
+    await settle()
+    expect(JSON.parse(storedProjection(h.sql, cont.turn_id)!.rows.at(-1)!.extra_json!)).toEqual({ failure: 'sdk_error', retryQuestion: '' })
+  }))
+
   it('a job row gone when a continuation ends: logged loudly, and the end row is still stored with no question (failure 3)', () => inAgent(async h => {
     const { cont, job } = await promoted(h, 'key-rows5')
     h.sql.exec('DELETE FROM jobs WHERE job_id = ?', job.job_id)

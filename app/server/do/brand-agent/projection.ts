@@ -157,18 +157,19 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
 }
 
 /**
- * The question that started a continuation's job: its root turn's text (the person's). A job or root row that's gone is
+ * The question that started a continuation's job: its root turn's text (the person's), none for a server-written root. A job or root row that's gone is
  * a bug, logged loudly; the end row is still stored, with no question (so no Try again), since throwing here would
  * break the turn's final step.
  */
 function jobQuestion(sql: SqlStorage, t: TurnForRows): string {
-  const r = sql.exec<{ text: string }>(
-    'SELECT r.text AS text FROM jobs j JOIN turns r ON r.turn_id = j.root_turn_id WHERE j.job_id = ?', t.job_id).toArray()[0]
+  const r = sql.exec<{ text: string; source: string | null }>(
+    'SELECT r.text AS text, r.source AS source FROM jobs j JOIN turns r ON r.turn_id = j.root_turn_id WHERE j.job_id = ?', t.job_id).toArray()[0]
   if (r === undefined) {
     console.error({ event: 'projection_job_question_missing', turnId: t.turn_id, jobId: t.job_id })
     return ''
   }
-  return r.text
+  // A root that was a question's or an action's resume (#1691) holds the server's note, never the person's words.
+  return isServerTurnSource(r.source) ? '' : r.text
 }
 
 /** The turn's fixed rows, or null when it has none (not final yet). */
