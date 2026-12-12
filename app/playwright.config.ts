@@ -80,6 +80,11 @@ if (testBuildRemote) {
 }
 const testBuildPortNumber = testBuildPort()
 const visualMatch = noVisual ? { testIgnore: /.*/ } : { testMatch: /visual\.spec/, testIgnore: [ship, product, testBuild] }
+// Visual shots draw text with greyscale anti-aliasing only. Chromium uses LCD (subpixel) anti-aliasing for text on a
+// layer it doesn't composite and greyscale on one it does, and which elements it composites can differ from run to run
+// (a chat's composer came out greyscale in some full-shard runs, LCD in the baseline). One mode makes the text the same
+// whatever the layers.
+const greyscaleText = { launchOptions: { args: ['--disable-lcd-text'] } }
 const shipUse = (width: number, height: number) => ({
   ...devices['Desktop Chrome'],
   viewport: { width, height },
@@ -214,8 +219,8 @@ export default defineConfig({
     // The frozen phone specs (PHONE=1 only), and the smoke spec, which always runs (see phoneOn above).
     { name: 'phone', use: phoneUse, testMatch: /phone/, testIgnore: [phoneSmoke, ship, product, testBuild], ...phoneGate },
     { name: 'phone-smoke', use: phoneUse, testMatch: phoneSmoke },
-    { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, ...visualMatch },
-    { name: 'visual-phone', use: phoneUse, ...visualMatch, ...phoneGate },
+    { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...greyscaleText }, ...visualMatch },
+    { name: 'visual-phone', use: { ...phoneUse, ...greyscaleText }, ...visualMatch, ...phoneGate },
     { name: 'a11y', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /a11y\.spec/, testIgnore: [ship, product, testBuild] },
     ...engineProjects,
     // Videos and the per-frame JSON go to <out>/results. Run: MOTION=1 npx playwright test --project=motion, and on the
