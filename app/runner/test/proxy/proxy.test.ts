@@ -62,10 +62,7 @@ beforeAll(async () => {
       return
     }
     // Half a body with no length, then a reset: written raw, as Node's own response always frames its body.
-    if (req.url!.endsWith('/cut-unframed')) {
-      req.resume()
-      return void res.socket!.write('HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\nhalf', () => res.socket!.resetAndDestroy())
-    }
+    if (req.url!.endsWith('/cut-unframed')) return void (req.resume(), res.socket!.write('HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\nhalf', () => res.socket!.resetAndDestroy()))
     // The files route's bodyless answers (a 304 for a held binary file, a 204 for a probe): no body, no content-length.
     if (req.url!.endsWith('/bodyless-304') || req.url!.endsWith('/bodyless-204')) {
       req.resume()
@@ -452,7 +449,10 @@ describe('streams that break', () => {
     await waitFor(() => upstreamClosed.length === 1, 'upstream request closed')
   })
 
-  it.each(['/model/cut', '/model/cut-unframed'])('the upstream cuts the body (%s, with a length or none): the caller is cut too, never handed half as whole, and it is logged', async (path) => {
+  it.each([
+    ['the upstream cuts the body: the caller is cut too, and it is logged', '/model/cut'],
+    ['the upstream resets a body with no length: the caller is cut too, never handed half as whole', '/model/cut-unframed'],
+  ])('%s', async (_, path) => {
     const res = await call(path)
     expect(res.status).toBe(200)
     await expect(res.text()).rejects.toThrow()
