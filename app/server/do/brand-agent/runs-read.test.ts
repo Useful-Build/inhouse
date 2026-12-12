@@ -84,6 +84,14 @@ describe("route 24: the steps summaries beside the chat's runs", () => {
     // A reach of one position: the newest turn holds it.
     expect(Object.keys(h.core.chatSteps('c-sum', scope, null, 1))).toEqual([turns[2]])
     expect(h.core.chatSteps('c-sum', { owner: OTHER }, null, 100)).toEqual({})
+    // A question's resume turn: its first row (the resume) is on no page, so the reach of its rows takes one turn more.
+    const span = (id: string) => h.sql.exec<{ n: number }>('SELECT pos_to - pos_from + 1 AS n FROM turns WHERE turn_id = ?', id).one().n
+    expect(Object.keys(h.core.chatSteps('c-sum', scope, null, span(turns[2])))).toEqual([turns[2]])
+    h.sql.exec("UPDATE turns SET source = 'question' WHERE turn_id = ?", turns[2])
+    expect(Object.keys(h.core.chatSteps('c-sum', scope, null, span(turns[2]))).sort()).toEqual([turns[1], turns[2]].sort())
+    // A turn with no rows is on no page: skipped, its trace never read.
+    h.sql.exec('UPDATE turns SET pos_to = pos_from - 1 WHERE turn_id = ?', turns[1])
+    expect(Object.keys(h.core.chatSteps('c-sum', scope, null, 100)).sort()).toEqual([turns[0], turns[2]].sort())
   }))
 
   it("a turn whose records can't be read has no summary and is logged; the chat's other turns still do; an unflushed turn has none", () => inAgent(async h => {
