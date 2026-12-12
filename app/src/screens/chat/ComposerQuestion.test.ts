@@ -11,7 +11,7 @@
 //  - answered here, elsewhere (another tab, Approvals) or by someone else, it stays in the composer;
 //  - an answer the chat couldn't take can't be sent again; a refused one doesn't say how the question ended;
 //  - Skip leaves it in the composer, or answers it;
-//  - a card of several questions (issue 1690) sends before its last question, loses an answer on Back, or sends them out of
+//  - a card of several questions sends before its last question, loses an answer on Back, or sends them out of
 //    order; the keyboard is lost between its questions.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
@@ -332,7 +332,7 @@ describe('ComposerQuestion', () => {
     expect(carrying('c_RefusedAAAAAAAAAAAAAAA', 0, false)).toBe(false)
   })
 
-  describe('a card of several questions (issue 1690)', () => {
+  describe('a card of several questions', () => {
     const STEPS = [
       { question: 'Which stores?', options: ['Every store', 'Online only', 'The two shops'] },
       { question: 'How far ahead?', options: ['2 weeks', '4 weeks'] },

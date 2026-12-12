@@ -308,7 +308,7 @@ describe("own words (failure 4)", () => {
   }))
 })
 
-describe('a card of several questions (#1690)', () => {
+describe('a card of several questions', () => {
   const STEPS = [
     { question: 'Which stores?', options: ['Every store', 'Online only'] },
     { question: 'How far ahead?', options: ['2 weeks', '4 weeks', '8 weeks'] },

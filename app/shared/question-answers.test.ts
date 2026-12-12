@@ -82,7 +82,7 @@ describe('AnswerQuestionInputSchema', () => {
   })
 })
 
-// #1690: a card of several questions takes one answer per question, in order, each by its own question's rules.
+// A card of several questions takes one answer per question, in order, each by its own question's rules.
 describe('storedAnswers', () => {
   const steps = [{ options: ['A', 'B'] }, { options: ['C', 'D', 'E'] }, { options: ['F', 'G'] }]
   test.prop([fc.array(fc.oneof(fc.constantFrom('A', 'B', 'C', 'D', 'E', 'F', 'G').map(c => ({ choice: c })), fc.constantFrom('x y', 'C').map(t => ({ text: t }))), { minLength: 0, maxLength: 6 })], { numRuns: runs('default') })(

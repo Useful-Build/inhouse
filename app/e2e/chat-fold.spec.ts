@@ -93,7 +93,7 @@ test('a question answered leaves the thread for its turn\'s steps with the answe
   await foldedIn(rowOf(page, 'Before I go ahead, I have one question for you.'), `Asked you: ${asked}`, 'You answered: Keep it in this task')
 })
 
-// #1690: a card of several questions asks them one at a time in the composer and sends every answer together.
+// A card of several questions asks them one at a time in the composer and sends every answer together.
 test('a card of several questions: one at a time with Back, every answer sent once, and the fold lists them in order', async ({ page }) => {
   await start(page, '#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Ask me a few questions before you build the restock plan.')

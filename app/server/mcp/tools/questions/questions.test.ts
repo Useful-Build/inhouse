@@ -71,7 +71,7 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
   })
 })
 
-describe('a card of several questions (#1690)', () => {
+describe('a card of several questions', () => {
   it('the resumed call returns every answer in order, own words marked and quoted, one per line', async () => {
     const text = 'The person answered your 3 questions:\n1. "Which?": chose "Yes"\n2. "How far ahead?": in their own words, "Only \\"VIP\\",\\nthen the rest"\n3. "Where?": chose "Post"'
     expect(await ask.call({ questions: [ARGS] }, scope('tu_card'), { db })).toMatchObject({
