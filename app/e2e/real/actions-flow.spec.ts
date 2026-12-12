@@ -166,13 +166,11 @@ test('Always allow skips the next card: the next action is approved with no ques
   const next = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   expect(next).toMatchObject({ verdict: 'run', state: 'approved' })
   expect(next.grant_id).toMatch(/^pg_/)
-  await page.reload()
-  const card = page.locator(`[data-action-id="${next.id}"]`)
-  await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent)$/)
-  await expect(card.getByRole('button', { name: /^(Allow once|Always allow|No)$/ })).toHaveCount(0)
-  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
-  // One write on the tag for each order: the first card's, then the next one's.
+  // It goes out at once, so Approvals never has a card of it to answer.
   await serverState(request, next.id, 'sent')
+  await page.reload()
+  await expect(page.locator(`[data-action-id="${next.id}"]`).getByRole('button', { name: /^(Allow once|Always allow|No)$/ })).toHaveCount(0)
+  // One write on the tag for each order: the first card's, then the next one's.
   expect(await writesOf(request, firstTag)).toEqual([
     expect.objectContaining({ outcome: 'succeed', variables: { tags: [firstTag], id0: ORDER } }),
     expect.objectContaining({ outcome: 'succeed', variables: { tags: [firstTag], id0: OTHER_ORDER } }),

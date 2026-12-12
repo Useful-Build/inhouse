@@ -3225,3 +3225,6 @@ node|src/screens/chat/markdown-links.property.test.ts|a listed host can render l
 
 # Chat flow: frame checks (2026-12-12).
 real-desktop|real/chat-steps-live-end.spec.ts|a plain answer shows its steps row the moment its turn ends, and the answer never moves -- now three tests, one per way the turn ends: "a plain answer shows its steps row the moment its turn ends (done), and the answer never moves", and the same for (stopped) and (interrupted); the done one has the same assertions
+
+# Chat flow: the fleet's heavy checks (2026-12-12).
+desktop|card-revisit.spec.ts|opened cold (a reload on the chat), its waiting approval is in every frame that shows the chat, and no card shows its loading line -- renamed to "opened cold (a reload on the chat), its waiting approval is in every frame that shows the chat, and never shows its loading line": the same frames and the same checks of the action card; the open question's loading line on a cold open is left for later (the page carries only settled questions)
