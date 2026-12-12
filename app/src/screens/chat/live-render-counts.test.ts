@@ -9,6 +9,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { MockAgent } from '../../agent/mock'
 import { countGuard } from '../../../shared/testing/count-guard'
 
 const FILE = 'src/screens/chat/live-render-counts.test.ts'
@@ -44,11 +45,14 @@ Element.prototype.scrollTo = () => undefined
 Element.prototype.scrollBy = () => undefined
 Element.prototype.scrollIntoView = () => undefined
 
-const { demo } = await import('../../agent')
+const { agent, demo } = await import('../../agent')
 const { useUi } = await import('../../state/store')
 const { liveWords } = await import('../../state/live-words')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { Chats } = await import('../Chats')
+// The demo loads its chat engine and stores with the first read: warm, so the fake clock never runs its steps out while
+// the answer waits on a real module load (on a loaded runner the load took longer than every step).
+await (agent as unknown as MockAgent).preload()
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -71,6 +75,7 @@ test('a batch of live words redraws neither the thread nor its rows', async () =
   const at = Date.now()
   useUi.setState({
     page: 'chats',
+    fresh: true,
     extras: Array.from({ length: PAIRS }, (_, i) => [
       { id: `q${i}`, role: 'user' as const, text: `Question ${i}` },
       { id: `a${i}`, role: 'agent' as const, part: { type: 'text' as const, text: `Answer ${i}` }, trace: "generic" as const, model: 'sonnet', at: { iso: new Date(at).toISOString(), ms: at } },
