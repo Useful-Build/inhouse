@@ -310,7 +310,7 @@ export interface UiActions {
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void
   resetDemo(): void
 
-  /** Approve several drafts at once; the toast's Undo takes back every one that hasn't gone out. */
+  /** Approve several drafts at once; each goes out at once, with no Undo. */
   approveMany(ids: string[]): void
   /** Snooze, dismiss or don't send a problem, with Undo in the toast. */
   setAside(id: string, reason: SetAsideReason): void

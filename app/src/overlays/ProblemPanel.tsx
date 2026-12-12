@@ -74,7 +74,7 @@ export function ProblemPanel() {
     // Refused: stay on this draft and say why. Moved on meanwhile (closed, stepped): leave the window where it is now.
     if (refused !== null) { setFailed({ id: openId, text: refused }); return }
     if (useUi.getState().openId !== openId) return
-    // Straight on to the next one that still needs someone (the held toast keeps the Undo), or close at the end.
+    // Straight on to the next one that still needs someone, or close at the end.
     const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find(id => id !== openId && stillNeeds(ctx, id))
     if (next) stepProblem(next)
     else closeProblem()

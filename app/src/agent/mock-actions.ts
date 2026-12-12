@@ -6,9 +6,8 @@
 // went out yesterday under a permission. They show in the Normal scenario (the demo has no stages, as the product); in the
 // other scenarios the lists are empty and every answer is refused (not found), as before. Answers follow the outbox's
 // rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card showed them,
-// Always allow granting the operation's permission (its default limits), Undo in the 10 second hold and the send at its
-// end on the demo clock, a Pause sending a card in its hold back to waiting (with the server's lapse words and a bell
-// notice), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
+// Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold, no
+// Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
 // stock reduction that went out, the Inhouse ceiling's seven rows (an admin edits them, as the product serves it),

@@ -4,7 +4,7 @@
 // takes clicks while one is open; each modal lets a click on a toast through (`keepForToast` in src/ui).
 // Keyboard: F6 moves focus to the newest toast and remembers where it was; Escape or F6 again puts it back (to `main` if
 // that's gone). No trap: Tab moves on and a click elsewhere just leaves. While a modal window, sheet or confirm is open
-// F6 does nothing (the modal traps focus; an approval has its own Undo in the panel). After Undo or Dismiss from the
+// F6 does nothing (the modal traps focus). After Undo or Dismiss from the
 // keyboard, focus goes to the next toast, else back. The toasts always render in the same parent, so moving focus never
 // remounts one (that would restart its countdown and announce it again).
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'

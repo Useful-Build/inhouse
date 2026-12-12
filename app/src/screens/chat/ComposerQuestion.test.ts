@@ -303,6 +303,23 @@ describe('ComposerQuestion', () => {
     expect(askingIn(CHAT)).toBe(false)
   })
 
+  test('the turn an answer resumes ends carrying on for good, even while the question still shows as asked', async () => {
+    const { composerWait } = await import('./carry-on')
+    const q = question()
+    let land: (v: Question) => void = () => {}
+    fake.answerQuestion.mockReturnValueOnce(new Promise<Question>(r => { land = r }))
+    await show([q])
+    act(() => { rows()[0]!.click() })
+    // Asked until the server answers; meanwhile the turn the answer resumes is already answering.
+    expect(composerWait(CHAT, 4, false)).toBe('answer')
+    expect(composerWait(CHAT, 4, true)).toBe('answer')
+    fake.questions.mockResolvedValue([])
+    await act(async () => { land({ ...q, state: 'answered', answer: OPTIONS[0]! }) })
+    await flush()
+    // That turn ended with no message stored yet (stopped, or a visit after it): no "Starting" under it.
+    expect(composerWait(CHAT, 4, false)).toBeNull()
+  })
+
   test('a refused answer takes the pick back and the chat no longer carries on', async () => {
     const { carrying } = await import('./carry-on')
     const q = question({ chatId: 'c_RefusedAAAAAAAAAAAAAAA' })

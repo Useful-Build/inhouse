@@ -177,7 +177,7 @@ Settings: Slack notifications
             while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
             list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
-            person's OK as a card unless a live grant covers that channel (then it posts after the hold), and goes to
+            person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
             the run person's bell while Slack posts are off (every deployable build, N2), or while Slack isn't connected
             or no one can approve it, with the agent told it didn't go to Slack; a brand Admin marking a channel for
             alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope

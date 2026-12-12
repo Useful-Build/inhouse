@@ -151,7 +151,7 @@ const GONE_KICKER = 'No longer there'
 const GONE_ICON = 'info'
 const GONE_TEXT = "This isn't there any more."
 
-/** A card as read, and when (on the browser's clock), so the hold's countdown is the server's gap less the time since. */
+/** A card as read, and when (on the browser's clock). */
 interface Read { card: ActionCard; at: number }
 
 const ICON: Record<ActionCard['state'], string> = {

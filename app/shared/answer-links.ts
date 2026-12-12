@@ -32,7 +32,8 @@
 // address runs on into the rest). The renderer makes three choices by host, so the text is drawn each way they combine
 // (eight at most, one when it has no web link and no image): each web
 // link's address shown after its label or not (`label (address)`, for a link the chat won't open), each image's text
-// shown or not (an image the chat loads), and an image with no text drawn as its address or as nothing. Each choice is
+// shown or not (a
+// listed host's picture; pictures now draw as their words, but both readings are kept), and an image with no text drawn as its address or as nothing. Each choice is
 // made for the whole text at once: a text whose hosts are part listed and part not can draw a mix of these, which is
 // not read (FEATURE_MAP.md S-26).
 // The page draws some nodes in an element of their own (bold, a code span, a footnote call's raised number), where the
