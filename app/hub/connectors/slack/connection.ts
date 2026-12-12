@@ -45,11 +45,19 @@ export async function findBrandSlack(
 ): Promise<HubResult<{ accountId: string; status: AccountStatus } | null>> {
   const ids = await listed()
   if (!ids.ok) return ids
+  // Asked together, read in the listed order: the first that can't be read answers, as when they were asked in a row.
+  const asked = await Promise.allSettled(ids.value.map(async ({ accountId }) => slackStatus(accountId)))
   const found: { accountId: string; status: AccountStatus }[] = []
-  for (const { accountId } of ids.value) {
-    const s = await slackStatus(accountId)
+  for (const [i, { accountId }] of ids.value.entries()) {
+    const s = settledValue(asked[i]!)
     if (!s.ok) return s
     if (s.value !== null) found.push({ accountId, status: s.value })
   }
   return ok(brandSlack(found))
+}
+
+/** A settled ask's answer, or its throw thrown again: asks made together, read in order, fail as asks made in a row. */
+export function settledValue<T>(r: PromiseSettledResult<T>): T {
+  if (r.status === 'rejected') throw r.reason
+  return r.value
 }

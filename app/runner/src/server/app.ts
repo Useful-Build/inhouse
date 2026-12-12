@@ -555,7 +555,7 @@ export function createRoot(deps: RootDeps): Root {
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
     // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
     if (live.taken !== null && 'state' in live.taken && live.token !== null) {
-      const now = await live.lists.kept(live.token, live.taken.state.lists)
+      const now = await live.lists.kept(live.token, live.taken.state.lists, { was: live.taken.state.stamp, now: config.toolStamp })
       if (live.stopRequested) {
         stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
         return end()

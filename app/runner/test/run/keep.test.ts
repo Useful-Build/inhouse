@@ -93,16 +93,21 @@ describe('the kept session process', () => {
     expect(released(root, second.runId).checkpoint).toMatchObject({ mainEntries: 4, lastUuid: 'u4' })
   })
 
-  it.each<[string, Partial<RunStart>]>([
-    ['a changed setting', { model: 'claude-opus-5-5' }],
-    ['another per-turn ceiling', { maxBudgetUsd: 3 }],
-  ])('%s starts a fresh process; the kept one ends and its user is released first', async (_what, change) => {
+  it.each<[string, Partial<RunStart>, string]>([
+    ['a changed setting', { model: 'claude-opus-5-5' }, 'model'],
+    ['another per-turn ceiling', { maxBudgetUsd: 3 }, 'maxBudgetUsd'],
+  ])('%s starts a fresh process; the kept one ends and its user is released first', async (_what, change, fields) => {
     const root = await keepRoot()
     const t = await firstTurn(root)
     const events = await postRun(root, t.next(change))
     expect(answeredBy(events).pid).not.toBe(t.by.pid)
     expect(answeredBy(events).turn).toBe(0)
     expect(endedWhy(root)).toEqual(['another launch'])
+    // The reason and the field's name (never its value) in the turn's timing record: no spare was there, so no `spare_why`.
+    const timing = (events.at(-1) as { timing?: Record<string, unknown> }).timing
+    expect(timing).toMatchObject({ launch_differs: fields })
+    expect(timing?.spare_why).toBeUndefined()
+    expect(root.logs.filter((l) => l.type === 'kept_launch_differs').map((l) => l.fields)).toEqual([fields])
     // Released before the new run took the chat's user again.
     expect(root.users.released[0]).toBe(t.first.chatId)
     expect(events.at(-1)?.type).toBe('finished')

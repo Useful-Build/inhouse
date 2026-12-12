@@ -46,11 +46,11 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(await prepare(h, 'c-new')).toBe('started')
     const [spare] = spares(h)
     expect(SpareStart.strict().safeParse(spare).success).toBe(true)
-    for (const k of ['runToken', 'runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'live']) expect(spare).not.toHaveProperty(k)
+    for (const k of ['runToken', 'runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'live', 'noFiles']) expect(spare).not.toHaveProperty(k)
     const a = ok(await h.submit('c-new', 'key-first1'))
     await settle()
     const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!
-    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, live: _l, ...launch } = start
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, live: _l, noFiles: _n, ...launch } = start
     expect(launch).toEqual(spare)
     // The hold is used up by the start.
     expect(held(h)).toEqual([])

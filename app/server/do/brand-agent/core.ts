@@ -704,6 +704,7 @@ export class AgentCore extends AgentCoreIngest {
       turn_rows: byTurn('turn_rows'),
       // A script's stored set, by the person's turns.
       script_runs: byTurn('script_runs'),
+      prompt_copy: ['prompt_copy WHERE member_id = ?', [personId]],
       jobs: ['jobs WHERE owner_id = ?', [personId]],
       chat_deletion: ['chat_deletion WHERE chat_id IN (SELECT chat_id FROM chat_state WHERE owner_id = ? UNION SELECT chat_id FROM turns WHERE owner_id = ?)', [personId, personId]],
       run_tokens: ['run_tokens WHERE member_id = ?', [personId]],

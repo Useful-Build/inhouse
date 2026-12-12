@@ -135,7 +135,9 @@ export interface CoreDeps {
   // `actions`, when the builder gives it, is whether its prompt says the agent can act (an operation is
   // enabled); the start's `actions` flag then comes from it, not from `actionsOn`, so the words and the tools agree.
   // Prompt v9: `web` is the turn's own web reach (its stored WebFetch list and web search switch), for the web line.
-  systemPrompt: string | ((turnId: string, web?: TurnWeb, run?: { ownerId: string; chatId: string }) => Promise<{ text: string; version: number; apps?: readonly string[] | null; actions?: boolean }>)
+  // `toolStamp`: what the turn's tool servers list, hashed from the same copy (`RunStart.toolStamp`); the run's
+  // `connectionsOff` is part of it.
+  systemPrompt: string | ((turnId: string, web?: TurnWeb, run?: { ownerId: string; chatId: string; connectionsOff?: readonly string[] }) => Promise<{ text: string; version: number; apps?: readonly string[] | null; actions?: boolean; toolStamp?: string }>)
   /**
    * Prompt v9: the brand's time zone and the turn owner's role, for the time line at the end of the turn's prompt
    * (server/prompt/turn-context.ts). Absent (tests), or a read that throws (logged): the UTC-only time line instead, so a

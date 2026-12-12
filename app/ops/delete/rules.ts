@@ -55,8 +55,9 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // `turn.queued` event's `by` is the run's owner). It refuses `busy` while a turn of theirs is live.
   BrandAgent: {
     action: 'custom',
-    // `jobs.owner_id`, the person's long jobs (busy while one runs or its notice is unwritten).
-    deletes: ['runs.owner_id', 'turns.owner_id', 'chat_state.owner_id', 'run_tokens.member_id', 'events.json:$.by', 'jobs.owner_id'],
+    // `jobs.owner_id`, the person's long jobs (busy while one runs or its notice is unwritten); `prompt_copy.member_id`,
+    // the prompt's copy of whether the hub lists a write tool for them.
+    deletes: ['runs.owner_id', 'turns.owner_id', 'chat_state.owner_id', 'run_tokens.member_id', 'events.json:$.by', 'jobs.owner_id', 'prompt_copy.member_id'],
     kept: ['authority.id', 'flags.value', 'live_recent.owner_id'],
     why: 'personData deletes the person\'s rows; authority.id keeps a removed member\'s id so their sends stay refused (an accepted keep, line A), flags.value (paused_by) keeps the pseudonymous id, live_recent.owner_id is held for the sockets\' 30-second first-open notice and pruned by the next notice',
   },

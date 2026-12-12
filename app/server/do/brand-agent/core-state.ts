@@ -3,7 +3,9 @@ import type { MessagePart } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, SendTurnResult, TurnTiming, WorkerEnd } from '../../../shared/contract/runs.ts'
-import type { OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
+import type { BrandAgentPorts, OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
+import type { TurnFacts } from '../../prompt/turn-context.ts'
+import type { Read } from './start-read.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
@@ -27,6 +29,9 @@ import { PrestartNotes } from './prestart.ts'
 import { takeReserved } from './prestart-hold.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
+/** The ledger's answer to a start's hold. */
+export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve']>>
+
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
@@ -46,6 +51,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   readonly gate: ModelGate
   /** Long jobs (jobs/engine.ts). Off until `setJobs` wires its ports with the texts. */
   readonly jobs: JobEngine
+  /** Testing seam: runs before each awaited step of a start (a barrier, or a reset injected there). */
+  beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
 
   constructor(deps: CoreDeps) {
     super()
@@ -454,6 +461,43 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected queueSettle(turnId: string, again: boolean) {
     if (again) this.gate.settleAgain(turnId)
     else this.gate.maybeSettle(turnId)
+  }
+
+  /**
+   * The start hold (section 9): the ledger's answer, or null when the start ends with it. `reserved = 1` before the
+   * await, so a fence during it gives the hold back; one that lands after a fence is given back again once the turn has
+   * ended (a turn back in the queue keeps it: the next attempt's reserve finds the same one). A ledger that throws is
+   * logged and leaves the turn `starting`: the watchdog requeues it, and the retry's reserve answers the same one.
+   */
+  protected async askHold(t: TurnRow, gen: number, facts: Read<TurnFacts> | null): Promise<ReserveAnswer | null> {
+    const turnId = t.turn_id
+    this.sql.exec('UPDATE turns SET reserved = MAX(reserved, 1) WHERE turn_id = ?', turnId)
+    let r: ReserveAnswer
+    try {
+      await this.beforeStep?.('reserve', turnId)
+      // The brand's zone as the start's own facts read it, so the ledger needn't read it again; unread, the ledger does.
+      const zone = facts === null ? null : await facts()
+      const reserve = {
+        turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, model: t.model, nowMs: this.d.now(),
+        ...(zone?.ok === true ? { timeZone: zone.value.timeZone } : {}), ...(t.job_id === null ? {} : { jobId: t.job_id }),
+      }
+      const since = this.d.now()
+      r = await withSpan('usage.reserve', { 'inhouse.turn_id': turnId }, async span => {
+        const a = await this.d.ports.usage.reserve(reserve)
+        if ('refused' in a) markOutcome(span, a.refused, false)
+        else span.setAttribute('inhouse.reserved_micro', a.reservedMicro)
+        return a
+      })
+      this.timings.step(turnId, 'reserve', this.d.now() - since)
+    } catch (err) {
+      console.error({ event: 'turn_reserve_failed', turnId, error: safeError(err) })
+      return null
+    }
+    if (this.current(turnId, gen, 'starting')) return r
+    const now = this.turn(turnId)
+    if (now && (now.state === 'ended' || now.state === 'cancelled')) this.queueSettle(turnId, true)
+    else if (now && now.state === 'ending') this.sql.exec('UPDATE turns SET settled = 0 WHERE turn_id = ?', turnId)
+    return null
   }
 
   protected waitingOf(cs: ChatStateRow): Waiting | null {
