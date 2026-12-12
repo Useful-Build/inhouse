@@ -5,7 +5,9 @@
 //   is set: the spare would act, or a person's transcript would be read, under no run;
 // - a refused tool server connect at start-up ends the CLI or leaves the first turn without its tools (the reconnect
 //   under the turn's token doesn't bring them back);
-// - the warm query's first turn doesn't reach the model, or stores nothing a resume could read.
+// - the warm query's first turn doesn't reach the model, or stores nothing a resume could read;
+// - the first turn connects its servers one after another (the pinned CLI runs `reconnectMcpServer` calls in a row), or
+//   a server that fails to connect then isn't reported down.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import http from 'node:http'
@@ -46,11 +48,20 @@ afterAll(() => {
 
 type Seen = { path: string; method: string; open: boolean; status: number; rpc: string | null }
 
+/**
+ * How the open gate answers a tool server's connect. `holdConnects`: each `initialize` waits until that many have come (so
+ * connects made one after another never get an answer: the CLI gives up on the first), and `connects` records, in
+ * order, each one's arrival and answer. `failConnect`: that path's `initialize` is a 500.
+ */
+type GateOptions = { holdConnects?: number; failConnect?: string }
+
 /** The gate: shut (403 for everything) until `open()`, then each route goes to its stand-in. Every request is recorded. */
-async function startGate() {
+async function startGate(opts: GateOptions = {}) {
   const model = createScriptedModel({ talk: { turns: [{ content: [{ type: 'text', text: 'hello from the spare' }], expect: (r) => JSON.stringify(r.messages).includes(PROMPT) }] } })
   const egress = fakeEgress()
   const seen: Seen[] = []
+  const connects: string[] = []
+  const held: (() => void)[] = []
   let open = false
   const mcp = (rpc: { id?: number; method: string } | null) => {
     if (rpc === null) return new Response(null, { status: 405 })
@@ -66,31 +77,43 @@ async function startGate() {
     const body = Buffer.concat(chunks)
     const path = req.url ?? '/'
     let rpc: { id?: number; method: string } | null = null
-    if ((path.startsWith('/mcp/') || path.startsWith('/hub/')) && req.method === 'POST') rpc = JSON.parse(body.toString('utf8')) as { id?: number; method: string }
+    if ((path.startsWith('/mcp/') || path.startsWith('/hub/') || path.startsWith('/actions/')) && req.method === 'POST') rpc = JSON.parse(body.toString('utf8')) as { id?: number; method: string }
     const request = new Request(`http://gate${path}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body })
+    const tool = path.startsWith('/mcp/') || path.startsWith('/hub/') || path.startsWith('/actions/')
+    if (open && tool && rpc?.method === 'initialize') {
+      connects.push(`arrive ${path}`)
+      if (opts.holdConnects !== undefined) {
+        await new Promise<void>((r) => {
+          held.push(r)
+          if (held.length === opts.holdConnects) for (const go of held) go()
+        })
+      }
+      connects.push(`answer ${path}`)
+    }
     const r = !open
       ? Response.json({ error: 'no live run for this caller' }, { status: 403 })
       : path.startsWith('/model/') ? await model.handle(request, 'talk')
       : path.startsWith('/store/') ? await egress.fetch(`${PROXY_URL}${path}`, { method: req.method!, headers: { 'content-type': 'application/json' }, body: req.method === 'GET' ? undefined : body.toString('utf8') })
-      : path.startsWith('/mcp/') || path.startsWith('/hub/') ? mcp(rpc)
+      : tool && path === opts.failConnect && rpc?.method === 'initialize' ? Response.json({ error: 'down' }, { status: 500 })
+      : tool ? mcp(rpc)
       : new Response(null, { status: 404 })
     seen.push({ path, method: req.method!, open, status: r.status, rpc: rpc?.method ?? null })
     res.writeHead(r.status, Object.fromEntries(r.headers))
     res.end(Buffer.from(await r.arrayBuffer()))
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, model, egress, open: () => void (open = true), close: () => server.closeAllConnections() }
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, connects, model, egress, open: () => void (open = true), close: () => server.closeAllConnections() }
 }
 
-type Line = { warm?: true; down?: string[]; result?: string; checkpoint?: { ok: boolean; main?: { mainEntries: number } | null }; log?: unknown }
+type Line = { warm?: true; down?: { name: string; status: string }[]; result?: string; checkpoint?: { ok: boolean; main?: { mainEntries: number } | null }; log?: unknown }
 
-function startSpare(gateUrl: string) {
+function startSpare(gateUrl: string, actions = false) {
   const work = temp('spare-work-')
   const child: ChildProcess = spawn(process.execPath, [bundle], {
     cwd: work,
     detached: true,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { PATH: process.env.PATH!, HOME: work, CLAUDE_CONFIG_DIR: temp('spare-cfg-'), ANTHROPIC_API_KEY: 'scripted-model-takes-no-key', GATE_URL: gateUrl, PROMPT, SESSION_ID, WORK_DIR: work },
+    env: { PATH: process.env.PATH!, HOME: work, CLAUDE_CONFIG_DIR: temp('spare-cfg-'), ANTHROPIC_API_KEY: 'scripted-model-takes-no-key', GATE_URL: gateUrl, PROMPT, SESSION_ID, WORK_DIR: work, ACTIONS: actions ? '1' : '0' },
   })
   const lines: Line[] = []
   let out = ''
@@ -152,6 +175,44 @@ describe("a spare's start-up, with the real CLI", () => {
       for (const prefix of ['/mcp/', '/hub/']) for (const rpc of ['initialize', 'tools/list']) expect(after.some((s) => s.path.startsWith(prefix) && s.rpc === rpc && s.status === 200)).toBe(true)
       expect(after.some((s) => s.path.startsWith('/model/') && s.status === 200)).toBe(true)
       expect(after.some((s) => s.path.startsWith('/store/') && s.method === 'POST')).toBe(true)
+    } finally {
+      spare.kill()
+      gate.close()
+    }
+  }, 180_000)
+
+  // Operation order, no clock: each connect is answered only once all three have come. Connected one after another (as
+  // three `reconnectMcpServer` calls are, however they are sent), the first is never answered and the turn starts with
+  // servers down.
+  it('its first turn connects its three tool servers together: every connect comes before any is answered', async () => {
+    const gate = await startGate({ holdConnects: 3 })
+    const spare = startSpare(gate.url, true)
+    try {
+      await spare.line('warm')
+      gate.open()
+      spare.child.stdin!.write('go\n')
+      expect((await spare.line('down')).down).toEqual([])
+      const paths = ['/mcp/', '/hub/', '/actions/']
+      expect(gate.connects.slice(0, 3).sort()).toEqual(paths.map((p) => `arrive ${p}`).sort())
+      expect(gate.connects.slice(3).sort()).toEqual(paths.map((p) => `answer ${p}`).sort())
+      expect((await spare.line('result')).result).toBe('hello from the spare')
+    } finally {
+      spare.kill()
+      gate.close()
+    }
+  }, 180_000)
+
+  it('a server that fails to connect on its first turn is reported down, and the others still connect', async () => {
+    const gate = await startGate({ failConnect: '/hub/' })
+    const spare = startSpare(gate.url, true)
+    try {
+      await spare.line('warm')
+      gate.open()
+      spare.child.stdin!.write('go\n')
+      expect((await spare.line('down')).down).toEqual([{ name: 'apps', status: 'reconnect failed' }])
+      const after = gate.seen.filter((s) => s.open && s.rpc === 'tools/list' && s.status === 200).map((s) => s.path)
+      expect(after.sort()).toEqual(['/actions/', '/mcp/'])
+      expect(gate.seen.filter((s) => s.path.startsWith('/model/'))).toEqual([])
     } finally {
       spare.kill()
       gate.close()

@@ -55,6 +55,8 @@ Classify every finding by real user, agent, or system impact:
 - Low / Nit (skip / accept): style, naming taste, cosmetic polish, rare edge cases with no wrong action, or speculative refactors. Report at most 2 nits total.
 - A problem in code the PR didn't change is a follow-up issue, not a blocker, unless the PR makes it reachable.
 
+**Worth it or not:** a finding needs a change someone would notice or a real risk (a wrong action, lost data, a security or privacy gap). Don't spend a round on a few milliseconds nobody sees, a 0.1 KB size change, or an edge case with no realistic path to a user. Note it in one line as Low and move on. When a change makes the product clearly better (smoother, clearer, safer), accept a small cost in size or speed and say so in the PR.
+
 **Review rounds (at most 3):**
 
 1. Full review by the lane's reviewers.

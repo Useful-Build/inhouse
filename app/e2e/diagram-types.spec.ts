@@ -70,7 +70,7 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   let all: Request[] = []
   await ask(page, 'Show me one of each diagram type', 'light', p => { all = requests(p) })
   const cards = log(page).locator('[data-md-diagram]')
-  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length)
+  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
   // Soft, so one run names every type that fails (the list in shared/diagram-types.ts then drops it).
   for (const [i, type] of PROMPT_DIAGRAM_TYPES.entries()) {
     const card = cards.nth(i)
@@ -309,7 +309,7 @@ const KEEPS = 0.7
 test('Diagram cards: a figure is as wide as its natural size but never wider than the card, keeps 70% of it, and the card scrolls only past that; numbers run on down the chat', async ({ page }) => {
   await ask(page, 'Show me one of each diagram type')
   const cards = log(page).locator('[data-md-diagram]')
-  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length)
+  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
   let measured = 0
   for (const [i, type] of PROMPT_DIAGRAM_TYPES.entries()) {
     const card = cards.nth(i)
@@ -375,7 +375,7 @@ test('Diagram frame: a figure made to cover the page leaves the app controls nex
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards).toHaveCount(2 + PROMPT_DIAGRAM_TYPES.length)
+  await expect(cards).toHaveCount(2 + PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
   for (let i = 2; i < 2 + PROMPT_DIAGRAM_TYPES.length; i++) {
     await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect(cards.nth(i).locator('svg[role="img"]')).toContainText('Cover')

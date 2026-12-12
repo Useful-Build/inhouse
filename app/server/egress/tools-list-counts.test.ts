@@ -81,7 +81,7 @@ describe('`actions`: one list', () => {
 })
 
 describe('`apps` (the hub): one list', () => {
-  it('one token check, one hub listing and one acting-member read; a reconnect\'s `initialize` then list costs the listing twice', async () => {
+  it('one token check, one hub listing and one acting-member read; a reconnect\'s `initialize` then list costs the listing once', async () => {
     const d1 = countingD1(env.DB)
     let lists = 0
     const hub: ReadGatewayLike = {
@@ -95,9 +95,10 @@ describe('`apps` (the hub): one list', () => {
     expect(lists, countGuard(PATH, '`apps` hub listings per list', FILE)).toBe(1)
     expect(d1.n.reads, countGuard(PATH, '`apps` D1 reads per list (the acting member)', FILE)).toBe(1)
     expect(h.rpc.calls.map(c => c.method), countGuard(PATH, '`apps` BrandAgent calls per list', FILE)).toEqual(['checkRunToken'])
-    // What a reconnect adds on top, the cost the tools check saves when the list didn't move.
+    // What a reconnect adds on top, the cost the tools check saves when the list didn't move: its `initialize` reads the
+    // list and its `tools/list` is answered from that read.
     for (const body of [INITIALIZE, LIST]) expect((await handleEgress(egressRequest('/hub/', { body, headers: json }), deps, NO_CAPTURE)).status).toBe(200)
-    expect(lists, countGuard(PATH, '`apps` hub listings after a reconnect\'s initialize and list (one each)', FILE)).toBe(3)
+    expect(lists, countGuard(PATH, '`apps` hub listings after a reconnect\'s initialize and list (one for both)', FILE)).toBe(2)
     expect(d1.n.reads, countGuard(PATH, '`apps` acting-member reads in one turn (the turn cache)', FILE)).toBe(1)
   })
 })

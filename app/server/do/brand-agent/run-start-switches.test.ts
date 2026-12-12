@@ -6,7 +6,7 @@
 // links go out empty, beside open mode, or to a v4 runner (whose strict schema would refuse the start).
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { checkRunStart, RunStart, RunStartFields, startForPeer } from '../../../shared/protocol/index.ts'
+import { checkRunStart, RunStart, RunStartFields, startForPeer, TOOL_STAMP_VERSION } from '../../../shared/protocol/index.ts'
 import { buildStart, webFetchOf, webFetchTypedOf, type StartInput } from './run-start.ts'
 
 const input = (over: Partial<StartInput>): StartInput => ({
@@ -69,6 +69,15 @@ describe('buildStart: the switches', () => {
     expect(startForPeer(s, 9).start).not.toHaveProperty('keepSession')
     expect(startForPeer(s, 10).start).toHaveProperty('keepSession', true)
     for (const off of [{}, { keepSession: false }]) expect('keepSession' in buildStart(input(off))).toBe(false)
+  })
+  it("the tool lists' stamp when given; the start parses; a runner before the stamp's version gets none", () => {
+    const toolStamp = 'a'.repeat(64)
+    const s = buildStart(input({ toolStamp }))
+    expect(parses(s).toolStamp).toBe(toolStamp)
+    expect(startForPeer(s, TOOL_STAMP_VERSION - 1).start).not.toHaveProperty('toolStamp')
+    expect(startForPeer(s, TOOL_STAMP_VERSION).start).toHaveProperty('toolStamp', toolStamp)
+    expect('toolStamp' in buildStart(input({}))).toBe(false)
+    expect(() => parses({ ...s, toolStamp: 'not a stamp' })).toThrow()
   })
   it('live only when true; the start parses; a v9 runner gets none', () => {
     const s = buildStart(input({ live: true }))

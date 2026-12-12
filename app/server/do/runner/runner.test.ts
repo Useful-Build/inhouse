@@ -178,7 +178,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   it('a v10 Worker against a runner answering {version: 10, accepted: [10, 9]} admits on 10', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([10, 9])
-    const { core } = make(c, state)
+    const { core } = make(c, state, [10, 9])
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 10 })
     const post = c.requests.find(r => r.path === '/runs')!
     expect(headerOf(post.init)).toBe('10')
@@ -188,7 +188,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   it('a v10 Worker against the previous runner image ([9, 8]) runs on 9', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([9, 8])
-    const { core } = make(c, state)
+    const { core } = make(c, state, [10, 9])
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 9 })
     expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('9')
   }))
@@ -198,6 +198,35 @@ describe('protocol versions (literal wire fixtures)', () => {
     c.route = fakeRunner([8, 7])
     expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
+  }))
+
+  it('a v11 Worker against a runner answering {version: 11, accepted: [11, 10]} admits on 11', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([11, 10])
+    expect(await make(c, state).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('11')
+  }))
+
+  it('a v11 Worker against a [9, 8] runner reports `protocol` and sends no run (v9 is no longer spoken)', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([9, 8])
+    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
+  }))
+
+  // v11: `toolStamp`, the tool lists' stamp. A v10 runner's strict `RunStart` refuses it, so it isn't sent below v11.
+  it('an [11, 10] runner gets toolStamp as sent; a [10, 9] runner gets the start without it, and the drop is logged', t(async state => {
+    const stamped: RunStart = { ...RS, toolStamp: 'a'.repeat(64) }
+    const c = new FakeContainer()
+    c.route = fakeRunner([11, 10])
+    expect(await make(c, state).core.admit(stamped)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(JSON.parse(String(c.requests.find(r => r.path === '/runs')!.init?.body))).toHaveProperty('toolStamp', 'a'.repeat(64))
+    const old = new FakeContainer()
+    old.route = fakeRunner([10, 9])
+    const m = make(old, state)
+    expect(await m.core.admit(stamped)).toEqual({ accepted: true, gen: 2, protocol: 10 })
+    expect(JSON.parse(String(old.requests.find(r => r.path === '/runs')!.init?.body))).not.toHaveProperty('toolStamp')
+    expect(m.logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 10, keys: ['toolStamp'] }])
   }))
 
   // v10: the entrypoint's boot marks, on their own route. Asked once per new container, never awaited by the start,
@@ -222,7 +251,7 @@ describe('protocol versions (literal wire fixtures)', () => {
 
     const old = new FakeContainer()
     old.route = fakeRunner([9, 8])
-    expect(await make(old, state).core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 9 })
+    expect(await make(old, state, [10, 9]).core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 9 })
     await settle()
     expect(old.requests.filter(r => r.path === '/boot')).toEqual([])
   }))
@@ -405,7 +434,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   it('a [9, 8] runner gets titleFrom as sent', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([9, 8])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [10, 9])
     expect(await core.admit(titled)).toEqual({ accepted: true, gen: 1, protocol: 9 })
     expect(sentBody(c).titleFrom).toBe('What sold best last week?')
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
@@ -464,9 +493,24 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
+  // `noFiles` comes only from NO_FILES_VERSION: a runner below it is never sent it, and its strict `RunStart` would refuse it.
+  it('a [10, 9] runner gets the start without noFiles, a schema without it parses it, and the drop is logged', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const { core, logs } = make(c, state)
+    const none: RunStart = { ...RS, noFiles: true }
+    expect(await core.admit(none)).toEqual({ accepted: true, gen: 1, protocol: 10 })
+    const sent = sentBody(c)
+    expect(sent).not.toHaveProperty('noFiles')
+    const v10Start = RunStartSchema.safeExtend({ noFiles: z.never().optional() })
+    expect(v10Start.safeParse(sent).success).toBe(true)
+    expect(v10Start.safeParse(JSON.parse(JSON.stringify(none))).success).toBe(false)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 10, keys: ['noFiles'] }])
+  }))
+
   it('a 426 from the runner is `protocol`', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => json(426, { error: 'unsupported protocol version', version: 9 }))
+    c.route = fakeRunner([10, 9], () => json(426, { error: 'unsupported protocol version', version: 10 }))
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
   }))
@@ -475,7 +519,7 @@ describe('protocol versions (literal wire fixtures)', () => {
 describe('container start', () => {
   it('registers the intercepts in order with props { runner, containerGen } only, then starts with no Internet', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const { core } = make(c, state, undefined, 'runner-3')
     await core.admit(RS)
     expect(c.log).toEqual(['intercept', 'intercept', 'intercept', 'start', 'timeout', 'monitor'])
@@ -501,7 +545,7 @@ describe('container start', () => {
 
   it('a second admission on the running container starts nothing and registers nothing', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const { core } = make(c, state)
     await core.admit(RS)
     await core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })
@@ -511,12 +555,12 @@ describe('container start', () => {
 
   it('a new container after an exit is a new generation: intercepts again with the new gen, protocol renegotiated', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const m = make(c, state)
     await m.core.admit(RS)
     c.exit(137)
     await settle()
-    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 9 })
+    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 10 })
     expect(c.intercepts.slice(3).map(i => i.binding.props.containerGen)).toEqual([2, 2, 2])
     expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(2)
     expect(m.exits).toEqual([['runner-0', 1, 1]])
@@ -561,7 +605,7 @@ describe('a slow cold start (failure 8)', () => {
     // A clock the deps' timeouts and waits share: each signal aborts once the clock passes its own deadline.
     let clock = 0
     const timers: { at: number; c: AbortController }[] = []
-    const routes = fakeRunner([9, 8])
+    const routes = fakeRunner([10, 9])
     c.route = (path, init) => {
       if (path === '/protocol' && clock < 90_000) throw new TypeError('connection refused')
       return routes(path, init)
@@ -578,7 +622,7 @@ describe('a slow cold start (failure 8)', () => {
       },
       log: () => {},
     })
-    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 10 })
     expect(clock).toBeGreaterThanOrEqual(90_000)
     expect(c.starts.length).toBe(1)
   }))
@@ -613,9 +657,9 @@ describe('an exit says whether its container came up (failure 9)', () => {
     ['an exit shape whose code is not digits', () => new Error('Container exited with unexpected exit code: CANARY-chat-text'), 'Error'],
   ])("container_exited on %s logs the platform's code only (P8a P-auth)", (_what, error, how) => t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const m = make(c, state)
-    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 10 })
     c.monitors.splice(0).forEach(x => x.reject(error()))
     await settle()
     expect(m.logs.filter(l => l.event === 'container_exited')).toEqual([{ event: 'container_exited', gen: 1, cameUp: true, how }])
@@ -624,9 +668,9 @@ describe('an exit says whether its container came up (failure 9)', () => {
 
   it('container_exited on a clean exit logs exit 0', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const m = make(c, state)
-    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(await m.core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 10 })
     c.monitors.splice(0).forEach(x => x.resolve())
     await settle()
     expect(m.logs.filter(l => l.event === 'container_exited')).toEqual([{ event: 'container_exited', gen: 1, cameUp: true, how: 'exit 0' }])
@@ -647,7 +691,7 @@ describe('an exit says whether its container came up (failure 9)', () => {
 
   it('a container that answered, refused the run (typed 503) and then died: reported as up', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => json(503, { error: 'the runner is stopping' }))
+    c.route = fakeRunner([10, 9], () => json(503, { error: 'the runner is stopping' }))
     const m = make(c, state)
     expect(await m.core.admit(RS)).toEqual({ unavailable: 'the runner is stopping', gen: 1 })
     c.exit(1)
@@ -669,7 +713,7 @@ describe('an exit says whether its container came up (failure 9)', () => {
   it('a container that dies while its admission is in flight (after /protocol): reported as up', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([9, 8], (_p, init) => new Promise<Response>((_res, rej) => init!.signal!.addEventListener('abort', () => rej(init!.signal!.reason))))
-    const m = make(c, state)
+    const m = make(c, state, [10, 9])
     const pending = m.core.admit(RS)
     await settle()
     expect(c.requests.map(x => x.path)).toEqual(['/protocol', '/runs'])
@@ -684,7 +728,7 @@ describe('an exit says whether its container came up (failure 9)', () => {
 describe('liveness', () => {
   it('a touch every 30 s for over 15 minutes re-arms the timeout each time and starts nothing', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const { core } = make(c, state)
     await core.admit(RS)
     // 16 minutes of pushes, one every 30 s (the core reads no clock: each push is one touch).
@@ -703,7 +747,7 @@ describe('liveness', () => {
 
   it('an object restart with the container running: monitor() called again on touch, intercepts not duplicated', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
         await make(c, state).core.admit(RS)
     // The object restarts: a new core over the same storage, the container still running.
     const after = make(c, state)
@@ -711,16 +755,16 @@ describe('liveness', () => {
     expect(c.log).toEqual(['intercept', 'intercept', 'intercept', 'start', 'timeout', 'monitor', 'timeout', 'monitor'])
     expect(c.intercepts).toHaveLength(3)
     // The negotiated version survived the restart: no new /protocol before the next run.
-    expect(await after.core.admit({ ...RS, runId: 't_turnCCCCCCCCCCCCCCCCCCCC' })).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(await after.core.admit({ ...RS, runId: 't_turnCCCCCCCCCCCCCCCCCCCC' })).toEqual({ accepted: true, gen: 1, protocol: 10 })
     expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(1)
   }))
 
   it('an object restart: the first admission (no touch before it) re-arms the timeout and the monitor', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     await make(c, state).core.admit(RS)
     const after = make(c, state)
-    expect(await after.core.admit({ ...RS, runId: 't_turnDDDDDDDDDDDDDDDDDDDD' })).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(await after.core.admit({ ...RS, runId: 't_turnDDDDDDDDDDDDDDDDDDDD' })).toEqual({ accepted: true, gen: 1, protocol: 10 })
     expect(c.timeouts).toEqual([600_000, 600_000])
     expect(c.log.filter(x => x === 'monitor')).toHaveLength(2)
     expect(c.starts).toHaveLength(1)
@@ -728,13 +772,13 @@ describe('liveness', () => {
 
   it('a container that exited while the object was away is reported before the next one starts', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     await make(c, state).core.admit(RS)
     // The object is evicted; its monitor is gone with it, and the container then stops unseen.
     c.monitors.splice(0)
     c.running = false
     const after = make(c, state)
-    expect(await after.core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 9 })
+    expect(await after.core.admit(RS)).toEqual({ accepted: true, gen: 2, protocol: 10 })
     // Reported while only the first container had started: before the new one.
     expect(after.exits).toEqual([['runner-0', 1, 1]])
     expect(c.starts).toHaveLength(2)
@@ -742,7 +786,7 @@ describe('liveness', () => {
 
   it('two settlements of one generation report the exit once', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
         const first = make(c, state)
     await first.core.admit(RS)
     const second = make(c, state)
@@ -758,7 +802,7 @@ describe('admission answers', () => {
   it('no answer in 15 s: the fetch is aborted and the answer is ambiguous, never a refusal', t(async state => {
     const c = new FakeContainer()
     let seen: AbortSignal | undefined
-    c.route = fakeRunner([9, 8], (_p, init) => new Promise<Response>((_res, rej) => {
+    c.route = fakeRunner([10, 9], (_p, init) => new Promise<Response>((_res, rej) => {
       seen = init!.signal!
       seen.addEventListener('abort', () => rej(seen!.reason))
     }))
@@ -779,7 +823,7 @@ describe('admission answers', () => {
     [409, { error: 'run_live' }, { refused: 'run_live', gen: 1 }],
   ])('%i %j is a definite refusal', t(async (state, status: number, body: unknown, want: unknown) => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => json(status, body))
+    c.route = fakeRunner([10, 9], () => json(status, body))
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual(want)
   }))
@@ -791,7 +835,7 @@ describe('admission answers', () => {
     [500, { error: 'could not set up the session user' }, { unavailable: 'could not set up the session user', gen: 1 }],
   ])('a typed %i %j is definite: %j', t(async (state, status: number, body: unknown, want: unknown) => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => json(status, body))
+    c.route = fakeRunner([10, 9], () => json(status, body))
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual(want)
   }))
@@ -805,14 +849,14 @@ describe('admission answers', () => {
     [404, 'not found'],
   ])('%i %s is untyped: ambiguous (the runner may have admitted)', t(async (state, status: number, body: string) => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => new Response(body, { status }))
+    c.route = fakeRunner([10, 9], () => new Response(body, { status }))
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual({ ambiguous: true, gen: 1 })
   }))
 
   it('a bare 409 (no readable body) is the chat being live: chat_live', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], () => new Response('conflict', { status: 409 }))
+    c.route = fakeRunner([10, 9], () => new Response('conflict', { status: 409 }))
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual({ refused: 'chat_live', gen: 1 })
   }))
@@ -827,7 +871,7 @@ describe('status', () => {
     [{ state: 'unknown', lastSeq: null, ackedSeq: null }, 'unknown'],
   ])('%j → %s', t(async (state, body: unknown, want: string) => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], path => (path === '/runs/t_1' ? json(200, body) : json(202, { accepted: true })))
+    c.route = fakeRunner([10, 9], path => (path === '/runs/t_1' ? json(200, body) : json(202, { accepted: true })))
     const { core } = make(c, state)
     await core.admit(RS)
     expect(await core.status('t_1')).toEqual({ state: want, containerGone: false })
@@ -835,7 +879,7 @@ describe('status', () => {
 
   it('a call that fails because the container just stopped is unreachable and gone', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], path => {
+    c.route = fakeRunner([10, 9], path => {
       if (path === '/runs/t_1') {
         c.running = false
         throw new TypeError('connection reset')
@@ -849,7 +893,7 @@ describe('status', () => {
 
   it('a failed call is unreachable with the container still there; no container is unreachable and gone', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8], path => {
+    c.route = fakeRunner([10, 9], path => {
       if (path === '/runs/t_1') throw new TypeError('network')
       return json(202, { accepted: true })
     })
@@ -866,17 +910,17 @@ describe('warm', () => {
   it('needs /protocol afresh and /health ok', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([9, 8])
-    const { core } = make(c, state)
+    const { core } = make(c, state, [10, 9])
     expect(await core.warm()).toEqual({ ok: true, gen: 1, protocol: 9 })
     expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/protocol', '/health'])
   }))
 
   it('a container no newer than the drain\'s, running nothing: replaced by a new generation, its exit reported once', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const m = make(c, state)
     await m.core.admit(RS)
-    expect(await m.core.warm(1)).toEqual({ ok: true, gen: 2, protocol: 9 })
+    expect(await m.core.warm(1)).toEqual({ ok: true, gen: 2, protocol: 10 })
     expect(c.destroys).toBe(1)
     expect(c.starts).toHaveLength(2)
     await settle()
@@ -885,7 +929,7 @@ describe('warm', () => {
 
   it('a container no newer than the drain\'s still running turns: busy, nothing destroyed', t(async state => {
     const c = new FakeContainer()
-    const base = fakeRunner([9, 8])
+    const base = fakeRunner([10, 9])
     c.route = (path, init) => (path === '/health' ? json(200, { ok: true, protocol: 6, live: 1, memory: { totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 } }) : base(path, init))
     const m = make(c, state)
     await m.core.admit(RS)
@@ -895,16 +939,16 @@ describe('warm', () => {
 
   it('a container newer than the drain\'s is kept', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([9, 8])
+    c.route = fakeRunner([10, 9])
     const m = make(c, state)
     await m.core.admit(RS)
-    expect(await m.core.warm(0)).toEqual({ ok: true, gen: 1, protocol: 9 })
+    expect(await m.core.warm(0)).toEqual({ ok: true, gen: 1, protocol: 10 })
     expect(c.destroys).toBe(0)
   }))
 
   it('a failing /health refuses', t(async state => {
     const c = new FakeContainer()
-    const base = fakeRunner([9, 8])
+    const base = fakeRunner([10, 9])
     c.route = (path, init) => (path === '/health' ? json(503, { error: 'not ready' }) : base(path, init))
     const { core } = make(c, state)
     expect(await core.warm()).toMatchObject({ ok: false, why: 'health' })
@@ -1020,7 +1064,7 @@ describe('prestart', () => {
   it('a running container below SPEED_VERSION is skipped: no /protocol again, no /spares', t(async state => {
     const old = new FakeContainer()
     old.route = fakeRunner([9, 8])
-    const m = make(old, state)
+    const m = make(old, state, [10, 9])
     await m.core.admit(RS)
     const asked = old.requests.length
     expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'protocol' })

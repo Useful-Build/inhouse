@@ -4,6 +4,8 @@
 // did in a row (say a model switched off and missing files, or a refused prompt and unreadable skills); the actions
 // read overrides the prompt's own word on acting; a read answered after its turn moved on changes the turn.
 // The reference is the same engine with the reads in a row (`startParallel = false`), on the same scripted answers.
+// The start hold answers in any order too: side by side it is asked for once the files and model checks pass, beside
+// the prompt build, and it must end the start as the hold asked for after the prompt does.
 import { fc } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
@@ -14,8 +16,8 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
 afterEach(() => vi.restoreAllMocks())
 
-type Name = 'files' | 'model' | 'prompt' | 'facts' | 'actions' | 'skills'
-const NAMES: readonly Name[] = ['files', 'model', 'prompt', 'facts', 'actions', 'skills']
+type Name = 'files' | 'model' | 'prompt' | 'facts' | 'actions' | 'skills' | 'reserve'
+const NAMES: readonly Name[] = ['files', 'model', 'prompt', 'facts', 'actions', 'skills', 'reserve']
 
 interface Script {
   files: 'none' | 'found' | 'missing' | 'throws'
@@ -79,6 +81,20 @@ class Reads {
       if (this.script.files === 'throws') this.fail('files')
       return this.script.files === 'missing' ? { missing: [...ids] } : real(chatId, ids)
     }
+    const reserve = h.usage.reserve.bind(h.usage)
+    h.usage.reserve = async (t) => {
+      await this.asked('reserve')
+      return reserve(t)
+    }
+  }
+
+  /** Lets the waiting read `name` answer. */
+  async answer(name: Name): Promise<void> {
+    await settle()
+    const i = this.waiting.findIndex(w => w.name === name)
+    if (i < 0) throw new Error(`${name} is not waiting`)
+    this.waiting.splice(i, 1)[0].go()
+    await settle()
   }
 
   deps() {
@@ -175,7 +191,25 @@ describe('the start reads side by side (START_PARALLEL)', () => {
       await settle()
       expect(reads.started).toEqual(['files'])
       await reads.drain(NAMES)
-      expect(reads.started).toEqual(['files', 'model', 'prompt', 'facts', 'skills'])
+      expect(reads.started).toEqual(['files', 'model', 'prompt', 'facts', 'reserve', 'skills'])
+    }, reads.deps())
+  })
+
+  it("the hold is asked for once the files, model and facts answer, while the prompt is still built, with the facts' zone", () => {
+    const reads = new Reads()
+    return inAgent(async h => {
+      reads.wire(h)
+      reads.script = { files: 'found', model: 'on', cheaper: false, prompt: 'quiet', facts: 'ok', actions: 'on', skills: 'some' }
+      reads.gated = true
+      h.core.startParallel = true
+      h.files.inputs.set('c-hold', [file('c-hold')])
+      const a = await h.submit('c-hold', 'key-hold', { attachments: [{ fileId: FILE_ID, name: 'a.pdf' }] })
+      for (const name of ['files', 'model', 'facts', 'reserve'] as const) await reads.answer(name)
+      expect(reads.waiting.map(w => w.name)).toContain('prompt')
+      // The ledger needn't read the zone again: the start's facts give it.
+      expect(h.usage.calls.find(c => c.method === 'reserve')?.args[0]).toMatchObject({ timeZone: 'Europe/London' })
+      await reads.drain(NAMES)
+      expect('turnId' in a && h.turn(a.turnId).state).toBe('live')
     }, reads.deps())
   })
 

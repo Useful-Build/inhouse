@@ -6,14 +6,14 @@
 // CLI holding a tool the root didn't read can't be mended here, as a reconnect leaves the model its entry; the root
 // catches it first (the CLI's names come with `idle`, `cliTools`), and here it fails the turn before its message, as
 // one whose server is down. So does a reconnect that throws: the CLI's list is then unknown. A spare's servers were refused at its
-// start-up: every one is connected again.
-import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
+// start-up: every one is connected again, together (`connectSpare`).
+import type { McpServerStatus, Options } from '@anthropic-ai/claude-agent-sdk'
 import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import type { ServerDown } from './kept-input.ts'
 import type { QueryFn } from './core.ts'
 
-type Controls = Pick<ReturnType<QueryFn>, 'mcpServerStatus' | 'reconnectMcpServer'>
+type Controls = Pick<ReturnType<QueryFn>, 'mcpServerStatus' | 'reconnectMcpServer' | 'setMcpServers'>
 type Log = (entry: Record<string, unknown>) => void
 
 /** What a kept turn does with a server: `ok`, connect it again (and why), or `down` (why the turn can't start). */
@@ -31,24 +31,20 @@ export function serverCheck(status: McpServerStatus | undefined, now: { names: r
 
 /**
  * Connects again each server that needs it under the turn's token (`lists`: the root's word on a kept turn, which it
- * always sends; `spare` on a spare's first turn, every server), then names each the turn can't start with, and why.
- * `reconnected` hears how many were connected again (the reconnects that held; one that threw or left its server down
- * fails the turn).
+ * always sends), then names each the turn can't start with, and why. `reconnected` hears how many were connected again
+ * (the reconnects that held; one that threw or left its server down fails the turn).
  */
-export async function checkTools(q: Controls, names: readonly string[], lists: ToolListsNow | 'spare' | null, log: Log, reconnected?: (n: number) => void): Promise<ServerDown[]> {
+export async function checkTools(q: Controls, names: readonly string[], lists: ToolListsNow | null, log: Log, reconnected?: (n: number) => void): Promise<ServerDown[]> {
   if (lists === null) throw new Error('a kept run came without its tool lists')
   const why = new Map<string, string>()
   const down: ServerDown[] = []
-  if (lists === 'spare') for (const n of names) why.set(n, 'spare')
-  else {
-    const status = new Map((await q.mcpServerStatus()).map((s) => [s.name, s]))
-    for (const n of names) {
-      const now = lists[n as keyof ToolListsNow]
-      if (now === undefined) throw new Error(`the root sent no tool list for ${n}`)
-      const c = serverCheck(status.get(n), now)
-      if ('reconnect' in c) why.set(n, c.reconnect)
-      else if ('down' in c) down.push({ name: n, status: c.down })
-    }
+  const status = new Map((await q.mcpServerStatus()).map((s) => [s.name, s]))
+  for (const n of names) {
+    const now = lists[n as keyof ToolListsNow]
+    if (now === undefined) throw new Error(`the root sent no tool list for ${n}`)
+    const c = serverCheck(status.get(n), now)
+    if ('reconnect' in c) why.set(n, c.reconnect)
+    else if ('down' in c) down.push({ name: n, status: c.down })
   }
   // A server that can't start the turn fails it before its message: no reconnect is worth its wait.
   if (down.length > 0) return down
@@ -65,6 +61,36 @@ export async function checkTools(q: Controls, names: readonly string[], lists: T
     reconnected?.(0)
     return []
   }
+  return stillDown(q, why, failed, log, reconnected)
+}
+
+/**
+ * A spare's first turn: its servers (the run's own `mcpServers`, which the guards passed) were refused at its start-up,
+ * so every one connects again under the turn's token, all in one `setMcpServers`, which the pinned CLI connects together
+ * and waits for. Not one `reconnectMcpServer` each: the CLI reads its next control request only once a reconnect has
+ * ended, so those run one after another however they are sent (test/store/spare-startup.test.ts proves both with the real
+ * CLI). A server it couldn't connect, or a call that throws, fails the turn as a reconnect that failed does.
+ */
+export async function connectSpare(q: Controls, servers: Options['mcpServers'], log: Log, reconnected?: (n: number) => void): Promise<ServerDown[]> {
+  if (servers === undefined) throw new Error("a spare's first turn came without its tool servers")
+  const why = new Map(Object.keys(servers).map((n) => [n, 'spare']))
+  const failed = new Set<string>()
+  try {
+    const set = await q.setMcpServers(servers)
+    // The CLI's own words may quote what a server answered: only the name is logged.
+    for (const n of why.keys()) if (Object.hasOwn(set.errors, n)) failed.add(n)
+    for (const n of failed) log({ type: 'mcp_reconnect_failed', server: n, status: 'spare', error: 'not connected' })
+  } catch (e) {
+    for (const n of why.keys()) {
+      failed.add(n)
+      log({ type: 'mcp_reconnect_failed', server: n, status: 'spare', error: safeError(e) })
+    }
+  }
+  return stillDown(q, why, failed, log, reconnected)
+}
+
+/** After the connects: each server that failed or isn't connected now, and why. */
+async function stillDown(q: Controls, why: ReadonlyMap<string, string>, failed: ReadonlySet<string>, log: Log, reconnected?: (n: number) => void): Promise<ServerDown[]> {
   const status = new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
   const still = [...why.keys()].filter((n) => failed.has(n) || status.get(n) !== 'connected')
   const back = [...why].filter(([n]) => !still.includes(n))
