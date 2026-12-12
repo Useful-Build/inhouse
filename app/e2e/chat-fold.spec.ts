@@ -112,7 +112,10 @@ test('a card of several questions: one at a time with Back, every answer sent on
   await page.screenshot({ path: test.info().outputPath('question-card-step-3-1440.png') })
   await question.getByRole('button', { name: 'A post in #ops-alerts', exact: true }).click()
   await expect(question).toHaveCount(0)
-  await expect(log(page)).toContainText("Got it. I'll build the restock plan the way you answered.", { timeout: 20_000 })
-  const row = rowOf(page, 'Before I build the plan, I have a few questions for you.')
+  // The answer resumes in the same run, so the lead-in before the card folds into the steps with it: the row is the
+  // answer that holds the reply.
+  const reply = "Got it. I'll build the restock plan the way you answered."
+  await expect(log(page)).toContainText(reply, { timeout: 20_000 })
+  const row = rowOf(page, reply)
   await foldedIn(row, 'Asked you: 3 questions, starting "Which stores should the restock plan cover?"', 'You answered: 1. Every store · 2. Four weeks · 3. A post in #ops-alerts')
 })
