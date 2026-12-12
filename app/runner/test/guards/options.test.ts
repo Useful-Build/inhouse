@@ -219,6 +219,11 @@ describe('the guarded options', () => {
     expect((guards.apply(base(c), c, run).settings as { skipWebFetchPreflight?: unknown }).skipWebFetchPreflight).toBe(true)
   })
 
+  // Claude Code's commit and PR attribution reminder is coding-agent text in the person's first message.
+  it.prop([config])('commit and PR attribution is off on every run', (c) => {
+    expect((guards.apply(base(c), c, run).settings as { attribution?: unknown }).attribution).toBe(false)
+  })
+
   it.prop([config])("deny rules cover the session's .claude/, .mcp.json, home, /opt and the runner's code", (c) => {
     const p = sessionPaths(c.chatId)
     const deny = (guards.apply(base(c), c, run).settings as { permissions: { deny: string[] } }).permissions.deny

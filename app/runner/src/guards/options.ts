@@ -214,6 +214,10 @@ export function guardedOptions(
     // the listed hosts (the allow rules and the WebFetch hook here) and the egress's host list and leak check. It also
     // keeps the brand's hostnames from going to that lookup. SDK 0.3.328 Settings `skipWebFetchPreflight`.
     skipWebFetchPreflight: true,
+    // No commit or PR attribution: without it Claude Code puts a reminder about Co-Authored-By trailers and PR footers
+    // into the person's first message, text for a coding agent that this agent never needs (house trace, 2026-12-11;
+    // Agent SDK "Turn off the context your agent replaces"). `false` is the same as empty commit and pr text.
+    attribution: false,
     enabledPlugins: Object.fromEntries(BUILT_IN_PLUGINS_OFF.map((p) => [p, false])),
   }
 
