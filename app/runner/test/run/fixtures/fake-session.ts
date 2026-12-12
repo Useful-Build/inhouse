@@ -46,7 +46,8 @@
 //   leftover           starts a process in its group that never ends, reports its pid, then finished and exits
 //   deep               sends an sdk event nested far past the depth cap (still under the line cap)
 //   len:<rest>         sends the prompt's length as an sdk event, then finished (the prompt can be any size)
-//   finish-on-stop:<n> sends n sdk events, then waits; a stop makes it send finished (racing whatever the root decided)
+//   finish-on-stop:<n> sends n sdk events, then writes `fake-session: held` to stderr and waits; a stop makes it send
+//                      finished (racing whatever the root decided)
 //   flood-on-stop:<n>:<bytes>  sends n sdk events of about <bytes> each, then waits; a stop makes it send finished
 //                      (costUsd 0.25), and it exits once that is flushed
 //   audit:<n>          sends n audit entries one after another, each awaiting the root's answer; then one sdk event
@@ -460,7 +461,8 @@ channel.onMessage((line) => {
       end()
       break
     case 'finish-on-stop':
-      ticks(Number(a), undefined, () => {})
+      // Says on stderr (the session's log) that it is held, so a test can time a stop to land mid-run.
+      ticks(Number(a), undefined, () => void process.stderr.write('fake-session: held\n'))
       break
     case 'flood-on-stop': {
       const blob = 'f'.repeat(Number(b))
