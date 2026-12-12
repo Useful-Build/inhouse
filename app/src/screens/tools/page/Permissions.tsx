@@ -208,7 +208,7 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const [asking, setAsking] = useState<Change[] | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const groups = permissionGroups(snap.tools, state, snap.manifest)
+  const groups = permissionGroups(snap.tools, state)
 
   /** Saves the changes in one confirm, reads the tools again whatever happened, and says what holds now. */
   async function save(changes: Change[]): Promise<void> {

@@ -192,7 +192,7 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
     // The review's groups are the Permissions tab's (by class), each tool at the level its start means.
-    const g = reviewGroups(tools, {}, true)
+    const g = reviewGroups(tools, {})
     expect([g.read, g.write].map(l => l.map(r => [r.name, r.level]))).toEqual([[['a_read', 'allow'], ['b_read', 'allow'], ['capped', 'blocked']], [['drop', 'blocked'], ['send', 'approve']]])
     expect(rejectedTools(tools).map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])

@@ -392,7 +392,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     const start = adds ? manifestStart(manifest, name) : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
-    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
+    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate ? { addedLate: true as const } : {}) } as const
     const reviewed = adds
       ? start !== null
         ? { mode: start, confirmedHash: l.defHash, confirmedGen: r.generation } as const
@@ -728,9 +728,9 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
   const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)
     if (!a) return t
-    // An Admin's word now: the list's own mark goes.
-    const { added: _, ...rest } = t
-    return { ...rest, mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null }
+    // An Admin's word now: the list's own mark goes, but not that the server added it late (its hint stays untrusted).
+    const { added, ...rest } = t
+    return { ...rest, ...(added ? { addedLate: true as const } : {}), mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null }
   })
   const next: ConnectionRecord = { ...r, tools, policyRev: r.policyRev + 1 }
   // An `unavailable` connection stays so until a list recovers it (withList): a confirm doesn't make a stale list usable.

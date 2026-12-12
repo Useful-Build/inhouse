@@ -817,6 +817,24 @@ describe("trust with other tools' data on a first connect", () => {
     expect(step('connected').textContent).toContain('Klaviyo is connected')
     expect(step('connected').textContent).not.toContain('trusted')
   })
+  test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, it connects", async () => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.tools.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'list_unreadable' }))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
+    expect(notice()?.textContent).toContain("Try again in a moment. If it keeps failing, the tool's team needs to fix its list.")
+    expect(notice()?.textContent).not.toContain('Check the address')
+    expect(text()).not.toContain('offers no tools we can list')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    // The hub reads a page whole now, a tool's odd fields and all (hub/connectors/mcp/sdk.ts `TOOLS_PAGE`): the read lists them.
+    fake.tools.mockResolvedValueOnce(snapshot([tool('get_campaigns', { readOnlyHint: true }), tool('create_campaign', { readOnlyHint: false })]))
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    await press('Read the tools again')
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ defaults: [{ name: 'get_campaigns' }, { name: 'create_campaign' }].map(t => ({ ...t, defHash: hash(t.name.length) })) })
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+  })
 })
 
 describe('a connection that is already there', () => {

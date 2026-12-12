@@ -16,7 +16,7 @@ export function NoticeCard({ notice, host }: { notice: Notice; host: string | nu
     navigator.clipboard.writeText(detailsText(notice, host, `today at ${when}`)).then(() => setCopied(true), () => setCopied(false))
   }
   return (
-    <div role={notice.calm ? 'status' : 'alert'} data-connect-notice={notice.calm ? 'calm' : ''} className="mt-4 rounded-xl border border-border bg-muted px-4.5 py-4">
+    <div role="alert" data-connect-notice={notice.calm ? 'calm' : ''} className="mt-4 rounded-xl border border-border bg-muted px-4.5 py-4">
       <div className="flex items-start gap-3.5">
         {notice.calm
           ? <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-fill text-foreground-2"><Icon name="info" size={18} /></span>

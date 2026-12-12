@@ -51,9 +51,10 @@ export const classedBy = (manifest: McpManifest | null): McpManifest | null =>
   manifest !== null && Object.keys(manifest.tools).length > 0 ? manifest : null
 
 /** A tool's class (the module header). */
-export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): ToolClass {
+export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'> & Partial<Pick<ConnectionToolRecord, 'added' | 'addedLate'>>): ToolClass {
   const classed = classedBy(manifest)
-  if (classed === null) return t.readOnlyHint === true ? 'read' : 'write'
+  // A tool the server added after connect is a write whatever its hint says: the hint is the server's word alone.
+  if (classed === null) return t.readOnlyHint === true && t.added !== true && t.addedLate !== true ? 'read' : 'write'
   return Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write'
 }
 

@@ -96,7 +96,6 @@ export function ConnectTool() {
   const [picks, setPicks] = useState<Picks>({})
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
-  // `trusted`: this confirm trusted the tool with the other tools' data, so Connected says so.
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
   // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
   const [defaultsSent, setDefaultsSent] = useState<string | null>(null)
@@ -435,7 +434,7 @@ export function ConnectTool() {
     confirming.current = true
     // A first connect sends the hub's defaults with no review; after it, the levels the review's rows show.
     const plan = connectDefaults(snap.tools)
-    const body = plan !== null ? plan.body : reviewConfirm(snap.tools, picks, snap.manifest)
+    const body = plan !== null ? plan.body : reviewConfirm(snap.tools, picks)
     const counts = plan !== null ? plan.counts : countModes('defaults' in body ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : body.tools.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
     if (plan !== null) setDefaultsSent(conn.id)
