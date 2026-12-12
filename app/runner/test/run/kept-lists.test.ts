@@ -37,7 +37,7 @@ function egress(lists: Partial<Record<keyof typeof ROUTE, Tool[] | (() => Respon
   }
   const read = (servers: ('inhouse' | 'apps' | 'actions')[], signal = new AbortController().signal, timeoutMs?: number) =>
     readLists({ fetch, egressUrl: 'http://egress.test/', token: 'tok_run', tokenHeader: 'x-run-token' }, servers, signal, timeoutMs)
-  return { seen, read }
+  return { seen, read, fetch }
 }
 
 const ALL = ['inhouse', 'apps', 'actions'] as const
@@ -151,6 +151,48 @@ describe('RunLists', () => {
     const baseline = new RunLists(io(throwing), false)
     baseline.baseline('tok')
     await expect(baseline.settled()).resolves.toEqual({})
+  })
+
+  describe("the start's tool stamp against the kept process's", () => {
+    const BEFORE = { '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')] }
+    const STAMP = 'a'.repeat(64)
+    /** A kept process's lists as its last turn read them, and a run reading from `now` (its reads counted). */
+    async function kept(now: Partial<Record<keyof typeof ROUTE, Tool[]>>) {
+      const before = keptLists(await egress(BEFORE).read(['inhouse', 'apps']))
+      const live = egress(now)
+      return { before, live, lists: new RunLists(io(live.fetch), false) }
+    }
+
+    it('an equal stamp reads nothing: the turn takes the lists its process holds, and keeps them', async () => {
+      const { before, live, lists } = await kept(BEFORE)
+      await expect(lists.kept('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } } })
+      lists.baseline('tok')
+      expect(await lists.settled()).toEqual(before)
+      expect(live.seen.tokens).toEqual([])
+    })
+
+    it.each<[string, { was?: string; now?: string }]>([
+      ['no stamp on the start', { was: STAMP }],
+      ['no stamp on the kept process', { now: STAMP }],
+      ['neither', {}],
+      ['a different stamp', { was: STAMP, now: 'b'.repeat(64) }],
+    ])('%s reads every list, as before', async (_what, stamp) => {
+      const { before, live, lists } = await kept(BEFORE)
+      await expect(lists.kept('tok', before, stamp)).resolves.toMatchObject({ lists: { apps: { names: ['desk_search'], gained: false } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+
+    it('a removed tool (a new stamp) reads the lists and goes fresh', async () => {
+      const { before, lists } = await kept({ ...BEFORE, '/hub/': [] })
+      await expect(lists.kept('tok', before, { was: STAMP, now: 'b'.repeat(64) })).resolves.toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+    })
+
+    it("an equal stamp still reads when the process's own lists would end it: a tool its CLI holds that its list lacks", async () => {
+      const { before, live, lists } = await kept(BEFORE)
+      const held = { ...before, apps: { ...before.apps!, held: ['desk_search', 'desk_old'] } }
+      await expect(lists.kept('tok', held, { was: STAMP, now: STAMP })).resolves.toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
   })
 
   it("what the process keeps: the lists read, with the names its CLI said it held; a CLI holding a tool the list lost goes fresh", async () => {

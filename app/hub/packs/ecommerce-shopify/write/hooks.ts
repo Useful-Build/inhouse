@@ -2,6 +2,7 @@
 // Shopify, reached by the core only through hub/packs/writes.ts. Plain functions over env: each core call site checks
 // `shopOf` (the write app's config) before it reaches the write SignIn (Stage 2 A0). Never imports ./signin.ts (the
 // cycle in N75).
+import { homeObject } from '../../../../shared/home-region'
 import type { PackWriteHandler, PackWriteSide, PackWriteSignInStub } from '../../../outbox-entry/pack-writes'
 import type { ShopifyWriteKey } from './ops/index'
 import { parseShopifyWriteConfig, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SIGNIN_ACCOUNT } from './provider'
@@ -24,5 +25,5 @@ export const shopifyWriteSide: PackWriteSide = {
   accountId: SHOPIFY_WRITE_ACCOUNT,
   // Stage 1 M2-D: the store the write app writes to (its handle only); none when it isn't configured.
   shopOf: env => parseShopifyWriteConfig(env as Parameters<typeof parseShopifyWriteConfig>[0])?.shop ?? null,
-  writeSignIn: (env): PackWriteSignInStub => env.SHOPIFY_WRITE_SIGNIN.get(env.SHOPIFY_WRITE_SIGNIN.idFromName(SHOPIFY_WRITE_SIGNIN_ACCOUNT)),
+  writeSignIn: (env): PackWriteSignInStub => homeObject(env.SHOPIFY_WRITE_SIGNIN, SHOPIFY_WRITE_SIGNIN_ACCOUNT),
 }

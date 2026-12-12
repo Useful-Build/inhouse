@@ -160,7 +160,8 @@ describe('the root and the switch', () => {
 
   it('a v9 start that carries storeDelta is refused', async () => {
     expect(PROTOCOL_VERSION).toBeGreaterThan(9)
+    // v9 is no longer spoken (426); the field's own refusal below SPEED_VERSION: test/run/start-version.test.ts.
     const refused = openRun(on, runStart({ prompt: 'dump', storeDelta: true }), 9)
-    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 400'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
+    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 426'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })

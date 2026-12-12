@@ -6,12 +6,12 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import type { Contract, Transport } from './transport'
 
 /** Route 29. The body is built from the shared schema, so a send the server would refuse as `invalid` never leaves. */
-export function postTurn(http: Transport, k: Contract, chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
+export function postTurn(http: Transport, k: Contract, chatId: string, input: ChatSendInput, title?: string): Promise<SendTurnResult> {
   const body = k.BODIES.sendTurn.safeParse({
     clientTurnKey: input.clientTurnKey, text: input.text, ...(input.quote !== undefined ? { quote: input.quote } : {}),
     ...(input.priority !== undefined ? { priority: input.priority } : {}), model: input.model,
     ...(input.replacesRun !== undefined ? { replacesRun: input.replacesRun } : {}), ...(input.attachments ? { attachments: input.attachments } : {}),
-    ...(input.connectionsOff?.length ? { connectionsOff: input.connectionsOff } : {}),
+    ...(input.connectionsOff?.length ? { connectionsOff: input.connectionsOff } : {}), ...(title !== undefined ? { title } : {}),
   })
   if (!body.success) return Promise.reject(new AgentError('invalid', "That message can't be sent. Check it and try again."))
   return http.call({ method: 'POST', path: `/api/chats/${encodeURIComponent(chatId)}/turns`, schema: 'sendTurn', json: body.data })

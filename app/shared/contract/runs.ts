@@ -7,7 +7,7 @@ import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
 import { MemberIdSchema } from './members.ts'
-import { SendPrioritySchema } from './requests.ts'
+import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
 import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
@@ -146,7 +146,10 @@ export const TurnTimingSchema = z.object({
     marks: z.object(ContainerMarks.shape),
     /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
     spare: z.boolean().optional(),
-    /** A run that took no spare: what the chat's spare was (`SPARE_WHYS`); `launch_differs` names the fields on `another_launch`. */
+    /**
+     * A run that took no spare: what the chat's spare was (`SPARE_WHYS`). `launch_differs` names the launch fields that
+     * differed when the chat's spare (`another_launch`) or, with no `spare_why`, its kept process was refused for them.
+     */
     spare_why: z.enum(SPARE_WHYS).optional(),
     launch_differs: z.string().optional(),
     /** The container's first run only: how the container came up (`RunBoot`). */
@@ -306,6 +309,11 @@ export const SendTurnInputSchema = z.object({
    * (code mode's script included), nor a connection's writes. Absent: none.
    */
   connectionsOff: ToolAccountIdSchema.array().max(TOOLS_OFF_MAX).optional(),
+  /**
+   * The chat's title, sent while the chat's own save (route 23) is still on its way: a chat the server doesn't have yet is
+   * saved with it, as that route saves it. Not part of the turn (route 29 takes it off before the turn is admitted).
+   */
+  title: CreateChatInputSchema.shape.title.optional(),
 }).refine(v => composeTurnPrompt(v).length <= SEND_PROMPT_MAX_CHARS, { path: ['text'], message: 'Too long' })
   // The runner refuses a RunStart that names an attachment twice: refused here, at the send, instead.
   .refine(v => new Set(v.attachments.map(a => a.fileId)).size === v.attachments.length, { path: ['attachments'], message: 'An attachment is named twice' })

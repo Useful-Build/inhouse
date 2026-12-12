@@ -31,19 +31,28 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
 
   // ---------- chats, turns and the socket ----------
 
+  /**
+   * Each chat whose own save (route 23) is on its way: its title, and the save's place in the chat's write lane. A send
+   * that finds only that save in the lane carries the title instead of waiting.
+   */
+  private readonly saving = new Map<string, { title: string; save: Promise<void> | undefined }>()
+
   /** Saves the chat the person started (route 23, idempotent): it shows at once, and a failed save takes it back with a notice. */
   createChat = this.needs((k, chat: Parameters<AgentClient['createChat']>[0]): Promise<void> => {
     const body = k.BODIES.createChat.safeParse(chat)
     if (!body.success) return this.refuseLocal('invalid', 'Check the name of the task.')
     const known = this.s.chats.some(c => c.id === body.data.id)
     const temp: ChatSummary = { id: body.data.id, title: body.data.title, customTitle: null, pinned: false, deleted: false, at: instantOf(this.now()), rev: 1, running: false }
-    return this.write({
+    const saved = this.write({
       lane: `chat:${temp.id}`,
       apply: s => (known ? s : { ...s, chats: [temp, ...s.chats].sort(byRecent) }),
       send: () => saveChat(this.http, k, body.data),
       done: (s, c) => { this.confirmed.set(`chat:${c.id}`, c); return { ...s, chats: replaceChat(s.chats, c).sort(byRecent) } },
       undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
+    const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
+    this.saving.set(temp.id, mine)
+    return guard(saved.finally(() => { if (this.saving.get(temp.id) === mine) this.saving.delete(temp.id) }))
   })
 
   /** A new chat's page is open (`prepare` on the chat socket): sent at once on an open socket, else held for its open (stream/socket.ts). */
@@ -111,15 +120,21 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   resetSession = (chatId: string): Promise<void> => guard(postSessionReset(this.http, chatId).then(() => undefined, (e: unknown) => { throw this.fail(e) }))
 
   /**
-   * A message into the chat (route 29). Never waits for the answer. The chat's own save (`createChat`) goes first when it is
-   * still on its way. A refusal rejects with its code and reason and sends no notice: the chat shows the failed message
-   * itself, with its own words, and a retry with the same `clientTurnKey` is the same turn.
+   * A message into the chat (route 29). Never waits for the answer. While the chat's own save (`createChat`) is still on
+   * its way, the message doesn't wait for it either: it carries the chat's title, and route 29 saves the chat with it when
+   * the message gets there first (each save leaves the other's row as it is). Any other write to the chat still on its
+   * way (a rename, a pin, a delete, even one queued behind that save) goes first.
+   * A refusal rejects with its code and reason and sends no notice: the chat shows the failed message itself, with its
+   * own words, and a retry with the same `clientTurnKey` is the same turn.
    */
   send = async (chatId: string, input: Parameters<AgentClient['send']>[1]) => {
     const k = await this.http.contract().catch((e: unknown): never => { console.error('Inhouse: the schemas chunk did not load.', e); throw new AgentError('unavailable', MESSAGE.unavailable) })
-    await this.lanes.get(`chat:${chatId}`)
+    const pending = this.lanes.get(`chat:${chatId}`)
+    const save = this.saving.get(chatId)
+    const title = save !== undefined && pending === save.save ? save.title : undefined
+    if (title === undefined) await pending
     try {
-      const sent = await postTurn(this.http, k, chatId, input)
+      const sent = await postTurn(this.http, k, chatId, input, title)
       // The agent took the message, so it is not paused now: the page read the pause state when it loaded and nothing tells it
       // an Admin resumed since, so the send is the proof. (A send is the one moment the person acts on that state.)
       if (this.s.pause.paused) this.patch({ pause: { paused: false, at: null, by: null } })

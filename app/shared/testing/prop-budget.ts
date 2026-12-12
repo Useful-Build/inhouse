@@ -55,7 +55,7 @@ export const TIERS = {
   'grid': { pr: 2, env: 'override', deep: 'same', where: 'server/egress/{taint,taint-files,arg-guard}.property.test.ts, per grid cell (multiplied inside the files)' },
   'fold': { pr: 1000, env: 'override', deep: 'share', where: 'server/people/fold.property.test.ts' },
   'tool-search': { pr: 40, env: 'override', deep: 'share', where: 'server/mcp/tools/{library/tools,team/member-find}.test.ts' },
-  'default': { pr: 100, env: 'override', deep: 'share', where: 'server/activity/{checks,render}.test.ts, server/api/library.test.ts, server/questions/connect.test.ts, src/state/session.property.test.ts, src/breadcrumbs.property.test.ts, src/agent/contract/agent.contract.test.ts, server/do/brand-agent/start-parallel.property.test.ts, server/do/brand-agent/admit-model.property.test.ts, server/egress/hub.test.ts (the turn cache), server/egress/store-delta.test.ts, shared/taint/trim-trailing.property.test.ts' },
+  'default': { pr: 100, env: 'override', deep: 'share', where: 'server/activity/{checks,render}.test.ts, server/api/library.test.ts, server/questions/connect.test.ts, src/state/session.property.test.ts, src/breadcrumbs.property.test.ts, src/agent/contract/agent.contract.test.ts, server/do/brand-agent/start-parallel.property.test.ts, server/do/brand-agent/admit-model.property.test.ts, server/do/brand-agent/prompt-copy.test.ts, server/egress/hub.test.ts (the turn cache), server/egress/store-delta.test.ts, shared/taint/trim-trailing.property.test.ts' },
 } as const satisfies Record<string, Tier>
 
 export type TierName = keyof typeof TIERS

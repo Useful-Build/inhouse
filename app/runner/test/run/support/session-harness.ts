@@ -69,7 +69,7 @@ export async function waitForTicks(cond: () => boolean) {
 /**
  * The SDK's MCP control calls for a query whose servers (if any) are all connected. With `egress`, as the CLI holds
  * them: each server's tool names as its last connect listed them from `egress.mcpTools` (at the query's start, then at
- * each reconnect), and `reconnects` counts the reconnects.
+ * each reconnect or `setMcpServers`), and `reconnects` counts the reconnects.
  */
 export function connectedMcp(params: Parameters<QueryFn>[0], egress?: FakeEgress): Omit<ReturnType<QueryFn>, 'interrupt' | typeof Symbol.asyncIterator> & { reconnects: string[] } {
   const names = Object.keys(params.options.mcpServers ?? {})
@@ -84,6 +84,10 @@ export function connectedMcp(params: Parameters<QueryFn>[0], egress?: FakeEgress
     reconnectMcpServer: async (name: string) => {
       reconnects.push(name)
       held.set(name, listed(name))
+    },
+    setMcpServers: async (servers) => {
+      for (const name of Object.keys(servers)) held.set(name, listed(name))
+      return { added: Object.keys(servers), removed: [], errors: {} }
     },
   }
 }

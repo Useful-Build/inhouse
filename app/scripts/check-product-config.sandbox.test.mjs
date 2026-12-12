@@ -300,7 +300,20 @@ describe('check-product-config --sandbox --candidate', () => {
     ['no strictly public fetch', c => { delete c.compatibility_flags }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
     ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
     ['no main', c => { delete c.main }, 'main must be set: the product is a Worker script'],
+    // The candidate builds from wrangler.product.jsonc, whose one placement is the us-east-1 region hint.
+    ['a placement in another region', c => { c.placement = { region: 'aws:eu-west-1' } }, 'placement must be absent or exactly { region: "aws:us-east-1" } (the product template\'s region hint), not {"region":"aws:eu-west-1"}'],
+    ['a placement with a field beside the region', c => { c.placement = { region: 'aws:us-east-1', mode: 'smart' } }, 'placement must be absent or exactly { region: "aws:us-east-1" }'],
+    ['a placement with a host instead', c => { c.placement = { hostname: 'db.example.test' } }, 'placement must be absent or exactly { region: "aws:us-east-1" }'],
+    ['an empty placement', c => { c.placement = {} }, 'placement must be absent or exactly { region: "aws:us-east-1" } (the product template\'s region hint), not {}'],
+    ['a null placement', c => { c.placement = null }, 'placement must be absent or exactly { region: "aws:us-east-1" } (the product template\'s region hint), not null'],
   ]
+  test('passes the product template\'s placement, exactly { region: "aws:us-east-1" }', () => {
+    const config = load('pass-candidate.json')
+    config.placement = { region: 'aws:us-east-1' }
+    const r = run([...CANDIDATE, write(config)])
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+  })
   for (const [name, change, text] of CANDIDATE_CASES) {
     test(`refuses ${name}`, () => {
       const config = load('pass-candidate.json')

@@ -114,6 +114,8 @@ export interface ReserveInput {
   /** The turn model's API id (its per-turn ceiling). */
   model: string
   nowMs: number
+  /** The brand's `g:tz` as the start already read it; absent, the ledger reads it. */
+  timeZone?: string
   /** An already opened job to charge alongside this turn's calendar month. */
   jobId?: string
 }
@@ -172,6 +174,8 @@ export interface FileLedgerPort {
    * a turn's attachments (paths and names) from these rows, never from the names the client sent.
    */
   inputsOf(chatId: string, fileIds: readonly string[]): Promise<{ ok: true; files: ChatFile[] } | { missing: string[] }>
+  /** Whether the chat holds a saved file or an output still waiting for its confirm: false, and the run's file list is empty. */
+  holdsAny(chatId: string): Promise<boolean>
 }
 
 /** The ports compose.ts builds for one BrandAgent. */
@@ -351,6 +355,8 @@ export const PERSON_DATA_TABLES = [
   'jobs',
   // An admitted script's stored set, by its turn (it may hold what the script read).
   'script_runs',
+  // The prompt's copy of whether the hub lists a write tool for a member (prompt-copy.ts).
+  'prompt_copy',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
 /** `refused: invalid` for the system member (`m_system`): its rows are every routine's, never one person's. */

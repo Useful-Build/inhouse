@@ -35,6 +35,8 @@
 //     past its Workers and security settings (Access, WAF).
 //     https://developers.cloudflare.com/workers/configuration/compatibility-flags/ (read 2026-12-02);
 //   - an `unsafe` block is set at all (its `metadata` overrides the upload metadata, `compatibility_flags` included);
+//   - `placement` is set but isn't exactly `{ region: "aws:us-east-1" }` (wrangler.product.jsonc's region hint): another
+//     region, a field beside it (`mode`, `hostname`...), `{}` or `null` is refused. Absent passes (see PLACEMENT_REGION);
 //   - (P4, p4-h1.md OC 4) `services` isn't exactly `[{ binding: "HUB", service: "inhouse-hub", entrypoint:
 //     "ReadGateway" }]`: no other service, no second hub entry, no other binding name or key, no missing or other
 //     entrypoint, and no `ServerGateway` entry: in P4 the product Worker reads through the hub and nothing more (P5's
@@ -78,6 +80,8 @@
 //     `observability` a key but `enabled`, `head_sampling_rate`, `logs` and `traces` (those two only `enabled`,
 //     `head_sampling_rate`, `invocation_logs` and `persist`: no `destinations`); `rules` anything but the vite
 //     plugin's own ESModule rule; `python_modules` anything but wrangler's default;
+//   - (not --hub) `placement` breaks the product's placement rule above, in every mode (the candidate builds from
+//     wrangler.product.jsonc); a hub config gives it no value (the any-other-key rule below);
 //   - any other top-level key holds anything but empty values (KV, queues, tail consumers, aliases, a tsconfig, `define`,
 //     `secrets`, the vite plugin's config paths and every other kind: this list fails closed on keys added later);
 //   - (P4, P5) `services` isn't exactly one of the allowed sets of hub entries, each `{ binding, service: <its hub>,
@@ -217,6 +221,20 @@ const STRICT_FETCH_REFUSED = `compatibility_flags must hold ${STRICT_FETCH} and 
 const MAIN_REFUSED = 'main must be set: the product is a Worker script (and the strictly public fetch rule is checked on it)'
 const UNSAFE_REFUSED = 'unsafe is set: a deployable config has no unsafe block (unsafe.metadata overrides the upload metadata, compatibility_flags included)'
 /**
+ * The one placement a deployable config may have: wrangler.product.jsonc's region hint, which runs the fetch handler
+ * beside AWS us-east-1 (the brand's Durable Objects, runner and egress) instead of near the visitor. The ops repo's house
+ * lock holds the same rule and message. Absent passes: a missing hint costs speed, not safety, and requiring it here
+ * would fail the ops repo's tests, which run this check from app main on their own build fixture (no placement). The
+ * template's own test pins the hint.
+ */
+const PLACEMENT_REGION = 'aws:us-east-1'
+function placementFaults(config) {
+  if (!Object.hasOwn(config, 'placement')) return []
+  const p = config.placement
+  const exact = !!p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 1 && p.region === PLACEMENT_REGION
+  return exact ? [] : [`placement must be absent or exactly { region: "${PLACEMENT_REGION}" } (the product template's region hint), not ${JSON.stringify(p)}`]
+}
+/**
  * The keys of a D1 migrations config, the one config with no Worker script: the sandbox deploys write it beside the
  * Worker's for `wrangler d1 migrations apply` (deploy-config.mjs `migrate` per PR; the ops repo's scripts/config.mjs
  * `migrate` per PR, for the candidate and for eval) and lock it in the same mode. Its rules (names, account, D1, vars)
@@ -262,6 +280,7 @@ function productRules(config, { migrationsOnly = false } = {}) {
     if (SECRET_VARS.has(name) || SECRET_LIKE.test(name)) failures.push(`vars.${name} looks like a secret: set secrets with wrangler secret put, never in the config`)
   }
   if (Object.hasOwn(config, 'unsafe')) failures.push(UNSAFE_REFUSED)
+  failures.push(...placementFaults(config))
   if (config.workers_dev !== false) failures.push('workers_dev must be false (left out, wrangler turns it on)')
   if (config.preview_urls !== false) failures.push('preview_urls must be false (left out, wrangler turns it on)')
   failures.push(...strictFetchFaults(config, { migrationsOnly }))
@@ -605,6 +624,7 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
 
   for (const [key, value] of Object.entries(config)) {
     if (key === 'env' || key === 'ai' || key === 'services' || key === 'unsafe' || FORBIDDEN.has(key)) continue // each has its own rule
+    if (key === 'placement' && !hub) continue // the product's placement rule, below; a hub config falls through and may not set it
     if (hub && key === 'worker_loaders') { // (P5) a hub may hold exactly the LOADER binding; the product still may not
       if (!isEmpty(value)) { const fault = hubLoaderFault(value); if (fault) fail(fault) }
       continue
@@ -615,6 +635,7 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     else if (hub && !HUB_KEYS.has(key) && !isEmpty(value)) fail(`${key} is set: a sandbox hub config may not use it (the hub has no route, assets or storage but its own Durable Objects)`)
   }
   if (Object.hasOwn(config, 'env')) fail('env is set: a deployable config has no env blocks (each could override what this checks)')
+  if (!hub) for (const f of placementFaults(config)) fail(f)
   // Any unsafe block, even one isEmpty would pass (`{ metadata: { compatibility_flags: [] } }` turns the flag off at upload).
   if (Object.hasOwn(config, 'unsafe')) fail(UNSAFE_REFUSED)
   nameOk('name', config.name, hub ? 'hub' : 'worker')

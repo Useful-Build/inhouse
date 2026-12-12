@@ -226,8 +226,11 @@ export function createFiles(deps: {
     return p
   }
 
-  /** Opens `inputs/` and `outputs/` (made if missing; each must be a real folder) for `f`, and lists the chat's files. */
-  async function withListing<T>(signal: AbortSignal | undefined, f: (tops: Map<string, Dir>, listing: FileListing) => Promise<T>): Promise<T> {
+  /**
+   * Opens `inputs/` and `outputs/` (made if missing; each must be a real folder) for `f`, and lists the chat's files:
+   * none, without asking, when the run's start said the chat holds none (`noFiles`).
+   */
+  async function withListing<T>(signal: AbortSignal | undefined, f: (tops: Map<string, Dir>, listing: FileListing) => Promise<T>, noFiles = false): Promise<T> {
     const tops = new Map<string, Dir>()
     try {
       for (const top of [INPUTS, OUTPUTS]) {
@@ -235,6 +238,7 @@ export function createFiles(deps: {
         // Must be a real folder: a symlinked `inputs/` or `outputs/` fails the restore (and the run, as `files`).
         tops.set(top, await openDir(join(cwd, top)))
       }
+      if (noFiles) return await f(tops, { files: [] })
       const res = await untilAborted(deps.fetch(`${base}/files/`, { method: 'GET', signal }), signal)
       if (!res.ok) throw new Error(`file listing: ${res.status}`)
       return await f(tops, FileListing.parse(await untilAborted(res.json(), signal)))
@@ -410,9 +414,10 @@ export function createFiles(deps: {
    * no half-written temp file behind. First the regular files in the two folders that the chat doesn't hold go (one
    * deleted from the chat, or one never saved): on every turn, a fresh process's too, since a warm container's folder
    * for the chat still holds what its last run there left. So the turn sees the chat's files and nothing else in them.
-   * Scratch files elsewhere in the work folder stay.
+   * Scratch files elsewhere in the work folder stay. `noFiles` (the start's word that the chat holds none) skips the
+   * list's round trip; the sweep still runs, so a warm folder's leftovers still go.
    */
-  function restore(signal?: AbortSignal): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
+  function restore(signal?: AbortSignal, noFiles = false): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
     return serial(() => withListing(signal, async (tops, listing) => {
       await sweepUnheld(tops, new Set(listing.files.map((f) => f.path)), signal)
       let restored = 0
@@ -428,7 +433,7 @@ export function createFiles(deps: {
         }
       }
       return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut }
-    }))
+    }, noFiles))
   }
 
   async function sweepUnheld(tops: Map<string, Dir>, held: Set<string>, signal: AbortSignal | undefined) {
