@@ -81,7 +81,7 @@ A full run before merging a fleet PR (or a sandbox `full=true`) is right only wh
   - The PR preview (stage 1, before merge; the Workers Preview: demo build, fake data, no sign-in): live-qa for what the demo build shows: screens, layout, look and feel at 1440 and 1100 px, copy, the tools list and composer menu. Flows: `qa/preview/`. A PR films only its changed flow plus the 2-5 journeys next to it, never the full set.
   - The PR sandbox (§3: real build, seeded data): no live-qa. Aside can't sign in there (the test sign-in is a header made from a private key) and there's no live model, so the sandbox stage is CI's Playwright E2E on seeded data, which already proves those product flows deterministically.
   - Stage 2, before release: skipped. The merge queue runs CI on the merged result, and house deploys `main`.
-  - House (stage 3, after each house release): everything that needs a real model or real vendors: a real answer, vendor reads, an approval card and its hold, a question card, a routine made in chat (on, then off), files made in chat in the side panel, vendor connects and routine runs on real store data. Flows and batches: `qa/house/` ([README](qa/README.md)). Every house run also checks the release landed: `release-landed.js` plus a step for that release's own visible change, which is mandatory (the house checks alone can't tell which build is live).
+  - House (stage 3, after each house release): everything that needs a real model or real vendors: a real answer, vendor reads, an approval card going out at once, a question card, a routine made in chat (on, then off), files made in chat in the side panel, vendor connects and routine runs on real store data. Flows and batches: `qa/house/` ([README](qa/README.md)). Every house run also checks the release landed: `release-landed.js` plus a step for that release's own visible change, which is mandatory (the house checks alone can't tell which build is live).
 
     | Journey | Stage |
     |---|---|
@@ -89,7 +89,7 @@ A full run before merging a fleet PR (or a sandbox `full=true`) is right only wh
     | Tools list and composer tools menu: sections, counts, logos | PR preview (`tools-and-composer.js`) |
     | Product flows on seeded data | PR sandbox: CI's Playwright E2E, no live-qa |
     | The release landed, with its own visible change | House (`release`) |
-    | Real answers, vendor reads, approval hold, question card, routine from chat | House (`chat`) |
+    | Real answers, vendor reads, approval card, question card, routine from chat | House (`chat`) |
     | Files made in chat, in the side panel at 1440 and 1100 px | House (`files`) |
     | Deferred vendor notice, vendor connects, routine runs on real store data | House (`vendors`) |
     | Langfuse traces of house chats | House (manual) |
