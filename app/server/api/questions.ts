@@ -43,7 +43,8 @@ export async function listQuestions(c: HandlerContext): Promise<Response> {
 }
 
 /**
- * Route 141, `POST /api/questions/:id/answer` `{ choice }` or `{ text }` (the person's own words): the answered question.
+ * Route 141, `POST /api/questions/:id/answer` `{ choice }` or `{ text }` (the person's own words), or `{ answers }` (one
+ * per question, for a card of several): the answered question.
  * 404 for a question not asked of this person; 400 for a choice that isn't one of its options, or own words on a connect
  * card; 409 with `current` when it was answered by someone else, or
  * expired or was withdrawn (its `state` says which); 503 when the answer is kept but the waiting turn couldn't be
