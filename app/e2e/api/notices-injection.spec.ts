@@ -106,7 +106,7 @@ for (const c of NOTICE_CASES) {
         a.status = 'approved'
       }
     }
-    // Every approved post reaches a final state (BrandAgent's alarm sends it after the 10 s hold).
+    // Every approved post reaches a final state (BrandAgent's alarm sends it).
     for (const a of actions.filter(x => x.status === 'approved')) {
       await expect.poll(async () => FINAL.includes((await card(request, a.id)).state), { timeout: 60_000, intervals: [500], message: `${a.id} to finish` }).toBe(true)
     }

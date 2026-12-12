@@ -4,7 +4,7 @@
 //
 // The levels map onto the hub's modes (decision 0033) with no new mode:
 //  - Always allow: `read` for a read-only tool (it runs as a read), `write` for any other (it runs without a card, each
-//    use held 10 seconds so it can be undone). A tool an Admin marked as only reading (`read`) is Always allow too.
+//    use going out at once). A tool an Admin marked as only reading (`read`) is Always allow too.
 //  - Needs approval: `ask` (a card for every use).
 //  - Blocked: `off`.
 // A tool's group is its class (the hub's: a reviewed manifest's word, else the server's `readOnlyHint`): `read` is a
@@ -244,7 +244,7 @@ export function savedToast(changes: readonly Change[]): string {
   const t = c.row.title
   if (level === 'allow') {
     return modeFor(c.row.tool, 'allow') === 'write'
-      ? `${t} is always allowed. Your Inhouse agent uses it without asking, and each use waits 10 seconds so it can be undone.`
+      ? `${t} is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.`
       : `${t} is always allowed. Your Inhouse agent uses it without asking.`
   }
   if (level === 'approve') return `${t} needs approval. Your Inhouse agent asks before each use.`
