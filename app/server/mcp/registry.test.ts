@@ -21,12 +21,13 @@ const THE_20 = [
   // The Library tools.
   'library_search', 'library_get',
 ]
-const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
+// v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
 
 describe('the inhouse tool registry', () => {
   it('is exactly the 20 (now 23), in the list\'s order, with the six always loaded', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
-    expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(THE_6)
+    expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(ALWAYS_LOADED)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')
   })
   it('names each tool resource_action and describes it', () => {

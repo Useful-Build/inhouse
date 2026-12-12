@@ -339,11 +339,28 @@ const NO_GUARD: ArgGuardLookup = {
   },
 }
 
-/** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS. */
+/**
+ * What to do next, by the error's code, in Inhouse's own words after the app's message (an `apps` read or a script's call).
+ * A temporary failure is tried once more; a connection only a person can fix is said, not retried; a busy app waits
+ * while the rest of the task goes on. Other codes say nothing more: the message is the agent's to act on.
+ */
+export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
+  upstream_unavailable: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
+  internal: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
+  rate_limited: 'Inhouse: the app is busy for now (not a refusal). Do the rest of the task first, then try this call once more.',
+  credentials_rejected: 'Inhouse: the app\'s connection needs a person to sign in again in Tools. Don\'t retry; tell the person and carry on with the rest.',
+  needs_key: 'Inhouse: the app\'s connection needs a person to give its key again in Tools. Don\'t retry; tell the person and carry on with the rest.',
+  scope_mismatch: 'Inhouse: the app\'s connection doesn\'t allow this call. Don\'t retry; tell the person and carry on with the rest.',
+  not_configured: 'Inhouse: this app isn\'t connected. Don\'t retry; tell the person and carry on with the rest.',
+  paused: 'Inhouse: this app is paused by the team. Don\'t retry; tell the person and carry on with the rest.',
+}
+
+/** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
 export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
   const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
   const message = e.message.length > HUB_MESSAGE_MAX_CHARS ? `${e.message.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : e.message
-  return `${e.code}: ${message}${retry}`
+  const hint = HUB_ERROR_HINTS[e.code]
+  return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
 }
 const INTERNAL_TEXT = 'internal: internal error'
 
