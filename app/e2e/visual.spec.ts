@@ -22,6 +22,9 @@ async function growToContent(page: Page) {
     sheet.replaceSync('[data-message-scroller-spacer] { display: none !important }')
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   })
+  // A chat's cards each read their action or question as the chat opens ("Loading the action."), and a settled one then
+  // folds into its turn's steps row: measured before that, the chat kept the loading line's height as empty space.
+  await page.waitForFunction(() => !document.querySelector('[role=log] :is([data-action-card="loading"], [data-question="loading"])'))
   let last = Infinity
   for (let i = 0; i < 4; i++) {
     const extra = await page.evaluate(() => new Promise<number>((resolve, reject) => {
@@ -41,11 +44,6 @@ async function growToContent(page: Page) {
       }
       requestAnimationFrame(tick)
     }))
-    const probe = await page.evaluate(() => [...document.querySelectorAll('main, main *')]
-      .filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight >= 200)
-      .map(e => `${e.tagName}.${String(e.className).slice(0, 40)} sh=${e.scrollHeight} ch=${e.clientHeight} kids=${[...e.querySelectorAll('[data-bottom-dock], [role=log], [data-message-scroller-spacer]')].map(k => `${k.getAttribute('role') ?? k.tagName}:${Math.round(k.getBoundingClientRect().height)}`).join(',')}`)
-      .concat(`dock=${Math.round(document.querySelector('[data-bottom-dock]')?.getBoundingClientRect().height ?? -1)} vh=${innerHeight}`))
-    if (page.url().includes('/chats/')) console.log(`GROWPROBE ${page.url().split('#')[1]} i=${i} extra=${extra} ${probe.join(' | ')}`)
     if (extra <= 1 || extra >= last) break
     last = extra
     await page.setViewportSize({ width, height: page.viewportSize()!.height + extra })
