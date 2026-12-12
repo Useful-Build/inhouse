@@ -9,7 +9,7 @@
     {
       "icon": "task_alt",
       "title": "How approvals work",
-      "text": "Your Inhouse agent never spends money or messages a customer on its own. For a change it can make, like a Shopify tag or a Slack post, it shows the change and waits. Approve it here or in Slack, and you have 10 seconds to undo anything that has just gone out."
+      "text": "Your Inhouse agent never spends money or messages a customer on its own. For a change it can make, like a Shopify tag or a Slack post, it shows the change and waits. Approve it here or in Slack, and it goes out at once."
     },
     {
       "icon": "event_repeat",

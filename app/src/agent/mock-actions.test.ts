@@ -91,7 +91,7 @@ describe('the demo actions', () => {
     }
     expect(ns).toEqual(Array.from({ length: 450 }, (_, i) => i + 1))
   })
-  test('an approval holds 10 seconds on the demo clock, then all of it goes out; Undo after that is refused', () => {
+  test('an approval goes out at once on the demo clock, all of it; Undo after that is refused', () => {
     const { a } = world()
     const card = a.list()[0]!
     expect(refused(() => a.answer(card.id, card.rev, 'approve')).code).toBe('invalid')

@@ -13,7 +13,7 @@ export const ApprovalRecordSchema = z.object({
   at: InstantSchema,
   /** Who approved it: the member's id. The name shown comes from the members list. */
   by: MemberIdSchema,
-  /** When it was approved on the real clock: the 10 s hold counts from it across reloads. The same as `at` outside the demo. */
+  /** When it was approved on the real clock. The same as `at` outside the demo. */
   loggedAt: InstantSchema,
   /** Draft title at approval time (partial-aware). History keeps it even if the stage or undo state changes later. */
   title: z.string(),
@@ -53,7 +53,7 @@ export type SetAsideRecord = z.infer<typeof SetAsideRecordSchema>
 
 export const AgentStateSchema = z.object({
   approved: z.record(z.string(), ApprovalRecordSchema),
-  /** Approved, held 10 s, now final. */
+  /** Approved and gone out. */
   sent: flags,
   /** Run: a person undid what Inhouse agent handled: when and who. */
   undone: z.record(z.string(), StampRecordSchema),

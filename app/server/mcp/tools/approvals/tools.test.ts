@@ -278,7 +278,7 @@ describe('approval_withdraw (failure 5)', () => {
     expect(other).toMatchObject({ structuredContent: { error: 'forbidden' } })
     expect(text(other)).toBe('That approval was asked for in another chat, so it can only be taken back there. The person can still say No to it in Approvals.')
     const late = await call('approval_withdraw', { approval_id: answered }, scope())
-    expect(text(late)).toBe(`Approval ${answered} is approved and in its short hold, when the person can still undo it, so there's nothing to take back.`)
+    expect(text(late)).toBe(`Approval ${answered} is approved and going out now, so there's nothing to take back.`)
 
     expect((await rowOf(db, theirs))?.state).toBe('waiting')
     expect((await rowOf(db, elsewhere))?.state).toBe('waiting')

@@ -146,7 +146,7 @@ describe('connectedLines, the pure turn lines', () => {
 
 describe('the system prompt v3 builder', () => {
   it('is v1, the turn lines, then the Actions line; with no turn lines it is the static v2, and v1 is kept as it was', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(15)
+    expect(SYSTEM_PROMPT_VERSION).toBe(16)
     expect(systemPromptV3('')).toBe(SYSTEM_PROMPT_V2)
     expect(systemPromptV3(NONE)).toBe(B(NONE))
   })
@@ -360,7 +360,7 @@ describe('the version sent, on every path', () => {
       [deps(async () => ({ ok: true, value: [account('mcp:teamslack')] }), { channels: async () => { throw new Error('d1') } }), 'channels failed', []],
     ] as const) {
       const p = await turnSystemPrompt(d, 't_v3')
-      expect(p.version, label).toBe(15)
+      expect(p.version, label).toBe(16)
       expect(p.text, label).not.toBe(SYSTEM_PROMPT_V2)
       // The apps the built line named, so a v3 turn that named no store can't pass as one that did.
       expect(p.apps, label).toEqual(apps)
@@ -451,7 +451,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
       await vi.advanceTimersByTimeAsync(PROMPT_READ_DEADLINE_MS)
       const p = await built
       // The accounts were read beside the operations (in parallel); the channels, read after, aren't started past the deadline.
-      expect(p).toEqual({ text: B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`), version: 15, apps: ['Shopify'], actions: false })
+      expect(p).toEqual({ text: B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`), version: 16, apps: ['Shopify'], actions: false })
       expect(channels).not.toHaveBeenCalled()
       expect(errors).toHaveBeenCalledWith({ event: 'prompt_operations_unread', turnId: 't_ops_slow', code: 'timeout' })
     } finally {
@@ -462,11 +462,11 @@ describe('the Actions line: the agent says it can act exactly when an operation 
   it('literal: an enabled operation on the built path and on the fallback', async () => {
     quiet()
     const on = await turnSystemPrompt(depsFor('ok', async () => ['shopify.order.tag_add']), 't_on')
-    expect(on).toMatchObject({ version: 15, actions: true })
+    expect(on).toMatchObject({ version: 16, actions: true })
     expect(on.text).toBe(`${SYSTEM_PROMPT_V1}\n\nConnected apps: Shopify${TAIL}\n${SCRIPTS}\n${CH('#ops')}\n\n${actingLine(['shopify.order.tag_add'], [], true)}`)
     const fb = await turnSystemPrompt(depsFor('failed', async () => ['slack.channel.post']), 't_fb')
     // Its text isn't the static v2's (it names an operation), so it reports the current version, not 2.
-    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 15, apps: null, actions: true })
+    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 16, apps: null, actions: true })
   })
 
   it('the static v2 (the builder failed outright) never claims to act', () => {

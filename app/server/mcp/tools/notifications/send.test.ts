@@ -137,7 +137,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     const ops = all.find(a => a.scope_key === 'channelId=C0TEST0001')
     const general = all.find(a => a.scope_key === 'channelId=C0TEST0002')
     expect(text(r).split('\n')).toEqual([
-      `#ops-alerts: approved under a standing permission: it posts to Slack after a short hold (approval_id: ${ops!.id})`,
+      `#ops-alerts: approved under a standing permission: it posts to Slack now (approval_id: ${ops!.id})`,
       `#general: waiting for a person's OK: nothing goes to Slack until they approve it in Approvals (approval_id: ${general!.id})`,
     ])
     expect([ops!.state, ops!.verdict, ops!.grant_id, ops!.approved_by]).toEqual(['approved', 'run', grant!.id, `grant:${grant!.id}`])

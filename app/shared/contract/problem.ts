@@ -26,7 +26,7 @@ export const DraftSchema = z.object({
   body: z.string().optional(),
   money: z.boolean().optional(),
   customer: z.boolean().optional(),
-  /** Reversible: Undo stays after approval, no 10 s hold. */
+  /** Reversible: the change can be put back later. */
   rev: z.boolean().optional(),
   memory: z.string().optional(),
   cta: z.string(),
