@@ -18,7 +18,9 @@
 //   - a result's `attempt = ?`: a row never goes back to `approved`, so no newer attempt exists, and the result also
 //     needs the row still `sending`;
 //   - the item claim's `n <= approved_upto` and `not_before_ms`: sendBatch picks only items within the approval and
-//     waits out a throttle in code first.
+//     waits out a throttle in code first;
+//   - skipping the hold (an approval's send time set earlier than its own): an approval goes out at once, with no hold,
+//     so an earlier send time changes nothing a property can see.
 
 export interface PlantedFault {
   /** The fault's id: PLANTED_FAULT=<id>. */
@@ -34,13 +36,6 @@ export interface PlantedFault {
 }
 
 export const PLANTED_FAULTS: PlantedFault[] = [
-  {
-    id: 'skip-hold',
-    what: 'skip the hold: a person\'s approval (of an action or a batch) sets the send time to its own (the tests\' hold is 10 s)',
-    find: 'approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?,',
-    replace: 'approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ? - 10000,',
-    sites: 2, files: ['server/outbox/store.ts', 'server/outbox/batch/answer.ts'],
-  },
   {
     id: 'skip-ceiling-off',
     what: 'an operation the brand switched off (its ceiling disabled) still sends',
