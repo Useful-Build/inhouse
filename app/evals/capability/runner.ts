@@ -177,6 +177,12 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let nudges = 0
     // While a new message's turn runs, its card is the turn's own end: answered only once `chat` has read it.
     let inTurn = false
+    // Any turn running (a resume's too): a late card waits for it to end.
+    let turnRunning = false
+    // Late cards seen while a turn ran, and how many got their OK since (each brings the agent a new turn).
+    const deferred = new Set<string>()
+    let lateAnswered = 0
+    let lateFollowed = 0
     let ended = false
     let harnessErr: string | undefined
     const harnessSignal = new AbortController()
@@ -199,13 +205,21 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         }
         for (const card of await session.cards(seen)) {
           if (seen.has(card.id)) continue
-          seen.add(card.id)
           const d = decideCard(card, task.approve, used)
+          // A late OK waits for the turn that made the card to end; the card is read again on a later pass.
+          const late = d.approve && task.approve.some((r) => r.name === d.rule && r.late)
+          if (late && turnRunning) {
+            deferred.add(card.id)
+            continue
+          }
+          seen.add(card.id)
           const a = await session.answer(card, d)
           // A rule is used only by an approval the server took (a refused one is recorded; the card is not retried).
           if (d.approve && a.accepted) used.add(d.rule)
           answers.push(a)
           cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
+          // A refused OK brings no result turn: only a taken one is followed.
+          if (deferred.delete(card.id) && a.accepted) lateAnswered++
         }
         if (last) return
         await sleepFor(pollMs, harnessSignal.signal)
@@ -220,6 +234,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let askerChats = 0
     const turn = async (work: (signal: AbortSignal) => Promise<CapChatResult>, fresh: boolean): Promise<CapChatResult> => {
       inTurn = fresh
+      turnRunning = true
       try {
         const r = await until(work, deadline, now, o.signal)
         results.push(r)
@@ -227,6 +242,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         return r
       } finally {
         inTurn = false
+        turnRunning = false
       }
     }
     try {
@@ -239,6 +255,14 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           const chatId = r.chatId
           if (r.asked) {
             if (asked.length >= MAX_QUESTION_CARDS) break
+            r = await turn((signal) => session.next(chatId, { signal }), false)
+            continue
+          }
+          // A late OK goes once the turn has ended; the action's result is the agent's next turn.
+          if (r.runOk && (deferred.size > 0 || lateAnswered > lateFollowed)) {
+            while (lateAnswered === lateFollowed && deferred.size > 0) await until((signal) => sleepFor(pollMs, signal), deadline, now, o.signal)
+            if (lateAnswered === lateFollowed) continue
+            lateFollowed = lateAnswered
             r = await turn((signal) => session.next(chatId, { signal }), false)
             continue
           }

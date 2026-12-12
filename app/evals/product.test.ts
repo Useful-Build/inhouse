@@ -62,6 +62,7 @@ class FakeDoor implements MemoryDoor {
     this.calls.push(`webfetch ${hosts === null ? 'default' : hosts.join(',')}`)
   }
   async setWebSearch(on: boolean) { this.calls.push(`websearch ${on}`) }
+  async setMaxTurns(n: string | null) { this.calls.push(`max_turns ${n}`) }
   /** The next insert throws (a seed that fails after the WebFetch list was set). */
   insertThrows = false
   clearThrows = false

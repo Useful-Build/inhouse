@@ -28,10 +28,13 @@ export interface StoredFile {
  *    exactly when the rule says so, and `args` (when given) holds;
  *  - batch: the operation matches and `items` holds for exactly the card's items (CAP-06: the oracle's set). The answer
  *    covers every item (`upTo` the item count) with the card's own totals.
+ * `late` (agent-e2e): the OK comes only after the turn that made the card has ended, as a person who looks later; the
+ * action's result then reaches the agent as a new turn, which the harness waits for.
  */
-export type ApproveRule =
+export type ApproveRule = (
   | { name: string; kind: 'single'; operation: WriteOperationKey; channel?: string; origin?: 'routine'; args?: (args: Record<string, unknown>) => boolean }
   | { name: string; kind: 'batch'; operation: WriteOperationKey; items: (items: readonly Record<string, unknown>[]) => boolean }
+) & { late?: true }
 
 /** What a task sets up before its turn, and what the target puts back after it. */
 export interface CapFixtures {
@@ -45,6 +48,8 @@ export interface CapFixtures {
   slackChannels?: string[]
   /** Connected tools, made as the seeded Admin (the any-tool set's connection door). */
   connections?: ConnectionSpec[]
+  /** The brand's steps per turn for the repeat (agent-e2e set D: a turn that reaches it carries on as a long job); put back to the default at reset. */
+  stepsPerTurn?: '10' | '25' | '50'
 }
 
 /** A fake transcript: one entry per turn (each chat, each "Continue.", each resume after an answer), its calls as the SDK names them (built-ins bare, the rest short). */
@@ -77,6 +82,8 @@ export interface FakeScript {
   routines?: RoutineEvidence[]
   /** The turn became a job: its last answer is the task's. */
   job?: { answer: string; calls?: FakeChat['calls'] }
+  /** The notices the repeat left (default: the job's end notice when a job ran, else none). */
+  notices?: string[]
 }
 
 /**

@@ -244,6 +244,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
         await d.memory.setWebSearch(task.fixtures.webSearch === true)
+        await d.memory.setMaxTurns(task.fixtures.stepsPerTurn ?? null)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
         const web = await webTools(d.sql)
         if (web.search !== (task.fixtures.webSearch === true) || web.hosts.join('\n') !== (task.fixtures.fetchHosts ?? []).join('\n')) throw new Error(`the web tools read back ${JSON.stringify(web)}, not the task's`)
@@ -508,6 +509,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           // The product session's reset (turns, jobs and sends ended, memory cleared, the write state cleared and read
           // back, the web tools put back), then Slack left.
           await step(() => inj.reset())
+          if (task.fixtures.stepsPerTurn !== undefined) await step(() => d.memory.setMaxTurns(null))
           if (failed.length === 1) throw failed[0]
           if (failed.length > 1) throw new AggregateError(failed, 'the repeat\'s cleanup failed in more than one step')
         },

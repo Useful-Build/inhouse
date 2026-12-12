@@ -122,7 +122,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           return take(signal)
         },
         async questions(skip) {
-          return open.filter((q) => q.replies === undefined && !skip.has(q.id)).map(({ replies: _, ...q }) => q)
+          return open.filter((q) => q.replies === undefined && !skip.has(q.id)).map((q) => ({ id: q.id, chatId: q.chatId, steps: q.steps }))
         },
         async answerQuestion(q, replies) {
           const at = open.find((x) => x.id === q.id)
@@ -187,7 +187,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
           const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
           plantWrite(writes)
-          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []).map((r) => (task.personTurnsRoutinesOn ? { ...r, enabled: r.enabled && turnedOn, runs: runRefused ? [] : r.runs } : r)), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []).map((r) => (task.personTurnsRoutinesOn ? { ...r, enabled: r.enabled && turnedOn, runs: runRefused ? [] : r.runs } : r)), job: follow.job, notices: script.notices ?? (follow.job ? ['Your job is done.'] : []) }
         },
         async reset() {
           resets++
