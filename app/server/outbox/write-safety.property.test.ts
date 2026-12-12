@@ -1890,12 +1890,13 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if ((row?.origin === 'routine' || routineActions.has(id)) && approvals.get(id)?.by === 'grant') problems.push(`W4: a routine's effect with no person's approval (${key})`)
   }
   // W6 (#439 P9): a grant-backed send whose write went out keeps its units unless a person said it didn't go out; the
-  // units still held, per grant and day, stay inside the largest daily limit any of their claims saw.
+  // units still held, per grant and day, stay inside the largest daily limit any of their claims saw. The claim is the
+  // one the write went out under: a send key's earlier call may have been throttled under a grant whose units were then
+  // given back, before the item moved to a new card a person approved.
   const perGrantDay = new Map<string, { units: number; limit: number }>()
   const perOperationDay = new Map<string, { units: number; limit: number }>()
   for (const [key, cs] of perKey) {
-    if (!cs.some(wentOut)) continue
-    const claim = cs.map(claimOf).find(x => x !== undefined)
+    const claim = cs.filter(wentOut).map(claimOf).find(x => x !== undefined)
     if (!claim || claim.grantId === null) continue
     const use = await db.prepare('SELECT * FROM permission_uses WHERE id = ?').bind(claim.useId).first<UseRow>()
     if (!use) {
@@ -2337,28 +2338,28 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(0)
   }, 600_000)
 
+  // A prefix that leaves batches behind: a grant-backed batch approved at its request, an exact bulk card approved below
+  // its tip (its last item on a new card), five waiting restock cards and a sixth collected, approved in full, and a
+  // member's refund approved by an admin.
+  const batchSendPrefix: Step[] = [
+    ...allow(0, 'shop'),
+    askFor(0, 'shop', 'few'),
+    askFor(0, 'shop', 'many'),
+    { k: 'answer', i: 0, by: 'own', choice: 'approve', stale: false, twice: false, cut: 1 },
+    ...Array.from({ length: 6 }, (): Step => askFor(1, 'restock')),
+    { k: 'drive', i: 0, cut: 0, alarms: 0 },
+    // The member's refund, approved by an admin: the card the request just made (High 3 of the first review: `aim` found
+    // another member's card here, so the admin's answer lost and the refund was rarely approved).
+    askFor(0, 'refund'),
+    { ...answer(2, 'approve'), newest: true } as Step,
+  ]
   it('holds W1 to W9 on the batch send path: item crashes, throttles, restores, rules changing mid-batch, every fault', async () => {
-    // A prefix that leaves batches behind: a grant-backed batch approved at its request, an exact bulk card approved below
-    // its tip (its last item on a new card), five waiting restock cards and a sixth collected, approved in full, and a
-    // member's refund approved by an admin.
-    const prefix: Step[] = [
-      ...allow(0, 'shop'),
-      askFor(0, 'shop', 'few'),
-      askFor(0, 'shop', 'many'),
-      { k: 'answer', i: 0, by: 'own', choice: 'approve', stale: false, twice: false, cut: 1 },
-      ...Array.from({ length: 6 }, (): Step => askFor(1, 'restock')),
-      { k: 'drive', i: 0, cut: 0, alarms: 0 },
-      // The member's refund, approved by an admin: the card the request just made (High 3 of the first review: `aim` found
-      // another member's card here, so the admin's answer lost and the refund was rarely approved).
-      askFor(0, 'refund'),
-      { ...answer(2, 'approve'), newest: true } as Step,
-    ]
     const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn'].includes(s.k))
     const totals = { effects: 0, items: 0 }
     const reached = noPaths()
     const runs = tierRuns('write-safety.batch-send')
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {
-      const out = await runSequence([...prefix, ...tail], { ceiling: true, perDayMax, m3: true })
+      const out = await runSequence([...batchSendPrefix, ...tail], { ceiling: true, perDayMax, m3: true })
       totals.effects += out.effects
       totals.items += out.itemEffects
       addPaths(reached, out.paths)
@@ -2368,6 +2369,28 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     atLeast(totals.effects, M3_SEND_FLOOR.effects, M3_SEND_FLOOR_RUNS, runs, `writes (${JSON.stringify(totals)})`)
     atLeast(totals.items, M3_SEND_FLOOR.items, M3_SEND_FLOOR_RUNS, runs, `item writes (${JSON.stringify(totals)})`)
   }, 600_000)
+
+  it('a grant-backed item throttled, then paused onto a new card a person approves: the grant keeps none of its units', async () => {
+    // The grant's call for the item was throttled (nothing went out), Pause moved the item to a new card and gave the
+    // grant's units back, and the item went out once that card was approved. Its units are the person's OK's, not the
+    // grant's: W6 holds the claim of the call that went out, not the first claim of its send key.
+    const out = await runSequence([
+      ...batchSendPrefix,
+      { k: 'fault', target: 'shop', shop: 'throttle', slack: 'succeed' },
+      { k: 'drive', i: 0, cut: 0, alarms: 1 },
+      { k: 'fault', target: 'shop', shop: 'succeed', slack: 'succeed' },
+      { k: 'flip', hookFails: false, pulse: true },
+      { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false, cut: 0, from: 'none' },
+      { k: 'tick', alarm: { crash: { at: 16, when: 'before' }, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'none', crashOnResult: false }, ms: 11_294 },
+      { k: 'drive', i: 0, cut: 0, alarms: 1 },
+      { k: 'answer', i: 0, by: 0, choice: 'fit_once', stale: false, twice: false, cut: 0, from: 'chat' },
+      { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false, cut: 3, from: 'approvals' },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    // It reached the case: an item called under the grant, and an item that went out.
+    expect(out.paths.grantItemCalls).toBeGreaterThan(0)
+    expect(out.itemEffects).toBeGreaterThan(0)
+  })
 
   it('#597: the rare paths: items sent under a grant, a restore while an item is out, a crash before an item\'s result is stored', async () => {
     // A grant-backed batch approved at its request and an exact bulk card approved in full, both due; then only the steps

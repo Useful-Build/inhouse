@@ -157,10 +157,16 @@ export async function me(request: APIRequestContext, who: Actor): Promise<Record
   return r.json
 }
 
-/** Every page of a list route, following `nextCursor` until null. */
-export async function allPages<T>(request: APIRequestContext, who: Actor, path: string, limit: number): Promise<{ items: T[]; pages: number }> {
+/**
+ * Pages `path` to its null cursor, from its start or from the cursor `from`; with `maxPages`, stops there. `trail` is
+ * each page as it came: its items and the cursor it handed on.
+ */
+export async function allPages<T>(
+  request: APIRequestContext, who: Actor, path: string, limit: number, o: { from?: string; maxPages?: number } = {},
+): Promise<{ items: T[]; pages: number; trail: { items: T[]; nextCursor: string | null }[] }> {
   const items: T[] = []
-  let cursor: string | null = null
+  const trail: { items: T[]; nextCursor: string | null }[] = []
+  let cursor: string | null = o.from ?? null
   let pages = 0
   do {
     const q: string = `limit=${limit}${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`
@@ -168,10 +174,11 @@ export async function allPages<T>(request: APIRequestContext, who: Actor, path: 
     expect(r.status, r.text).toBe(200)
     items.push(...r.json.items)
     cursor = r.json.nextCursor
+    trail.push({ items: r.json.items, nextCursor: cursor })
     pages++
     expect(pages, 'paging never ends').toBeLessThan(10_000)
-  } while (cursor !== null)
-  return { items, pages }
+  } while (cursor !== null && pages !== o.maxPages)
+  return { items, pages, trail }
 }
 
 // ---------- the rows, read from the Worker's own source (it imports Worker-only modules, so it can't be imported here) ----------

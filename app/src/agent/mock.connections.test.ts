@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 const { AgentError } = await import('./types')
 
 const LARK = 'mcp:larkdesk'

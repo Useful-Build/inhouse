@@ -14,6 +14,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 
 describe('a brand with no Slack', () => {
   it('has no Slack post on Today: the payout and the stuck order are findings with their suggestion and no draft', () => {

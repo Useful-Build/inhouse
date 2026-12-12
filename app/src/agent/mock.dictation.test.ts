@@ -10,6 +10,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 const { DEMO_DICTATION } = await import('./demo-dictation')
 const clip = (s: number) => new Blob([encodeWav(new Float32Array(Math.round(s * DICTATION_SAMPLE_RATE)))])
 

@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 const fresh = () => { store.clear(); return new MockAgent() }
 const WHOLESALE = 'ac_demoWholesaleTag000000'
 const errorOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e)

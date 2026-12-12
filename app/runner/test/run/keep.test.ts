@@ -23,7 +23,7 @@ import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
 import { realTimers, type Timers } from '../../src/server/pusher.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
-import { openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
+import { heldRunTimeout, openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
 
 const KEEP_FILE = 'runner/test/run/keep.test.ts'
@@ -321,9 +321,15 @@ describe('the kept session process', () => {
   })
 
   it('a root timeout on a kept turn: one end (timeout), the process ended and its user released', async () => {
-    const root = await keepRoot({ runTimeoutMs: 4000 })
+    // The timeout fires once the kept turn is in its query (its answer reached the egress). A real 4 s timer left the
+    // turn on a slow host less than the test's 5 s.
+    const timeout = heldRunTimeout()
+    const root = await keepRoot({ runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers })
     const t = await firstTurn(root)
-    const events = await postRun(root, t.next({ prompt: 'hold' }))
+    const run = openRun(root, t.next({ prompt: 'hold' }))
+    await waitFor(() => timeout.armed() === 1 && run.events.some((e) => e.type === 'sdk'), 'the kept turn in its query')
+    timeout.fire()
+    const events = await run.done
     expect(events.filter((e) => e.type === 'finished' || e.type === 'failed')).toEqual([expect.objectContaining({ type: 'failed', reason: 'timeout' })])
     expect(chatReleased(root.users, t.first.chatId)).toBe(true)
   })
