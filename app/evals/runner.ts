@@ -155,7 +155,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       if (stopped) return null
       // The month's room under the brand's Spending cap, read after the seed: the target's setup has
       // pinned the cap, its lock is held and the case-repeat before has ended, so this is the cap we pinned and settled
-      // spend. A failed read (route 42 down, the cap no longer $50) stops the run with a report.
+      // spend. A failed read (route 42 down, the cap no longer $150) stops the run with a report.
       if (target.room) {
         let room: { spentUsd: number; capUsd: number }
         try {

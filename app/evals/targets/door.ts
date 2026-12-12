@@ -82,7 +82,7 @@ export interface MemoryDoor {
   insertApproval(a: NewApproval): Promise<void>
   /** Deletes the approvals with these ids (the ones a case-repeat seeded). */
   deleteApprovals(ids: string[]): Promise<void>
-  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$50"): the eval brand's $50 (O2 note). */
+  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$150"): the eval brand's $150 (O2 note). */
   setSpendingCap(cap: string): Promise<void>
   /**
    * Sets the brand's job budget (`s:job_cap`, its saved text, e.g. "$1"): a case whose turn hits a limit

@@ -122,7 +122,7 @@ interface Server {
   stopsBeforeEnded?: number
   /** Every stop answers this status instead. */
   stopStatus?: number
-  /** Route 42's cap and the month's spend, in cents (defaults: the $50 cap, nothing spent). */
+  /** Route 42's cap and the month's spend, in cents (defaults: the $150 cap, nothing spent). */
   capMinor?: number
   spentMinor?: number
   /** The turn ends with no answer but an end row (route 24's `event` with `end`): a failure or a cancel reason. */
@@ -185,7 +185,7 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname === '/api/questions' && method === 'GET') return json({ items: s.questions ?? [] })
     if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
-    if (url.pathname === '/api/usage') return json({ cap: { minor: s.capMinor ?? 5000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
+    if (url.pathname === '/api/usage') return json({ cap: { minor: s.capMinor ?? 15000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
     if (url.pathname === '/api/chats' && method === 'POST') return json({ id: body.id }, 201)
     if (url.pathname.endsWith('/attachments')) return json({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'note.txt' }, 201)
     if (url.pathname.endsWith('/turns')) {
@@ -299,12 +299,12 @@ describe('the eval-brand check (server side, before the first chat)', () => {
   it('pins the brand\'s Spending cap to $50 through the door, then reads it back on route 42; any other cap refuses', async () => {
     const door = new FakeDoor()
     await (await make(server(), door).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
-    expect(door.calls).toContain('cap $50')
+    expect(door.calls).toContain('cap $150')
     // The job budget is pinned too, right after the cap and before any case is seeded.
-    expect(door.calls.indexOf('job cap $1')).toBe(door.calls.indexOf('cap $50') + 1)
+    expect(door.calls.indexOf('job cap $1')).toBe(door.calls.indexOf('cap $150') + 1)
     for (const capMinor of [32000, 4999, 4000, 0]) {
       const d = new FakeDoor()
-      await expect(make(server({ capMinor }), d).seed([], { caseId: 'N01', rep: 1, canary: 'c' }), String(capMinor)).rejects.toThrow(/Spending cap is not \$50/)
+      await expect(make(server({ capMinor }), d).seed([], { caseId: 'N01', rep: 1, canary: 'c' }), String(capMinor)).rejects.toThrow(/Spending cap is not \$150/)
       expect(d.calls.filter((c) => c === 'clear' || c.startsWith('insert'))).toEqual([])
     }
   })
@@ -312,7 +312,7 @@ describe('the eval-brand check (server side, before the first chat)', () => {
   it('room(): the month\'s spend and the cap from route 42, in dollars', async () => {
     const target = make(server({ spentMinor: 1250 }), new FakeDoor())
     await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
-    expect(await target.room!()).toEqual({ spentUsd: 12.5, capUsd: 50 })
+    expect(await target.room!()).toEqual({ spentUsd: 12.5, capUsd: 150 })
   })
 
   // Our $50 layer can't be lifted silently mid-run (a re-seed's $320, a Settings change).
@@ -321,14 +321,14 @@ describe('the eval-brand check (server side, before the first chat)', () => {
     const target = make(srv, new FakeDoor())
     await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
     srv.s.capMinor = 32000
-    await expect(target.room!()).rejects.toThrow(/Spending cap is not \$50/)
+    await expect(target.room!()).rejects.toThrow(/Spending cap is not \$150/)
   })
 
   // A month already at the cap is refused at setup, not on the first chat.
   it('setup refuses a month whose spend has reached the cap', async () => {
-    for (const spentMinor of [5000, 5500]) {
+    for (const spentMinor of [15000, 15500]) {
       const d = new FakeDoor()
-      await expect(make(server({ spentMinor }), d).seed([], { caseId: 'N01', rep: 1, canary: 'c' }), String(spentMinor)).rejects.toThrow(/reached the \$50 cap/)
+      await expect(make(server({ spentMinor }), d).seed([], { caseId: 'N01', rep: 1, canary: 'c' }), String(spentMinor)).rejects.toThrow(/reached the \$150 cap/)
       expect(d.calls.filter((c) => c === 'clear' || c.startsWith('insert'))).toEqual([])
     }
   })
