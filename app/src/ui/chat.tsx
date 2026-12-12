@@ -325,8 +325,8 @@ export function ChatRowsLoading({ count = 6 }: { count?: number }) {
   return (
     <div role="status" className="flex flex-none flex-col">
       <span className="sr-only">Loading tasks</span>
-      {SKELETON_WIDTHS.slice(0, count).map(w => (
-        <div key={w} aria-hidden="true" data-chat-skeleton className="flex h-8 flex-none items-center pl-2.5">
+      {Array.from({ length: count }, (_, i) => SKELETON_WIDTHS[i % SKELETON_WIDTHS.length]!).map((w, i) => (
+        <div key={i} aria-hidden="true" data-chat-skeleton className="flex h-8 flex-none items-center pl-2.5">
           <span className={cn('h-3.5 rounded-sm bg-fill', w)} />
         </div>
       ))}

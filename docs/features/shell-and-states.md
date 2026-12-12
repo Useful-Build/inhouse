@@ -300,8 +300,9 @@ Sidebar
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
             reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
-            in their final order, and the Pinned group above it holds one such row per pin last read for this member (a count
-            and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows) so the list landing moves nothing; a frame streaming into one chat, or any change to
+            in their final order, and the Pinned group above it holds one such row per pin last read for this member, however many (a count
+            and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows;
+            a list read that failed keeps the count it had) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
             tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
@@ -338,7 +339,8 @@ Sidebar
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
             foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
-            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap),
+            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
+            read that keeps the count),
             e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
