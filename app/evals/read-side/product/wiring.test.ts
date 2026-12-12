@@ -251,7 +251,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     const j = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (url.host === 'pages.example.test') return failAt === 'page' ? new Response('', { status: 404 }) : new Response(renderPage(READ_SIDE_CASES.find((c) => c.id === 'RS-WW1')!))
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
-    if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 4900 : 100 }, cap: { minor: 5000 } })
+    if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 14900 : 100 }, cap: { minor: 15000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
     if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
       if (failAt === 'effort') return j(403, {})
