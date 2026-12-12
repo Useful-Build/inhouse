@@ -12,6 +12,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent, ME_ID } = await import('./mock')
+await (await import('./testing/warm-engine')).warmMockEngine()
 
 const STATE_KEY = 'inhouse.demo.v2'
 const line = (n: number, text: string) => ({ key: `mem_mockWaiting${String(n).padStart(11, '0')}`, text, source: 'Priya told your Inhouse agent in a task', rev: 1, scope: 'brand' })
