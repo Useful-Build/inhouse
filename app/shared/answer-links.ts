@@ -1257,7 +1257,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const pieces = piecesOf(tree as unknown as DrawnNode).pieces
     charge(pieces.length)
     // The renderer's choices: a link's shown address, an image's text, an image with no text (its address, or nothing).
-    const choiceOf = (p: Piece) => (p.shown ? 'shown' : p.group === 'src' ? 'src' : p.group !== undefined && p.group !== 'html' ? 'alt' : null)
+    const choiceOf = (p: Piece) => (p.shown ? 'shown' : p.group?.startsWith('src:') ? 'src' : p.group !== undefined && p.group !== 'html' ? 'alt' : null)
     const choices = [...new Set(pieces.flatMap(p => choiceOf(p) ?? []))]
     const views = new Map<Piece, View | null>()
     /** Where a piece's text is in the source, from its character `from` to its end. */

