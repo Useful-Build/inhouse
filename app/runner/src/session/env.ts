@@ -55,6 +55,9 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     INHOUSE_PROXY_URL: proxy,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    // Claude Code's commit and PR workflow text and the git status snapshot are for coding agents; this agent works in
+    // a brand's apps, and the text would sit in Bash's description on every call (env-vars page, read 2026-12-12).
+    CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1',
     DISABLE_AUTOUPDATER: '1',
     ...PROMPT_CACHE_ENV,
     // Wait for `inhouse` and `apps` MCP servers to finish connecting before turn 0. The runner passes prompts as a

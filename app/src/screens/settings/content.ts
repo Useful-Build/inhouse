@@ -13,7 +13,7 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_MAX_TURNS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
@@ -405,7 +405,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-ceiling': { title: 'Actions and limits', sections: [], keywords: 'ceiling cap limits actions writes on off per day batch what the agent can do' },
     'team-agent': { title: 'Inhouse agent', keywords: 'websites webfetch hosts domains allowlist add remove', sections: [
       { label: 'About', rows: [txt('Brand name', 'Shown in the sidebar.', 'b:name', meta.brand.name)] },
-      { label: 'Answers', rows: [sel('Max steps per answer', 'Stops an answer if it takes more than this many steps.', 't:max_turns', '50', [...MAX_TURNS])] },
+      { label: 'Answers', rows: [sel('Max steps per answer', 'How many steps an answer takes before longer work carries on as a long job.', 't:max_turns', DEFAULT_MAX_TURNS, [...MAX_TURNS])] },
       { label: 'Web access', rows: [
         { ...R('Search the web', 'Allow your Inhouse agent to search the public web for answers.', 'toggle', '', 0, 't:websearch', false), keywords: 'websearch internet' },
         { ...R('Read web pages', 'Allow your Inhouse agent to open and read web pages.', 'toggle', '', 0, 't:webfetch_on', true), keywords: 'webfetch internet websites' },
