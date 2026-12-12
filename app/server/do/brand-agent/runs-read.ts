@@ -74,21 +74,25 @@ export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
  * between is then in one or both), so the page's ids aren't known yet. Instead: each turn of the chat in the scope whose
  * rows are in D1 (`d1_flushed`; one that isn't is on no page yet), newest first, whose stored rows start below `before`
  * (the page's cursor; null for the newest page), until the turns taken hold at least `rows` positions (the page's own
- * size: only its turns). A page turn past that reach (a page holding a question's resume row, which it doesn't show,
- * reaches one turn further) has no summary, and the client reads its trace. From `traceOf` itself, so a summary can't
+ * size: only its turns; a question's resume row, which no page shows, holds none). A page turn past that reach has no
+ * summary, and the client reads its trace. From `traceOf` itself, so a summary can't
  * disagree with the trace the row opens to. A turn whose records can't be read (a corrupt row) has none either, and is
  * logged: one turn never fails the chat's open.
  */
 export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, before: number | null, rows: number, nowMs: number): Record<string, StepsSummary> {
-  const turns = sql.exec<{ turn_id: string; pos_from: number; pos_to: number }>(
-    `SELECT turn_id, pos_from, pos_to FROM turns WHERE run_id IN (SELECT run_id FROM runs WHERE chat_id = ?) AND owner_id = ?
-      AND d1_flushed = 1 AND pos_from IS NOT NULL AND pos_from < ? ORDER BY pos_from DESC`, chatId, scope.owner, before ?? Number.MAX_SAFE_INTEGER).toArray()
+  // A turn with no rows (`pos_to` one below `pos_from`, projection.ts) is on no page, so it's skipped: no trace read for
+  // it. Each turn taken holds a position (a question's resume turn may hold only its hidden row), so twice the reach,
+  // plus one, bounds the read.
+  const turns = sql.exec<{ turn_id: string; pos_from: number; pos_to: number; source: string | null }>(
+    `SELECT turn_id, pos_from, pos_to, source FROM turns WHERE run_id IN (SELECT run_id FROM runs WHERE chat_id = ?) AND owner_id = ?
+      AND d1_flushed = 1 AND pos_from IS NOT NULL AND pos_to >= pos_from AND pos_from < ? ORDER BY pos_from DESC LIMIT ?`,
+    chatId, scope.owner, before ?? Number.MAX_SAFE_INTEGER, 2 * rows + 1).toArray()
   const out: Record<string, StepsSummary> = {}
   let held = 0
   for (const t of turns) {
     if (held >= rows) break
-    // A turn with no rows has `pos_to` one below `pos_from` (projection.ts): it holds none.
-    held += t.pos_to - t.pos_from + 1
+    // A question's resume turn starts with the resume row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
+    held += t.pos_to - t.pos_from + 1 - (t.source === 'question' ? 1 : 0)
     try {
       const trace = traceOf(sql, t.turn_id, scope, nowMs)
       if (trace) out[t.turn_id] = stepsSummaryOf(trace)
