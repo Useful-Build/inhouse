@@ -105,8 +105,13 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
     }
     answer(steps.length === 1 ? a : { answers: [...given, a] })
   }
+  // Back: the question before, its answer taken back. Own words go back in the field (when it's empty) to be sent again
+  // or changed, and the keyboard goes to the rows, since Back itself leaves on the first question.
   const back = () => {
     if (busy || step === 0) return
+    const dropped = given.at(-1)
+    if (typeof dropped === 'object' && empty) patch({ chatDraft: dropped.text })
+    refocus.current = true
     setHi(-1)
     setError(null)
     setGiven(given.slice(0, -1))

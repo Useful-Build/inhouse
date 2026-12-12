@@ -40,6 +40,13 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
+  // A step's buttons leave as it changes: the keyboard goes to the question's heading, not the page (not on first show).
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    headingRef.current?.focus()
+  }, [step])
 
   // Settled from outside (answered on another page, expired, withdrawn): the card says so. This card's own answer reaches
   // it through the route's reply, so an event that comes while it is sending, or after it answered, changes nothing.

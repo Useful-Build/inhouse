@@ -381,6 +381,22 @@ describe('ComposerQuestion', () => {
       expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: [{ text: 'Only the online store, and the outlet' }, '2 weeks', 'A sheet'] })
     })
 
+    test('Back to a question answered in own words puts the words back in an empty field, and the keyboard on the rows', async () => {
+      const q = card()
+      await show([q], { draft: 'Only the outlet' })
+      await click(host.querySelector('[data-send]')!)
+      expect(header()).toBe(' · Question 2 of 3')
+      fake.patches = []
+      // The fake store doesn't empty the harness's field: empty it as the composer would.
+      await act(async () => { const f = field(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(f, ''); f.dispatchEvent(new Event('input', { bubbles: true })) })
+      await flush()
+      button('Back').focus()
+      await click(button('Back'))
+      expect(header()).toBe(' · Question 1 of 3')
+      expect(fake.patches).toEqual([{ chatDraft: 'Only the outlet' }])
+      expect(document.activeElement).toBe(rows()[0])
+    })
+
     test("a single question shows no step and no Back", async () => {
       await show([question()])
       expect(header()).toBeUndefined()
