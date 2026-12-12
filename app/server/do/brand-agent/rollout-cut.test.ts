@@ -127,9 +127,10 @@ describe('a real failure still fails (never re-run)', () => {
 
   it.each([
     ['a script that only read (its kept set proposes nothing)', '[]', true],
-    ['a script cut before its set was kept', null, true],
+    // It may still be running at the hub and keep proposals after the re-run starts.
+    ['a script cut before its set was kept', null, false],
     ['a script whose kept set proposes a write', '[{"tool":"shopify_update_product","args":{}}]', false],
-  ])('a cut run that called code_run, %s: re-run only when nothing was proposed', (_label, proposals, reruns) => inRoutines(async h => {
+  ])('a cut run that called code_run, %s: re-run only when its kept set proposes nothing', (_label, proposals, reruns) => inRoutines(async h => {
     const key = `cr${proposals === null ? 'cut' : proposals === '[]' ? 'read' : 'wrote'}`
     const a = ok(await routine(h, key))
     await settle()
