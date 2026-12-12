@@ -1,7 +1,7 @@
 // Wires the read-side product target to a deployment, in one of two modes:
 //   - eval (the paid run, cli.ts --target product): the eval deployment only. Its database is EVAL_DB (targets/door.ts eval
 //     rule), its bucket the constant EVAL_BUCKET, its chats targets/product.ts's own (eval-brand check, lease, case persons,
-//     the $50 cap);
+//     the $150 cap);
 //   - proof (the scripted proof, e2e/api/read-side-remote.spec.ts): a PR's test deployment only. No spend flag exists in this
 //     mode; the database must be exactly `inhouse-sbx-pr<N>-db` (and answer for the deployment: a probe chat read back) and the
 //     bucket `inhouse-sbx-pr<N>-files`; /api/me must not say evalBrand (the eval build) while the test issuer signs in (only

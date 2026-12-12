@@ -17,12 +17,12 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { CONNECT_READS_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, handleHub, hubRouteDeps, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
-import { CONNECT_READS_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
+import { hintLine } from './hub-hints.fixture.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -167,7 +167,7 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code, message: 'Fixed text.' } })
     expect((await call(f, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.` }], isError: true },
+      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.${hintLine(code)}` }], isError: true },
     })
   })
 
@@ -175,7 +175,7 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code: 'rate_limited', message: 'Shopify is busy.', retryAfterMs: 2_100 } })
     expect((await call(f, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 9, result: { content: [{ type: 'text', text: 'rate_limited: Shopify is busy. (retry after 3 s)' }], isError: true },
+      jsonrpc: '2.0', id: 9, result: { content: [{ type: 'text', text: `rate_limited: Shopify is busy. (retry after 3 s)${hintLine('rate_limited')}` }], isError: true },
     })
   })
 

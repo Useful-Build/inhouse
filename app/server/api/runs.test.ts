@@ -179,7 +179,7 @@ describe('route 29: send a turn', () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
-    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', max_turns: 50, web_fetch_json: '[]', web_search: null })
+    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', max_turns: 100, web_fetch_json: '[]', web_search: null })
   })
 
   it('a t:webfetch saved empty with no mode is no host ([], #744): "Leave empty to block all websites" holds', async () => {
@@ -187,7 +187,7 @@ describe('route 29: send a turn', () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
-    expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 50, web_fetch_json: '[]', web_search: null })
+    expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 100, web_fetch_json: '[]', web_search: null })
   })
 
   it('an empty t:webfetch with the mode set to list is no host ([]): an Admin can still keep a brand to none (P8a S)', async () => {

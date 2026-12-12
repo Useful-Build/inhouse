@@ -21,7 +21,7 @@ import { createTranscriptReader, EVAL_BUCKET, type TranscriptReader } from './tr
  * run's MORNING_CHECK_CAP, which gradedRun pins (a test pins the three equal). Written as one literal line: the ops
  * eval-run gate matches it.
  */
-export const STORE_DATA_CAP = '$50'
+export const STORE_DATA_CAP = '$150'
 
 /** The store-data set's shops (cases.ts hostOf), exactly: the only hosts its door writes. */
 export const STORE_DATA_SHOPS: ReadonlySet<string> = new Set(STORE_DATA_CASES.map(c => hostOf(c.id)))

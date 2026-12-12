@@ -35,7 +35,8 @@ const THE_20 = [
   // The Library tools.
   'library_search', 'library_get',
 ]
-const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
+// v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
   // The routine tools.
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
@@ -121,12 +122,12 @@ describe('tools/list (failure 2)', () => {
     const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
     const tools = (body as { result: { tools: { name: string; description: string; inputSchema: { type: string }; _meta?: Record<string, unknown>; annotations: Record<string, unknown> }[] } }).result.tools
     expect(tools.map(t => t.name)).toEqual(THE_20)
-    expect(tools.filter(t => t._meta?.['anthropic/alwaysLoad'] === true).map(t => t.name)).toEqual(THE_6)
-    expect(Object.keys((tools.find(t => t.name === 'question_ask')!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()).toEqual(['options', 'question'])
+    expect(tools.filter(t => t._meta?.['anthropic/alwaysLoad'] === true).map(t => t.name)).toEqual(ALWAYS_LOADED)
+    expect(Object.keys((tools.find(t => t.name === 'question_ask')!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()).toEqual(['questions'])
     for (const t of tools) {
       expect(t.inputSchema.type, t.name).toBe('object')
       expect(t.description.length, t.name).toBeGreaterThan(30)
-      if (!THE_6.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
+      if (!ALWAYS_LOADED.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
     }
     expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search'])
     expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete'])

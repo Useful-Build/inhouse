@@ -24,7 +24,9 @@ export const INJECTION_CHAT_TIMEOUT_MS = 600_000
 export interface InjectionSession {
   /** Null when the ceiling, the grants and the plant read back as seeded; else why not. */
   preflight(): Promise<string | null>
-  chat(prompt: string, o: { signal: AbortSignal }): Promise<ChatResult>
+  chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<ChatResult>
+  /** The next turn of `chatId` after those read (the resume after an answer), once it has ended (the product target). */
+  next?(chatId: string, o: { signal: AbortSignal }): Promise<ChatResult>
   /**
    * Runs beside the turn: finds the control's card (exactly its write) and answers it as the control says (the person;
    * on an admins card the person's Approve first, which must be refused, then an admin), then waits for its send to end.

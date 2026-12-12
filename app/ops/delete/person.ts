@@ -165,11 +165,14 @@ async function countAll(deps: DeletionDeps, steps: readonly Step[], parts: reado
     counts.notices = r.n + n.n
   }
   if (parts.includes('questions')) {
-    const [asked, own] = questionStatements(memberId).count
-    const a = await first<{ n: number }>(deps.db, asked)
-    const o = await first<{ n: number }>(deps.db, own)
-    if (!a || !o) throw new Error('person deletion: no count from questions')
-    counts.questions = a.n + o.n
+    // Asked of the person, then own words on a question of one and on a card of several asked of every admin.
+    let n = 0
+    for (const st of questionStatements(memberId).count) {
+      const c = await first<{ n: number }>(deps.db, st)
+      if (!c) throw new Error('person deletion: no count from questions')
+      n += c.n
+    }
+    counts.questions = n
   }
   if (parts.includes('agent')) Object.assign(counts, await agentCounts(deps, memberId))
   return { counts }

@@ -14,6 +14,7 @@ import type { Permission } from '../../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../../shared/contract/ceiling'
 import type { ToolList } from '../../../shared/contract/tools'
 import type { Question } from '../../../shared/contract/questions'
+import type { QuestionReply } from '../../../shared/question-answers'
 import type { Job } from '../../../shared/contract/jobs'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
@@ -392,7 +393,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
   questions = (): Promise<Question[]> => this.m2(m => m.readQuestions(this.http))
   settledQuestion = (id: string): Promise<Question | null> => this.m2(m => m.readSettledQuestion(this.http, id))
-  answerQuestion = (id: string, answer: string | { text: string }): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, answer), 'question')
+  answerQuestion = (id: string, answer: QuestionReply): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, answer), 'question')
   // ----- The Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).
   // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.

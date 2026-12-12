@@ -1130,7 +1130,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
             on an action's or question's resume); a question that became a job shows no failure or "You stopped" for its
             limit or the server's cut, whatever events land before its job starts, nor does a continuation (or a
-            question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); a
+            question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
+            turn that picks the task up after the person's answer or an action's result carries on as a job the same way
+            when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);

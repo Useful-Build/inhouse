@@ -185,6 +185,7 @@
     {"id": "q_demoWholesaleHeadsUp00", "askedAt": "-3d 15:52", "chatId": "order-tags", "question": "Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?", "options": ["Every wholesale order", "Only over $1,000"], "next": {"Every wholesale order": "Got it. I’ll post the heads-up for every wholesale order.", "Only over $1,000": "Got it. I’ll post the heads-up only for wholesale orders over $1,000."}, "nextInOwnWords": "Got it. I’ll set up the heads-up the way you described."}
   ],
   "chatQuestion": {"question": "Should I post the stock summary in #ops-alerts, or keep it to this task?", "options": ["Post it in #ops-alerts", "Keep it in this task"], "next": {"Post it in #ops-alerts": "Got it. The stock summary goes to #ops-alerts once it's ready.", "Keep it in this task": "Got it. I'll keep the stock summary here in this task."}, "nextInOwnWords": "Got it. I'll do it the way you said."},
+  "chatQuestions": {"steps": [{"question": "Which stores should the restock plan cover?", "options": ["Every store", "Only the online store", "Only the two shops"]}, {"question": "How far ahead should it plan?", "options": ["Two weeks", "Four weeks", "Eight weeks"]}, {"question": "Where should I put the plan?", "options": ["A spreadsheet in this task", "A post in #ops-alerts"]}], "next": "Got it. I'll build the restock plan the way you answered."},
   "chats": {
     "order-tags": {
       "messages": [

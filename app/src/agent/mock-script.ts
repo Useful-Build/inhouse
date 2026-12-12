@@ -293,7 +293,10 @@ function skillFromRequest(q: string, tools: ToolsData): SkillCard {
 
 /** Asked to be asked something ("ask me before you post"), the agent asks a question: an open one the person answers in the thread or on Approvals. */
 const QUESTION_ASK = /\bask me\b/i
+/** "Ask me a few questions": the card of several questions (actions.json `chatQuestions`). */
+const QUESTIONS_ASK = /\bask me (?:a few|some|several|\d+) questions\b/i
 const QUESTION_LEAD = 'Before I go ahead, I have one question for you.'
+const QUESTIONS_LEAD = 'Before I build the plan, I have a few questions for you.'
 
 /** Asked for a query or formula, the agent answers in markdown: the one sample answer with a code block and a wide table. */
 const QUERY_ASK = /\b(sql|query|formula)\b/i
@@ -796,6 +799,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   // Only where the demo shows the agent's actions (the question lives with them); elsewhere this is an ordinary off-script ask.
   if (QUESTION_ASK.test(q) && h.demo.scenario === 'Normal') {
+    // A pending card of several questions is `*`, of one `''` (mock-chat.ts makes the question as it is asked).
+    if (QUESTIONS_ASK.test(q)) return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(QUESTIONS_LEAD), { type: 'question', questionId: '*' }] }
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(QUESTION_LEAD), { type: 'question', questionId: '' }] }
   }
   if (QUERY_ASK.test(q)) {

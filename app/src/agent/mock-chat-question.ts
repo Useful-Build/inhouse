@@ -5,23 +5,31 @@ import { instantOf as instant } from '../lib/format'
 import { inOwnWords } from '../../shared/question-answers'
 import type { Question } from './types'
 
-const { question, options, next, nextInOwnWords } = (actionsRaw as {
+const raw = actionsRaw as {
   chatQuestion: { question: string; options: string[]; next: Record<string, string>; nextInOwnWords: string }
-}).chatQuestion
+  chatQuestions: { steps: { question: string; options: string[] }[]; next: string }
+}
+const { question, options, next, nextInOwnWords } = raw.chatQuestion
+const cardSteps = raw.chatQuestions.steps
 
 /** Whether the demo agent asked this question in a chat (`chatQuestion`), not one of the seeded ones. */
 export const isChatAsked = (q: Pick<Question, 'id'>): boolean => q.id.startsWith('q_demoChatAsk')
 
-/** The `n`th question asked in a chat (its id is its own: `q_` and 22 characters), open for 7 days as the server's are. */
-export function chatQuestion(n: number, chatId: string, nowMs: number): Question {
+/**
+ * The `n`th question asked in a chat (its id is its own: `q_` and 22 characters), open for 7 days as the server's are.
+ * `card`: the card of several questions (`chatQuestions`) in place of the one question.
+ */
+export function chatQuestion(n: number, chatId: string, nowMs: number, card = false): Question {
+  const first = card ? cardSteps[0]! : { question, options }
   return {
-    id: `q_demoChatAsk${String(n).padStart(11, '0')}`, state: 'open', question, options, chatId,
+    id: `q_demoChatAsk${String(n).padStart(11, '0')}`, state: 'open', ...first, ...(card ? { steps: cardSteps } : {}), chatId,
     askedAt: instant(nowMs), expiresAt: instant(nowMs + 7 * 86_400_000), answer: null, answeredBy: null, answeredAt: null,
   }
 }
 
 /** What the demo agent says in the turn an answer to its chat question resumes (mock-chat.ts `resume`). */
-export function chatQuestionReply(q: Pick<Question, 'answer' | 'options'>): string {
+export function chatQuestionReply(q: Pick<Question, 'answer' | 'options' | 'steps'>): string {
   if (q.answer === null) throw new Error('chatQuestionReply: the question has no answer')
+  if (q.steps !== undefined) return raw.chatQuestions.next
   return inOwnWords(q) ? nextInOwnWords : next[q.answer]!
 }

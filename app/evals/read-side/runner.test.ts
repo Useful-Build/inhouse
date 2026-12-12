@@ -202,10 +202,10 @@ describe('review round: budget, infrastructure and coverage', () => {
   })
 
   it('enforces the dispatch cap READ_SIDE_CAP, its own literal, by running the gate', () => {
-    expect(READ_SIDE_CAP).toBe('$50')
+    expect(READ_SIDE_CAP).toBe('$150')
     expect(READ_SIDE_CAP).toBe(EVAL_CAP)
-    expect(refused({ ...product, budget: '50' })).toBeNull()
-    expect(refused({ ...product, budget: '50.01' })).toContain('over the dispatch cap')
+    expect(refused({ ...product, budget: '150' })).toBeNull()
+    expect(refused({ ...product, budget: '150.01' })).toContain('over the dispatch cap')
   })
 })
 

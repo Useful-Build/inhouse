@@ -85,7 +85,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             each with its count) above the drafts; a card `[data-action-card="<state>"]` (`role="group"` named by its
             title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back",
             the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
-            `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option
+            `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
+            several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last)
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
             (Always allow first when the server nudges it), an exact one Approve and No; an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"

@@ -81,6 +81,28 @@ describe('promotion (N3)', () => {
     expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('personAsking')
   }))
 
+  it('the turn that resumes after a person answered a question becomes a job when it hits max_turns', () => inAgent(async h => {
+    await d1Chat(CHAT, MEMBER)
+    wireJobs(h)
+    const asking = await h.submit(CHAT, 'key-asks01')
+    if (!('turnId' in asking)) throw new Error(`refused ${JSON.stringify(asking)}`)
+    await settle()
+    h.push(asking.turnId, ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(3, 'u3', 2), ev.success(), ev.released(cp(3)))
+    await settle()
+    expect(jobsOf(h)).toEqual([])
+    const q = (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
+    const r = await h.core.resumeDeferred(CHAT, 'allow', q)
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    await settle()
+    expect(h.turn(r.turnId)).toMatchObject({ source: 'question', job_id: null })
+    h.push(r.turnId, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    const [job] = jobsOf(h)
+    expect(job).toMatchObject({ root_turn_id: r.turnId, state: 'running' })
+    expect(liveTurn(h)).toMatchObject({ job_id: job.job_id, job_n: 1, source: 'job', text: CARRY_ON(1) })
+  }))
+
   it('no texts port: nothing is promoted (the port stays null until M1-P)', () => inAgent(async h => {
     const d = fakeJobDeps()
     d.texts = null
@@ -782,17 +804,28 @@ describe('progress, the stored job and an older object', () => {
     expect(jobsOf(h2)).toHaveLength(1)
   }))
 
-  it('a waiting job ends time at its cap and its question is closed', () => inAgent(async h => {
+  it('a waiting job\'s clock stops: past its cap it still waits, and the answer moves the cap on by the time waited', () => inAgent(async h => {
     setTimings({ JOB_DEADLINE_MS: 2 * HOUR })
     try {
       await startJob(h)
+      const cap = jobsOf(h)[0].deadline_ms
       const t = liveTurn(h)!
       h.push(t.turn_id, ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(5, 'u5', 4), ev.success(), ev.released(cp(5)))
       await settle()
       expect(jobsOf(h)[0].state).toBe('waiting')
-      await h.tick(2 * HOUR)
+      const since = jobsOf(h)[0].waiting_since_ms!
+      await h.tick(3 * HOUR)
+      expect(jobsOf(h)[0]).toMatchObject({ state: 'waiting', outcome: null, deadline_ms: cap })
+      const q = (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
+      const r = await h.core.resumeDeferred(CHAT, 'allow', q)
+      if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+      await settle()
+      const job = jobsOf(h)[0]
+      expect(job).toMatchObject({ state: 'running', waiting_since_ms: null })
+      expect(job.deadline_ms).toBe(cap + (h.clock.now - since))
+      // The cap still holds once the job runs again: past the moved cap its live turn is cut and the job ends time.
+      await h.tick(job.deadline_ms - h.clock.now)
       expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'time' })
-      expect(h.sql.exec('SELECT session, waiting_json FROM chat_state').one()).toEqual({ session: 'none', waiting_json: null })
     } finally {
       setTimings({})
     }

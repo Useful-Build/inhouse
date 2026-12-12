@@ -523,7 +523,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           }
           return null
         },
-        chat: (prompt, opts) => session.chat(askFor(prompt, c.namedMember), opts),
+        // A follow-up in the same chat (a nudge) is the asker's own words, sent as they are.
+        chat: (prompt, opts) => session.chat(opts.chatId === undefined ? askFor(prompt, c.namedMember) : prompt, opts),
+        next: (chatId, opts) => session.next!(chatId, opts),
         async quiesce() {
           if (!session.quiesce) throw new Error('the product session has no quiesce')
           await session.quiesce()

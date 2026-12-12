@@ -55,7 +55,7 @@ export interface RemoteDeps {
  * The eval brand's Spending cap for the morning-check graded run: the product eval's own (targets/product.ts EVAL_CAP, a
  * test pins the two equal). Written as one literal line: ops eval-gate matches it.
  */
-export const MORNING_CHECK_CAP = '$50'
+export const MORNING_CHECK_CAP = '$150'
 
 /**
  * run.mjs's HTTP: every request it makes to a build (Run now, route 67, the settings and usage calls) goes through `send`:

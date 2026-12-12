@@ -6,7 +6,7 @@ import { addNotice } from '../notices/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import { stmt, storage } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import type { ConnectProposal } from '../../shared/contract/questions.ts'
+import type { ConnectProposal, QuestionStep } from '../../shared/contract/questions.ts'
 import type { AskedAs, QuestionRow, QuestionViewer } from './types.ts'
 
 /** The bell link for a question: the Questions section on Approvals. */
@@ -25,6 +25,8 @@ export interface NewQuestion {
   id: string; chatId: string; turnId: string; toolUseId: string
   askedOf: string; askedAs: AskedAs
   question: string; options: string[]
+  /** A card of several questions: all of them, the first being `question` and `options`; absent for one question. */
+  steps?: QuestionStep[]
   createdAtMs: number; expiresAtMs: number
   /** A connect card's proposal (connect.ts); absent for any other question. */
   connect?: ConnectProposal
@@ -50,8 +52,11 @@ export interface QuestionStore {
    * with this id or for this tool call is already there (nothing written).
    */
   create(q: NewQuestion, at: QuestionAt): Promise<boolean>
-  /** The first answer: `open` to `answered`, with its `question.answered` line. `false` when it wasn't open. */
-  answer(id: string, choice: string, at: QuestionAt): Promise<boolean>
+  /**
+   * The first answer: `open` to `answered`, with its `question.answered` line. `answers`: one per question of a card of
+   * several (the first is stored as `answer` too); one answer for a card of one. `false` when it wasn't open.
+   */
+  answer(id: string, answers: readonly string[], at: QuestionAt): Promise<boolean>
   /** `open` to `expired`, with its `question.expired` line. `false` when it wasn't open. */
   expire(id: string, at: QuestionAt): Promise<boolean>
   /** The bell's "A question was closed" for an expired question, once (its id is the question's). */
@@ -101,9 +106,9 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
     async create(q, at) {
       const insert = stmt(
         `INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms,
-          expires_at_ms, req_id, connect_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          expires_at_ms, req_id, connect_json, steps_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         q.id, q.chatId, q.turnId, q.toolUseId, q.askedOf, q.askedAs, q.question, JSON.stringify(q.options), q.createdAtMs, q.expiresAtMs, at.requestId,
-        q.connect === undefined ? null : JSON.stringify(q.connect))
+        q.connect === undefined ? null : JSON.stringify(q.connect), q.steps === undefined ? null : JSON.stringify(q.steps))
       const line = auditInsert({
         atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.asked', questionId: q.id, askedOf: q.askedAs, options: q.options.length },
         target: null, requestId: at.requestId,
@@ -112,10 +117,11 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
       const notice = addNotice(db, { id: `qw_${q.id}`, ...audienceOf(q.askedOf), template: 'question_waiting', fields: {}, icon: 'help', waiting: true, link: LINK, atMs: at.nowMs })
       return changed([insert, line], [notice])
     },
-    async answer(id, choice, at) {
+    async answer(id, answers, at) {
+      if (answers.length === 0) throw new Error('answer: no answer')
       const update = stmt(
-        `UPDATE questions SET state = 'answered', answer = ?, answered_by = ?, answered_at_ms = ?, ended_at_ms = ?, req_id = ?
-          WHERE id = ? AND state = 'open'`, choice, at.actorId, at.nowMs, at.nowMs, at.requestId, id)
+        `UPDATE questions SET state = 'answered', answer = ?, answers_json = ?, answered_by = ?, answered_at_ms = ?, ended_at_ms = ?, req_id = ?
+          WHERE id = ? AND state = 'open'`, answers[0]!, answers.length > 1 ? JSON.stringify(answers) : null, at.actorId, at.nowMs, at.nowMs, at.requestId, id)
       const line = auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.answered', questionId: id }, target: null, requestId: at.requestId },
         { table: 'questions', where: "id = ? AND state = 'answered'", params: [id], stamp: at.requestId })
       return changed([update, line])

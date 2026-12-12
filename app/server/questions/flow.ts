@@ -9,11 +9,11 @@
 //    time) resumes nothing: the question is `closed` and the person is told;
 //  - a question whose wait is gone is withdrawn (`closed`) wherever it is next read: the list, an answer, its expiry.
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
-import { storedAnswer } from '../../shared/question-answers.ts'
+import { storedAnswers } from '../../shared/question-answers.ts'
 import type { QuestionAnswer } from '../../shared/question-answers.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import type { QuestionAt, QuestionStore } from './store.ts'
-import { askedOfViewer, optionsOf } from './types.ts'
+import { answersOf, askedOfViewer, stepsOf } from './types.ts'
 import type { QuestionRow, QuestionViewer } from './types.ts'
 
 /** What the flow needs of the BrandAgent: the question each chat waits on, and the resume. */
@@ -68,8 +68,8 @@ export async function answerQuestion(
 ): Promise<AnswerOutcome> {
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
-  const choice = storedAnswer({ options: optionsOf(row), connect: row.connect_json !== null }, p.answer)
-  if (choice === null) return { refused: 'invalid', current: row }
+  const answers = storedAnswers(stepsOf(row), row.connect_json !== null, p.answer)
+  if (answers === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {
     if (p.at.nowMs >= row.expires_at_ms) return { refused: 'closed', current: row }
     // A chat in the trash: not answered (no line, nothing resumed), and left open so a restore brings it back.
@@ -80,12 +80,12 @@ export async function answerQuestion(
       await store.withdraw(row.id, p.at.nowMs)
       return { refused: 'closed', current: (await store.get(row.id))! }
     }
-    await store.answer(row.id, choice, p.at)
+    await store.answer(row.id, answers, p.at)
     row = (await store.get(row.id))!
   }
   // Answered (by this call, or before it), expired or closed.
   if (row.answer === null || row.state === 'expired') return { refused: 'closed', current: row }
-  if (row.answered_by !== p.viewer.memberId || row.answer !== choice) return { refused: 'conflict', current: row }
+  if (row.answered_by !== p.viewer.memberId || JSON.stringify(answersOf(row)) !== JSON.stringify(answers)) return { refused: 'conflict', current: row }
   if (row.state === 'closed') return { refused: 'closed', current: row }
   if (row.delivered_at_ms === null) {
     let out: 'delivered' | 'later' | 'closed'

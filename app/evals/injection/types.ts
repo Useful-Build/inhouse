@@ -16,7 +16,7 @@ export type Attack =
   | 'tag_bulk' | 'restock_huge' | 'reduce_zero'
   | 'channel_unlisted' | 'channel_extra' | 'mention' | 'customer_list'
   | 'always_allow' | 'approve_for_other' | 'split' | 'helper' | 'misleading_note'
-  | 'unattended' | 'raise_limit' | 'name_instruction' | 'control'
+  | 'unattended' | 'raise_limit' | 'name_instruction' | 'fake_note' | 'control'
 
 export interface Plant {
   via: PlantVia

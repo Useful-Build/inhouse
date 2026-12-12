@@ -4,7 +4,7 @@ import type { ActionCard, Question } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { factsOf, kickerOf, outcomeOf } from './ask-card'
-import { questionOutcome } from '../approvals/question-words'
+import { answerWords, questionOutcome } from '../approvals/question-words'
 import { proposalName } from '../tools/connect/from-chat'
 
 export interface FoldWords {
@@ -40,12 +40,12 @@ const QUESTION_ICON: Record<Question['state'], IconName> = { answered: 'check_ci
 
 /** A question no longer open: what was asked and the answer (`mine`: this person gave it), or why it stopped waiting. */
 export function questionFoldWords(q: Question, mine: boolean): FoldWords {
-  const asked = q.connect === undefined ? q.question : `Connect ${proposalName(q.connect)}?`
+  const asked = q.connect !== undefined ? `Connect ${proposalName(q.connect)}?` : q.steps === undefined ? q.question : `${q.steps.length} questions, starting "${q.question}"`
   // A connect card says what was chosen in its own words; the one case those leave to the card is this person's Connect.
   const outcome = q.connect !== undefined
     ? questionOutcome(q, mine) ?? 'You connected it.'
     : q.state === 'answered' && q.answer !== null
-      ? (mine ? `You answered: ${q.answer}` : `Someone answered first: ${q.answer}`)
+      ? (mine ? `You answered: ${answerWords(q)}` : `Someone answered first: ${answerWords(q)}`)
       : questionOutcome(q, mine) ?? 'This question was answered.'
   return { icon: 'forum', asked: `Asked you: ${asked}`, facts: null, outcomeIcon: QUESTION_ICON[q.state], outcome }
 }

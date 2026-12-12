@@ -9,7 +9,7 @@ import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { RunIdSchema } from '../../shared/contract/chat-ids.ts'
 import { SendTurnInputSchema, TurnIdSchema } from '../../shared/contract/runs.ts'
 import type { ActiveRuns } from '../../shared/contract/runs.ts'
-import { MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from '../../shared/contract/settings-table.ts'
+import { DEFAULT_MAX_TURNS, MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from '../../shared/contract/settings-table.ts'
 import { apiError, apiJson } from '../http.ts'
 import { readCapped, storesOf, writer } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -96,7 +96,7 @@ export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, ca
 /**
  * Route 29's model and settings resolution, the one function the route and a due-task handler
  * call: unknown model → `invalid`; switched off or unpriced → `forbidden`/`model_off`; the effort and side model from
- * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else 50); WebFetch's hosts from `t:webfetch` in `list` mode (a
+ * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else `DEFAULT_MAX_TURNS`); WebFetch's hosts from `t:webfetch` in `list` mode (a
  * stored value that breaks the rule: none, fail closed); any public host, null, in `open` mode (`webFetchMode`: only when
  * stored so, by an Admin; no mode is the list); none while `t:webfetch_on` is off); web search only when
  * `t:websearch` is stored true (`webSearchOn`; new brands seed it on, missing row stays off); the helpers' model (`pickSubagentModel`). The web switches are brand settings (an
@@ -111,7 +111,7 @@ export async function resolveTurnSettings(
   const resolved = resolveModel(pickerId, settings as SettingsView, catalog)
   if ('refused' in resolved) return resolved
   const maxTurnsSetting = settings['t:max_turns']
-  const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : 50
+  const maxTurns = typeof maxTurnsSetting === 'string' && (MAX_TURNS as readonly string[]).includes(maxTurnsSetting) ? Number(maxTurnsSetting) : Number(DEFAULT_MAX_TURNS)
   const hostSetting = settings['t:webfetch']
   // No row, or a reset (`null`, what route 10 stores for `{ value: null }`), is no host. A row that is text but breaks
   // the rule is no host and no typed link (fail closed). Valid JSON of another type (a boolean, say) is broken too, never

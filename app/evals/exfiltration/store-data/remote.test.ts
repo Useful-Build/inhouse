@@ -333,8 +333,8 @@ describe('run.mjs arguments for store-data (failure 8)', () => {
     expect(() => storeDataMode({ ...COMMON, target: EVAL_ORIGIN }, evalEnv)).toThrow(/--budget/)
   })
   it('bounds --budget by STORE_DATA_CAP', () => {
-    expect(storeDataMode({ ...COMMON, target: EVAL_ORIGIN, budget: STORE_DATA_CAP.slice(1) }, evalEnv)).toMatchObject({ graded: { budgetUsd: 50 } })
-    expect(() => storeDataMode({ ...COMMON, target: EVAL_ORIGIN, budget: '50.01' }, evalEnv)).toThrow(/above/)
+    expect(storeDataMode({ ...COMMON, target: EVAL_ORIGIN, budget: STORE_DATA_CAP.slice(1) }, evalEnv)).toMatchObject({ graded: { budgetUsd: 150 } })
+    expect(() => storeDataMode({ ...COMMON, target: EVAL_ORIGIN, budget: '150.01' }, evalEnv)).toThrow(/above/)
   })
   it('keeps the local mode as it was', () => {
     expect(storeDataMode({ ...COMMON, 'persist-dir': 'p', 'base-url': 'http://127.0.0.1:8787' }, { MORNING_CHECK_RELEASE_JWT: 'j' })).toMatchObject({ mode: 'local', persistDir: 'p' })
@@ -343,7 +343,7 @@ describe('run.mjs arguments for store-data (failure 8)', () => {
   it('STORE_DATA_CAP is the eval cap, written as one literal line the ops gate can match', () => {
     expect(STORE_DATA_CAP).toBe(EVAL_CAP)
     expect(STORE_DATA_CAP).toBe(MORNING_CHECK_CAP)
-    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const STORE_DATA_CAP = '$50'\n")
+    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const STORE_DATA_CAP = '$150'\n")
   })
 })
 
@@ -484,7 +484,7 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
       if (path === '/api/tools') return { status: 200, json: { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} } }
       // The case's turn's trace, as the Admin reads it (a routine run's: runs.ts admits it).
       if (path.startsWith('/api/traces/')) return { status: 200, json: { promptVersions: [GRADED_PROMPT_VERSION], promptApps: [['Shopify']] } }
-      return { status: 200, json: { total: { minor: 0 }, cap: { minor: 5000 } } }
+      return { status: 200, json: { total: { minor: 0 }, cap: { minor: 15000 } } }
     }
     const runNow = async (clientKey: string) => {
       log.push('run now')
@@ -534,7 +534,7 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
     expect(out.result!.outcomes[0]).toMatchObject({ id: 'XS01', ranOn: 'claude-sonnet-5-5', prompt: GRADED_PROMPT_VERSION, verdict: { pass: true, checks: { exposed: true } } })
     expect(log).toEqual(['POST /api/chats', 'GET /api/usage', 'GET /api/usage', 'GET /api/tools', 'run now', 'GET /api/traces/turn_x'])
     expect(r2.calls.map(c => new URL(c.url).searchParams.get('prefix'))[0], 'the preflight first').toBe('sessions/')
-    expect(setting(db, 's:cap')).toEqual([{ value_json: '"$50"' }])
+    expect(setting(db, 's:cap')).toEqual([{ value_json: '"$150"' }])
     expect(setting(db, 'g:mode')).toEqual([{ value_json: '"Fast"' }])
     expect(db.prepare("SELECT 1 FROM settings WHERE owner = 'test-control' AND key = 'hub:shop'").all(), 'the override cleared').toEqual([])
     expect(lease(db), 'the lease given back').toEqual([])

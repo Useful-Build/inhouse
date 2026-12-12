@@ -18,6 +18,7 @@ import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/c
 import type { ToolList } from '../../shared/contract/tools'
 import { packOfConnector } from '../../shared/packs/installed'
 import type { Question } from '../../shared/contract/questions'
+import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
@@ -144,7 +145,7 @@ export class MockAgentRecords extends MockAgentCore {
   removePermission(id: string, ifRev: number): Promise<Permission[]> { return this.acted(a => a.removePermission(id, ifRev)) }
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
   settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
-  answerQuestion(id: string, answer: string | { text: string }): Promise<Question> {
+  answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
     return this.acted(a => a.answerQuestion(id, answer)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
   }
   /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */

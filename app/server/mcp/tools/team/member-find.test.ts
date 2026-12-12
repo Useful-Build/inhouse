@@ -11,7 +11,7 @@ import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
 import type { ToolDeps, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
-import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, MEMBER_FIND_MAX, NO_MATCH_TEXT } from './member-find.ts'
+import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, SEVERAL_TEXT, MEMBER_FIND_MAX, NO_MATCH_TEXT } from './member-find.ts'
 import type { FoundPerson } from './member-find.ts'
 import { runs } from '../../../../shared/testing/prop-runs.ts'
 
@@ -57,6 +57,18 @@ describe('the registry entry', () => {
 })
 
 describe('member_find', () => {
+  // v17: a name that fits two people never ends in a guess. Ways it could fail: the warning shows for one match or for
+  // the whole team listed with no query (where many is the point), or it's missing when a query matches two.
+  it('warns against a guess only when a query matches more than one person', async () => {
+    await add({ id: 'm_m3t_sam1', name: 'Sam Lee' })
+    await add({ id: 'm_m3t_sam2', name: 'Sam Ortiz' })
+    const two = await call({ query: 'Sam' })
+    expect(people(two).map(p => p.memberId)).toEqual(['m_m3t_sam1', 'm_m3t_sam2'])
+    expect(two.content[0].text).toBe(`2 active people on the team match. ${SEVERAL_TEXT} ${DATA_TEXT}`)
+    expect((await call({ query: 'Ortiz' })).content[0].text).not.toContain(SEVERAL_TEXT)
+    expect((await call({})).content[0].text).not.toContain(SEVERAL_TEXT)
+  })
+
   it('lists the active people, earliest first, by member id, name and flag only (no role, email or title)', async () => {
     await add({ id: 'm_m3t_leo', name: 'Leo Park', role: 'admin', email: 'leo@example.com', title: 'Ops lead' })
     await add({ id: 'm_m3t_anh', name: 'Anh Do' })

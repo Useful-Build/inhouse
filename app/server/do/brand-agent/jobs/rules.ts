@@ -104,15 +104,22 @@ export interface PromoteFacts {
 }
 
 /**
- * Whether a turn becomes a job, read inside `storeFinal`'s synchronous step: a person's own turn (route 29; a
- * job's own turns are already in one, routine turns never become jobs in M1) that ended on a per-turn limit or the
+ * The turns of a person's chat that may become a job: their own message (route 29), and the turn that picks their task
+ * up after they answered a question or an action's result came in. A routine's turns are the system member's, which
+ * `promoteIfDue` keeps out.
+ */
+const PROMOTING_SOURCES = new Set(['person', 'question', 'action'])
+
+/**
+ * Whether a turn becomes a job, read inside `storeFinal`'s synchronous step: a person's turn (`PROMOTING_SOURCES`; a
+ * job's own turns are already in one, routine turns never become jobs) that ended on a per-turn limit or the
  * server's cut, not stopped by its person, not fenced by a pause, a removal or a delete (on an `ending` turn, or one
  * fenced already, the fence keeps the outcome and writes `cancel_why`, core.ts `fence`), the brand not paused, the chat
  * not deleted, its owner not removed, its session resumable after it, no person's turn queued behind it, and no other job
  * alive in the chat.
  */
 export function promotable(t: TurnEnd & { source: string | null; job_id: string | null }, f: PromoteFacts): boolean {
-  if (!f.textsWired || f.paused || f.deleted || f.ownerRemoved || t.source !== 'person' || t.job_id !== null || t.person_stop === 1 || t.cancel_why !== null) return false
+  if (!f.textsWired || f.paused || f.deleted || f.ownerRemoved || !PROMOTING_SOURCES.has(t.source ?? '') || t.job_id !== null || t.person_stop === 1 || t.cancel_why !== null) return false
   const limit = t.outcome === 'failed' && (t.failure === 'max_turns' || t.failure === 'turn_budget')
   const cut = t.outcome === 'interrupted' && t.cut_cause === 'job_cut'
   return (limit || cut) && f.session === 'resumable' && !f.personQueued && !f.jobLive
