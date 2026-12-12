@@ -202,7 +202,7 @@ describe('seedCards', () => {
     const { agent, cardFoldOf, seedCards, actionRead, lastCard, recheckOpenCards } = await load()
     const read = vi.spyOn(agent, 'action')
     const settled = vi.spyOn(agent, 'settledQuestion')
-    seedCards(page, { actions: [card('waiting', 2)], settledQuestions: [question('answered')] })
+    seedCards(page, { actions: [card('waiting', 2)], settledQuestions: [question('answered')] }, Date.now())
     // The thread mounts as the page lands: a card just carried isn't read again.
     recheckOpenCards()
     expect(cardFoldOf({ type: 'ask', actionId: A })).toBeNull()
@@ -213,10 +213,10 @@ describe('seedCards', () => {
     expect(read).not.toHaveBeenCalled()
     expect(settled).not.toHaveBeenCalled()
     // An older card carried later (a page read before a newer one landed) changes nothing.
-    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] })
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] }, Date.now())
     expect(lastCard(A)).toMatchObject({ rev: 2 })
     // A settled card carried folds at once.
-    seedCards(page, { actions: [card('sent', 3)], settledQuestions: [] })
+    seedCards(page, { actions: [card('sent', 3)], settledQuestions: [] }, Date.now())
     expect(cardFoldOf({ type: 'ask', actionId: A })).toMatchObject({ kind: 'action', card: { state: 'sent' } })
   })
 
@@ -225,19 +225,39 @@ describe('seedCards', () => {
     let heard: (u: { actionId: string; rev: number }) => void = () => {}
     vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
     const read = vi.spyOn(agent, 'action').mockResolvedValue(card('sent', 2))
-    seedCards([], { actions: [], settledQuestions: [] })
+    seedCards([], { actions: [], settledQuestions: [] }, Date.now())
     // Approved elsewhere while the page was out: the page still carries the card waiting.
     heard({ actionId: A, rev: 2 })
-    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] })
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] }, Date.now())
     expect(actionRead(A), 'the card mounting reads it again').toBeUndefined()
     expect(cardFoldOf({ type: 'ask', actionId: A })).toBeUndefined()
     expect(read).toHaveBeenCalledTimes(1)
   })
 
+  it('a page read that left over FRESH_MS ago is not current: the card mounting reads its card again', async () => {
+    const { agent, seedCards, actionRead, lastCard, FRESH_MS } = await load()
+    vi.spyOn(agent, 'action').mockResolvedValue(card('sent', 2))
+    // Its read left before this module listened for changes: one made while it was out went unheard.
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] }, Date.now() - FRESH_MS - 1)
+    expect(lastCard(A), 'drawn as carried').toMatchObject({ rev: 1 })
+    expect(actionRead(A), 'but not taken as read').toBeUndefined()
+  })
+
+  it('a question answered here after the page left stays answered: the page, older, says open', async () => {
+    const { seedCards, noteQuestion, cardFoldOf } = await load()
+    const leftAt = Date.now() - 50
+    noteQuestion(question('answered'))
+    seedCards(page, { actions: [], settledQuestions: [] }, leftAt)
+    expect(cardFoldOf({ type: 'question', questionId: Q })).toMatchObject({ kind: 'question', question: { state: 'answered' } })
+    // A page read after the answer is current: it says what the question is now.
+    seedCards(page, { actions: [], settledQuestions: [] }, Date.now() + 1)
+    expect(cardFoldOf({ type: 'question', questionId: Q })).toBeNull()
+  })
+
   it('a page from a server before `cards` leaves each card to read itself', async () => {
     const { agent, cardFoldOf, seedCards } = await load()
     const read = vi.spyOn(agent, 'action').mockResolvedValue(card('waiting', 1))
-    seedCards(page, undefined)
+    seedCards(page, undefined, Date.now())
     expect(cardFoldOf({ type: 'ask', actionId: A })).toBeUndefined()
     expect(read).toHaveBeenCalledTimes(1)
   })

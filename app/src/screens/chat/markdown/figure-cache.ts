@@ -1,6 +1,6 @@
 // Figures already drawn (diagram.tsx), counted by size rather than by number (S-02b round 1): a figure can be up to
 // MAX_SVG characters (diagram-protocol.ts), so a count alone could hold tens of megabytes. Oldest out first. And each
-// figure's size for the tab, so a figure drawing again (a chat opened again, a reload) holds its box (`figureSizes`).
+// figure's size, kept across tabs, so a figure drawing again (a chat opened again, a reload, a new tab) holds its box (`figureSizes`).
 
 /** How many characters of figures the cache holds at most: about four of the largest, or hundreds of usual ones. */
 export const FIGURE_CACHE_CHARS = 8_000_000
@@ -41,9 +41,9 @@ export function figureSizeOf(svg: string): FigureSize | undefined {
   return w > 0 && h > 0 ? { w, h } : undefined
 }
 
-/** How many figure sizes the tab keeps; past it the oldest go first. */
+/** How many figure sizes are kept; past it the oldest go first. */
 export const FIGURE_SIZES_KEPT = 500
-/** The sizes' one entry in the tab's session storage. */
+/** The sizes' one entry in local storage (sign-out removes it). */
 export const FIGURE_SIZES_KEY = 'inhouse.figure-sizes'
 
 /**
@@ -67,17 +67,17 @@ const isSize = (v: unknown): v is [string, number, number] =>
   Array.isArray(v) && v.length === 3 && typeof v[0] === 'string' && typeof v[1] === 'number' && v[1] > 0 && typeof v[2] === 'number' && v[2] > 0
 
 /**
- * Each figure's size by its key, kept for the tab (session storage, so a reload still knows it), so a figure drawing
+ * Each figure's size by its key, kept in local storage (so a reload or a new tab still knows it), so a figure drawing
  * again reserves its own box. Holds only a hash of each key and two numbers. A storage that can't be read or written
  * (full, or turned off) leaves the sizes in this page only: a box reserved is a nicety, never worth an error on screen.
  */
 export function figureSizes(storage: Pick<Storage, 'getItem' | 'setItem'> | null, kept = FIGURE_SIZES_KEPT) {
   const sizes = new Map<string, FigureSize>()
   let raw: string | null = null
-  try { raw = storage?.getItem(FIGURE_SIZES_KEY) ?? null } catch (e) { console.warn('Inhouse: could not read the diagram sizes kept for this tab.', e) }
+  try { raw = storage?.getItem(FIGURE_SIZES_KEY) ?? null } catch (e) { console.warn('Inhouse: could not read the diagram sizes kept.', e) }
   if (raw !== null) {
     let parsed: unknown = null
-    try { parsed = JSON.parse(raw) } catch (e) { console.warn('Inhouse: the diagram sizes kept for this tab are not JSON; starting over.', e) }
+    try { parsed = JSON.parse(raw) } catch (e) { console.warn('Inhouse: the diagram sizes kept are not JSON; starting over.', e) }
     if (Array.isArray(parsed)) for (const v of parsed) if (isSize(v)) sizes.set(v[0], { w: v[1], h: v[2] })
   }
   return {

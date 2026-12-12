@@ -47,8 +47,10 @@ export function carrying(chatId: string, messages: number, answering: boolean): 
  * answer's own render, not on a later visit after the reply is already in.
  */
 export function composerWait(chatId: string, messages: number, answering: boolean): 'answer' | 'carrying' | null {
-  const carries = carrying(chatId, messages, answering)
-  return asking(chatId) ? 'answer' : carries ? 'carrying' : null
+  // Carrying on wins: the composer still asks the question until the server takes the answer, but the line moves on
+  // from the click's frame.
+  if (carrying(chatId, messages, answering)) return 'carrying'
+  return asking(chatId) ? 'answer' : null
 }
 
 /** The composer asks question `questionId` in chat `chatId` now, or none (null). */

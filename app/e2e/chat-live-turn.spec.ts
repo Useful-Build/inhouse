@@ -144,12 +144,12 @@ test('a question waits with a line under it; the answer moves the line on its ow
   await expect(line).toHaveCount(0)
   const p = await stopProbe(page)
 
-  // The click's own frame already shows it: the pick marked, or the line moved on from waiting.
+  // The click's own frame already shows it: the line moved on from waiting.
   expect(p.clickedAt).not.toBeNull()
   const after = p.frames.slice(p.clickedAt!)
   const clickT = after[0]!.t
   const first = after[0]!
-  expect(first.chosen || (first.line !== null && first.line !== 'Waiting for your answer'), JSON.stringify(first)).toBe(true)
+  expect(first.line !== null && first.line !== 'Waiting for your answer', JSON.stringify(first)).toBe(true)
   // From the click to the reply, the line or the reply's own words as they are written. A recorded ceiling: one blank
   // moment, about a second after the click, where the line hands over to the reply before its first word is drawn: one
   // or two frames in a row (a slow runner draws two), within 50 ms. A second moment, or a longer one, fails.

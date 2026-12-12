@@ -1,5 +1,5 @@
 // A settled question or approval as steps in its turn's opened row (bubbles.ts `cards`): what the agent asked, with the
-// tool and a way to its details, then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
+// tool and a way to its details (a batch's full list, a single card's panel), then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
 import { Suspense, lazy, useState, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
@@ -9,7 +9,8 @@ import { draftView } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import { Button } from '../../ui'
 import { Trace, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
-import { showsFullList } from './ask-card'
+import { hasSettledDetails, showsFullList } from './ask-card'
+import { SettledCardDetails } from './AskCard'
 import type { AgentMsg } from './bubbles'
 import { cardFoldOf } from './card-fold'
 import { actionFoldWords, questionFoldWords, type FoldWords } from './fold-words'
@@ -88,7 +89,8 @@ export function CardSteps({ cards }: { cards: readonly AgentMsg[] }) {
         const fold = cardFoldOf(p)
         if (!fold) return null
         if (fold.kind === 'question') return <CardStep key={m.id} id={m.id} words={questionFoldWords(fold.question, fold.question.answeredBy !== null && fold.question.answeredBy === agent.me()?.memberId)} details={null} />
-        return <CardStep key={m.id} id={m.id} words={actionFoldWords(fold.card)} details={showsFullList(fold.card) ? <SeeAll card={fold.card} /> : null} />
+        const details = fold.card.batch ? (showsFullList(fold.card) ? <SeeAll card={fold.card} /> : null) : hasSettledDetails(fold.card) ? <SettledCardDetails card={fold.card} className={DETAIL} /> : null
+        return <CardStep key={m.id} id={m.id} words={actionFoldWords(fold.card)} details={details} />
       })}
     </Trace>
   )
