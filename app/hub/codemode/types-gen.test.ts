@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fc from 'fast-check'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { HELPDESK_FIXTURE_TOOLS } from './__fixtures__/helpdesk-tools'
 import { mailchimpCampaignInput } from '../connections/testing/catalog'
@@ -531,15 +531,24 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
     expect(decls).toContain(`/** ${'b'.repeat(MAX_NESTED_DESCRIPTION_CHARS)} */`)
     expect(decls).not.toContain('b'.repeat(MAX_NESTED_DESCRIPTION_CHARS + 1))
 
-    // 50 MB description pre-slicing check
-    const start = performance.now()
-    const escaped50Mb = escapeJsDoc('a'.repeat(50_000_000))
-    const escapedClosers = escapeJsDoc('\r\n*/'.repeat(12_500_000))
-    const elapsedMs = performance.now() - start
-    expect(escaped50Mb.length).toBe(MAX_TOOL_DESCRIPTION_CHARS)
-    expect(escapedClosers.length).toBeLessThanOrEqual(MAX_TOOL_DESCRIPTION_CHARS)
-    expect(escapedClosers).not.toContain('*/')
-    expect(elapsedMs).toBeLessThan(200)
+    // 50 MB descriptions are sliced before any regex pass: every replace runs on at most a small multiple of the limit,
+    // whatever the input's length. Counted on the replaces themselves, not timed: a 200 ms bound measured the runner.
+    const huge = ['a'.repeat(50_000_000), '\r\n*/'.repeat(12_500_000)]
+    const replace = vi.spyOn(String.prototype, 'replace')
+    let escaped: string[]
+    let replaced: number[]
+    try {
+      escaped = huge.map((text) => escapeJsDoc(text))
+      replaced = replace.mock.contexts.map((text) => String(text).length)
+    } finally {
+      replace.mockRestore()
+    }
+    const longestReplaced = Math.max(...replaced)
+    expect(replaced.length).toBeGreaterThan(0)
+    expect(longestReplaced).toBeLessThanOrEqual(MAX_TOOL_DESCRIPTION_CHARS * 8)
+    expect(escaped[0]!.length).toBe(MAX_TOOL_DESCRIPTION_CHARS)
+    expect(escaped[1]!.length).toBeLessThanOrEqual(MAX_TOOL_DESCRIPTION_CHARS)
+    expect(escaped[1]).not.toContain('*/')
   })
 })
 
