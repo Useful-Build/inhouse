@@ -145,6 +145,9 @@ function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | 
   )
 }
 
+/** Under a card that says its call in plain sentences: how many inputs wait behind Show more. */
+const inputsText = (n: number): string => `${fmtCount(n, display())} ${n === 1 ? 'input' : 'inputs'}`
+
 const GONE_KICKER = 'No longer there'
 const GONE_ICON = 'info'
 const GONE_TEXT = "This isn't there any more."
@@ -442,9 +445,11 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
-  const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - CARD_ROWS)
+  // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
+  const rowCap = card.says ? 0 : CARD_ROWS
+  const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
-  const cardTake = singleTake(card, args, CARD_ROWS).takeMain
+  const cardTake = singleTake(card, args, rowCap).takeMain
   const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
   const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
   const count = batch ? itemsText(batch) : ''
@@ -493,15 +498,16 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
           {rows.map((r, i) => <ItemRowView key={i} row={r} detail={batch.firstDetails?.[i]} />)}
         </ul>
       ))}
+      {!gone && card.says && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-foreground wrap-anywhere" data-card-says>{card.says}</p>}
       {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
-      {!batch && <SingleRows card={card} args={args} limit={CARD_ROWS} />}
+      {!batch && <SingleRows card={card} args={args} limit={rowCap} />}
       {cardJoiners && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
         <div className={CARD_MORE} data-card-more>
-          <span className="text-muted-foreground">{`and ${fmtCount(singleHidden, display())} more`}</span>
+          <span className="text-muted-foreground">{card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}</span>
           <Button variant="link" size="sm" className="px-0 text-brand-text" onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`Show ${fmtCount(singleHidden, display())} more: ${card.title}`}>
-            {`Show ${fmtCount(singleHidden, display())} more`}
+            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${card.title}`}>
+            {card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </Button>
         </div>
       )}
@@ -556,6 +562,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       {cardSheetProps && (
         <Suspense fallback={null}>
           <CardSheet {...cardSheetProps}>
+            {card.says && <p className="m-0 mx-5 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
             {unreviewed && <p className="m-0 mx-5 mt-3 mb-2.5 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
             <SingleRows card={card} args={args} />
             {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-5 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}

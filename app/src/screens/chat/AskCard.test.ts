@@ -694,6 +694,16 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await press(name)
     await act(async () => { await vi.waitFor(() => { if (!document.querySelector('[data-card-sheet]')) throw new Error('the panel has not opened') }, { timeout: 5000, interval: 10 }) })
   }
+  // A card with the call in plain words leads with them; every input waits behind Show more, and the panel says it too.
+  test('a card that says its call in plain words leads with them and keeps every input behind Show more', async () => {
+    const says = 'Close ticket 4821 in Kestrel Desk. It notifies the customer.'
+    await show({ actionId: AC, initial: write({ title: 'Close ticket in Kestrel Desk', says }) })
+    expect([host.querySelector('[data-card-says]')?.textContent, args(), host.querySelector('[data-card-more]')?.textContent]).toEqual([says, [], '4 inputsShow more'])
+    expect(buttons()).toEqual(['Show more', 'Approve', 'No'])
+    await openPanel('Show more')
+    expect(document.querySelector('[data-card-sheet]')?.textContent).toContain(says)
+    expect(document.querySelectorAll('[data-card-sheet] [data-arg]')).toHaveLength(4)
+  })
   test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
     expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status'])

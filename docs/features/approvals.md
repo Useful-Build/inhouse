@@ -275,7 +275,12 @@ demo's Larkdesk ticket chat)
   Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
             Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
             argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
-            `[data-card-subtitle]` "<connection> · Needs an admin's approval", `[data-card-unreviewed]` (one sentence:
+            `[data-card-subtitle]` "<connection> · Needs an admin's approval", then `[data-card-says]`: the call in one or two
+            plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
+            It notifies the customer."; a generic request tool's method and path read as what it does, "Delete campaign 123 in
+            Klaviyo"); a card with it shows no argument rows, only "N inputs" and "Show more", and the panel shows the sentence
+            over every input; when the sentence would say no more than the title ("Notes write in Notes desk") there is none
+            and the rows below stay; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
@@ -342,7 +347,7 @@ demo's Larkdesk ticket chat)
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
             settles leaves the tool on Needs approval
-  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts and e2e/any-tool-cards-ui-phone.spec.ts
+  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts and shared/call-words.test.ts (the card's plain sentence)
             (the demo: the card in its chat and on Approvals, Approve, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
             sideways scroll and a screenshot in light and dark), e2e/visual.spec.ts (act-chat-ticket-refund,

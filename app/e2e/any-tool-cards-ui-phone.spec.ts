@@ -68,21 +68,24 @@ for (const theme of ['light', 'dark'] as const) {
     await checked(page, `demo-tool-setup-phone-${theme}`)
   })
 
-  test(`the card for an unreviewed write fits a phone: names stack over values, the note is whole, and both answers show (${theme})`, async ({ page }) => {
+  test(`the card for an unreviewed write fits a phone: it leads with plain words, the inputs stack in the panel, the note is whole, and both answers show (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
+    // The call in plain words first; every input (its names and values as sent) waits behind Show more.
+    await expect(card.locator('[data-card-says]')).toHaveText('Close ticket 5102 in Larkdesk. It notifies the customer.')
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(2)
+    await expect(card.locator('[data-arg]')).toHaveCount(0)
     await card.scrollIntoViewIfNeeded()
-    // Each name sits over its value, not beside it, and the whole note is on screen.
-    for (const row of await card.locator('[data-arg]').all()) {
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+    await card.getByRole('button', { name: /^Show more/ }).click()
+    const rows = page.locator('[data-card-sheet] [data-arg]')
+    await expect(rows.first()).toBeVisible()
+    // In the panel each name sits over its value, not beside it, and the whole note is there.
+    for (const row of (await rows.all()).slice(0, 3)) {
       const [l, v] = await Promise.all([row.locator('[data-arg-label]').boundingBox(), row.locator('[data-arg-value]').boundingBox()])
       expect(l!.y + l!.height).toBeLessThanOrEqual(v!.y + 1)
     }
-    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
-    // The whole note is in the panel behind "Show 5 more".
-    await card.getByRole('button', { name: /^Show 5 more/ }).click()
     await expect(page.locator('[data-card-sheet] [data-arg-value]').nth(2)).toHaveText(NOTE)
     await page.keyboard.press('Escape')
     await inside(page, '[data-action-card], [data-action-card] button')

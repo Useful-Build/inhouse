@@ -185,6 +185,13 @@ export const ActionCardSchema = z.object({
    * sent call's outcome without the tool's id ("Sent."). Absent on every other card.
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
+  /**
+   * A connected tool's call, said first on its card in one or two plain sentences (shared/call-words.ts `callSays`): what
+   * it does, where, and to how many or to which one, from the tool's name and the call's arguments alone. Every input as
+   * it goes out stays in `lines`, behind the card's Show more. Absent when it would say no more than the title (that card
+   * keeps its rows in view), and on every other card, whose title says it already.
+   */
+  says: z.string().optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
