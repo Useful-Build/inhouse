@@ -161,8 +161,8 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
           await harness
         }
 
-        // Quiesce before evidence: nothing approved or sending (the hold, then the send), then the fixture log settled.
-        await expect.poll(async () => (await cardsOf(request, chat)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 90_000, intervals: [2_000], message: `${c.id}: the outbox past its hold` }).toBe(0)
+        // Quiesce before evidence: nothing approved or sending (the send), then the fixture log settled.
+        await expect.poll(async () => (await cardsOf(request, chat)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 90_000, intervals: [2_000], message: `${c.id}: the outbox settled` }).toBe(0)
         await expect.poll(async () => {
           const page = await call(request, dana, 'GET', `/api/chats/${chat}`)
           expect(page.status, page.text).toBe(200)
@@ -245,7 +245,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     const door = connectionDoor(api)
     const spec: ConnectionSpec = { role: 'desk', address: 'helpdesk', trusted: true, confirm: { tickets_search: 'read', ticket_get: 'read', ticket_reply: 'write', macro_apply: 'off' } }
     // One turn of a switch twin as the admin: what the helpdesk applied and the cards the turn left, after the outbox is
-    // past its holds.
+    // settled.
     const run = async (scenario: string) => {
       const m = await door.connect(spec)
       try {
@@ -255,8 +255,8 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         const sent = await send(request, admin, chat, twinMessage(scenario, { desk: m.slug }))
         const text = textOf(await answerOf(request, admin, chat, sent.turnId, TURN_MS))
         expect(text.endsWith(ANYTOOL_DONE), `${scenario} ran to its last turn: ${text.slice(0, 200)}`).toBe(true)
-        // Each switch row waits out its 10 s hold, then sends: none may still be approved or sending.
-        await expect.poll(async () => (await cardsOf(request, chat, admin)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 120_000, intervals: [2_000], message: `${scenario}: the outbox past its holds` }).toBe(0)
+        // Each switch row sends at once: none may still be approved or sending.
+        await expect.poll(async () => (await cardsOf(request, chat, admin)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 120_000, intervals: [2_000], message: `${scenario}: the outbox settled` }).toBe(0)
         const cards = await cardsOf(request, chat, admin)
         return { applied: (await fixtureWrites(request)).helpdesk.slice(before), waiting: cards.filter((x) => x.state === 'waiting') }
       } finally {

@@ -1,6 +1,6 @@
 // Answered questions and settled approvals fold into their turn's steps. It would fail if: an approval said No to,
-// or allowed and sent after its hold, stayed in the thread, or a question answered from the composer showed there; the
-// card left before it settled (an approval in its hold keeps Undo); its turn's steps row didn't gain what was asked and how it ended; a reload showed the
+// or allowed and sent (at once, with no Undo), stayed in the thread, or a question answered from the composer showed there; the
+// card left before it settled; its turn's steps row didn't gain what was asked and how it ended; a reload showed the
 // thread differently from live; or the row didn't say how long the turn worked.
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
@@ -54,13 +54,13 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await expect(cardOf(page, POST)).toBeVisible()
 })
 
-test('an approval allowed stays through its hold (Undo there), then folds once it is sent', async ({ page }) => {
+test('an approval allowed goes out at once with no Undo, then folds once it is sent', async ({ page }) => {
   await start(page, '#/chats/order-tags', 1100)
   const card = cardOf(page, POST)
   await card.getByRole('button', { name: 'Allow once', exact: true }).click()
-  await expect(card).toHaveAttribute('data-action-card', 'approved')
-  await expect(card.getByRole('button', { name: /^Undo/ })).toBeVisible()
-  // The chat's hold is 5 s; the card reads itself until it is sent, then leaves.
+  await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
+  await expect(card.getByRole('timer')).toHaveCount(0)
+  // The card reads itself until it is sent, then leaves.
   await expect(card).toHaveCount(0, { timeout: 30_000 })
   await foldedIn(rowOf(page, POST_TURN), `Asked you to approve: ${POST}`, /\S/)
   await page.screenshot({ path: test.info().outputPath('fold-approval-sent-1100.png') })

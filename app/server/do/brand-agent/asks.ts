@@ -46,7 +46,7 @@ import { asksDeps } from './compose.ts'
 export const WAIT_POLL_MS = 2_000
 /** The longest wait for a person's answer. */
 export const WAIT_MAX_MS = 120_000
-/** Once approved, how much longer the waiter waits for a final state (the 10 s hold, the claim and the hub's 15 s). */
+/** Once approved, how much longer the waiter waits for a final state (the claim and the hub's 15 s). */
 export const WAIT_AFTER_APPROVAL_MS = 30_000
 /** A wait's record outlives the longest wait by this much before the object takes its waiter for dead. */
 export const WAIT_MARGIN_MS = 15_000

@@ -48,34 +48,25 @@ describe('the mock: asking first and Always allow', () => {
     expect(await errorOf(a.removePermission(made.id, made.rev))).toMatchObject({ code: 'not_found' })
   })
 
-  it('a Pause in the hold sends the card back, tells the open card and puts "Approval sent back" in the bell', async () => {
+  it('a Pause after an approval leaves it gone out (no hold): nothing is sent back, and a waiting card takes no approval until Resume', async () => {
     vi.useFakeTimers()
     try {
       const a = fresh()
       const heard: { actionId: string; rev: number }[] = []
       const off = a.onActionUpdated(u => heard.push(u))
       const card = await a.action(WHOLESALE)
-      const once = await a.answerAction(WHOLESALE, card.rev, 'once')
-      vi.advanceTimersByTime(3_000)
+      await a.answerAction(WHOLESALE, card.rev, 'once')
       await a.pause()
       await vi.advanceTimersByTimeAsync(0)
-      const back = await a.action(WHOLESALE)
-      expect(back).toMatchObject({ state: 'waiting', rev: once.rev + 1, lapsed: 'Your Inhouse agent was paused, so this needs your approval again.' })
-      expect(heard).toEqual([{ actionId: WHOLESALE, rev: back.rev }])
-      const note = a.listNotifications()[0]!
-      expect(note).toMatchObject({ text: 'Approval sent back', who: 'Inhouse', unread: true, waiting: true, link: { to: 'page', page: 'approvals' } })
-      // Paused, no approval is taken; resumed, it is.
-      expect(await errorOf(a.answerAction(WHOLESALE, back.rev, 'once'))).toMatchObject({ code: 'conflict', reason: 'paused' })
-      await a.resume()
-      expect((await a.answerAction(WHOLESALE, back.rev, 'once')).state).toBe('approved')
-      // Read, it stays read; Reset demo drops it with the cards.
-      await a.markNoticesRead([note.id])
-      expect(a.listNotifications().find(n => n.id === note.id)?.unread).toBe(false)
-      off()
-      a.reset()
-      await vi.advanceTimersByTimeAsync(0)
+      expect(await a.action(WHOLESALE)).toMatchObject({ state: 'sent' })
+      expect(heard).toEqual([])
       expect(a.listNotifications().some(n => n.text === 'Approval sent back')).toBe(false)
-      expect((await a.action(WHOLESALE)).state).toBe('waiting')
+      const other = 'ac_demoOpsAlertsPost00000'
+      const waiting = await a.action(other)
+      expect(await errorOf(a.answerAction(other, waiting.rev, 'once'))).toMatchObject({ code: 'conflict', reason: 'paused' })
+      await a.resume()
+      expect((await a.answerAction(other, waiting.rev, 'once')).state).toBe('approved')
+      off()
     } finally {
       vi.useRealTimers()
     }
@@ -127,21 +118,18 @@ describe('the mock: asking first and Always allow', () => {
       for (const id of POSTS) expect(hasDraft(post(a, id)), id).toBe(true)
     })
 
-    it('are sent back, not sent, when #ops-alerts is unlisted in their hold: the server\'s words, a bell notice, and nothing goes out', async () => {
+    it('an approved post went out at once (no hold), so #ops-alerts unlisted after it leaves it sent, with no notice', async () => {
       vi.useFakeTimers()
       try {
         const a = fresh()
-        await a.actions() // loads the actions module, so the lapse needs no more than a tick
+        await a.actions()
         await a.approve('payout')
-        vi.advanceTimersByTime(3_000)
+        await vi.advanceTimersByTimeAsync(0)
         await unlist(a)
         await vi.advanceTimersByTimeAsync(0)
-        expect(a.getSnapshot().approved.payout).toBeUndefined()
-        expect(post(a, 'payout')).toMatchObject({ lapsed: LAPSE.channel })
-        expect(hasDraft(post(a, 'payout'))).toBe(false)
-        expect(a.listNotifications()[0]).toMatchObject({ text: 'Approval sent back', who: 'Inhouse', unread: true, waiting: true, link: { to: 'page', page: 'today' } })
-        await vi.advanceTimersByTimeAsync(10_000)
-        expect(a.getSnapshot().sent.payout).toBeUndefined()
+        expect(a.getSnapshot().sent.payout).toBe(true)
+        expect(post(a, 'payout').lapsed).toBeUndefined()
+        expect(a.listNotifications().some(n => n.text === 'Approval sent back')).toBe(false)
         // The post that was never approved says nothing of a lapse.
         expect(post(a, 'stuck').lapsed).toBeUndefined()
       } finally {
@@ -158,25 +146,19 @@ describe('the mock: asking first and Always allow', () => {
       expect(await errorOf(a.approve('payout'))).toBe('resolved')
     })
 
-    it('are sent back by a Pause in their hold: the server\'s words, still a post, a bell notice, and nothing goes out', async () => {
+    it('an approved post went out at once (no hold), so a Pause after it leaves it sent, still a post, with no notice', async () => {
       vi.useFakeTimers()
       try {
         const a = fresh()
         await a.actions()
         await a.approve('stuck')
-        vi.advanceTimersByTime(3_000)
+        await vi.advanceTimersByTimeAsync(0)
         await a.pause()
         await vi.advanceTimersByTimeAsync(0)
-        expect(a.getSnapshot().approved.stuck).toBeUndefined()
-        expect(post(a, 'stuck')).toMatchObject({ lapsed: LAPSE.paused })
-        expect(post(a, 'stuck').draft.kind).toBe('Slack post')
-        expect(a.listNotifications()[0]).toMatchObject({ text: 'Approval sent back', waiting: true, link: { to: 'page', page: 'approvals' } })
-        await vi.advanceTimersByTimeAsync(10_000)
-        expect(a.getSnapshot().sent.stuck).toBeUndefined()
-        // Approved again once it runs, the words go.
-        await a.resume()
-        await a.approve('stuck')
+        expect(a.getSnapshot().sent.stuck).toBe(true)
         expect(post(a, 'stuck').lapsed).toBeUndefined()
+        expect(post(a, 'stuck').draft.kind).toBe('Slack post')
+        expect(a.listNotifications().some(n => n.text === 'Approval sent back')).toBe(false)
       } finally {
         vi.useRealTimers()
       }

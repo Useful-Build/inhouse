@@ -2,14 +2,14 @@
 // The action card, rendered (Stage 1 M2-H). Ways it could break, written first:
 //  - a button the card's `can` doesn't allow shows, or one it allows is missing (an admin seeing another's card gets none);
 //  - an answer sends another id or rev than the card read, or the card doesn't show the answer's card after;
-//  - the hold's countdown follows the browser's clock instead of the server's gap, or Undo is missing in the hold;
+//  - an approved card shows a countdown or offers Undo (no hold since 2026-12-11), or says nothing while it goes out;
 //  - a conflict leaves the old card up with no word, or a refusal says nothing;
 //  - an `action.updated` for the card doesn't read it again, or one for another card (or an older rev) does;
 //  - the chat's part (no `initial`) never reads the card, or a first read that failed can't be tried again;
-//  - a settling card (its hold over, or going out) stops reading itself after a failed read or after a minute, and
-//    freezes on "Going out now" with Undo (no server event is relied on);
+//  - a settling card (approved, or going out) stops reading itself after a failed read or after a minute, and
+//    freezes on "It's going out now." (no server event is relied on);
 //  - a refusal with no card in it leaves the old buttons up without reading the card again; a card gone offers buttons;
-//  - Undo after Always allow doesn't say the permission stays; the keyboard is lost when the pressed button goes;
+//  - the keyboard is lost when the pressed button goes;
 //  - someone else's card (an admin's view) speaks as if it were the viewer's.
 // Stage 1 M3-U (N22, N25, N33):
 //  - a batch hides lines past its first 10 without saying how many more, shows no totals, or its Approve doesn't name
@@ -35,8 +35,7 @@ const orderRef = (n: number) => `#${n}`
 const fake = vi.hoisted(() => ({
   action: vi.fn(),
   answerAction: vi.fn(),
-  undoAction: vi.fn(),
-  resolveAction: vi.fn(),
+    resolveAction: vi.fn(),
   withdrawAction: vi.fn(),
   actionItems: vi.fn(),
   actions: vi.fn(),
@@ -48,7 +47,7 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('../../agent', () => ({
   agent: {
-    action: fake.action, answerAction: fake.answerAction, undoAction: fake.undoAction, resolveAction: fake.resolveAction,
+    action: fake.action, answerAction: fake.answerAction, resolveAction: fake.resolveAction,
     withdrawAction: fake.withdrawAction, actionItems: fake.actionItems, actions: fake.actions,
     onActionUpdated: (l: (u: { actionId: string; rev: number }) => void) => { fake.listeners.add(l); return () => fake.listeners.delete(l) },
     onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => fake.approvals.delete(l) },
@@ -83,7 +82,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   // The browser's clock is far from the server's: the countdown must not care.
   vi.setSystemTime(NOW + 3 * 60 * 60_000)
-  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.resolveAction, fake.withdrawAction, fake.actionItems, fake.actions, fake.noted]) f.mockReset()
+  for (const f of [fake.action, fake.answerAction, fake.resolveAction, fake.withdrawAction, fake.actionItems, fake.actions, fake.noted]) f.mockReset()
   fake.listeners.clear(); fake.approvals.clear(); fake.toasts = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -92,8 +91,8 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() }
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
 // Keyed by the action, as Approvals' list is: another action is another card.
 // Shown in its chat unless a test says otherwise.
-const show = async (props: Omit<Parameters<typeof AskCard>[0], 'from'> & Partial<Pick<Parameters<typeof AskCard>[0], 'from'>>) => {
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { from: 'chat', ...props, key: props.actionId }))))
+const show = async (props: Parameters<typeof AskCard>[0]) => {
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { ...props, key: props.actionId }))))
   await flush()
 }
 /** Each button's visible words (an icon's ligature text left out). */
@@ -130,7 +129,7 @@ describe('what the card offers', () => {
     // Someone who may not answer, an approved card, or no words from the server: no line.
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', alwaysCovers: covers, can: NONE }) })
     expect(host.querySelector('[data-card-always]')).toBeNull()
-    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', alwaysCovers: covers, state: 'approved', sendAt: instant(NOW + 5000), can: { ...NONE, undo: true } }) })
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', alwaysCovers: covers, state: 'approved', sendAt: instant(NOW), can: NONE }) })
     expect(host.querySelector('[data-card-always]')).toBeNull()
     await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
     expect(host.querySelector('[data-card-always]')).toBeNull()
@@ -171,31 +170,26 @@ describe('what the card offers', () => {
 })
 
 describe('answering', () => {
-  test('Allow once sends the id and the rev read, then shows the hold counted from the server clock, with Undo', async () => {
-    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 5_000), can: { ...NONE, undo: true } }))
+  test('Allow once sends the id and the rev read, then says it is going out: no countdown and no Undo', async () => {
+    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: card() })
     await press('Allow once')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined, 'chat')
-    expect(fake.toasts).toEqual(['Allowed once. It goes out in a few seconds.'])
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined)
+    expect(fake.toasts).toEqual(["Allowed once. It's going out now."])
     // The sidebar's badge reads again after an answer.
     expect(badge.reads).toBeGreaterThan(0)
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 5 seconds')
-    expect(buttons()).toEqual(['Undo'])
-    await tick(3000)
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 2 seconds')
+    expect(text()).toContain("It's going out now.")
+    expect(host.querySelector('[role="timer"]')).toBeNull()
+    expect(buttons()).toEqual([])
   })
-  test('on Approvals, the answer says it was given there', async () => {
-    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
-    await show({ actionId: AC, initial: card(), from: 'approvals' })
-    await press('Allow once')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined, 'approvals')
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 10 seconds')
-  })
-  test('Undo in the hold sends the rev and shows nothing went out', async () => {
-    fake.undoAction.mockResolvedValue(card({ rev: 3, state: 'undone', can: NONE }))
+  test('an approved card offers no Undo, even when its can says so (a server from before the release)', async () => {
     await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }) })
-    await press('Undo')
-    expect(fake.undoAction).toHaveBeenCalledWith(AC, 2)
+    expect(buttons()).toEqual([])
+    expect(host.querySelector('[role="timer"]')).toBeNull()
+    expect(text()).toContain("It's going out now.")
+  })
+  test('a card taken back in a tab from before the release says nothing went out', async () => {
+    await show({ actionId: AC, initial: card({ rev: 3, state: 'undone', can: NONE }) })
     expect(text()).toContain('You took it back. Nothing went out.')
     expect(buttons()).toEqual([])
   })
@@ -243,39 +237,36 @@ describe('answering', () => {
   })
   // Stage 2 S-41 (review 1): a routine's Always allow says it holds for that routine; a stale card says it stood as once.
   test("Always allow for this routine says it holds for the routine until its instruction changes", async () => {
-    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW), alwaysForRoutine: true, can: NONE }))
     await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
     await press('Always allow for this routine')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined)
     expect(fake.toasts).toEqual(["Allowed for this routine. It asks again if the routine's instruction changes."])
   })
   test('Always allow for this routine on a card whose routine changed says it was allowed once', async () => {
-    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW), alwaysForRoutine: true, routineChanged: true, can: NONE }))
     await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
     await press('Always allow for this routine')
     expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.'])
   })
-  test('Undo after a stale routine card was allowed once never says Always allow stays', async () => {
-    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, routineChanged: true, can: { ...NONE, undo: true } }))
-    fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))
-    await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
-    await press('Always allow for this routine')
-    await press('Undo')
-    expect(fake.toasts).toEqual(['Allowed once. The routine changed, so it will ask again.', 'Taken back. Nothing went out.'])
-    expect(text()).not.toContain('Always allow stays on')
-  })
-  test('Undo after Always allow says the permission stays and where to remove it', async () => {
-    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
-    fake.undoAction.mockResolvedValueOnce(card({ rev: 3, state: 'undone', can: NONE }))
+  test('Always allow: the card goes out at once and offers nothing more to press', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: card() })
     await press('Always allow')
-    await press('Undo')
-    expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time.", 'Taken back. Nothing went out. Always allow stays on. Remove it in Settings > Auto-approvals.'])
-    expect(text()).toContain('You took it back. Nothing went out.Always allow stays on. Remove it in Settings > Auto-approvals.')
+    expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time."])
+    expect(text()).toContain("It's going out now.")
+    expect(buttons()).toEqual([])
+  })
+  test('Approve on an exact card says it is going out, with no seconds named', async () => {
+    fake.answerAction.mockResolvedValueOnce(card({ kind: 'exact', rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
+    await show({ actionId: AC, initial: card({ kind: 'exact', can: { ...NONE, approve: true, deny: true } }) })
+    await press('Approve')
+    expect(fake.toasts).toEqual(["Approved. It's going out now."])
+    expect(text()).not.toMatch(/second/)
   })
   test('a card gone while it settles stops saying it goes out, and offers nothing', async () => {
     fake.action.mockRejectedValueOnce(new AgentError('not_found', 'x'))
-    await show({ actionId: AC, initial: card({ rev: 2, state: 'sending', can: { ...NONE, undo: true } }) })
+    await show({ actionId: AC, initial: card({ rev: 2, state: 'sending', can: NONE }) })
     await tick(2000)
     await flush()
     expect(text()).toContain("No longer there")
@@ -354,13 +345,12 @@ describe('reading the card again', () => {
     expect(fake.action).toHaveBeenCalledTimes(2)
     expect(text()).toContain('Sent.')
   })
-  test('at the hold\'s end the card reads itself again until it settles', async () => {
+  test('an approved card reads itself again until it settles', async () => {
     fake.action.mockResolvedValueOnce(card({ rev: 3, state: 'sent', result: 'Sent.', can: NONE }))
-    await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW + 1000), can: { ...NONE, undo: true } }) })
-    await tick(1000)
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Going out now')
+    await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }) })
+    expect(text()).toContain("It's going out now.")
     expect(fake.action).not.toHaveBeenCalled()
-    await tick(2000)
+    await tick(settleDelayMs(0))
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
     expect(text()).toContain('Sent.')
@@ -380,12 +370,11 @@ describe('reading the card again', () => {
     fake.action.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
     fake.action.mockResolvedValueOnce(card({ rev: 3, state: 'sent', result: 'Sent.', can: NONE }))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW + 1000), can: { ...NONE, undo: true } }) })
-    await tick(1000)
-    await tick(2000)
+    await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }) })
+    await tick(settleDelayMs(0))
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
-    expect(text()).toContain('Going out now')
+    expect(text()).toContain("It's going out now.")
     expect(warn).toHaveBeenCalledTimes(1)
     await tick(2000)
     await flush()
@@ -420,7 +409,7 @@ describe('reading the card again', () => {
 describe('a live notice that Approvals changed (S2b)', () => {
   const ids = ['ac_LIVEAAAAAAAAAAAAAAAAAA', 'ac_LIVEBBBBBBBBBBBBBBBBBB', 'ac_LIVECCCCCCCCCCCCCCCCCC', 'ac_LIVEDDDDDDDDDDDDDDDDDD']
   test('the open cards share one read of the list; only a card whose revision moved, or that left the list, reads itself', async () => {
-    await act(async () => root.render(createElement('div', null, ...ids.map(id => createElement(AskCard, { key: id, actionId: id, initial: card({ id }), from: 'approvals' })))))
+    await act(async () => root.render(createElement('div', null, ...ids.map(id => createElement(AskCard, { key: id, actionId: id, initial: card({ id }) })))))
     await flush()
     // The second moved on (rev 2); the third left the open list (answered elsewhere); the others are as shown.
     fake.actions.mockResolvedValueOnce([card({ id: ids[0] }), card({ id: ids[1], rev: 2 }), card({ id: ids[3] })])
@@ -490,15 +479,15 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 1 order')
   })
   test('Approve sends the count and totals on the card; No does too', async () => {
-    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: batch(450) })
     await press('Approve all 450')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
-    expect(fake.toasts).toEqual(['Approved 450. They start going out in a few seconds.'])
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(fake.toasts).toEqual(["Approved 450. They're going out now."])
     fake.answerAction.mockResolvedValueOnce(batch(12, { id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', rev: 2, state: 'denied', can: NONE }))
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: batch(12, { id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
     await press('No')
-    expect(fake.answerAction).toHaveBeenLastCalledWith('ac_BBBBBBBBBBBBBBBBBBBBBB', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } }, 'chat')
+    expect(fake.answerAction).toHaveBeenLastCalledWith('ac_BBBBBBBBBBBBBBBBBBBBBB', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } })
   })
   test('a waiting batch reads itself every few seconds; its count grows on screen; a single card never polls', async () => {
     fake.action.mockResolvedValue(batch(452))
@@ -517,7 +506,7 @@ describe('batches (Stage 1 M3-U)', () => {
   })
   test('a press that began before the card grew answers for the card it began on', async () => {
     fake.action.mockResolvedValue(batch(460))
-    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: batch(450) })
     const approve = [...host.querySelectorAll('button')].find(b => label(b) === 'Approve all 450')!
     await act(async () => { approve.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
@@ -527,13 +516,13 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 460')
     await act(async () => { approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
     // The 10 that joined meanwhile are named, and where they wait.
     expect(host.querySelector('[data-left-over]')?.textContent).toBe("10 more arrived while you looked. They wait for their own approval. They're in Approvals.")
   })
   test('Space on Approve: the press begins at keydown, so items joining before the keyup click are not covered', async () => {
     fake.action.mockResolvedValue(batch(453))
-    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: batch(450) })
     const approve = [...host.querySelectorAll('button')].find(b => label(b) === 'Approve all 450')!
     await act(async () => { approve.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })) })
@@ -542,7 +531,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 453')
     await act(async () => { approve.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })); approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
   })
   test('a press dragged off its button leaves nothing behind: a later press answers for the card as it is then', async () => {
     fake.action.mockResolvedValue(batch(453))
@@ -556,11 +545,11 @@ describe('batches (Stage 1 M3-U)', () => {
     const no = [...host.querySelectorAll('button')].find(b => label(b) === 'No')!
     await act(async () => { no.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); no.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', { upTo: 453, totals: { records: 453, units: 453 } }, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', { upTo: 453, totals: { records: 453, units: 453 } })
   })
   test('on a touch screen the click can come long after the release: the press still answers for the card it began on', async () => {
     fake.action.mockResolvedValue(batch(456))
-    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: batch(450) })
     const approve = [...host.querySelectorAll('button')].find(b => label(b) === 'Approve all 450')!
     await act(async () => { approve.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); approve.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) })
@@ -570,7 +559,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 456')
     await act(async () => { approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
   })
   test('a batch that needs a check is settled item by item in its list, never all at once from the card', async () => {
     await show({ actionId: AC, initial: batch(40, { state: 'needs_check', result: '38 went out. 2 are unclear.', can: { ...NONE, resolve: true } }) })
@@ -600,7 +589,7 @@ describe('admins cards (Stage 1 M3-U, N25)', () => {
     expect(text()).toContain('Dana Kim asks an admin')
     expect(buttons()).toEqual(['Approve', 'No'])
     await press('No')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', undefined)
     expect(text()).toContain("It wasn't approved. Nothing went out.")
   })
 })
@@ -673,10 +662,10 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])
   })
   test('Approve sends the rev read, and nothing else from the card', async () => {
-    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: write() })
     await press('Approve')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined)
   })
   test('a line the reader can\'t take whole puts every line back as the server wrote it, never fewer', async () => {
     await show({ actionId: AC, initial: write({ lines: ['ticket_id: 4821', 'Something else'] }) })
@@ -714,7 +703,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(footer).toEqual(['Approve', 'No'])
   })
   test('Approve in the panel answers once from the card as it was read, closes the panel and puts focus on the card\'s heading', async () => {
-    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
     await openPanel('Show 3 more')
     const approve = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].find(b => b.textContent === 'Approve') as HTMLButtonElement
@@ -722,7 +711,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await flush()
     await act(async () => { await vi.waitFor(() => { if (document.querySelector('[data-card-sheet]')) throw new Error('the panel has not closed') }, { timeout: 5000, interval: 10 }) })
     expect(fake.answerAction).toHaveBeenCalledTimes(1)
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined)
     expect(document.querySelector('[data-card-sheet]')).toBeNull()
     expect(document.activeElement).toBe(host.querySelector('h3'))
   })

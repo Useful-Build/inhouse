@@ -49,7 +49,6 @@ function CardHead({ icon, iconSize = 21, tile = 'bg-primary', kicker, title, ope
 export function ApprovalCard({ problemId }: { problemId: string }) {
   const ctx = useCtx()
   const approve = useUi(s => s.approve)
-  const unapprove = useUi(s => s.unapprove)
   const openProblem = useUi(s => s.openProblem)
   // A saved chat can name a draft the agent's data doesn't have now (another scenario, day one): say so, don't crash.
   if (!ctx.data.problems.some(p => p.id === problemId)) {
@@ -73,8 +72,7 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
         </ConfirmationButtons>
       )}
       {done && (
-        <ConfirmationResult line={dv.approvedLine.replace(' · logged in Activity', '')}
-          action={dv.canUndo && <Button variant="soft" size="sm" onClick={() => unapprove(problemId)}>Undo</Button>} />
+        <ConfirmationResult line={dv.approvedLine.replace(' · logged in Activity', '')} />
       )}
     </Confirmation>
   )

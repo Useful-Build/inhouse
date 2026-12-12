@@ -170,7 +170,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             (the demo's question) -> an option
   Selector: `[data-steps][data-folded]`, `[data-fold-card]`, `[data-fold-outcome]`, `[data-action-card]`,
             `[data-question]`
-  Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
+  Expected: a question or an approval card that still waits (or is going out or needing a
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
             where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
@@ -873,8 +873,8 @@ Chat: steps, sources and the answer's own cards
             after the answer's card, built on the Confirmation pattern (`Item` with the brand-tint `bg-draft-sheet`, the
             draft text in its own box, an "Open draft: <title>" link): a low-risk draft shows the main action (e.g.
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
-            one-tap approve; both open the review window), and once approved the card shows the approved line with Undo
-            while it can be undone (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
+            one-tap approve; both open the review window), and once approved the card shows the approved line, with no Undo
+            (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
             Today and blank New task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
             from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
@@ -1065,10 +1065,10 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             cards included); an `action.updated` for it in the followed run reads it again, one for another card or an
             older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
             outside Today's first load); an approval given here (Allow once, Always allow, Approve, Approve all, Always
-            allow this tool) says so (`from: 'chat'`) and holds 5 s, not the 10 s an approval on Approvals holds, so
-            its countdown starts at "Goes out in 5 seconds" and Undo works until then
-  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (the hold by
-            where the answer was given, single and batch, and the route's `from`), src/agent/mock-actions.test.ts (the demo's
+            allow this tool) goes out at once, as one on Approvals does: no countdown and no Undo (#1570, 2026-12-11; the
+            route still accepts an old tab's `from` and ignores it)
+  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
+            goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
             e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once and its hold, Always allow, It
             didn't go out, Pause in the hold)

@@ -41,7 +41,7 @@ export interface BatchAnswer {
   upTo: number
   totals: ActionAnswerTotals
   nowMs: number
-  /** How long an approval holds before its send (timing.ts `holdMsFor`). */
+  /** From the approval to its send's start (timing.ts `holdMs`: none). */
   holdMs: number
   stamp: string
   requestId: string

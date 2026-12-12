@@ -45,7 +45,7 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
 ])
 
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
+  'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
   'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
   'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember',
   'saveNotifyChannels',
@@ -172,7 +172,6 @@ function realTarget(origin: string): ContractTarget {
     name: 'real',
     get client() { return client },
     fixtures: {
-      holdMs: 10_000,
       // Not served (a run, a tool, a skill, memory): the names are the mock's, so the fixtures type is whole.
       questions: {
         table: 'Which orders are stuck over 3 days?',

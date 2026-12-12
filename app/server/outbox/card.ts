@@ -3,7 +3,7 @@
 // chat (`chatId: null`), and may resolve a "Needs a check".
 // Stage 1 M3-X (N25): an admins card (`approver_kind = 'admins'`) is any active admin's to answer: its member asker sees
 // it in their chat waiting for an admin (`waitingFor`) and may withdraw it, never answer it; admins see its facts in
-// Approvals, never the chat; the admin who approved it may undo it in the hold.
+// Approvals, never the chat.
 import type { ActionCard, ActionKind, ActionState } from '../../shared/contract/actions.ts'
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
@@ -119,8 +119,6 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const admins = row.approver_kind === 'admins'
   // Who answers it: its approver, or for an admins card any admin (the answering update checks they're still active).
   const own = admins ? viewer.role === 'admin' : viewer.memberId === row.approver
-  // Who undoes it in the hold: its approver, or for an admins card the admin who approved it.
-  const undoer = admins ? row.approved_by === viewer.memberId : own
   const asker = viewer.memberId === row.asked_by
   const waiting = row.state === 'waiting' && row.expires_at_ms > nowMs
   const kind = kindOf(row)
@@ -177,7 +175,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       alwaysAllow: own && waiting && kind === 'ask',
       approve: own && waiting && kind === 'exact',
       deny: own && waiting,
-      undo: undoer && row.state === 'approved',
+      // An approval goes out at once (timing.ts `holdMs`): there is nothing to take back, so Undo is never offered.
+      undo: false,
       resolve: row.state === 'needs_check' && (own || viewer.role === 'admin'),
       // Stage 1 M3-X (N25): the asker takes back a waiting card someone else answers.
       withdraw: admins && asker && waiting,

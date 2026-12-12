@@ -152,13 +152,13 @@ export const STATES: UiState[] = [
   },
   {
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
-    // Approvals page under a paused clock, which then runs past the 10-second send hold and its notices, so no toast
-    // or "going out" line is left to race the screenshot.
+    // Approvals page under a paused clock, which then runs past the sends (at once, on an app timer) and their notices,
+    // so no toast or "going out" line is left to race the screenshot.
     name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says
-      // "8:00 AM" however long the run took; it moves only by runFor below (the send hold), then runs again.
+      // "8:00 AM" however long the run took; it moves only by runFor below (the sends), then runs again.
       const started = await mockClient(page).demoStartedAt()
       expect(typeof started).toBe('number')
       await page.clock.install({ time: started })

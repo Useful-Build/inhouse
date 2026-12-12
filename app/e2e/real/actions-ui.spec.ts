@@ -2,7 +2,7 @@
 // seeded person, `ask_only`, so each is a card) and answered from the screens, on desktop and phone. It would fail if:
 //  - Approvals didn't list a waiting card, the sidebar's badge didn't count it (or still did once answered), offered a button the viewer's `can` doesn't allow (an admin answering a
 //    member's card, N15), or the card's answer didn't reach the server;
-//  - Allow once showed no hold, or Undo in the hold didn't take it back;
+//  - Allow once showed a countdown or an Undo (an approval goes out at once), or didn't go out;
 //  - Always allow left nothing under Settings > Auto-approvals, Remove there (after asking) didn't take it away, or
 //    Activity's "Stop allowing this" didn't;
 //  - a send whose result is unclear didn't come back as "Needs a check" with both answers, or the answer didn't land;
@@ -92,7 +92,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
   await open(page, who, hash)
 }
 
-test('Allow once starts the hold on the server clock, and Undo in the hold takes it back', async ({ page, context, request }) => {
+test('Allow once goes out at once, with no countdown and no Undo', async ({ page, context, request }) => {
   const tag = await seed(request, 'admin')
   await signedIn(page, context, 'admin', '#/approvals')
   await expect(page.getByRole('heading', { name: /^Needs your approval/ })).toBeVisible()
@@ -112,12 +112,12 @@ test('Allow once starts the hold on the server clock, and Undo in the hold takes
   const before = phone(page) ? 0 : await expect.poll(waiting).toBeGreaterThanOrEqual(1).then(waiting)
 
   await card.getByRole('button', { name: 'Allow once' }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Allowed once. It goes out in a few seconds.' })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: "Allowed once. It's going out now." })).toBeVisible()
   // Answered, it no longer waits on this person: the badge reads one less.
   if (!phone(page)) await expect.poll(waiting).toBe(before - 1)
-  await expect(card.getByRole('timer')).toHaveText(/^Goes out in \d+ seconds?$/)
-  await card.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(card).toContainText('You took it back. Nothing went out.')
+  await expect(card.getByRole('timer')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
+  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 45_000 })
   await expect(answers(card)).toHaveCount(0)
 })
 
@@ -149,11 +149,9 @@ test('Always allow lists the permission under Settings > Auto-approvals, and Rem
   const card = cardOf(page, tag)
   await card.getByRole('button', { name: 'Always allow' }).click()
   await expect(page.locator('[data-toast]').filter({ hasText: "Allowed. Your Inhouse agent won't ask next time." })).toBeVisible()
-  // Taken back in the hold: the permission stays (the card and the toast say so), and nothing is sent.
-  await card.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(card).toContainText('You took it back. Nothing went out.')
-  await expect(card).toContainText('Always allow stays on. Remove it in Settings > Auto-approvals.')
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Taken back. Nothing went out. Always allow stays on.' })).toBeVisible()
+  // It goes out at once, with no Undo.
+  await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
+  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 45_000 })
 
   await open(page, 'admin', '#/settings/you-permissions')
   await expect(page.getByRole('heading', { level: 1, name: 'Auto-approvals' })).toBeVisible()
@@ -178,11 +176,10 @@ test('Activity lists the action, and "Stop allowing this" removes the permission
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
   await card.getByRole('button', { name: 'Always allow' }).click()
-  await card.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(card).toContainText('You took it back. Nothing went out.')
+  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 45_000 })
 
   await open(page, 'admin', '#/activity')
-  const row = page.locator('[data-activity-action]').filter({ hasText: `${TITLE}. You took it back. Nothing went out.` }).first()
+  const row = page.locator('[data-activity-action=sent]').filter({ has: page.getByRole('button', { name: `Stop allowing this: ${TITLE}` }) }).first()
   await expect(row).toBeVisible()
   await checkBothThemes(page, 'activity-actions')
   await row.getByRole('button', { name: `Stop allowing this: ${TITLE}` }).click()
@@ -193,7 +190,7 @@ test('Activity lists the action, and "Stop allowing this" removes the permission
 })
 
 test('A send whose result is unclear comes back as "Needs a check", and "It didn\'t go out" settles it', async ({ page, context, request }) => {
-  // The hold (10 s), the send and the card's own re-reads (every 2 s) take longer than a usual case.
+  // The send and the card's own re-reads (every 2 s) take longer than a usual case.
   test.setTimeout(90_000)
   const tag = await seed(request, 'admin')
   // The fake store answers the write with a body that can't be read: the dispatcher can't tell, so it needs a check.
@@ -202,7 +199,7 @@ test('A send whose result is unclear comes back as "Needs a check", and "It didn
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
   await card.getByRole('button', { name: 'Allow once' }).click()
-  // The hold (10 s) ends and the send runs on the server's clock; the card reads itself until it settles.
+  // The send runs at once on the server's alarm; the card reads itself until it settles.
   await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 45_000 })
   await expect(card).toContainText('Needs a check')
   await expect(answers(card)).toHaveText(['It went out', "It didn't go out"])

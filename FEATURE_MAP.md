@@ -85,7 +85,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   Activity's action rows) and client methods. Every operation is off until an Admin switches one on (an Admin edits the
   ceiling in every build; no write-scoped Shopify app exists before Stage 2, so nothing reaches a real store), so the
   product's lists are empty until then; on the test build the fakes hook's `ceiling` and `action` ops
-  (`e2e/api/fakes-kit.ts`) put cards in front of the screens (`e2e/real/actions-ui.spec.ts`). The hold, the claim, Undo,
+  (`e2e/api/fakes-kit.ts`) put cards in front of the screens (`e2e/real/actions-ui.spec.ts`). The claim (at once: no hold or Undo since #1570),
   Pause, the sweep and "Needs a check" are proven by `server/outbox/*.test.ts` and its property suite; the route spec
   (`e2e/api/routes.spec.ts`) checks who may call each route. The write-safety gate (Stage 1 M2-S):
   `server/outbox/write-safety.property.test.ts` runs random requests, answers, Undo, withdrawals, permission removals,
@@ -93,8 +93,8 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   boundary and every upstream fault through the real outbox, claim and dispatcher into the hub's own write entry and
   fake write store, and checks every effect in the store's log against a live permission or an approval of that exact
   revision; `e2e/api/actions.spec.ts` sends through the test build's real routes and BrandAgent's alarm into the hub's
-  fake write store (the product's state refuses every request; a card is its asker's; Undo before the claim sends
-  nothing; a send happens once, after the hold; Pause sends approvals back to waiting and Resume sends nothing; a
+  fake write store (the product's state refuses every request; a card is its asker's; a send happens once, at
+  once, and an old tab's Undo after it is 409; nothing is approved while paused and Resume sends nothing; a
   refusal fails and an unclear answer needs a check that an admin resolves; removing a permission or turning the
   operation off before the claim stops the send). Specs set the ceiling only through the hook.
 - Stage 1 M2-H, not checked in a browser: the chat's `ask` part (an action card inside an answer) and `action.updated`
@@ -144,9 +144,9 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   doesn't name it yet and still carries M2-G's team line until the M3 prompt PR (M3-G) swaps them. Proven by
   `server/people/fold*.test.ts` and `server/mcp/tools/team/member-find.test.ts`.
 - M2 acceptance (Stage 1 M2-J): `e2e/real/actions-flow.spec.ts` drives M2's write path from the screens on the test
-  build, each action seeded through the egress's `actions` handler: Allow once sends one tag after the server's hold
-  (the page clock runs the countdown out first and nothing goes out); Undo in the hold sends nothing; Always allow skips
-  the next card; removing the permission in its hold, or a Pause in the hold then Resume, sends nothing; an unclear send
+  build, each action seeded through the egress's `actions` handler: Allow once sends one tag at once, with no
+  countdown or Undo; Always allow skips the next card; a removed permission makes the next one ask; nothing is allowed
+  while paused and Resume sends nothing; an unclear send
   needs a check that the person settles, never sent again; another member can't see the card, answer it or open its
   chat. On the sandbox deploy, `e2e/api/actions-flow.spec.ts` (scripted `action-late-answer`,
   `test/scripted-model/scenarios/acceptance.ts`) proves the 2-minute wait and a late answer that goes out once and
@@ -155,11 +155,11 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
 - M3 acceptance (Stage 1 M3-J, N32): `e2e/real/m3-flow.spec.ts` (test build, desktop) drives M3's batches from the
   screens, each write seeded through the egress's `actions` handler: a loop of 500 allowed tag calls under Dana's
   permission (ceiling 200 a day, 100 a call, bulk threshold 5, batch max 500; permission 50 a day, 5 a call) runs the
-  first 50 and collects the rest on one card; the card's list is open when the last 3 arrive, and "Approve all 447"
-  approves the 447 shown while the 3 wait on a new card; a Pause in the middle of the send keeps what went out ("Sent. N
-  of 447 went out; the other M moved to a new card for a new OK") and moves the rest to a new card that says "The agent
+  first 49 (the card that made it used one) and collects the rest on one card; the card's list is open when the last 3
+  arrive, and "Approve all 448" approves the 448 shown while the 3 wait on a new card; a Pause in the middle of the send keeps what went out ("Sent. N
+  of 448 went out; the other M moved to a new card for a new OK") and moves the rest to a new card that says "The agent
   was paused, so this needs your approval again." and sends them once approved after Resume; a permission removed on
-  Always allowed during a 4-order batch's hold sends nothing and the batch comes back for a fresh OK. Counted from the
+  Auto-approvals no longer covers its tag, so the next 4-order batch on it asks for an OK. Counted from the
   outbox's own states, so it reads the same on the sandbox. The agent's own 500-call loop through a container is
   `e2e/api/write-loop.spec.ts` (sandbox, named only). The forced-fetch leak case (N29, before fetch opened by default):
   `e2e/api/leak-open.spec.ts` (sandbox, named only; scripted `webfetch-leak-open`,

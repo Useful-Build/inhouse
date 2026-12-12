@@ -111,14 +111,12 @@ describe('the late answer: the agent picks the chat up again (A5)', () => {
     expect(all.some(m => textOf(m).startsWith('Done.'))).toBe(false)
   })
 
-  it('Allow once, then the hold: "Done. Order 4512 has the Wholesale tag." joins the chat after the note that the agent went on', async () => {
+  it('Allow once: it goes out at once, and "Done. Order 4512 has the Wholesale tag." joins the chat after the note that the agent went on', async () => {
     vi.useFakeTimers()
     const a = fresh()
     const card = await a.action(WHOLESALE)
     await a.answerAction(WHOLESALE, card.rev, 'once')
-    // In its hold the card hasn't gone out, so the agent has nothing to add.
-    vi.advanceTimersByTime(9_000)
-    expect((await lines(a)).some(m => textOf(m).startsWith('Done.'))).toBe(false)
+    expect((await a.action(WHOLESALE)).state).toBe('sent')
     vi.advanceTimersByTime(5_000)
     const all = await lines(a)
     expect(lastTwo(all)).toEqual([['event', ACTION_CARRIED_ON_TEXT], ['agent', 'Done. Order 4512 has the Wholesale tag.']])
@@ -496,16 +494,13 @@ describe('a reload keeps what was answered, as the rest of the demo\'s state (a 
     ChatPageSchema.parse(await b.getChat('order-tags'))
   })
 
-  it('a card still in its hold goes out after the reload, on the demo clock', async () => {
+  it('a card approved just before a reload has gone out after it, on the demo clock', async () => {
     vi.useFakeTimers()
     const a = fresh()
     const card = await a.action(WHOLESALE)
     await a.answerAction(WHOLESALE, card.rev, 'once')
-    vi.advanceTimersByTime(4_000)
     const b = reload()
-    expect(await b.action(WHOLESALE)).toMatchObject({ state: 'approved', can: { undo: true } })
-    vi.advanceTimersByTime(8_000)
-    expect(await b.action(WHOLESALE)).toMatchObject({ state: 'sent' })
+    expect(await b.action(WHOLESALE)).toMatchObject({ state: 'sent', can: { undo: false } })
   })
 
   it('a batch said no to or sent keeps its items\' states; the one that partly went out keeps its failed ones', async () => {

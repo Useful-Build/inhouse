@@ -1,7 +1,6 @@
 // An action the agent proposed, as its card (Stage 1 M2-H, N15, N18): in a chat (the `ask` part) and on Approvals. It
-// shows the server's words, offers only what `can` allows, counts the hold down from the server's clock, and reads the
-// card again when an `action.updated` names it or while it settles (the hold's end, the send: with backoff, through
-// failed reads, until it settles). The buttons send the rev the card was read at; a refusal says why, a conflict shows
+// shows the server's words, offers only what `can` allows, and reads the card again when an `action.updated` names it
+// or while it settles (an approval going out: with backoff, through failed reads, until it settles). The buttons send the rev the card was read at; a refusal says why, a conflict shows
 // the card as it is now, and a refusal with no card in it reads the card again.
 // Stage 1 M3-U (N33, N25): a batch shows its first lines, its totals and "See all" (the full list in a sheet that loads
 // with its first opening), and its answer covers exactly the items and totals on screen when the press began. A waiting
@@ -13,7 +12,7 @@
 // whose values hold a joiner character says so in a note: the card holds exactly what is sent.
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
-import type { ActionCard, AnswerFrom } from '../../agent/types'
+import type { ActionCard } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -22,7 +21,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
-  ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, itemsText, moreArrivedText, moreItemsText, outcomeOf, previewRows,
+  alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, isTable, itemsText, moreArrivedText, moreItemsText, outcomeOf, previewRows,
   OPEN_STATES, refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
@@ -185,7 +184,7 @@ export function AskPart({ actionId }: { actionId: string }) {
   // What it starts from is kept too (every later card is, through `onChange`).
   useState(() => { if (initial) keepAction(initial) })
   return (
-    <AskCard key={actionId} actionId={actionId} from="chat" onChange={keepAndNote} seen={lastAction(actionId)}
+    <AskCard key={actionId} actionId={actionId} onChange={keepAndNote} seen={lastAction(actionId)}
       initial={initial} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
@@ -197,10 +196,9 @@ export function AskPart({ actionId }: { actionId: string }) {
  * its first read. `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
- * `from` is where the card is shown, sent with its answers: an approval from its chat holds a shorter time.
  */
-export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose = null, className, from }: {
-  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
+export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose = null, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
   // The card it starts from (the caller's, or the one this tab read last).
@@ -218,8 +216,6 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const [gone, setGone] = useState(false)
   // Bumped after each settling read, whether it worked or not, so the next one is always scheduled.
   const [settleReads, setSettleReads] = useState(0)
-  // This card was answered "Always allow" here: Undo then says the permission stays.
-  const [allowedAlways, setAllowedAlways] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -235,7 +231,6 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   // for their own card.
   const tipSeen = useRef(first?.batch?.itemCount ?? 0)
   const [leftOver, setLeftOver] = useState(0)
-  const [now, setNow] = useState(() => Date.now())
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
   const alwaysId = useId()
@@ -259,7 +254,6 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     state.current = card.state
     if (card.state === 'waiting' && card.batch) tipSeen.current = Math.max(tipSeen.current, card.batch.itemCount)
     setRead({ card, at: Date.now() })
-    setNow(Date.now())
     if (fresh) {
       setFailed(null)
       unreadRef.current = false
@@ -316,26 +310,20 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (pending === null || card === null || !settledForLevel(card.state)) return
     pendingLevel.current = null
     const { accountId, tool } = pending
+    // Taken back in another tab still open from before approvals stopped holding: the level still goes on.
     const undone = card.state === 'undone'
-    // Undo's own toast waited for this one (`send`): with no level set, it still says the use was taken back.
-    const notSet = (text: string) => { setRefusal(text); if (undone) showToast(answeredToast('undo'), { icon: 'check', ms: 4000 }) }
     setLevelAfter(accountId, tool).then(
-      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else notSet(levelChangedText(tool.name)) },
-      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); notSet(levelFailedText(tool.name)) },
+      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else setRefusal(levelChangedText(tool.name)) },
+      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); setRefusal(levelFailedText(tool.name)) },
     )
   }, [card, showToast])
-  const left = card && read ? holdLeftMs(card, now - read.at) : null
-  // The hold's countdown ticks once a second; at its end, and while it goes out, the card is read again until it settles:
-  // with backoff (ask-card.ts `settleDelayMs`), never giving up, and on through a read that failed.
+  // An approved card goes out at once: while it does, it is read again until it settles, with backoff (ask-card.ts
+  // `settleDelayMs`), never giving up, and on through a read that failed.
   useEffect(() => {
     if (!card || !settling(card) || gone) { tries.current = 0; return }
-    if (left !== null && left > 0) {
-      const t = setTimeout(() => setNow(Date.now()), Math.min(1000, left))
-      return () => clearTimeout(t)
-    }
     const t = setTimeout(() => { tries.current++; void load().finally(() => setSettleReads(n => n + 1)) }, settleDelayMs(tries.current))
     return () => clearTimeout(t)
-  }, [card, left, load, now, gone, settleReads])
+  }, [card, load, gone, settleReads])
 
   // A waiting batch reads itself every few seconds while the page shows (its count and totals grow as items join).
   const growing = !!card && card.state === 'waiting' && !!card.batch && !gone
@@ -369,16 +357,13 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     setBusy(true)
     setRefusal(null)
     const covers = coversOf(shown)
-    const sent = b.kind === 'level' ? approveForLevel(shown, from)
-      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers, from)
-        : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
-          : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
-            : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
+    const sent = b.kind === 'level' ? approveForLevel(shown)
+      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
+        : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
+          : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
     const before = state.current
     sent.then(next => {
       take(next)
-      // A stale routine card stood as Allow once (S-41): no permission was made, so Undo mustn't say one stays.
-      if (b.kind === 'answer' && b.choice === 'always' && !next.routineChanged) setAllowedAlways(true)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".
@@ -387,17 +372,15 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
-      // "Always allow this tool": the level waits for this use to leave its hold (allow-tool.ts says why).
+      // "Always allow this tool": the level waits for this use to settle (allow-tool.ts says why).
       if (b.kind === 'level') {
         pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool! }
         showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', ms: 6000 })
         return
       }
-      // Undo while a level waits: the level's own toast says it was taken back, and that the level still goes on.
-      if (b.kind === 'undo' && pendingLevel.current !== null) return
       const words = b.kind === 'answer' && b.choice === 'approve' && covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
-        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
-      showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
+        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
+      showToast(words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)
       setRefusal(r.text)
@@ -438,8 +421,6 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const always = alwaysCoversOf(card, buttons)
   // A card gone from the server (not found on a read) no longer says where it was: it may have gone out or not.
   const outcome = gone ? GONE_TEXT : outcomeOf(card, whose)
-  const alwaysStays = allowedAlways && card.state === 'undone'
-  const holdLine = !gone && left !== null ? holdText(left) : null
   const waitingLapse = card.state === 'waiting' && card.lapsed
   const batch = card.batch
   const fullList = !gone && showsFullList(card)
@@ -539,13 +520,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       {risk && <p className="m-0 mx-4.5 mt-2.5 text-sm text-muted-foreground" data-card-risk>{risk}</p>}
       {waitingLapse && <p className="m-0 mx-4.5 mt-3 text-sm text-warning-text">{card.lapsed}</p>}
       {outcome && <p className="m-0 mx-4.5 mt-3 text-sm font-strong text-foreground-2">{outcome}</p>}
-      {alwaysStays && <p className="m-0 mx-4.5 mt-1 text-sm text-foreground-2">{ALWAYS_STAYS}</p>}
       {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mx-4.5 mt-1 text-sm text-foreground-2" data-left-over>{moreArrivedText(leftOver)} They're in Approvals.</p>}
-      {holdLine && (
-        <p className="m-0 mx-4.5 mt-3 flex items-center gap-2 text-sm font-strong" data-hold>
-          <Icon name="schedule" size={17} /><span role="timer" aria-live="off">{holdLine}</span>
-        </p>
-      )}
       {always && (
         // Kept in place while the failure stands where the buttons were (its height stays), but unseen: no button it explains.
         <p id={alwaysId} className={cn('m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere', failed !== null && 'invisible')} data-card-always>

@@ -19,7 +19,7 @@ import { SHOPIFY_READ } from '../../../../../e2e/support/test-build/shopify-read
 
 /** The action methods the real client serves over HTTP. `onActionUpdated` needs a run (a container), so no case reads it here. */
 export const ACTIONS_SERVED = [
-  'actions', 'action', 'answerAction', 'undoAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion',
+  'actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion',
 ] as const satisfies readonly (keyof AgentClient)[]
 
 const OPERATION = 'shopify.order.tag_add'

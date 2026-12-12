@@ -919,8 +919,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
             `mcp.tool.call`; no switch and no ceiling row since one-door slice 4) is an exact card any admin answers,
             its guardrail `unreviewed`, never covered by "Always allow"; its card names the tool and the connection and
-            lists every argument; a sixth waiting one in a chat is refused; it goes out once after the hold, and a trust
-            flip, a confirm, a new sign-in or key, or a pause during the hold stops it (it fails, nothing sent); a server's
+            lists every argument; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
+            flip, a confirm, a new sign-in or key, or a pause before its claim stops it (it fails, nothing sent); a server's
             update to the tool alone doesn't. M4-K1:
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
             connections only, the brand's Slack connection among them once trusted; an untrusted one isn't there and

@@ -117,7 +117,7 @@ test('Cap reached: a chat is refused with the cap notice, and a waiting draft ca
   // Waiting drafts can still be approved at the cap.
   await go(page, '#/approvals')
   await page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: 'Amazon paid out $1,240 less than expected' }) }).getByRole('button', { name: 'Approve and post', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Approved. It goes out in 10 seconds.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible()
 })
 
 test('Reset demo puts the scenario back to Normal, clears the change, and stays so after a reload', async ({ page }) => {

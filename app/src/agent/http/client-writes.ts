@@ -9,7 +9,7 @@ import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, revi
 import { setRoutineToggle } from './routines'
 import { checkDataExport, dataExportUrl as dataExportPath } from './data-access'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../../shared/contract/notify-slack'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../../shared/contract/actions'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../../shared/contract/actions'
 import type { Permission } from '../../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../../shared/contract/ceiling'
 import type { ToolList } from '../../../shared/contract/tools'
@@ -384,8 +384,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   actions = (filter?: ActionFilter): Promise<ActionCard[]> => this.m2(async m => (await m.readActions(this.http, filter)).items)
   action = (id: string): Promise<ActionCard> => this.m2(m => m.readAction(this.http, id))
-  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers, from), 'actionCard')
-  undoAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postUndo(this.http, k, id, ifRev), 'actionCard')
+  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers), 'actionCard')
   resolveAction = (id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> => this.m2((m, k) => m.postResolve(this.http, k, id, ifRev, outcome, item), 'actionCard')
   withdrawAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postWithdraw(this.http, k, id, ifRev), 'actionCard')
   actionItems = (id: string, after: number): Promise<ActionItemsPage> => this.m2(m => m.readActionItems(this.http, id, after))
@@ -474,7 +473,6 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
 
   approve = (_id: string) => this.refuse<Awaited<ReturnType<AgentClient['approve']>>>()
-  undo = (_id: string) => this.refuse()
   editDraft = (_id: string, _body: string) => this.refuse()
   /**
    * Row 63, one file after another: each joins the list as the server kept it. The first refusal stops the rest and

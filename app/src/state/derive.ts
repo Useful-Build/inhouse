@@ -576,8 +576,6 @@ export interface DraftView {
   askApprover: string | null
   approvedAt: string | null
   sent: boolean
-  /** Reversible drafts keep Undo; others lose it once sent. */
-  canUndo: boolean
   doneText: string
   approvedLine: string
   meta: string
@@ -627,9 +625,8 @@ export function draftView(ctx: Ctx, id: string): DraftView {
     askApprover: S >= 1 && dr.ask ? dr.ask : null,
     approvedAt: at,
     sent,
-    canUndo: !!dr.rev || !sent,
     doneText: rec ? (!dr.rev && !sent ? `Approved: ${lower1(title)}` : rec.doneText) : (part && p.runDoneText) || p.doneText,
-    approvedLine: `Approved by ${firstName(rec ? byName(ctx.data, rec.by) : userName(ctx))} at ${at}${dr.rev ? '' : sent ? ' · sent' : ' · goes out in a few seconds'} · logged in Activity`,
+    approvedLine: `Approved by ${firstName(rec ? byName(ctx.data, rec.by) : userName(ctx))} at ${at}${dr.rev ? '' : sent ? ' · sent' : ' · going out'} · logged in Activity`,
     meta: `${firstName(rec ? byName(ctx.data, rec.by) : userName(ctx))} · ${at}${dr.rev ? '' : sent ? ' · sent' : ' · going out'}`,
     metaBy: rec ? byName(ctx.data, rec.by) : userName(ctx),
     suggestedNext: cap1(p.next),
@@ -687,7 +684,7 @@ export interface ActivityRow {
   by: string
   fix?: string
   /** What Undo reverses, when it still applies. */
-  undo?: { type: 'approval' | 'handled' | 'setAside'; id: string }
+  undo?: { type: 'handled' | 'setAside'; id: string }
   review?: string
 }
 
@@ -707,8 +704,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     const { at, by: byId, loggedAt } = agent.approved[p.id]
     const by = byName(ctx.data, byId)
     rows.push({ ...base, ...when(at), loggedAt, icon: 'check_circle', text: dv.doneText, who: `${firstName(by)} approved`, whoBy: by, kind: 'change', trace: p.trace, iconTone: 'bg-background text-foreground',
-      undo: dv.canUndo ? { type: 'approval', id: p.id } : undefined,
-      why: `${p.title}.`, result: dv.doneText + (dv.canUndo ? '. You can still undo it.' : '. It has gone out, so it can no longer be undone.'),
+      why: `${p.title}.`, result: `${dv.doneText}.`,
       by: `Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}, approved by ${by} at ${fmtTime(at, d0)}.` })
   }
   if (S === 2) {

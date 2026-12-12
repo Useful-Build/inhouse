@@ -182,7 +182,7 @@ describe('Approvals: questions and actions', () => {
     fake.answerAction.mockResolvedValue(batch('ac_JJJJJJJJJJJJJJJJJJJJJJ', 12, { rev: 2, state: 'denied', can: NONE }))
     await show(createElement(AgentAsks))
     await press('No', host)
-    expect(fake.answerAction).toHaveBeenCalledWith('ac_JJJJJJJJJJJJJJJJJJJJJJ', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } }, 'approvals')
+    expect(fake.answerAction).toHaveBeenCalledWith('ac_JJJJJJJJJJJJJJJJJJJJJJ', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } })
     expect([...host.querySelectorAll('[data-action-id]')].map(e => e.getAttribute('data-action-id'))).toEqual(['ac_JJJJJJJJJJJJJJJJJJJJJJ', 'ac_KKKKKKKKKKKKKKKKKKKKKK'])
     expect(host.textContent).toContain('You said no. Nothing went out.')
   })

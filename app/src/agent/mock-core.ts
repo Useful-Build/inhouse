@@ -1,7 +1,6 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
-import type { ProblemSeed } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
 import { AgentError } from './types'
 import type { ChatEngine, Host } from './mock-chat'
@@ -16,7 +15,7 @@ import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
 import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
 import type { Made } from './mock-connections'
@@ -77,7 +76,6 @@ export class MockAgentCore {
     return this.tracesLoad
   }
   private noticeListeners = new Set<(n: AgentNotice) => void>()
-  private holdTimers: Record<string, ReturnType<typeof setTimeout>> = {}
   protected mockRuns = new Map<string, MockRun>()
   /** The chat's messages the server stored, beyond the sample chats' own turns. */
   protected history = new Map<string, StoredMessage[]>()
@@ -107,7 +105,7 @@ export class MockAgentCore {
     // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
     if (!started) this.commit({})
-    this.resumeHolds()
+    this.sendApproved()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     void this.loadEngine()
     // Another tab changed the saved state: take it, so two open tabs don't overwrite each other.
@@ -189,12 +187,7 @@ export class MockAgentCore {
     this.seen = {}
     this.startedAt = startedAt
     this.endedJobs = endedJobs
-    for (const id of Object.keys(this.holdTimers)) {
-      if (this.state.approved[id] && !this.state.sent[id]) continue
-      clearTimeout(this.holdTimers[id])
-      delete this.holdTimers[id]
-    }
-    this.resumeHolds()
+    this.sendApproved()
     this.jobsInstance?.syncEnded()
     this.listeners.forEach(l => l())
     for (const id of Object.keys(this.state.sent)) {
@@ -216,7 +209,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs, this.addedTools]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -310,33 +303,11 @@ export class MockAgentCore {
 
   /**
    * The Slack posts as the product's post card allows them: one to a channel that isn't listed is a finding, not
-   * offered (a post that already went out stays as it was); one that went back to waiting says why.
+   * offered (a post that already went out stays as it was). An approved post goes out at once, so none waits again.
    */
   private slackPosts(list: Problem[]): Problem[] {
-    return list.map(p => {
-      if (!isSlackPost(p)) return p
-      const gone = !this.slackListed.includes(channelOf(p)) && !this.state.sent[p.id]
-      const lapsed = this.lapsed[p.id]
-      return gone || lapsed ? { ...(gone ? asFinding(p) : p), ...(lapsed ? { lapsed } : {}) } : p
-    })
+    return list.map(p => (isSlackPost(p) && !this.slackListed.includes(channelOf(p)) && !this.state.sent[p.id] ? asFinding(p) : p))
   }
-  /** Why each Slack post went back to waiting, by problem id, in the outbox's words (mock-actions.ts). In memory, like the cards. */
-  private lapsed: Readonly<Record<string, string>> = {}
-  /**
-   * Slack posts still in their hold go back to waiting: no approval, no send, the outbox's words for why and a bell
-   * notice, as for an action card. `only` picks which (the ones to a channel that left the list). One that went out stays.
-   */
-  protected lapsePosts(text: string, page: 'approvals' | 'today', only: (p: ProblemSeed) => boolean = () => true) {
-    const held = problems.filter(p => isSlackPost(p) && this.state.approved[p.id] && !this.state.sent[p.id] && only(p))
-    if (held.length === 0) return
-    const approved = { ...this.state.approved }
-    for (const p of held) { delete approved[p.id]; clearTimeout(this.holdTimers[p.id]); delete this.holdTimers[p.id] }
-    this.lapsed = { ...this.lapsed, ...Object.fromEntries(held.map(p => [p.id, text])) }
-    const atMs = demoNow(this.startedAt).getTime()
-    this.sentBack = [...held.map(p => ({ id: `n-sent-back-${p.id}-${++this.postLapses}`, actionId: p.id, rev: this.postLapses, atMs, page })), ...this.sentBack]
-    this.commit({ approved })
-  }
-  private postLapses = 0
 
   private meSnap: { key: unknown[]; me: Me } | null = null
   /** The signed-in person: the sample Admin. `can` follows the role (the demo's Admin may do everything, call 10). */
@@ -367,8 +338,8 @@ export class MockAgentCore {
   }
 
   reset() {
-    Object.values(this.holdTimers).forEach(clearTimeout)
-    this.holdTimers = {}
+    Object.values(this.sendTimers).forEach(clearTimeout)
+    this.sendTimers = {}
     this.mockRuns.forEach(r => r.turns.forEach(t => t.hard.abort()))
     this.mockRuns.clear(); this.history.clear(); this.engine?.clear(); this.scripted = null; this.sendDelayMs = 0
     this.created.clear(); this.createdInfo.clear()
@@ -380,7 +351,6 @@ export class MockAgentCore {
     this.questionsRev++
     this.sentBack = []
     this.handedOver = []
-    this.lapsed = {}
     this.addedTools = {}
     this.savedConnections = { rows: {}, made: {} }
     try { localStorage.removeItem(CONNECTIONS_KEY) } catch (e) { console.warn('Inhouse demo: could not clear the saved connections.', e) }
@@ -407,57 +377,48 @@ export class MockAgentCore {
 
   // ----- approvals -----
 
-  private scheduleSend(id: string, delay: number) {
-    clearTimeout(this.holdTimers[id])
-    this.holdTimers[id] = setTimeout(() => {
-      delete this.holdTimers[id]
-      const rec = this.state.approved[id]
-      if (!rec || this.state.sent[id]) return
-      this.commit({ sent: { ...this.state.sent, [id]: true } })
-      this.notify({ type: 'approval.sent', id, text: rec.doneText })
-    }, Math.max(0, delay))
+  /**
+   * The send an approved post starts: right after the approval's own answer, as the server's send task runs (no hold
+   * since 2026-12-11). By id, so a refused approval taken back before it runs sends nothing.
+   */
+  private sendTimers: Record<string, ReturnType<typeof setTimeout>> = {}
+  private scheduleSend(id: string) {
+    clearTimeout(this.sendTimers[id])
+    this.sendTimers[id] = setTimeout(() => { delete this.sendTimers[id]; this.sendPost(id) }, 0)
   }
 
-  /** Finish holds that are pending but have no timer here: after a reload, or when another tab closed. */
-  private resumeHolds() {
-    for (const [id, rec] of Object.entries(this.state.approved)) {
+  /** Sends an approved Slack post, with the outbox's sent notice. */
+  private sendPost(id: string) {
+    const rec = this.state.approved[id]
+    if (!rec || this.state.sent[id]) return
+    this.commit({ sent: { ...this.state.sent, [id]: true } })
+    this.notify({ type: 'approval.sent', id, text: rec.doneText })
+  }
+
+  /** A post saved approved but not sent (a tab from before approvals stopped holding, another tab's write): it goes now. */
+  private sendApproved() {
+    for (const id of Object.keys(this.state.approved)) {
       const p = problems.find(x => x.id === id)
-      if (!p || this.state.sent[id] || p.draft.rev || this.holdTimers[id]) continue
-      this.scheduleSend(id, SEND_HOLD_MS - (Date.now() - rec.loggedAt.ms))
+      if (p && !p.draft.rev) this.sendPost(id)
     }
   }
 
   approve(id: string): Promise<ApproveResult> {
     const p = problemOf(id)
-    const held = !p.draft.rev
     const existing = this.state.approved[id]
-    if (existing) return Promise.resolve({ record: existing, held, doneText: existing.doneText })
+    if (existing) return Promise.resolve({ record: existing, doneText: existing.doneText })
     if (isSlackPost(p)) {
       // The outbox's gate and the post's scope (server/outbox): no approval while paused, none for a channel that isn't listed.
       if (this.state.paused !== null) return this.rejected('conflict', 'The agent is paused.', false, { reason: REASON.paused })
       if (!this.slackListed.includes(channelOf(p))) return this.demoActions().then(a => this.rejected('conflict', a.lapseText('channel'), false))
     }
-    // An approval moves the post past the lapse that sent it back.
-    if (this.lapsed[id] !== undefined) { const { [id]: _gone, ...rest } = this.lapsed; this.lapsed = rest }
-    // Wording is fixed now, so history never rewrites itself when an undo changes later.
+    // Wording is fixed now, so history never rewrites itself later.
     const record = { ...this.stamp(), loggedAt: instantOf(Date.now()), title: p.draft.title, doneText: p.doneText, partial: false }
     // Approving a problem that was set aside brings it back as a normal approval everywhere.
     const setAside = { ...this.state.setAside }; delete setAside[id]
     if (!this.commit({ approved: { ...this.state.approved, [id]: record }, setAside }, true)) return this.rejected('unknown', SAVE_FAILED, false)
-    if (held) this.scheduleSend(id, SEND_HOLD_MS)
-    return Promise.resolve({ record, held, doneText: record.doneText })
-  }
-
-  undo(id: string) {
-    if (this.state.sent[id] && !problemOf(id).draft.rev) return this.rejected('conflict', TOO_LATE, true)
-    clearTimeout(this.holdTimers[id])
-    delete this.holdTimers[id]
-    const approved = { ...this.state.approved }; delete approved[id]
-    const sent = { ...this.state.sent }; delete sent[id]
-    const ok = this.write({ approved, sent })
-    // A hold whose undo couldn't be saved is still approved: let it go out as the person last saw it.
-    if (this.state.approved[id] && !this.state.sent[id] && !problemOf(id).draft.rev) this.resumeHolds()
-    return ok
+    if (!p.draft.rev) this.scheduleSend(id)
+    return Promise.resolve({ record, doneText: record.doneText })
   }
 
   editDraft(id: string, body: string) {
@@ -485,8 +446,8 @@ export class MockAgentCore {
     if (this.state.paused === at) {
       this.engine?.fence(() => true, 'paused')
       const resets = this.resets
-      // The cards and the Slack posts in their hold go back to waiting, with the outbox's words (mock-actions.ts holds them).
-      void this.demoActions().then(a => { if (this.resets !== resets) return; a.pause(); this.persistActions(); this.lapsePosts(a.lapseText('paused'), 'approvals') })
+      // The waiting cards hear the pause, with the outbox's words (mock-actions.ts holds them).
+      void this.demoActions().then(a => { if (this.resets !== resets) return; a.pause(); this.persistActions() })
       const pending = this.endUnboundJobs(undefined, true)
       if (pending) return pending.then(() => done)
     }

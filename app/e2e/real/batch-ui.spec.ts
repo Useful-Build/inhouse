@@ -134,17 +134,17 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
   await expect(sheet.locator('[data-item]')).toHaveCount(450)
   await sheet.getByRole('button', { name: 'Approve all 450' }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Approved 450. They start going out in a few seconds.' })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: "Approved 450. They're going out now." })).toBeVisible()
   await expect(card).toHaveAttribute('data-action-card', /approved|sending|sent/)
   await expect(card.locator('[data-left-over]')).toContainText('3 more arrived while you looked.')
 
-  // The server holds exactly what was shown: 450 approved, and the 3 on a new waiting card of their own.
+  // The server took exactly what was shown: 450 approved, and the 3 on a new waiting card of their own.
   const answered = (await call(request, dana, 'GET', `/api/actions/${batchId}`)).json as Card
   expect(answered.batch).toMatchObject({ itemCount: 450, totals: { records: 450, units: 450 } })
   const rest = (await danaCards(request, `states=waiting&chatId=${chatId}`)).filter(c => c.batch)
   expect(rest.map(c => c.batch!.itemCount)).toEqual([3])
 
-  // All 450 go out after the hold, in passes; the card reads itself until it settles.
+  // All 450 go out at once, in passes; the card reads itself until it settles.
   await expect.poll(() => writesOf(request), { timeout: 180_000, intervals: [2_000] }).toBe(450)
   await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
   await expect(card).toContainText('Sent. 450 of 450 went out')

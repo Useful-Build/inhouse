@@ -217,9 +217,8 @@ export const ActionAnswerTotalsSchema = z.object({ records: z.number().int().min
 export type ActionAnswerTotals = z.infer<typeof ActionAnswerTotalsSchema>
 
 /**
- * Where the person answered: the card in its chat, or the Approvals page. An approval from the chat's card is held a
- * shorter time (server/outbox/timing.ts `chatHoldMs`), as its Undo sits right there in the conversation. Only the
- * answerer's own hold is shortened by it, so the browser's word is enough; with no `from`, the full hold.
+ * Where the person answered: the card in its chat, or the Approvals page. Accepted and ignored since approvals stopped
+ * holding (2026-12-11): a tab opened before that release still sends it, and the answer's schema is strict.
  */
 export const AnswerFromSchema = z.enum(['chat', 'approvals'])
 export type AnswerFrom = z.infer<typeof AnswerFromSchema>
