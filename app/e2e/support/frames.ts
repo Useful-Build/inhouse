@@ -9,7 +9,7 @@
 // and never reads as a jump the person didn't see.
 //
 // The checks below are pure (e2e/support/frames.test.ts runs them in the unit suite), so a scenario reads as its budget:
-// `firstFrameAfter`, `framesWhere`, `stateRuns` and `statesForward`, `maxRowShift`, `layoutShiftAfter`, `fps`.
+// `firstFrameAfter`, `framesWhere`, `stateRuns` and `statesForward`, `maxRowShift`, `maxRowGrowth`, `layoutShiftAfter`, `fps`.
 // The selectors are the app's contract with these checks: a change that drops one of them must move it here.
 import { writeFileSync } from 'node:fs'
 import type { Page, TestInfo } from '@playwright/test'
@@ -51,6 +51,8 @@ export interface FrameSample {
   rows: number
   /** The top of each row in the thread's view (its scroller), from the window's top, by its message id. Empty: no row shows. */
   tops: Record<string, number>
+  /** The height of each of those rows: growth inside a row (a line, a card, a steps row added in it) moves no top. */
+  heights?: Record<string, number>
   /** The anchor row's top, or null when it isn't drawn. */
   anchor: number | null
   /** The thread's scrollTop, or null without a thread. */
@@ -96,12 +98,13 @@ function install(args: { sel: typeof SEL; anchor: string; count: Record<string, 
     const scroller = document.querySelector(sel.scroller)
     const view = scroller?.getBoundingClientRect()
     const tops: Record<string, number> = {}
+    const heights: Record<string, number> = {}
     const rows = document.querySelectorAll(sel.row)
     if (view) {
       for (const row of rows) {
         const r = row.getBoundingClientRect()
         const id = row.getAttribute('data-message-id')
-        if (id !== null && r.bottom > view.top && r.top < view.bottom && shown(row)) tops[id] = r.top
+        if (id !== null && r.bottom > view.top && r.top < view.bottom && shown(row)) { tops[id] = r.top; heights[id] = r.height }
       }
     }
     const anchor = document.querySelector(args.anchor)
@@ -109,7 +112,7 @@ function install(args: { sel: typeof SEL; anchor: string; count: Record<string, 
       t: performance.now(), phase: run.phase, hash: location.hash,
       shell: any(sel.shell), hero: any(sel.hero), threadSkeleton: any(sel.threadSkeleton),
       rawMarkdown: [...document.querySelectorAll(sel.rawMarkdown)].filter(inView).length,
-      rows: rows.length, tops,
+      rows: rows.length, tops, heights,
       anchor: anchor ? anchor.getBoundingClientRect().top : null,
       scrollTop: scroller ? scroller.scrollTop : null,
       ...(args.count ? { counts: Object.fromEntries(Object.entries(args.count).map(([k, q]) => [k, [...document.querySelectorAll(q)].filter(inView).length])) } : {}),
@@ -244,6 +247,25 @@ export function maxRowShift(frames: readonly FrameSample[], from: number): RowSh
       const was = first.get(id)
       if (was === undefined) { first.set(id, top); continue }
       const px = Math.abs(top - was)
+      if (px > worst.px) worst = { px, id, frame: i }
+    }
+  }
+  return worst
+}
+
+/**
+ * The most any row's height changed from its height in the first frame it was in view, from frame `from` on: growth (or
+ * shrinking) inside a row, which `maxRowShift` can't see when it's the last row. `only` limits it to those rows.
+ */
+export function maxRowGrowth(frames: readonly FrameSample[], from: number, only?: (id: string) => boolean): RowShift {
+  const first = new Map<string, number>()
+  let worst: RowShift = { px: 0, id: null, frame: -1 }
+  for (let i = Math.max(0, from); i < frames.length; i++) {
+    for (const [id, h] of Object.entries(frames[i]!.heights ?? {})) {
+      if (only && !only(id)) continue
+      const was = first.get(id)
+      if (was === undefined) { first.set(id, h); continue }
+      const px = Math.abs(h - was)
       if (px > worst.px) worst = { px, id, frame: i }
     }
   }

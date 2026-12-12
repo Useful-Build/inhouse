@@ -61,18 +61,20 @@ describe('an Approve the agent refuses while it is paused', () => {
     expect(button('Approve and post')).not.toBeNull()
   })
 
-  test('and a Pause in the hold of a post says in the window why it needs the OK again', async () => {
+  test('and a post approved before a Pause went out at once: the window shows it sent, with no Undo and no lapse', async () => {
     vi.useFakeTimers()
     try {
       demo!.reset()
       await agent.actions()
       await agent.approve('stuck')
-      vi.advanceTimersByTime(3_000)
+      await vi.advanceTimersByTimeAsync(0)
       await agent.pause()
       await vi.advanceTimersByTimeAsync(0)
     } finally { vi.useRealTimers() }
     await open('stuck')
-    expect(document.body.textContent).toContain('Your Inhouse agent was paused, so this needs your approval again.')
-    expect(button('Approve and post')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('Your Inhouse agent was paused, so this needs your approval again.')
+    expect(document.body.textContent).toContain('sent')
+    expect(button('Approve and post')).toBeNull()
+    expect(button('Undo')).toBeNull()
   })
 })

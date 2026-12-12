@@ -1,7 +1,6 @@
 // An action the agent proposed, as its card shows it, and the person's answers to it.
 // The card's words (`title`, `lines`, `result`, `lapsed`) are the server's own. `can` is for display only: the answering
-// update itself checks who may answer. The hold's countdown is drawn from `sendAt` and `serverNow`, never a
-// browser timer.
+// update itself checks who may answer. An approved action goes out at once: there's no hold to count down.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
@@ -185,6 +184,13 @@ export const ActionCardSchema = z.object({
    * sent call's outcome without the tool's id ("Sent."). Absent on every other card.
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
+  /**
+   * A connected tool's call, said first on its card in one or two plain sentences (shared/call-words.ts `callSays`): what
+   * it does, where, and to how many or to which one, from the tool's name and the call's arguments alone. Every input as
+   * it goes out stays in `lines`, behind the card's Show more. Absent when it would say no more than the title (that card
+   * keeps its rows in view), and on every other card, whose title says it already.
+   */
+  says: z.string().optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
@@ -217,9 +223,8 @@ export const ActionAnswerTotalsSchema = z.object({ records: z.number().int().min
 export type ActionAnswerTotals = z.infer<typeof ActionAnswerTotalsSchema>
 
 /**
- * Where the person answered: the card in its chat, or the Approvals page. An approval from the chat's card is held a
- * shorter time (server/outbox/timing.ts `chatHoldMs`), as its Undo sits right there in the conversation. Only the
- * answerer's own hold is shortened by it, so the browser's word is enough; with no `from`, the full hold.
+ * Where the person answered: the card in its chat, or the Approvals page. Accepted and ignored since approvals stopped
+ * holding (2026-12-11): a tab opened before that release still sends it, and the answer's schema is strict.
  */
 export const AnswerFromSchema = z.enum(['chat', 'approvals'])
 export type AnswerFrom = z.infer<typeof AnswerFromSchema>

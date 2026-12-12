@@ -71,7 +71,10 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v15 (open tools, the fleet's one bump after v14): the HTML pages line tells the agent to put everything inline in a
 // saved page, since Inhouse blocks outside loads; Slack runs as a connection on the runtime model, so the connected apps
 // line no longer names it.
-export const SYSTEM_PROMPT_VERSION = 15
+// v16 (Chat flow, an approval goes out at once): wording only. The Actions line, the connected tools' write words and
+// each write tool's description no longer promise a 10 second hold with Undo: an approved action, or a call to a tool
+// switched On, goes out at once.
+export const SYSTEM_PROMPT_VERSION = 16
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

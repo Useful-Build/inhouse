@@ -4,10 +4,10 @@
 //  - Dana's card didn't say it waits for an admin, offered her an answer, or offered no Withdraw (and Withdraw didn't take
 //    it back);
 //  - the admin didn't see Dana's card under "Needs your approval", saying who asked, with Approve and No and no way into
-//    Dana's chat; or Approve didn't start the hold, or Undo in it didn't take it back (said as "It was taken back");
+//    Dana's chat; or Approve showed a countdown or an Undo (an approval goes out at once) or left the card waiting;
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // The refund's ceiling row is set only through the hook and turned off again after (and before, in case a killed run left
-// it on). Nothing is sent: the one approval is undone in its hold.
+// it on). The one approval goes out to the hub's fake store.
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -87,7 +87,7 @@ test('Dana sees her refund waiting for an admin, with Withdraw and no answer; Wi
   await expect(card.locator('[data-card-actions] button')).toHaveCount(0)
 })
 
-test("An admin answers Dana's refund from Approvals: who asked, Approve starts the hold and Undo takes it back", async ({ page, context, request }) => {
+test("An admin answers Dana's refund from Approvals: who asked, and Approve sends it at once with no Undo", async ({ page, context, request }) => {
   const id = await memberRefund(request)
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/approvals')
@@ -101,8 +101,9 @@ test("An admin answers Dana's refund from Approvals: who asked, Approve starts t
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`)
   await card.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(card.getByRole('timer')).toHaveText(/^Goes out in \d+ seconds?$/)
-  await card.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(card).toContainText('It was taken back. Nothing went out.')
-  expect((await call(request, actor('admin'), 'GET', `/api/actions/${id}`)).json.state).toBe('undone')
+  await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent|failed|needs_check)$/)
+  await expect(card.getByRole('timer')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
+  // The send is the fake store's to answer; what this proves is that it left waiting at once and wasn't held.
+  expect((await call(request, actor('admin'), 'GET', `/api/actions/${id}`)).json.state).toMatch(/^(approved|sending|sent|failed|needs_check)$/)
 })

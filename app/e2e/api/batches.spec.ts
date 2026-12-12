@@ -6,8 +6,9 @@
 // first line, with N24's limits):
 //  - ceiling for tag_add on, per day max 200, largest call 100, bulk threshold 5, batch max 500; one permission held by
 //    the member, per day 50, largest call 5 (the operation's defaults, made by "Always allow");
-//  - 500 calls of one order each in one chat: 50 run under the permission (each within every limit) and go out after
-//    their holds; calls 51 to 500 join one collecting batch with 450 items; no other card; the store holds 50 writes;
+//  - 500 calls of one order each in one chat: call 1 is the card "Always allow" answered, calls 2 to 50 run under the
+//    permission (each within every limit), and all 50 go out at once (no hold); calls 51 to 500 join one
+//    collecting batch with 450 items; no other card; the store holds 50 writes;
 //  - approved with `upTo = 200` and the totals the card showed: 200 more writes, and the 250 left sit on a new
 //    collecting card; the full list pages 100 at a time.
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
@@ -79,21 +80,19 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
   test.setTimeout(600_000)
   const chatId = await createChat(request, dana)
 
-  // "Always allow" on a first card makes the permission (per day 50, largest call 5); that card is undone in its hold, so
-  // its unit goes back and the loop has the whole day.
-  const first = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(0))
+  // "Always allow" on call 1's card makes the permission (per day 50, largest call 5). That card goes out at once under it,
+  // so it is the first of the day's 50.
+  const first = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(1))
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)
   expect(always.json).toMatchObject({ state: 'approved', permissionId: expect.any(String) })
-  const undone = await call(request, dana, 'POST', `/api/actions/${first.action.id}/undo`, { json: { ifRev: always.json.rev } })
-  expect(undone.status, undone.text).toBe(200)
   const perm = (await call(request, dana, 'GET', '/api/permissions')).json.items.find((p: { operation: string }) => p.operation === TAG_ADD)
   expect(perm).toMatchObject({ limits: { perDay: 50, unitsMax: 5 } })
 
-  const outcomes: string[] = []
+  const outcomes: string[] = ['approved']
   let batchId = ''
-  for (let k = 1; k <= 500; k++) {
+  for (let k = 2; k <= 500; k++) {
     const r = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))
     outcomes.push(r.outcome)
     if (r.outcome === 'collected') {
@@ -119,7 +118,7 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
   const waiting = await call(request, dana, 'GET', `/api/actions?states=waiting&chatId=${chatId}`)
   expect((waiting.json.items as { id: string }[]).map(c => c.id)).toEqual([batchId])
 
-  // The 50 runs go out after their holds; nothing else does.
+  // The 50 (call 1's card and the 49 runs) go out; nothing else does.
   await expect.poll(() => loopWrites(request), { timeout: 120_000, intervals: [1_000] }).toBe(50)
 
   // The full list pages 100 at a time.
@@ -188,15 +187,14 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
 
 test('ask only makes a single card even on a tag a permission covers (a permission would run the same call)', async ({ request }) => {
   const tag = `covered-${run}`
-  // A permission for this test's own tag: "Always allow" on a first card; that card is undone in its hold.
+  // A permission for this test's own tag: "Always allow" on a first card (it goes out at once; its order isn't in the fake
+  // store, so the send fails and gives its unit back).
   const setup = await createChat(request, dana)
   const first = await requestAction(request, { memberId: danaId, chatId: setup }, TAG_ADD, ownArgs(20, tag))
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)
   expect(always.json).toMatchObject({ state: 'approved', permissionId: expect.any(String) })
-  const undone = await call(request, dana, 'POST', `/api/actions/${first.action.id}/undo`, { json: { ifRev: always.json.rev } })
-  expect(undone.status, undone.text).toBe(200)
   // Control, in a chat of its own: the same kind of call by tool is covered, so it runs with no card waiting.
   const covered = await createChat(request, dana)
   const ran = await requestAction(request, { memberId: danaId, chatId: covered }, TAG_ADD, ownArgs(21, tag))

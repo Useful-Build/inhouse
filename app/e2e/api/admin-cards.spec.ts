@@ -7,7 +7,8 @@
 //  - its member asker sees it in their chat waiting for "an admin", may withdraw it and can't answer it; admins see its
 //    facts in Approvals, never the chat, and neither can read the other's chat;
 //  - two admins answering at once give one approval, and it goes out once;
-//  - an admin demoted during the hold stops the claim: nothing goes out and the card waits for any admin's OK again;
+//  - an admin demoted can no longer see or answer the card; another admin's OK sends it once (a demotion between an
+//    approval and its claim is server/outbox's to prove: the claim follows at once);
 //  - a member's Needs a check is listed for an admin with Resolve and no chat (the M2-H carry-over); a tag_add made unclear
 //    by the fake store's `broken_body` fault (the only fault the hook sets), since nothing makes a refund unclear here.
 // A second admin is invited for the spec and removed after; the ceiling rows are set only through the hook and turned off
@@ -143,28 +144,26 @@ test('two admins answering at once give one approval, and it goes out once', asy
   const [a, b] = await Promise.all([answer(request, admin, id, 'approve', rev), answer(request, kit, id, 'approve', rev)])
   expect([a.status, b.status].sort()).toEqual([200, 409])
   const winner = a.status === 200 ? a : b
-  expect(winner.json).toMatchObject({ state: 'approved', can: { undo: true } })
-  // Only the admin who approved it may undo it.
+  // It goes out at once: no Undo for either admin.
+  expect(winner.json).toMatchObject({ can: { undo: false } })
+  expect(['approved', 'sending', 'sent']).toContain(winner.json.state)
   const other = a.status === 200 ? kit : admin
   expect((await card(request, other, id)).can.undo).toBe(false)
   await until(request, id, 'sent')
   expect(await refunds(request, id)).toBe(1)
 })
 
-test('an admin demoted during the hold stops the claim: nothing goes out, and it waits for any admin again', async ({ request }) => {
+test('a demoted admin can no longer answer the card; another admin\'s OK sends it once', async ({ request }) => {
   test.setTimeout(90_000)
   const id = await memberRefund(request)
-  const approved = await answer(request, kit, id, 'approve', (await card(request, kit, id)).rev)
-  expect(approved.status, approved.text).toBe(200)
   await setRole(request, kitId, 'member')
   try {
-    await expect.poll(async () => (await card(request, admin, id)).state, { timeout: 45_000, intervals: [500] }).toBe('waiting')
-    const after = await card(request, admin, id)
-    expect(after).toMatchObject({ state: 'waiting', lapsed: expect.any(String), can: { approve: true } })
-    expect(await refunds(request, id)).toBe(0)
+    const before = await card(request, admin, id)
+    expect(before).toMatchObject({ state: 'waiting', can: { approve: true } })
     // The demoted one is a member now: another person's card isn't theirs to see or answer. The other admin can.
-    expectError(await answer(request, kit, id, 'approve', after.rev), 404, 'not_found')
-    expect((await answer(request, admin, id, 'approve', after.rev)).status).toBe(200)
+    expectError(await answer(request, kit, id, 'approve', before.rev), 404, 'not_found')
+    expect(await refunds(request, id)).toBe(0)
+    expect((await answer(request, admin, id, 'approve', before.rev)).status).toBe(200)
     await until(request, id, 'sent')
     expect(await refunds(request, id)).toBe(1)
   } finally {

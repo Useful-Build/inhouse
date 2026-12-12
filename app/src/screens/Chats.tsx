@@ -26,7 +26,9 @@ import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
 import { answerText, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
-import { cardFoldOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
+import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
+import { composerWait, useCarryOn } from './chat/carry-on'
+import { taskAnchorOf, taskStart } from './chat/task-clock'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
@@ -118,8 +120,9 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 const NO_QUEUE: QueuedMsg[] = []
 /** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
-/** A live turn's text part (U-02, option B): a quiet bubble, no fill and a hairline, softer words. At turn end the last one
- *  becomes the answer card (same element, so it never moves); its fill eases in, unless motion is reduced. */
+/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while
+ *  no step has come after it, may be the answer: it draws as the answer card from its first word, so a turn that ends on
+ *  it changes nothing but the card's finished parts; one a later step follows eases back to a note (same element). */
 const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
@@ -164,8 +167,6 @@ function Thread() {
   const liveOf = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveKind(view, t))
   // Which of the turn's blocks show live words (a block's start or end redraws the thread; its words, only its note).
   const liveShown = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveBlocks(view, t))
-  const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null)
-  const thinkingText = statusWords(line)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
   // The file the side panel shows, so its card under the answer shows it open.
@@ -218,6 +219,19 @@ function Thread() {
   const stale = history?.stale === true
   useEffect(() => { if (openId !== null && source !== 'fresh') loadHistory(openId) }, [openId, source, loadHistory, stale])
   const msgs = useOpenChatMessages()
+  useCarryOn()
+  // What the newest card says about the turn (status.ts `CardWait`): an action card the live turn ends on, a question the
+  // composer asks, or an answer here the agent carries on from.
+  const newest = thinking && view?.live ? msgs.findLast(m => m.role === 'agent' && m.trace === view.live) : undefined
+  // Counted by the agent's messages: the person's own message the answer queues isn't what it resumes.
+  const composerCard = openId === null ? null : composerWait(openId, msgs.reduce((n, m) => n + (m.role === 'agent' ? 1 : 0), 0), thinking)
+  const cardWait = newest?.role === 'agent' ? cardWaitOf(newest.part) : composerCard
+  const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null, cardWait)
+  const thinkingText = statusWords(line)
+  // The task's clock (task-clock.ts): from the person's message through every step and card until the chat stops working on
+  // it; while a question waits on the person (not answering), only a clock already running carries on.
+  const anchor = thinking || cardWait !== null ? taskAnchorOf(view, run?.asked ?? null) : null
+  const clockStart = taskStart(openId ?? '', anchor !== null && !thinking ? { ...anchor, keep: true } : anchor)
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
   // opens, a reload or a reopened chat is not), and a reveal that began runs on after the run ends. A turn counts only when it
@@ -350,7 +364,7 @@ function Thread() {
    * item `after` (its kind; undefined when it is the first). Inert while live: the words aren't checked yet.
    */
   const liveNotes = (after: 'note' | 'part' | 'answer' | undefined, px: string) => liveTurn === undefined ? [] : liveKeys.map(({ block, key }, j) => (
-    <div key={key} data-note="" data-live-words="" aria-hidden="true" inert dir="auto" className={cn(NOTE, STEP_UP, px, j > 0 || after === 'note' || after === 'answer' ? 'mt-1.5' : after === undefined ? '' : 'mt-2.5')}>
+    <div key={key} data-note="" data-live-words="" aria-hidden="true" inert dir="auto" className={cn(j === liveKeys.length - 1 ? CARD : NOTE, STEP_UP, px, j > 0 || after === 'note' || after === 'answer' ? 'mt-1.5' : after === undefined ? '' : 'mt-2.5')}>
       {[<AgentPart key={key} id={key} chat={openId ?? undefined} part={LIVE_PART} trace={liveTurn} animate={seenNow.ids.has(liveTurn)} streaming live={{ turnId: liveTurn, block }} />]}
       {null}
     </div>
@@ -581,8 +595,10 @@ function Thread() {
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
-                // And one it saw end `done` has its row from that moment, with or without steps it saw (StepsLine `ended`).
-                const ended = live !== undefined && view?.turns[traceId]?.state === 'done'
+                // And one it saw end `done` has its row from that moment, with or without steps it saw (StepsLine `ended`); so
+                // does a plain answer it saw stopped, so its row never comes in a moment after Stop and pushes the page down.
+                const endedAs = live !== undefined ? view?.turns[traceId]?.state : undefined
+                const ended = endedAs === 'done' || ((endedAs === 'stopped' || endedAs === 'interrupted') && b.ms.some(m => m.role === 'agent' && m.part.type === 'text'))
                 const px = phone ? 'px-4' : 'px-5'
                 const space = (i: number) => {
                   if (i === 0) return ''
@@ -613,7 +629,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && view?.writing && i === slots.length - 1 && liveKeys.length === 0 ? CARD : NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
@@ -631,7 +647,9 @@ function Thread() {
                         )
                     }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
-                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
+                    {!streaming && line !== null && line.kind !== 'words' && b.at + b.ms.length === msgs.length && <StatusLine line={line} start={clockStart} className="mt-3" />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
@@ -664,7 +682,7 @@ function Thread() {
                   {pendingMark ? [marker(pendingMark)] : undefined}
                   {null}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
-                  {line !== null && line.kind !== 'words' && <StatusLine line={line} steps={view?.liveSteps} />}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>

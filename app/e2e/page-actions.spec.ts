@@ -50,37 +50,13 @@ const draft = (page: Page, key: string) => page.locator('[data-slot=card]').filt
 /** The waiting drafts on Approvals, top to bottom, by their key. */
 const draftOrder = async (page: Page) => (await page.locator('main [data-slot=card]').allInnerTexts()).map(t => ALL.find(k => t.includes(k))).filter(Boolean)
 
-test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all low-risk with one Undo, and sort', async ({ fx, page }) => {
+test('Approvals: Don\'t send and Undo, sort, edit then approve, and approve all low-risk, each approval at once with no Undo', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/approvals')
   await expect(drafts(page)).toHaveCount(3)
   await expect(badge(page)).toContainText(String(3 + ASKS))
 
   // Each draft shows the time it was made, from the data.
   await expect(draft(page, D.payout)).toContainText('· 6:06 AM')
-
-  // Edit opens the panel on a note field (a Slack post has no Edit, the product's card goes out as written); the note survives
-  // approving and undoing.
-  await draft(page, D.payout).getByRole('button', { name: /^More actions/ }).click()
-  await expect(page.getByRole('menu', { name: 'Draft actions' }).getByRole('menuitem', { name: "Don't send", exact: true })).toBeVisible()
-  await expect(page.getByRole('menu', { name: 'Draft actions' }).getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await moreItem(page, D.returns, 'Edit')
-  const panel = page.getByRole('dialog')
-  const text = panel.getByRole('textbox', { name: 'Your note' })
-  await expect(text).toBeVisible()
-  await text.fill('Edited in the e2e run.')
-  await shot(page, 'approvals-editing')
-  await panel.getByRole('button', { name: 'Approve and restock' }).click()
-  // A restock can be taken back, so it goes out at once with its Undo (no hold).
-  const done = toast(page, '11 units restocked on Shopify')
-  await expect(done).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
-  await expect(badge(page)).toContainText(String(2 + ASKS))
-  await done.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(drafts(page)).toHaveCount(3)
-  await expect(badge(page)).toContainText(String(3 + ASKS))
-  await expect(draft(page, D.returns)).toContainText('Edited in the e2e run.')
 
   // Don't send takes the draft out of Waiting; Undo in the toast brings it back.
   await moreItem(page, D.returns, "Don't send")
@@ -102,17 +78,35 @@ test('Approvals: edit then approve and Undo, Don\'t send and Undo, approve all l
   expect(firstDraft!.y - (allBox!.y + allBox!.height), 'and sits just above it').toBeLessThan(24)
   await shot(page, 'approvals-oldest-first')
 
-  // Approve all low-risk approves every draft with no money and no customers (all three now), and one Undo takes them
-  // all back. With none left and only the agent's own cards waiting, the drafts section steps aside.
+  // Edit opens the panel on a note field (a Slack post has no Edit, the product's card goes out as written).
+  await draft(page, D.payout).getByRole('button', { name: /^More actions/ }).click()
+  await expect(page.getByRole('menu', { name: 'Draft actions' }).getByRole('menuitem', { name: "Don't send", exact: true })).toBeVisible()
+  await expect(page.getByRole('menu', { name: 'Draft actions' }).getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await moreItem(page, D.returns, 'Edit')
+  const panel = page.getByRole('dialog')
+  const text = panel.getByRole('textbox', { name: 'Your note' })
+  await expect(text).toBeVisible()
+  await text.fill('Edited in the e2e run.')
+  await shot(page, 'approvals-editing')
+  await panel.getByRole('button', { name: 'Approve and restock' }).click()
+  // It goes out at once, with no Undo.
+  const done = toast(page, '11 units restocked on Shopify')
+  await expect(done).toBeVisible()
+  await expect(done.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(badge(page)).toContainText(String(2 + ASKS))
+  await expect(drafts(page)).toHaveCount(2)
+
+  // Approve all low-risk approves every draft with no money and no customers (the two left), at once and with no Undo.
+  // With none left and only the agent's own cards waiting, the drafts section steps aside.
   await page.getByRole('button', { name: 'Approve all low-risk' }).click()
-  await expect(toast(page, 'Approved 3 drafts.')).toBeVisible()
+  await expect(toast(page, 'Approved 2 drafts')).toBeVisible()
+  await expect(toast(page, 'Approved 2 drafts').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(ASKS))
   await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
   await shot(page, 'approvals-approved-all-low-risk')
-  await toast(page, 'Approved 3 drafts.').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(drafts(page)).toHaveCount(3)
-  await expect(page.getByRole('region', { name: 'Approved today' })).toHaveCount(0)
-  await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
 // Today redesign, build 1: Today lists only the check's findings; the drafts wait in Approvals.
@@ -246,17 +240,19 @@ test('A set-aside problem approved from the chat card is a normal approval every
   // The chat still offers its approval card; approving there clears the set-aside.
   await go(page, '#/chats/stuck')
   await page.getByRole('button', { name: 'Approve and post' }).click()
-  await expect(toast(page, 'Approved. It goes out in 10 seconds.')).toBeVisible()
+  // It goes out at once, with no Undo.
+  await expect(toast(page, 'Posted to #ops-alerts about #4821')).toBeVisible()
+  await expect(toast(page, 'Posted to #ops-alerts about #4821').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await go(page, '#/approvals')
   await expect(drafts(page)).toHaveCount(2)
-  await expect(page.getByRole('region', { name: 'Approved today' })).toContainText('post to #ops-alerts in Slack')
+  await expect(page.getByRole('region', { name: 'Approved today' })).toContainText('Posted to #ops-alerts about #4821')
   // Today never shows a draft, approved or not.
   await go(page, '#/today')
   await expect(card(page, 'Order #4821 is stuck for 4 days')).toHaveCount(0)
   await go(page, '#/activity')
   await expect(actRow(page, 'Not sent:')).toHaveCount(0)
-  await expect(actRow(page, 'Approved: post to #ops-alerts in Slack')).toBeVisible()
+  await expect(actRow(page, 'Posted to #ops-alerts about #4821')).toBeVisible()
 
   // Snooze the Kestrel card on Today (a finding, #726: it counts for no approval).
   await go(page, '#/today')

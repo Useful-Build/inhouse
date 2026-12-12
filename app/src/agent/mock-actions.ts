@@ -6,9 +6,8 @@
 // went out yesterday under a permission. They show in the Normal scenario (the demo has no stages, as the product); in the
 // other scenarios the lists are empty and every answer is refused (not found), as before. Answers follow the outbox's
 // rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card showed them,
-// Always allow granting the operation's permission (its default limits), Undo in the 10 second hold and the send at its
-// end on the demo clock, a Pause sending a card in its hold back to waiting (with the server's lapse words and a bell
-// notice), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
+// Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold, no
+// Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
 // stock reduction that went out, the Inhouse ceiling's seven rows (an admin edits them, as the product serves it),
@@ -18,14 +17,15 @@
 import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, AnswerFrom, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { inOwnWords, storedAnswer } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
+import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
-import { chatQuestion, isChatAsked } from './mock-chat-question'
+import { chatQuestion, chatQuestionReply, isChatAsked } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -71,7 +71,7 @@ const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
   /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
-  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; title: string; lines: string[]; askedAt: string }
+  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; arguments: Record<string, unknown>; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string
   ceiling: RawCeiling[]
   questions: RawQuestion[]
@@ -100,9 +100,6 @@ export const FIRST_LINES = 10
 const scoped = (session: string, id: string): string => `${id.slice(0, 2)}${session.padEnd(12, '0').slice(0, 12)}${id.slice(-9).padStart(10, '0')}`
 /** How long after a card settles (or a question is answered) the agent picks its chat up again. */
 const RESUME_AFTER_MS = 3_000
-/** The demo's holds, as the product's: an approval from the card in its chat holds the shorter one. */
-export const DEMO_HOLD_MS = 10_000
-export const DEMO_CHAT_HOLD_MS = 5_000
 /** The card a routine's run asks (`routineAsk`): one id, as the sample cards' are. */
 export const ROUTINE_ASK_ID = 'ac_demoRoutineAsk0000000'
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
@@ -143,6 +140,8 @@ export interface MockActionsHost {
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
   /** A card settled or a question answered: the approvals notice the product sends, so an open chat reads its thread again. */
   followedUp(): void
+  /** A question the agent asked in chat `chatId` was answered: the turn the server resumes there, its answer `reply`. */
+  resumed(chatId: string, reply: string): void
   /** A waiting card the mark stopped covering went to the admins: their bell notice, "Approval waiting". */
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
@@ -262,12 +261,14 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
+  const says = callSays(c.tool, c.connection.label, c.arguments)
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
       can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
+      ...(says !== null ? { says } : {}),
     },
   }
 }
@@ -454,8 +455,9 @@ export class MockActions {
     }
     return row
   }
-  private view(row: Row): ActionCard {
-    const { card } = this.settled(row)
+  /** The card as a read answers it. `settle` false: as the answer's own response, before the send it starts has run. */
+  private view(row: Row, settle = true): ActionCard {
+    const { card } = settle ? this.settled(row) : row
     return { ...card, serverNow: instant(this.h.now()), ...(row.sendAtMs !== null ? { sendAt: instant(row.sendAtMs) } : {}) }
   }
   /** The rows the brand has: none where the scenario hides them, none on a tool it lacks. */
@@ -479,7 +481,7 @@ export class MockActions {
   }
   get(id: string): ActionCard { return this.view(this.find(id)) }
 
-  answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): ActionCard {
+  answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): ActionCard {
     const row = this.settled(this.find(id))
     const c = row.card
     if (c.rev !== ifRev || c.state !== 'waiting') this.conflict(row)
@@ -503,20 +505,15 @@ export class MockActions {
     } else {
       // Always allow grants the operation's permission to the asker, with its default limits, and the card goes
       // out under it.
-      // A channel that isn't listed gets no permission (one for it can't stand): the answer goes through the hold and lapses at its end.
+      // A channel that isn't listed gets no permission (one for it can't stand): the answer lapses as it goes out.
       // A tag card's permission covers its exact tags only (`where`), so another tag still asks.
       const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where, row.routine) : undefined
-      row.sendAtMs = this.h.now() + (from === 'chat' ? DEMO_CHAT_HOLD_MS : DEMO_HOLD_MS)
-      row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: { ...NONE, undo: true }, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
+      // It goes out at once, as the product's (no hold since 2026-12-11): the answer answers it approved, as the
+      // server's does, and the next read finds it sent.
+      row.sendAtMs = this.h.now()
+      row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: NONE, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
+      return this.view(row, false)
     }
-    return this.view(row)
-  }
-
-  undo(id: string, ifRev: number): ActionCard {
-    const row = this.settled(this.find(id))
-    if (row.card.rev !== ifRev || row.card.state !== 'approved') this.conflict(row)
-    row.sendAtMs = null
-    row.card = { ...row.card, state: 'undone', rev: row.card.rev + 1, can: NONE }
     return this.view(row)
   }
 
@@ -550,14 +547,11 @@ export class MockActions {
   }
 
   /**
-   * The agent was paused: every card still in its hold goes back to waiting, with the server's words for why, its
-   * buttons back, and a notice to its approver. One that already went out stays sent.
+   * The agent was paused: an approval already went out at once (no hold since 2026-12-11) and stays sent; a
+   * waiting card takes no approval until it's resumed (`answer`).
    */
   pause() {
-    for (const row of this.rows) {
-      this.settled(row)
-      if (row.card.state === 'approved') this.sendBack(row, raw.lapsed.paused)
-    }
+    for (const row of this.rows) this.settled(row)
   }
   /**
    * A card in its hold goes back to waiting: with the server's words for why, its buttons back, no permission behind
@@ -595,7 +589,7 @@ export class MockActions {
   }
   /**
    * The mark was just saved, a new revision whatever it names, so it no longer covers the Member's twin: waiting,
-   * it goes to the admins now, as the server's write does; approved, it lapses at the end of its hold.
+   * it goes to the admins now, as the server's write does; approved, it lapses as it goes out.
    */
   handOver() {
     const row = this.rows.find(r => r.card.id === raw.closeTicket.memberId)
@@ -632,15 +626,12 @@ export class MockActions {
   }
   private grantListed(g: Grant): boolean { return operationOf(g.operation).tool !== 'slack' || this.h.listedChannels().includes(scopeOf(g).replace(/^#/, '')) }
   /**
-   * The channel list changed: a permission to post to a channel no longer listed is revoked, and a post still in
-   * its hold goes back to waiting with the server's words, as the product's unlisting does.
+   * The channel list changed: a permission to post to a channel no longer listed is revoked, and a post approved but
+   * not yet sent goes back to waiting with the server's words (the claim's own scope check, `settled`).
    */
   channelsChanged() {
     this.grants = this.grants.filter(g => this.grantListed(g))
-    for (const row of this.rows) {
-      this.settled(row)
-      if (row.card.state === 'approved' && row.operation && !this.listed(row.operation)) this.sendBack(row, raw.lapsed.channel_not_listed)
-    }
+    for (const row of this.rows) this.settled(row)
   }
   /** Stops one permission at the rev it was read at; a stale rev is a conflict with the permission as it is now. */
   removePermission(id: string, ifRev: number): Permission[] {
@@ -652,13 +643,10 @@ export class MockActions {
     this.endGrant(g)
     return this.permissions()
   }
-  /** A grant ends: a card still in its hold under it doesn't go out, it waits for an OK again, as the server's. */
+  /** A grant ends: what it approved already went out at once (no hold since 2026-12-11); the next call asks again. */
   private endGrant(g: Grant) {
     this.grants = this.grants.filter(x => x !== g)
-    for (const row of this.rows) {
-      this.settled(row)
-      if (row.card.state === 'approved' && row.card.permissionId === g.id) this.sendBack(row, raw.lapsed.permission_removed)
-    }
+    for (const row of this.rows) this.settled(row)
   }
   /** The holder's permission for this operation, made now unless one stands already (one grant per holder, operation and scope). */
   private grant(operation: string, holder: string, scope?: string, routine?: { id: string; name: string }): string {
@@ -705,6 +693,8 @@ export class MockActions {
     const choice = storedAnswer({ options: row.q.options, connect: row.q.connect !== undefined }, typeof answer === 'string' ? { choice: answer } : answer)
     if (choice === null) throw new AgentError('invalid', 'Choose one of the options.')
     row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
+    // A question asked in a chat (not a seeded one, whose late line is `followUps`) resumes it, as the server does.
+    if (isChatAsked(row.q) && row.q.chatId !== null) this.h.resumed(row.q.chatId, chatQuestionReply(row.q))
     return row.q
   }
 

@@ -218,9 +218,9 @@ describe('the cards and the withdraw (failure 4)', () => {
     expect(await read.json()).toMatchObject({ id: a.id, chatId: null, can: { approve: true } })
     const other = await getAction(withEnv(handlerCtx(stores, personPrincipal(OTHER, 'member'), { path: `/api/actions/${a.id}`, params: { id: a.id }, nowMs: now }).c))
     expect(other.status).toBe(404)
-    // Approved: only the approving admin's card offers Undo.
+    // Approved: it goes out at once, so no card offers Undo, not even the approving admin's.
     const done = await approveBy(ADMIN_A, a)
-    expect(cardOf(done, ADMIN_A, now).can.undo).toBe(true)
+    expect(cardOf(done, ADMIN_A, now).can.undo).toBe(false)
     expect(cardOf(done, ADMIN_B, now).can.undo).toBe(false)
     expect(cardOf(done, MEMBER, now)).toMatchObject({ can: { undo: false, withdraw: false } })
     expect(cardOf(done, MEMBER, now).waitingFor).toBeUndefined()

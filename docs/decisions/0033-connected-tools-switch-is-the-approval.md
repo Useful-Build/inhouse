@@ -57,7 +57,8 @@ asking and let a person turn that off per tool; neither runs writes unattended b
 9. **Kept guards:** tool text and results are data; the leak guard on untrusted connections (reads and writes, and now
    write results through taint capture); send-time pins (pause, trust, mode); one POST, never retried, for writes; audit
    of every connected write; argument caps and character rules; pause; connected writes never run from `code_run`;
-   built-in operations keep the ceiling, grants, bulk threshold and the 10 s hold with Undo. (Amended by Wasim's
+   built-in operations keep the ceiling, grants and bulk threshold (the 10 s hold with Undo was dropped by Wasim's
+   decision of 2026-12-11, issue #1570: every approval goes out at once). (Amended by Wasim's
    decision of 2026-12-10, issue #1349: "definition pinning and drift" and the send-time definition pin are dropped. The
    hub still hashes each tool's definition and logs an update as one `updated` Activity line, but an update never hides
    a tool, stops the connection or refuses a write a person already approved. A read whose mark turns write asks each

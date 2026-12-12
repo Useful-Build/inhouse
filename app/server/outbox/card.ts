@@ -3,12 +3,13 @@
 // chat (`chatId: null`), and may resolve a "Needs a check".
 // Stage 1 M3-X (N25): an admins card (`approver_kind = 'admins'`) is any active admin's to answer: its member asker sees
 // it in their chat waiting for an admin (`waitingFor`) and may withdraw it, never answer it; admins see its facts in
-// Approvals, never the chat; the admin who approved it may undo it in the hold.
+// Approvals, never the chat.
 import type { ActionCard, ActionKind, ActionState } from '../../shared/contract/actions.ts'
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CONNECTED_TOOL_OPERATION } from '../../shared/packs/installed.ts'
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
+import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
@@ -106,6 +107,16 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   return { ...plain, result: toolError ? `Sent, and ${label} answered with an error.` : SENT_TEXT }
 }
 
+/** A connected tool's call in plain sentences (shared/call-words.ts), from the arguments the row will send. */
+function saysOf(row: OutboxActionRow, label: string): string | null {
+  if (row.operation !== CONNECTED_TOOL_OPERATION || row.kind === 'batch') return null
+  const a = JSON.parse(row.args_json) as { tool?: unknown; arguments?: unknown }
+  if (typeof a.tool !== 'string' || a.arguments === null || typeof a.arguments !== 'object' || Array.isArray(a.arguments)) {
+    throw new Error(`outbox: a connected tool's row holds no tool and arguments (${row.id})`)
+  }
+  return callSays(a.tool, label, a.arguments as Record<string, unknown>)
+}
+
 /**
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
@@ -119,8 +130,6 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const admins = row.approver_kind === 'admins'
   // Who answers it: its approver, or for an admins card any admin (the answering update checks they're still active).
   const own = admins ? viewer.role === 'admin' : viewer.memberId === row.approver
-  // Who undoes it in the hold: its approver, or for an admins card the admin who approved it.
-  const undoer = admins ? row.approved_by === viewer.memberId : own
   const asker = viewer.memberId === row.asked_by
   const waiting = row.state === 'waiting' && row.expires_at_ms > nowMs
   const kind = kindOf(row)
@@ -147,6 +156,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed' && stored.askMode === true
     && viewer.role === 'admin' && own && waiting ? toolOfScope(row.scope_json) : null
   const plain = plainOf(row, stored.label)
+  const says = saysOf(row, stored.label)
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -177,7 +187,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       alwaysAllow: own && waiting && kind === 'ask',
       approve: own && waiting && kind === 'exact',
       deny: own && waiting,
-      undo: undoer && row.state === 'approved',
+      // An approval goes out at once (timing.ts `holdMs`): there is nothing to take back, so Undo is never offered.
+      undo: false,
       resolve: row.state === 'needs_check' && (own || viewer.role === 'admin'),
       // Stage 1 M3-X (N25): the asker takes back a waiting card someone else answers.
       withdraw: admins && asker && waiting,
@@ -198,6 +209,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(detail !== null ? { detail } : {}),
     ...(levelTool !== null ? { levelTool } : {}),
     ...(plain !== null ? { plain } : {}),
+    ...(says !== null ? { says } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })

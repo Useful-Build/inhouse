@@ -1,4 +1,4 @@
-// Stage 1 M3-W (N23, N24, N32's second line): limits and a revoke in a batch's hold through the real routes, on the local
+// Limits and a removed permission through the real routes, on the local
 // test build (CI's `test-build`, no container). A write is made by the test-fakes hook's `action` op (the egress's own
 // `actions` handler with a made-up run grant and a stand-in admission, everything after it the real path); answers go
 // through route 122, permissions through their own routes; BrandAgent's own alarm sends through `HUB_WRITE` into the
@@ -6,16 +6,15 @@
 //  - the largest single call: a call past the ceiling's is refused `over_limit` whatever approves it; a call past
 //    the permission's (but within the ceiling's) is never run under it: it waits on one exact `count` card;
 //  - a ceiling lowered while a card waits refuses its answer (409 `over_limit`) and approves nothing;
-//  - N32: a batch run under a permission (4 orders, within its largest call of 5 and the bulk threshold of 5) whose
-//    permission is removed during its 10 s hold sends nothing, and its units go back.
-// The other N32 hold proofs: the single action (actions.spec.ts), an admin's refund approval demoted during its hold
-// (admin-cards.spec.ts), and a batch stopped between items 10 and 11 (the write-safety gate's fixed example, in
-// server/outbox/write-safety.property.test.ts, where the stop lands exactly there). The ceiling rows are set only through
+//  - a batch (4 orders, within the permission's largest call of 5 and the bulk threshold of 5) on a permission's tag,
+//    once that permission is removed, isn't run under it: it waits on a card for a person's OK.
+// With no hold a removal can't land between an approval and its send from here; a claim that finds its
+// permission gone is server/outbox's to prove, and a batch stopped between items 10 and 11 is the write-safety gate's
+// fixed example (server/outbox/write-safety.property.test.ts). The ceiling rows are set only through
 // the hook and turned off again after (and before, in case a killed run left them on); the permissions made are removed.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { createChat } from './chat-kit.ts'
-import { readSql } from './db.ts'
 import { hook, hubCall } from './fakes-kit.ts'
 import { actor, call, me } from './kit.ts'
 
@@ -60,14 +59,12 @@ const removePermissions = async (request: APIRequestContext) => {
     }
   }
 }
-/** "Always allow" on a first card makes the member's permission (the operation's defaults); that card is undone in its hold. */
+/** "Always allow" on a first card makes the member's permission (the operation's defaults); that card goes out at once. */
 const allowAlways = async (request: APIRequestContext, chatId: string, operation: string, args: Record<string, unknown>) => {
   const first = await ask(request, chatId, operation, args)
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)
-  const undone = await call(request, dana, 'POST', `/api/actions/${first.action.id}/undo`, { json: { ifRev: always.json.rev } })
-  expect(undone.status, undone.text).toBe(200)
   return (await permissionFor(request, operation))!
 }
 const writesTagged = async (request: APIRequestContext, tag: string): Promise<number> => {
@@ -104,8 +101,6 @@ test('the largest single call: past the ceiling\'s is refused, past the permissi
   // Within the permission's largest call: run under it.
   const within = await ask(request, chatId, RESTOCK, restock(20))
   expect(within.outcome, JSON.stringify(within)).toBe('approved')
-  const undone = await call(request, dana, 'POST', `/api/actions/${within.action.id}/undo`, { json: { ifRev: within.action.rev } })
-  expect(undone.status, undone.text).toBe(200)
   // Past it (but within the ceiling's): never run, one exact `count` card holding the call.
   const past = await ask(request, chatId, RESTOCK, restock(60))
   expect(past.outcome, JSON.stringify(past)).toBe('collected')
@@ -123,27 +118,28 @@ test('the largest single call: past the ceiling\'s is refused, past the permissi
   await ceiling(request, RESTOCK, false)
 })
 
-test('a batch run under a permission, removed during its 10 s hold, sends nothing and gives its units back', async ({ request }) => {
+test('a batch on a removed permission\'s tag is not run under it: it waits on a card for an OK', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, TAG_ADD, true, { perDayMax: 200, unitsMax: 100, bulkThreshold: 5 })
   const chatId = await createChat(request, dana)
   // The permission covers the first card's exact tags, so the batch carries the same one.
-  const tag = `hold-${run}`
+  const tag = `removed-${run}`
   const perm = await allowAlways(request, chatId, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [tag] })
   expect(perm.limits).toMatchObject({ perDay: 50, unitsMax: 5 })
-  const orders = ['9001', '9002', '9003', '9004'].map(n => `gid://shopify/Order/${n}`)
-  const b = await ask(request, chatId, TAG_ADD, { orderIds: orders, tags: [tag] })
-  expect(b, JSON.stringify(b)).toMatchObject({ outcome: 'approved', action: { kind: 'batch', items_n: 4, verdict: 'run', state: 'approved' } })
-  // The permission goes inside the hold.
+  // The first card goes out at once, once; then the permission is removed.
+  await expect.poll(() => writesTagged(request, tag), { timeout: 45_000, intervals: [500] }).toBe(1)
   const removed = await call(request, dana, 'POST', `/api/permissions/${perm.id}/remove`, { json: { ifRev: perm.rev } })
   expect(removed.status, removed.text).toBe(200)
-  // Past the hold, the claim is refused: the batch lapses back to waiting for a person's OK, and nothing went out.
-  await expect.poll(async () => (await card(request, b.action.id)).state, { timeout: 45_000, intervals: [500] }).toBe('waiting')
-  expect(await writesTagged(request, tag)).toBe(0)
-  expect(readSql('SELECT released_at_ms IS NOT NULL AS released FROM permission_uses WHERE id = ?', `${b.action.id}#1`)).toEqual([{ released: 1 }])
+
+  // Four distinct orders (a repeated id is `invalid_args`); 9004 isn't in the fake store, which doesn't matter: nothing is sent.
+  const orders = ['9001', '9002', '9003', '9004'].map(n => `gid://shopify/Order/${n}`)
+  const b = await ask(request, chatId, TAG_ADD, { orderIds: orders, tags: [tag] })
+  // Under the bulk threshold and no permission covers it now: one card asks for all four (a grant would have run it as a
+  // batch at once).
+  expect(b.action, JSON.stringify(b)).toMatchObject({ kind: 'single', records: 4, state: 'waiting' })
   const after = await card(request, b.action.id)
-  const no = await call(request, dana, 'POST', `/api/actions/${b.action.id}/answer`, { json: { choice: 'deny', ifRev: after.rev, upTo: 4, totals: { records: 4, units: 4 } } })
+  const no = await call(request, dana, 'POST', `/api/actions/${b.action.id}/answer`, { json: { choice: 'deny', ifRev: after.rev } })
   expect(no.status, no.text).toBe(200)
-  expect(await writesTagged(request, tag)).toBe(0)
+  expect(await writesTagged(request, tag)).toBe(1)
   await ceiling(request, TAG_ADD, false)
 })

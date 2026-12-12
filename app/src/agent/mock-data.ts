@@ -90,10 +90,7 @@ export const RUNS_KEPT = 200
 /** Unique per page load, so run and job ids never repeat across reloads. */
 export const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`
 export const SAVE_FAILED = "Couldn't save. Your browser storage is full."
-export const TOO_LATE = 'Too late to undo. It already went out.'
 export const FINISHED = 'That answer has already finished.'
-/** Send hold for approvals that cannot be undone once they go out. */
-export const SEND_HOLD_MS = 10_000
 export const THINKING_STEP_MS = 800
 
 const SAMPLE_WEBSITES = 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com'

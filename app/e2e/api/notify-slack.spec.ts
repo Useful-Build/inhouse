@@ -69,7 +69,7 @@ async function markAlerts(request: APIRequestContext, alertsChannelId: string | 
 const actionOf = (out: { result: { structuredContent: { recipients: { to: string; approval_id?: string; status?: string; created?: boolean; detail?: string }[] } } }, to = '#ops-alerts') =>
   out.result.structuredContent.recipients.find(r => r.to === to)!
 const card = async (request: APIRequestContext, id: string) => (await call(request, dana, 'GET', `/api/actions/${id}`)).json as { state: string; kind: string; rev: number; lapsed?: string }
-/** Polls the card until it reaches `state` (BrandAgent's alarm runs the send after the 10 s hold). */
+/** Polls the card until it reaches `state` (BrandAgent's alarm runs the send). */
 const until = (request: APIRequestContext, id: string, state: string) => expect.poll(async () => (await card(request, id)).state, { timeout: 45_000, intervals: [500] }).toBe(state)
 
 test('the product\'s state (no operation on): a listed channel\'s notice reaches the bell and says Slack is off; nothing is asked, the alerts mark gives no grant, Slack gets no call', async ({ request }) => {
@@ -187,9 +187,8 @@ test('the grant\'s daily limit: past it, the post becomes an exact card (count),
     const second = actionOf(await notifySend(request, newRun(owner), msg()))
     expect(second).toMatchObject({ status: 'waiting', created: true })
     expect(readSql<{ verdict: string; guardrail: string | null }>('SELECT verdict, guardrail FROM outbox_actions WHERE id = ?', second.approval_id!)).toEqual([{ verdict: 'exact', guardrail: 'count' }])
-    // The first one is undone in its hold, so nothing is left to send after this test.
-    const c = await card(request, first.approval_id!)
-    expect((await call(request, dana, 'POST', `/api/actions/${first.approval_id}/undo`, { json: { ifRev: c.rev } })).status).toBe(200)
+    // The first one goes out at once (no hold): wait for it, so nothing is left in flight after this test.
+    await expect.poll(async () => (await card(request, first.approval_id!)).state, { timeout: 45_000, intervals: [500] }).toMatch(/^(sent|failed|needs_check)$/)
   } finally {
     await setCeiling(request, POST, false)
   }

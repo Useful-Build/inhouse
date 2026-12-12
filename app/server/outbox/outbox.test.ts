@@ -118,7 +118,7 @@ describe('request (failure 1)', () => {
     const r = await ask(1)
     expect(r.outcome).toBe('approved')
     if (r.outcome !== 'approved') return
-    expect(r.action).toMatchObject({ state: 'approved', verdict: 'run', grant_id: g, approved_by: `grant:${g}`, approved_rev: 1, send_at_ms: T0 + 10_000 })
+    expect(r.action).toMatchObject({ state: 'approved', verdict: 'run', grant_id: g, approved_by: `grant:${g}`, approved_rev: 1, send_at_ms: T0 })
     expect(await unreleasedUses(db, r.action.id)).toEqual([expect.objectContaining({ grant_id: g, action_rev: 1, units: 1 })])
     expect(await parsedSince(db === env.DB ? mark : 0)).toEqual([
       expect.objectContaining({ action: 'action.requested', verdict: 'run', permissionId: g, target: ['action', r.action.id] }),
@@ -231,41 +231,36 @@ describe('Undo (failure 3)', () => {
   })
 })
 
-describe('the hold by where the answer was given', () => {
+describe('an approval goes out at once (no hold since 2026-12-11)', () => {
   const claim = async (id: string) => { await runBatch(db, [claimStmt({ actionId: id, nowMs: now, pauseGen: 0, stamp: fresh('claim') })]); return (await rowOf(db, id))!.state }
 
-  it('from the chat: the shorter hold; Undo works inside it, the claim waits for its end, and Undo after it is refused', async () => {
-    const hold = timing().chatHoldMs
-    expect(hold).toBeLessThan(timing().holdMs)
-    const a = await waitingId(1)
-    const b = await waitingId(2)
-    const at = now
-    const answer = (id: string) => outbox(db, clock).answer(ASKER_ACTOR, id, { choice: 'once', ifRev: 1, from: 'chat' })
-    for (const id of [a.id, b.id]) expect(await answer(id)).toMatchObject({ action: { state: 'approved', approved_at_ms: at, send_at_ms: at + hold } })
-    now = at + hold - 1
-    expect(await claim(a.id)).toBe('approved')
-    expect(await outbox(db, clock).undo(ASKER_ACTOR, a.id, { ifRev: 2 })).toMatchObject({ action: { state: 'undone' } })
-    now = at + hold
-    expect(await claim(b.id)).toBe('sending')
-    expect(await outbox(db, clock).undo(ASKER_ACTOR, b.id, { ifRev: 2 })).toEqual({ refused: { code: 'conflict' } })
-  })
-
-  it('from Approvals, or with no word of where: the full hold', async () => {
-    for (const [order, from] of [[1, 'approvals'], [2, undefined]] as const) {
+  it('from the chat, from Approvals or with no word of where: its send may start the moment it is approved', async () => {
+    expect(timing().holdMs).toBe(0)
+    for (const [order, from] of [[1, 'chat'], [2, 'approvals'], [3, undefined]] as const) {
       const a = await waitingId(order)
-      const r = await outbox(db, clock).answer(ASKER_ACTOR, a.id, { choice: 'once', ifRev: 1, ...(from ? { from } : {}) })
-      expect(r).toMatchObject({ action: { state: 'approved', send_at_ms: now + timing().holdMs } })
+      // `from` is what a tab opened before this release still sends: accepted, and it changes nothing.
+      const input = { choice: 'once' as const, ifRev: 1, ...(from ? { from } : {}) }
+      expect(await outbox(db, clock).answer(ASKER_ACTOR, a.id, input)).toMatchObject({ action: { state: 'approved', approved_at_ms: now, send_at_ms: now } })
+      expect(await claim(a.id)).toBe('sending')
     }
   })
 
-  it("a batch's approval from the chat holds the shorter time, from Approvals the full one", async () => {
+  it('its card offers no Undo, to the approver or anyone else', async () => {
+    const a = await waitingId(1)
+    const r = await outbox(db, clock).answer(ASKER_ACTOR, a.id, { choice: 'once', ifRev: 1 })
+    if (!('action' in r)) throw new Error('expected the approval to win')
+    expect(r.action.state).toBe('approved')
+    expect(cardOf(r.action, ASKER_ACTOR, now).can.undo).toBe(false)
+  })
+
+  it("a batch's approval goes out at once too", async () => {
     await grant({ perDay: 1 })
     await ask(1)
-    for (const [order, from, hold] of [[2, 'chat', timing().chatHoldMs], [3, 'approvals', timing().holdMs]] as const) {
+    for (const [order, from] of [[2, 'chat'], [3, 'approvals']] as const) {
       const collected = await ask(order)
       if (collected.outcome !== 'collected') throw new Error(`expected a collected call, got ${collected.outcome}`)
-      const r = await outbox(db, clock).answer(ASKER_ACTOR, collected.action.id, { choice: 'approve', ifRev: collected.action.rev, upTo: 1, totals: { records: 1, units: 1 }, from })
-      expect(r).toMatchObject({ action: { state: 'approved', send_at_ms: now + hold } })
+      const input = { choice: 'approve' as const, ifRev: collected.action.rev, upTo: 1, totals: { records: 1, units: 1 }, ...{ from } }
+      expect(await outbox(db, clock).answer(ASKER_ACTOR, collected.action.id, input)).toMatchObject({ action: { state: 'approved', send_at_ms: now } })
     }
   })
 })
@@ -429,13 +424,13 @@ describe('the result (failure 5)', () => {
     expect(await unreleasedUses(db, r.action.id)).toEqual([])
   })
 
-  it('before the hold ends: not claimed, its task asked again for the hold\'s end', async () => {
+  it('the moment it is approved: claimed and sent, with no task asked again (no hold since 2026-12-11)', async () => {
     const a = await approved()
     const again: number[] = []
     const d = dispatch(a.id, { again: at => again.push(at) })
-    expect(await d.run).toEqual({ kind: 'not_claimed' })
-    expect(again).toEqual([T0 + 10_000])
-    expect(d.hub.calls).toEqual([])
+    expect(await d.run).toMatchObject({ kind: 'sent' })
+    expect(again).toEqual([])
+    expect(d.hub.calls.length).toBe(1)
   })
 
   it('a Slack post names the listed channel by its id', async () => {
@@ -502,9 +497,9 @@ describe('the sweep (failure 7)', () => {
     return { run: sweepOutbox({ db, nowMs: now, state: () => state, scheduler: { ensure: t => ensured.push(t.id) }, notify: note.notify, requestId: fresh('sw') }), ensured, note }
   }
 
-  it("schedules a lost approved row's send once its hold is 30 s past, and sends it once", async () => {
+  it("schedules a lost approved row's send once its approval is 30 s past, and sends it once", async () => {
     const a = await approved()
-    now += 10_000 + 29_000
+    now += 29_000
     const early = sweep()
     await early.run
     expect(early.ensured).toEqual([])
@@ -739,7 +734,7 @@ describe('the routes (120 to 124)', () => {
   const pokes: unknown[] = []
   const withEnv = <C extends object>(c: C) => ({ ...c, env: { BRAND_AGENT: { getByName: () => ({ poke: async (p: unknown) => { pokes.push(p) } }) } } as never })
 
-  it('list, read and answer a card; an approval asks for its send at the hold\'s end', async () => {
+  it('list, read and answer a card; an approval asks for its send at once, and offers no Undo', async () => {
     pokes.length = 0
     const a = await waitingId()
     const list = await listActions(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { path: '/api/actions?states=waiting', nowMs: now }).c))
@@ -753,27 +748,28 @@ describe('the routes (120 to 124)', () => {
     expect(other.status).toBe(404)
     const answered = await answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/answer`, params: { id: a.id }, body: { choice: 'once', ifRev: 1 }, nowMs: now }).c))
     expect(answered.status).toBe(200)
-    expect(await answered.json()).toMatchObject({ state: 'approved', sendAt: { ms: now + 10_000 }, can: { undo: true } })
-    expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${a.id}`, dueAtMs: now + 10_000 }])
+    expect(await answered.json()).toMatchObject({ state: 'approved', sendAt: { ms: now }, can: { undo: false } })
+    expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${a.id}`, dueAtMs: now }])
     const stale = await answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/answer`, params: { id: a.id }, body: { choice: 'once', ifRev: 1 }, nowMs: now }).c))
     expect(stale.status).toBe(409)
     expect(await stale.json()).toMatchObject({ error: { code: 'conflict', current: { id: a.id, state: 'approved' } } })
+    // Route 123 stays one release for tabs opened before approvals stopped holding: before the claim it still takes back.
     const undone = await undoAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/undo`, params: { id: a.id }, body: { ifRev: 2 }, nowMs: now }).c))
     expect(await undone.json()).toMatchObject({ state: 'undone' })
     const resolve = await resolveAction(withEnv(handlerCtx(stores, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/actions/${a.id}/resolve`, params: { id: a.id }, body: { outcome: 'sent', ifRev: 3 }, nowMs: now }).c))
     expect(resolve.status).toBe(409)
   })
 
-  it("the answer's `from` sets the hold the send is asked for; a word the route doesn't know is refused", async () => {
+  it("the answer's `from` is accepted and changes nothing (tabs from before); a word the route doesn't know is refused", async () => {
     const answer = (id: string, body: Record<string, unknown>) =>
       answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${id}/answer`, params: { id }, body: { choice: 'once', ifRev: 1, ...body }, nowMs: now }).c))
-    for (const [order, from, hold] of [[1, 'chat', 5_000], [2, 'approvals', 10_000]] as const) {
+    for (const [order, from] of [[1, 'chat'], [2, 'approvals']] as const) {
       pokes.length = 0
       const a = await waitingId(order)
       const r = await answer(a.id, { from })
       expect(r.status).toBe(200)
-      expect(await r.json()).toMatchObject({ state: 'approved', sendAt: { ms: now + hold } })
-      expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${a.id}`, dueAtMs: now + hold }])
+      expect(await r.json()).toMatchObject({ state: 'approved', sendAt: { ms: now } })
+      expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${a.id}`, dueAtMs: now }])
     }
     const a = await waitingId(3)
     for (const from of ['slack', 'CHAT', '', 5, null]) {

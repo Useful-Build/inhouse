@@ -8,7 +8,6 @@ import { parseHostlist } from '../../../shared/contract/settings-table'
 import { draftView } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Markdown } from './markdown'
 import { painted } from '../../lib/marks'
 import { useLiveBlock } from '../../state/live-words'
@@ -49,7 +48,6 @@ function CardHead({ icon, iconSize = 21, tile = 'bg-primary', kicker, title, ope
 export function ApprovalCard({ problemId }: { problemId: string }) {
   const ctx = useCtx()
   const approve = useUi(s => s.approve)
-  const unapprove = useUi(s => s.unapprove)
   const openProblem = useUi(s => s.openProblem)
   // A saved chat can name a draft the agent's data doesn't have now (another scenario, day one): say so, don't crash.
   if (!ctx.data.problems.some(p => p.id === problemId)) {
@@ -73,8 +71,7 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
         </ConfirmationButtons>
       )}
       {done && (
-        <ConfirmationResult line={dv.approvedLine.replace(' · logged in Activity', '')}
-          action={dv.canUndo && <Button variant="soft" size="sm" onClick={() => unapprove(problemId)}>Undo</Button>} />
+        <ConfirmationResult line={dv.approvedLine.replace(' · logged in Activity', '')} />
       )}
     </Confirmation>
   )
@@ -183,19 +180,15 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
       return <RoutinePart card={part.routine} />
 
     case 'workRow':
-      // No time of its own: the thread's time markers say when (UI_BASE_V2 decision 7), so a time never shows twice.
+      // No time of its own: the thread's time markers say when (UI_BASE_V2 decision 7), so a time never shows twice. No
+      // tooltip: its words and the chevron already say it opens; its name tells a screen reader where to.
       return (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button type="button" onClick={() => openTrace(trace)} aria-label={`${part.text}. See every step`}
-              className="-ml-2 flex h-7.5 items-center gap-2 self-start rounded-md pr-1.5 pl-2 text-sm text-foreground-3 hover:bg-fill-hover hover:text-foreground">
-              <Icon name="check" size={16} />
-              <span>{part.text}</span>
-              <Icon name="chevron_right" size={17} />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>See every step</TooltipContent>
-        </Tooltip>
+        <button type="button" onClick={() => openTrace(trace)} aria-label={`${part.text}. See every step`}
+          className="-ml-2 flex h-7.5 items-center gap-2 self-start rounded-md pr-1.5 pl-2 text-sm text-foreground-3 hover:bg-fill-hover hover:text-foreground">
+          <Icon name="check" size={16} />
+          <span>{part.text}</span>
+          <Icon name="chevron_right" size={17} />
+        </button>
       )
 
     case 'notInThisStage':

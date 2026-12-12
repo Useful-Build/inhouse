@@ -3,10 +3,10 @@
 // sets it, never a grant. Ways it could break, written first:
 //  - it shows to someone the card doesn't name a tool for (a Member's own card, a batch, an asker who may only withdraw);
 //  - it sets the level before the approval is taken, or sets it when the approval is refused;
-//  - it sets the level while the approved use is in its hold (the level's confirm moves the revision the use is sent at,
-//    so the hub would refuse the very use just approved), instead of once the use has settled;
+//  - it sets the level while the approved use is still going out (the level's confirm moves the revision the use is sent
+//    at, so the hub would refuse the very use just approved), instead of once the use has settled;
 //  - it overrides a level another Admin set meanwhile, or acts on a tool already Always allow or Blocked;
-//  - Undo in the hold loses the level, or says nothing of it;
+//  - a use taken back in a tab from before the release (no hold since 2026-12-11) loses the level, or says nothing of it;
 //  - it sets a tool that left the list or is hidden; or refuses one the server only updated since the card;
 //  - a read-only tool is set to run as a write, or a write tool as a read;
 //  - a level the hub refuses is lost in silence, or claims the tool is always allowed.
@@ -17,10 +17,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), undoAction: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), toasts: [] as string[] }))
+const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), toasts: [] as string[] }))
 vi.mock('../../agent', () => ({
   agent: {
-    action: fake.action, answerAction: fake.answerAction, undoAction: fake.undoAction, connections: { tools: fake.tools, confirmTools: fake.confirmTools },
+    action: fake.action, answerAction: fake.answerAction, connections: { tools: fake.tools, confirmTools: fake.confirmTools },
     onActionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'admin' }),
   },
 }))
@@ -48,7 +48,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   vi.setSystemTime(NOW)
-  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.tools, fake.confirmTools]) f.mockReset()
+  for (const f of [fake.action, fake.answerAction, fake.tools, fake.confirmTools]) f.mockReset()
   fake.toasts = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -56,8 +56,8 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() }
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 // Shown in its chat unless a test says otherwise.
-const show = async (props: Omit<Parameters<typeof AskCard>[0], 'from'> & Partial<Pick<Parameters<typeof AskCard>[0], 'from'>>) => {
-  await act(async () => root.render(createElement(AskCard, { from: 'chat', ...props, key: props.actionId })))
+const show = async (props: Parameters<typeof AskCard>[0]) => {
+  await act(async () => root.render(createElement(AskCard, { ...props, key: props.actionId })))
   await flush()
 }
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
@@ -78,16 +78,16 @@ describe('"Always allow this tool"', () => {
     mode: 'ask', confirmedHash: HASH, hidden: null, readOnlyHint: false, class: 'write', start: null, ...o,
   })
   const snap = (tools: unknown[]) => ({ generation: 4, rev: 6, list: null, manifest: false, tools })
-  const approved = () => write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } })
+  const approved = () => write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE })
   const alert = () => host.querySelector('[role="alert"]')?.textContent ?? null
-  /** Approved through the button, the card in its hold. */
+  /** Approved through the button: the card goes out at once, and reads itself until it settles. */
   const approve = async (tool = toolOf()) => {
     fake.tools.mockResolvedValue(snap([tool]))
     fake.answerAction.mockResolvedValueOnce(approved())
     await show({ actionId: AC, initial: write({ levelTool: LEVEL }) })
     await press('Always allow this tool')
   }
-  /** The hold runs out and the card reads itself as `state`. */
+  /** The card reads itself as `state`. */
   const settle = async (state: ActionCard['state']) => {
     fake.action.mockResolvedValue(write({ rev: 3, state, result: state === 'sent' ? 'Sent.' : undefined, can: NONE }))
     await tick(14_000)
@@ -104,12 +104,14 @@ describe('"Always allow this tool"', () => {
     await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', levelTool: LEVEL, can: { ...NONE, withdraw: true } }) })
     expect(buttons()).toEqual(['Withdraw'])
   })
-  test('approves this use and sets the level only once the use has gone out: never in the hold, where it would stop the send', async () => {
+  test('approves this use and sets the level only once the use has gone out: never while it goes out, where it would stop the send', async () => {
     await approve()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve')
     expect(fake.toasts).toEqual(['Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.'])
-    // In the hold: no level yet, whatever the card does.
+    // Still going out: no level yet, whatever the card does.
+    fake.action.mockResolvedValue(write({ rev: 3, state: 'sending', can: NONE }))
     await tick(5000)
+    await flush()
     expect(fake.confirmTools).not.toHaveBeenCalled()
     fake.confirmTools.mockResolvedValueOnce({ rev: 7 })
     await settle('sent')
@@ -128,7 +130,7 @@ describe('"Always allow this tool"', () => {
   test('a tool the server updated since the card is still approved and set Always allow, at the definition the hub holds now', async () => {
     const NEW = 'd'.repeat(64)
     await approve(toolOf({ defHash: NEW }))
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve')
     fake.confirmTools.mockResolvedValueOnce({ rev: 7 })
     await settle('sent')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 4, ifRev: 6, tools: [{ name: 'close_ticket', defHash: NEW, mode: 'write' }] })
@@ -172,24 +174,18 @@ describe('"Always allow this tool"', () => {
     expect(alert()).toBe("close_ticket still needs approval: it couldn't be set to Always allow. Set it on the tool's page.")
     expect(fake.toasts.at(-1)).toBe('Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.')
   })
-  test('Undo in the hold takes back this use, and the level still goes on: the toast says both', async () => {
+  test('a use taken back in a tab from before the release: the level still goes on, and the toast says both', async () => {
     await approve()
-    fake.undoAction.mockResolvedValueOnce(write({ rev: 3, state: 'undone', can: NONE }))
     fake.confirmTools.mockResolvedValueOnce({ rev: 7 })
-    await press('Undo')
-    await flush()
-    expect(fake.undoAction).toHaveBeenCalledWith(AC, 2)
+    await settle('undone')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.toasts.at(-1)).toBe("Taken back. Nothing went out. close_ticket is always allowed now, so your Inhouse agent won't ask next time.")
   })
-  test('Undo in the hold with the level then not set still says the use was taken back, and why the level was not set', async () => {
+  test('a use taken back elsewhere with the level then not set says why the level was not set', async () => {
     await approve()
-    fake.undoAction.mockResolvedValueOnce(write({ rev: 3, state: 'undone', can: NONE }))
     fake.tools.mockResolvedValue(snap([toolOf({ mode: 'write' })]))
-    await press('Undo')
-    await flush()
+    await settle('undone')
     expect(fake.confirmTools).not.toHaveBeenCalled()
-    expect(fake.toasts.at(-1)).toBe('Taken back. Nothing went out.')
     expect(alert()).toBe("close_ticket wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.")
   })
 })

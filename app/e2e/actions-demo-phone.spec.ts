@@ -45,7 +45,9 @@ for (const theme of ['light', 'dark'] as const) {
     await sheet.locator('[data-item]').nth(200).scrollIntoViewIfNeeded()
     await checked(page, `demo-batch-sheet-phone-${theme}`)
     await sheet.getByRole('button', { name: APPROVE }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: 'Approved 450. They start going out in a few seconds.' })).toBeVisible()
-    await expect(card.getByRole('timer')).toHaveText(/^Goes out in \d+ seconds?$/)
+    // It goes out at once: no countdown and no Undo on the card.
+    await expect(page.locator('[data-toast]').filter({ hasText: "Approved 450. They're going out now." })).toBeVisible()
+    await expect(card.getByRole('timer')).toHaveCount(0)
+    await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   })
 }

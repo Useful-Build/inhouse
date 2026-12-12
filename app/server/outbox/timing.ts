@@ -1,15 +1,11 @@
 // The outbox's fixed times (N11). Read them through `timing()`, never as literals, so a test sees the same numbers the
 // code uses.
-import type { AnswerFrom } from '../../shared/contract/actions.ts'
-
 const TIMING = Object.freeze({
-  /** Undo works this long after an approval; the send may start once it's over (`send_at_ms`). */
-  holdMs: 10_000,
   /**
-   * The hold of an approval given on the card in its chat (`AnswerFrom` 'chat'): shorter, since a chat waits on it and
-   * its Undo is in view right there. Every other approval (Approvals, a switch, a grant) holds `holdMs`.
+   * From an approval to the start of its send (`send_at_ms`): none. An approval goes out at once, from the chat, the
+   * Approvals page, a switch or a grant alike, with no Undo window (Wasim, 2026-12-11).
    */
-  chatHoldMs: 5_000,
+  holdMs: 0,
   /** An approved row still unclaimed this long after `send_at_ms` lost its task: the sweep schedules it again. */
   lostTaskMs: 30_000,
   /**
@@ -44,6 +40,3 @@ const TIMING = Object.freeze({
 export type OutboxTiming = typeof TIMING
 
 export const timing = (): OutboxTiming => TIMING
-
-/** An answer's hold: the chat card's when it was given there, the full one otherwise (no `from` included). */
-export const holdMsFor = (from: AnswerFrom | undefined): number => (from === 'chat' ? timing().chatHoldMs : timing().holdMs)

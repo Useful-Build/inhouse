@@ -6,7 +6,7 @@ import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
-import { STARTING, THINKING, WRITING, liveKind, statusLine as lineOf } from './status'
+import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
 
@@ -54,5 +54,31 @@ describe('statusLine', () => {
     expect(statusLine(true, v, other, true)).toEqual({ kind: 'starting', text: STARTING })
     const over = withStored(frames(undefined, state('thinking')), { type: 'turn.finished', turnId: T, outcome: 'done' }).turn
     expect(statusLine(true, v, over, true)).toEqual({ kind: 'starting', text: STARTING })
+  })
+
+  // Wasim's review (2026-12-11): the line never goes blank while the run waits on a card or carries on from its answer.
+  // Ways it could break: the card's part ends the line as any stored part does; a card's wait winning over a later step or
+  // live state; a question (which ends its turn) leaving nothing while it waits or until the turn its answer resumes starts.
+  test('an action card the live turn ends on says whom it waits on, then that its approval goes out, then Thinking', () => {
+    const card: ChatEvent = { type: 'part', turnId: T, messageId: `${T}.a0`, part: { type: 'ask', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' }, model: 'sonnet', at: AT }
+    const v = view(queued, started, step, card)
+    expect(lineOf(true, v, null, true)).toBeNull()
+    expect(lineOf(true, v, null, true, 'you')).toEqual({ kind: 'waiting', text: WAITING_YOU })
+    expect(lineOf(true, v, null, true, 'other')).toEqual({ kind: 'waiting', text: WAITING_OTHER })
+    expect(lineOf(true, v, null, true, 'sending')).toEqual({ kind: 'thinking', text: SENDING })
+    expect(lineOf(true, v, null, true, 'carrying')).toEqual({ kind: 'thinking', text: THINKING })
+    // What the run says next wins: its live state, its words, a later step.
+    expect(lineOf(true, v, 'thinking', true, 'sending')).toEqual({ kind: 'thinking', text: THINKING })
+    expect(lineOf(true, v, 'words', true, 'carrying')).toEqual({ kind: 'words' })
+    expect(lineOf(true, reduce(v, { ...step, stepId: `${T}.s1`, label: 'Tagging orders' }, AT), null, true, 'carrying')).toEqual({ kind: 'step', text: 'Tagging orders' })
+  })
+
+  test('a question waits on the answer with its turn over, then Starting until the turn the answer resumes is here', () => {
+    const v = view(queued, started, { type: 'turn.finished', turnId: T, outcome: 'done' })
+    expect(lineOf(false, v, null, true)).toBeNull()
+    expect(lineOf(false, v, null, true, 'answer')).toEqual({ kind: 'waiting', text: WAITING_ANSWER })
+    expect(lineOf(false, v, null, true, 'carrying')).toEqual({ kind: 'starting', text: STARTING })
+    // A stray action wait never shows outside a live turn.
+    expect(lineOf(false, v, null, true, 'you')).toBeNull()
   })
 })

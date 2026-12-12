@@ -80,15 +80,13 @@ beforeEach(async () => {
 })
 
 describe('a tool switched On runs on the switch (S1, S6)', () => {
-  it('an admin\'s call goes in approved, no grant, held 10 s; then it goes out once, telling the hub it ran on the switch, and keeps its answer', async () => {
+  it('an admin\'s call goes in approved, no grant, and goes out at once, telling the hub it ran on the switch, and keeps its answer', async () => {
     const r = await call()
-    expect(r).toMatchObject({ outcome: 'approved', action: { state: 'approved', verdict: 'run', approved_by: 'switch', grant_id: null, approver_kind: 'person', send_at_ms: T0 + 10_000 } })
+    expect(r).toMatchObject({ outcome: 'approved', action: { state: 'approved', verdict: 'run', approved_by: 'switch', grant_id: null, approver_kind: 'person', send_at_ms: T0 } })
     if (r.outcome !== 'approved') throw new Error('not approved')
     const h = hub()
-    // Not before the hold ends.
-    await send(r.action.id, T0 + 5_000, h.gateway)
-    expect(h.calls).toHaveLength(0)
-    await send(r.action.id, HOLD_OVER, h.gateway)
+    // No hold since 2026-12-11: its send may start the moment it is approved.
+    await send(r.action.id, T0, h.gateway)
     expect(h.calls).toHaveLength(1)
     expect(h.calls[0]!.expect).toMatchObject({ authority: 'switch', generation: 7, policyRev: 3 })
     const after = await rowOf(db, r.action.id)

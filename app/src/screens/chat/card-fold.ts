@@ -1,25 +1,30 @@
 // Whether a chat's question or action card has settled, so the thread folds it into its turn's steps row (bubbles.ts
-// `Folds`). The server's state is the one truth: each card is read once by its id (an action's card, a question's settled
-// read, which has none while it is open), and the cards the thread shows tell this what they read after that (AskCard's every
-// newer card, QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload. A
-// question settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time
-// a thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
+// `Folds`), and each action's card as last read here: the one store of a chat's cards. The server's state is the one
+// truth: a chat's page carries the cards it asks for (route 24 `cards`, `seedCards`), so each is known before the thread
+// draws it; a card the page didn't carry is read once by its id (an action's card, a question's settled read, which has
+// none while it is open); and the cards the thread shows tell this what they read after that (AskCard's every newer card,
+// QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload. A question
+// settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time a
+// thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
 // read, so a thread drawn again looks as it did. Like traces.ts, readers render through `useCardFolds()`. An action's card
-// takes this module's read of it while it is out, or as it lands (`actionRead`), rather than sending a second one (the
-// cards' own memory of what they last read is kept-cards.ts, outside Today's first load).
+// takes this module's read of it while it is out, or one just read with no change heard since (`actionRead`), rather
+// than sending a second one; any other card it knows it draws at once and reads again (`lastCard`).
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
+import type { ChatPageCards, StoredMessage } from '../../../shared/contract/chats'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
+import type { CardWait } from './status'
 
 /** A settled card, as the steps row tells it. */
 export type CardFold = { kind: 'action'; card: ActionCard } | { kind: 'question'; question: Question }
 
-type Known = { at: 'open' } | { at: 'settled'; fold: CardFold } | { at: 'failed' }
+/** An open action keeps its card: the status line says whom it waits on (`cardWaitOf`). */
+type Known = { at: 'open'; card?: ActionCard } | { at: 'settled'; fold: CardFold } | { at: 'failed' }
 
 /**
- * The states whose card stays in the thread: still waiting on a person, in its hold (Undo), going out or needing a check
+ * The states whose card stays in the thread: still waiting on a person, approved and going out, or needing a check
  * (ask-card.ts `OPEN_STATES`), or ended without going out (failed, expired), which the person must see where it was asked.
  * A sent batch with failed items stays too (`staysOf`).
  */
@@ -38,11 +43,16 @@ const revs = new Map<string, number>()
  */
 const pending = new Map<string, Promise<ActionCard>>()
 /**
- * Each action's read that has just landed, for the card the thread draws because of it (an ended turn shows its card
- * once it is known) to take as read. Dropped as this task ends, so a card drawn any later (a chat opened again, a far row
- * back in view) reads it again; and, like `pending`, once a change is heard.
+ * How long a card the store just read counts as current: a card drawn within it (the chat's page carried it and the
+ * thread draws it, or an ended turn shows its card once its read lands) takes that read as its own. Drawn any later (a
+ * chat opened again, a far row back in view), it reads again: it may have been decided anywhere meanwhile.
  */
-const landed = new Map<string, ActionCard>()
+export const FRESH_MS = 2000
+/**
+ * When each action's known card was read with no change heard since (the chat's page, this module's own read): the card
+ * takes it as read within `FRESH_MS`. Dropped, like `pending`, once a change is heard.
+ */
+const fresh = new Map<string, number>()
 const listeners = new Set<() => void>()
 let version = 0
 let n = 0
@@ -61,7 +71,7 @@ function set(key: string, k: Known): void {
 const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && (card.batch?.failedCount ?? 0) > 0)
 
 function actionKnown(card: ActionCard): Known {
-  return staysOf(card) ? { at: 'open' } : { at: 'settled', fold: { kind: 'action', card } }
+  return staysOf(card) ? { at: 'open', card } : { at: 'settled', fold: { kind: 'action', card } }
 }
 
 function questionKnown(q: Question): Known {
@@ -88,8 +98,7 @@ const readAction = (id: string) => read(keyOf('a', id), async () => {
   // Not older than a card its card told this meanwhile (then this read is dropped anyway: `read`).
   if (heardNothing && card.rev >= (revs.get(key) ?? 0)) {
     revs.set(key, card.rev)
-    landed.set(key, card)
-    setTimeout(() => { if (landed.get(key) === card) landed.delete(key) }, 0)
+    fresh.set(key, Date.now())
   }
   return actionKnown(card)
 })
@@ -106,12 +115,13 @@ function hear(): void {
   // Settled or asked again where this thread's card didn't answer it: read it again.
   agent.onQuestionUpdated(u => { if (known.has(keyOf('q', u.questionId))) readQuestion(u.questionId) })
   // An action changed (its card, if shown, reads itself), or Approvals did (answered in another tab or by an Admin, no
-  // run of it here): a read out now may answer from before, so a card mounting from here on sends its own.
+  // run of it here): a read out now may answer from before, so a card mounting from here on sends its own. The rev heard
+  // is kept, so a chat's page read before the change and landing after it isn't taken as current (`seedCards`).
   agent.onActionUpdated(u => {
     const key = keyOf('a', u.actionId)
-    if (u.rev > (revs.get(key) ?? 0)) { pending.delete(key); landed.delete(key) }
+    if (u.rev > (revs.get(key) ?? 0)) { revs.set(key, u.rev); pending.delete(key); fresh.delete(key) }
   })
-  agent.onApprovalsChanged(() => { pending.clear(); landed.clear() })
+  agent.onApprovalsChanged(() => { pending.clear(); fresh.clear() })
 }
 
 /**
@@ -137,13 +147,77 @@ export function cardFoldOf(part: MessagePart): CardFold | null | undefined {
   return k.at === 'settled' ? k.fold : null
 }
 
-/** An action's card as its card in the thread read it (AskCard's every newer card). */
+/**
+ * An answer pressed on an action's card, before the server's word: the status line moves on from the click's frame (the
+ * card draws its own guess, AskCard.tsx). Null takes it back (refused, or the server's card landed). Not a fold: the card
+ * never leaves the thread on a guess. By the action's id alone: a press lasts as long as its answer is on its way.
+ */
+const presses = new Map<string, 'approved' | 'denied'>()
+export function notePress(actionId: string, state: 'approved' | 'denied' | null): void {
+  if (state === null ? !presses.delete(actionId) : presses.get(actionId) === state) return
+  if (state !== null) presses.set(actionId, state)
+  version++
+  listeners.forEach(l => l())
+}
+
+
+/**
+ * The newest card of a live turn, as the status line tells it: a press here first, then the card as last read. Null for a
+ * part that isn't an action's card, and while its first read is out.
+ */
+export function cardWaitOf(part: MessagePart): Exclude<CardWait, 'answer'> | null {
+  if (part.type !== 'ask' || part.actionId === '') return null
+  const press = presses.get(part.actionId)
+  if (press !== undefined) return press === 'approved' ? 'sending' : 'carrying'
+  const k = known.get(keyOf('a', part.actionId))
+  if (k === undefined || k.at === 'failed') return null
+  if (k.at === 'settled') return 'carrying'
+  if (k.card === undefined) return null
+  const { state, can } = k.card
+  if (state === 'waiting') return can.approve || can.allowOnce || can.alwaysAllow || can.deny ? 'you' : 'other'
+  return state === 'approved' || state === 'sending' ? 'sending' : 'carrying'
+}
+
+/** An action's card as its card in the thread read it (AskCard's every newer card), or as a chat's page carried it. */
 export function noteAction(card: ActionCard): void {
   const key = keyOf('a', card.id)
   if (card.rev < (revs.get(key) ?? 0)) return
   revs.set(key, card.rev)
   reads.set(key, ++n)
   set(key, actionKnown(card))
+}
+
+/**
+ * The cards a chat's page carried (route 24 `cards`), read with it: known before the thread draws the page, so each card
+ * shows in its first frame, folded or open. A question the page asks that `cards` holds no settled read of is open. A
+ * page from a server before `cards` (none) leaves each card to read itself.
+ */
+export function seedCards(messages: readonly StoredMessage[], cards: ChatPageCards | undefined): void {
+  if (cards === undefined) return
+  hear()
+  for (const card of cards.actions) {
+    const key = keyOf('a', card.id)
+    if (card.rev < (revs.get(key) ?? 0)) continue
+    // Newer than any read of it still out: a card mounting takes this one.
+    pending.delete(key)
+    fresh.set(key, Date.now())
+    noteAction(card)
+  }
+  const settled = new Map(cards.settledQuestions.map(q => [q.id, q]))
+  for (const m of messages) {
+    if (m.role !== 'agent' || m.part.type !== 'question' || m.part.questionId === '') continue
+    const key = keyOf('q', m.part.questionId)
+    const q = settled.get(m.part.questionId)
+    reads.set(key, ++n)
+    fresh.set(key, Date.now())
+    set(key, q ? questionKnown(q) : { at: 'open' })
+  }
+}
+
+/** The action's card as last read here (open or settled), to draw at once while it reads itself; undefined if never read. */
+export function lastCard(id: string): ActionCard | undefined {
+  const k = known.get(keyOf('a', id))
+  return k?.at === 'open' ? k.card : k?.at === 'settled' && k.fold.kind === 'action' ? k.fold.card : undefined
 }
 
 /** A question as its card in the thread read it, or as the answer there returned it. */
@@ -154,14 +228,25 @@ export function noteQuestion(q: Question): void {
 }
 
 /**
- * This module's read of the action while it is out, or the card it read if it landed in this very task: the card takes
- * it in place of a read of its own.
+ * This module's read of the action while it is out, or its card read within `FRESH_MS` with no change heard since: the
+ * card takes it in place of a read of its own.
  */
-export const actionRead = (id: string): Promise<ActionCard> | ActionCard | undefined => pending.get(keyOf('a', id)) ?? landed.get(keyOf('a', id))
+export function actionRead(id: string): Promise<ActionCard> | ActionCard | undefined {
+  const key = keyOf('a', id)
+  return pending.get(key) ?? (isFresh(key) ? lastCard(id) : undefined)
+}
 
-/** Every card open when last read is read again when next shown (drawn as last read until that read lands). */
+const isFresh = (key: string): boolean => {
+  const at = fresh.get(key)
+  return at !== undefined && Date.now() - at < FRESH_MS
+}
+
+/**
+ * Every card open when last read is read again when next shown (drawn as last read until that read lands), unless it was
+ * just read (a chat's page read as the thread mounts).
+ */
 export function recheckOpenCards(): void {
-  for (const [key, k] of known) if (k.at === 'open') stale.add(key)
+  for (const [key, k] of known) if (k.at === 'open' && !isFresh(key)) stale.add(key)
 }
 
 /** Once per thread mount, before its first render: `recheckOpenCards`. */

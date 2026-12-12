@@ -1144,7 +1144,7 @@ describe('paging', () => {
 
 describe('the parts that stay the stub until their phase', () => {
   const STUBS: [string, (c: AgentClient) => Promise<unknown>][] = [
-    ['approve', c => c.approve('p')], ['undo', c => c.undo('p')], ['editDraft', c => c.editDraft('p', 'x')],
+    ['approve', c => c.approve('p')], ['editDraft', c => c.editDraft('p', 'x')],
     // A routine's switch and Run now, the Library's writes and tools pause are built.
   ]
   test.each(STUBS)('%s rejects with AgentError("unavailable") and sends one error notice', async (_n, call) => {

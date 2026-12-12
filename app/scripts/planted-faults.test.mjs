@@ -51,7 +51,7 @@ describe('the planted faults (CH-30)', () => {
 
   it('reads its inputs and refuses what it can\'t', () => {
     expect(parseInputs({ OUT_DIR: 'x', SEED_LIST: '1 -2' })).toEqual({ faults: PLANTED_FAULTS.map(f => f.id), seeds: ['1', '-2'], outDir: 'x' })
-    expect(parseInputs({ OUT_DIR: 'x', SEEDS: '3', FAULTS: 'skip-hold' }).seeds).toHaveLength(3)
+    expect(parseInputs({ OUT_DIR: 'x', SEEDS: '3', FAULTS: 'skip-ceiling-off' }).seeds).toHaveLength(3)
     expect(() => parseInputs({ OUT_DIR: 'x', FAULTS: 'nope' })).toThrow(/no fault/)
     expect(() => parseInputs({ OUT_DIR: 'x', SEEDS: '11' })).toThrow(/SEEDS/)
     expect(() => parseInputs({ OUT_DIR: 'x', SEEDS: '1', SEED_LIST: '1' })).toThrow(/not both/)
@@ -60,12 +60,12 @@ describe('the planted faults (CH-30)', () => {
     expect(groups.flat().sort()).toEqual(PLANTED_FAULTS.map(f => f.id).sort())
     expect(groups[0][0]).toBe(PLANTED_FAULTS[0].id)
     expect(() => parseInputs({ OUT_DIR: 'x', FAULT_GROUP: '4/3' })).toThrow(/FAULT_GROUP/)
-    expect(() => parseInputs({ OUT_DIR: 'x', FAULT_GROUP: '1/3', FAULTS: 'skip-hold' })).toThrow(/not both/)
+    expect(() => parseInputs({ OUT_DIR: 'x', FAULT_GROUP: '1/3', FAULTS: 'skip-ceiling-off' })).toThrow(/not both/)
   })
 
   it('reads each file\'s count of changed statements, and refuses one from another fault', () => {
-    const out = `x\nPLANTED_FAULT skip-hold changed 12 statements in /a/app/${FILES[0]}\nPLANTED_FAULT skip-hold changed 0 statements in /a/app/${FILES[2]}\n`
-    expect(readReached(out, 'skip-hold')).toEqual({ [FILES[0]]: 12, [FILES[2]]: 0 })
+    const out = `x\nPLANTED_FAULT skip-ceiling-off changed 12 statements in /a/app/${FILES[0]}\nPLANTED_FAULT skip-ceiling-off changed 0 statements in /a/app/${FILES[2]}\n`
+    expect(readReached(out, 'skip-ceiling-off')).toEqual({ [FILES[0]]: 12, [FILES[2]]: 0 })
     expect(() => readReached(out, 'skip-epoch')).toThrow(/printed/)
   })
 

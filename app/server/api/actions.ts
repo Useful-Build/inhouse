@@ -112,7 +112,10 @@ export async function answerAction(c: Ctx): Promise<Response> {
   return answerOf(c, id.data, change)
 }
 
-/** Route 123, `POST /api/actions/:id/undo` `{ ifRev }`: an approved action, before its claim. After it: 409. */
+/**
+ * Route 123, `POST /api/actions/:id/undo` `{ ifRev }`: an approved action, before its claim. After it: 409. No card offers
+ * Undo since approvals stopped holding (2026-12-11); kept for one release for tabs opened before it.
+ */
 export async function undoAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')

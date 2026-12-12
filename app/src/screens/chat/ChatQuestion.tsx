@@ -17,6 +17,7 @@ import { openQuestions } from '../approvals/open-questions'
 import { isSkipped, useWaitingQuestions } from './waiting-questions'
 import { noteQuestion } from './card-fold'
 import { keepQuestion, lastQuestion } from './kept-cards'
+import { carryOn } from './carry-on'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -69,7 +70,13 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
 
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
   // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
-  const answered = (q: Question) => { keepQuestion(questionId, q); noteQuestion(q); followActiveRuns() }
+  const answered = (q: Question) => {
+    keepQuestion(questionId, q)
+    noteQuestion(q)
+    // The thread's line says the agent carries on until the turn the answer resumes is here (carry-on.ts).
+    if (q.chatId !== null) carryOn(q.chatId)
+    followActiveRuns()
+  }
   if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} held={!reread} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>

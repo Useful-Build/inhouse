@@ -245,6 +245,31 @@ export class ChatEngine {
     return Promise.resolve(result)
   }
 
+  /**
+   * The turn a question's answer resumes, as the server queues it (questions/flow.ts): `source: 'question'`, no text, at
+   * the next place in the chat's run, its answer the line `reply`.
+   */
+  resume(chatId: string, reply: string): void {
+    if (!this.h.knownChat(chatId) || this.h.state.chatDeleted[chatId]) return
+    const live = [...this.h.mockRuns.values()].find(r => r.live && r.chatId === chatId)
+    const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
+    const turnId = this.id22('t')
+    // The asking turn's model, as the server resumes on it.
+    const model = [...this.turnsById.values()].filter(t => t.chatId === chatId).at(-1)?.input.model ?? this.h.read().models[0]!.id
+    const turn: MockTurn = {
+      turnId, runId: run.runId, chatId, input: { clientTurnKey: `answer-${turnId.slice(2, 16)}`, text: '', model, priority: 'next' },
+      ord: ++this.idSeq, queuedAt: this.nowInstant(), state: 'queued', interrupt: new AbortController(), hard: new AbortController(), reply,
+    }
+    this.turnsById.set(turnId, turn)
+    run.turns.push(turn)
+    if (!live) {
+      this.h.mockRuns.set(run.runId, run)
+      this.emit(run, { type: 'run.started', runId: run.runId, chatId })
+    }
+    this.emit(run, { type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: '', attachments: [], priority: 'next', by: this.h.k.ME_ID, source: 'question' })
+    if (!live) void this.drive(run)
+  }
+
   rank = (t: MockTurn) => ({ now: 0, next: 1, later: 2 }[t.input.priority ?? 'next'])
   pickNext(run: MockRun): MockTurn | undefined {
     return run.turns.filter(t => t.state === 'queued').sort((a, b) => this.rank(a) - this.rank(b) || a.ord - b.ord)[0]
@@ -317,14 +342,15 @@ export class ChatEngine {
     const list = this.h.history.get(turn.chatId) ?? []
     let pos = this.allMessages(turn.chatId).length
     const atts = turn.input.attachments?.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId }))
-    const user: StoredMessage = asEvent
+    // A resumed turn asks nothing: only its answer is stored.
+    const user: StoredMessage | null = turn.reply !== undefined ? null : asEvent
       ? { id: `${turn.turnId}.u`, role: 'event', text: turn.input.text, turnId: turn.turnId, runId: run.runId, pos: pos++, at: turn.queuedAt }
       : {
           id: `${turn.turnId}.u`, role: 'user', text: turn.input.text, ...(turn.input.quote !== undefined ? { quote: turn.input.quote } : {}), ...(atts?.length ? { atts } : {}),
           turnId: turn.turnId, runId: run.runId, pos: pos++, at: turn.queuedAt,
         }
     const answers = parts.map((p): StoredMessage => ({ id: p.messageId, role: 'agent', part: p.part, trace: turn.turnId, model, at: p.at, turnId: turn.turnId, runId: run.runId, pos: pos++ }))
-    this.h.history.set(turn.chatId, [...list, user, ...answers])
+    this.h.history.set(turn.chatId, [...list, ...(user ? [user] : []), ...answers])
     void info
   }
 
@@ -376,7 +402,9 @@ export class ChatEngine {
     const existingJob = jobs?.job(turn.chatId) ?? null
     const liveJob = existingJob && existingJob.state !== 'ended' ? existingJob : null
     const seededFollowUp = jobs?.seededReply(turn.chatId, input.text.trim(), Boolean(liveJob)) ?? null
-    const s: Script = seededFollowUp
+    const s: Script = turn.reply !== undefined
+      ? { thinking: [], delayMs: 0, trace: this.h.k.traceKey('generic'), parts: [{ type: 'text', text: turn.reply }] }
+      : seededFollowUp
       ? {
           thinking: seededFollowUp.isFollowUp ? ['TodoWrite'] : ['ToolSearch'],
           delayMs: this.h.k.THINKING_STEP_MS,

@@ -60,13 +60,12 @@ export function ConfirmationButtons({ children }: { children: ReactNode }) {
   )
 }
 
-/** The row once answered: what happened, and an Undo while there is one. */
-export function ConfirmationResult({ line, action }: { line: string; action?: ReactNode }) {
+/** The row once answered: what happened. */
+export function ConfirmationResult({ line }: { line: string }) {
   return (
     <ItemFooter className="mt-3 justify-start gap-2 text-sm font-strong">
       <Icon name="check_circle" size={17} />
       <span className="min-w-0 flex-1">{line}</span>
-      {action}
     </ItemFooter>
   )
 }

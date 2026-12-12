@@ -73,8 +73,8 @@ export function useAgentAsks(): AgentAsksRead {
   const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
   if (!brandPerson) return { state: 'off', error: null, retry, questions: [], mine: [], team: [], whose, onBatchChange }
   if (lists.status !== 'ready') return { state: lists.status, error: lists.status === 'error' ? lists.error : null, retry, questions: [], mine: [], team: [], whose, onBatchChange }
-  // Someone else's card this person can act on is theirs too, listed with their own: an admins card they may answer
-  // or undo in its hold, a Needs a check they may resolve. Only cards they can't act on wait under the team.
+  // Someone else's card this person can act on is theirs too, listed with their own: an admins card they may answer,
+  // a Needs a check they may resolve. Only cards they can't act on wait under the team.
   const forMe = (a: ActionCard) => whose(a) === null || Object.values(a.can).some(Boolean)
   return { state: 'ready', error: null, retry, questions: lists.questions, mine: lists.actions.filter(forMe), team: lists.actions.filter(a => !forMe(a)), whose, onBatchChange }
 }
@@ -108,7 +108,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
         <section aria-labelledby="agent-actions">
           <SectionHeader id="agent-actions" title="Needs your approval" count={ok} className="mt-7.5 mb-3" actions={okActions} />
           <div className="flex flex-col gap-3">
-            {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" from="approvals" />)}
+            {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" />)}
             {drafts}
           </div>
         </section>
@@ -117,7 +117,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
         <section aria-labelledby="agent-team-actions">
           <SectionHeader id="agent-team-actions" title="Waiting on your team" count={team.length} className="mt-7.5 mb-3" />
           <div className="flex flex-col gap-3">
-            {team.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} className="w-full" from="approvals" />)}
+            {team.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} className="w-full" />)}
           </div>
         </section>
       )}

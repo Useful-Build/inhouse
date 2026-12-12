@@ -155,3 +155,12 @@ test('live words, before the server checked them, are inert: no link of any kind
   // The same text as a stored answer does link: `unchecked` is what holds it back.
   expect(renderToStaticMarkup(createElement(Markdown, { text, linkHosts: [host] }))).toMatch(/<a\b/)
 })
+
+test('a listed picture is never loaded: its words link to it, its address with none, and inside a link it is only its words', () => {
+  const url = 'https://docs.example.test/chart.png'
+  const out = html(`![Weekly chart](${url}) ![](${url}) [![Inside](${url})](https://docs.example.test/report)`, ['docs.example.test'])
+  expect(out).not.toContain('<img')
+  expect([...out.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map(m => m[1])).toEqual(['Weekly chart', url, 'Inside'])
+  expect(out.match(/data-md-picture/g)).toHaveLength(2)
+  expect(out).not.toMatch(/<a [^>]*>[^<]*<a\b/)
+})

@@ -18,7 +18,6 @@ import { AskSections, useAgentAsks } from './approvals/AgentAsks'
 export function Approvals() {
   const ctx = useCtx()
   const approve = useUi(s => s.approve)
-  const unapprove = useUi(s => s.unapprove)
   const openProblem = useUi(s => s.openProblem)
   const { approveMany, setAside, patch } = useUi.getState()
   const phone = useUi(s => s.phone)
@@ -178,12 +177,11 @@ export function Approvals() {
           <SectionHeader id="approved-today" title="Approved today" className="mt-7.5 mb-2.5" />
           <Card className="gap-0 rounded-2xl border-border px-4.5 py-0.5 shadow-none">
             {approvedList.map(dv => (
-              // On a phone the text takes its own line and the time and Undo wrap under it.
+              // On a phone the text takes its own line and the time wraps under it.
               <div key={dv.problem.id} className="flex min-h-14.75 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-divider py-2 text-sm">
                 <Icon name="check_circle" size={17} weight={400} className="text-foreground" />
                 <span className="min-w-0 flex-1 basis-40">{dv.doneText}</span>
                 <span className={cn('inline-flex items-center gap-1.75 text-muted-foreground', phone && 'order-3 basis-full pl-6.5')}>{memberFor(ctx.data, dv.metaBy, userName(ctx)) && <Avatar who={dv.metaBy} size={20} fontSize={9} />}{dv.meta}</span>
-                {dv.canUndo && <Button variant="soft" size="sm" className={tap} onClick={() => unapprove(dv.problem.id)}>Undo</Button>}
               </div>
             ))}
           </Card>

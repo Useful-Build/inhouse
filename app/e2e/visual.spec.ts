@@ -13,6 +13,18 @@ import { mockClient } from './support/clients/mock.js'
 // grows, and measuring before that grew the same chat to different heights from run to run.
 async function growToContent(page: Page) {
   const { width } = page.viewportSize()!
+  // A chat's Message Scroller holds room under its newest question while the view is pinned to it, and sizes that room
+  // to the viewport: grown, the room grew too, so a chat came out at one of two heights by when the resize landed (and
+  // the scroller sets it again on each resize). The shot is the thread's own height: the room takes no space. A
+  // constructed style sheet, which the page's CSP allows (an inline style tag it would refuse).
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('[data-message-scroller-spacer] { display: none !important }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  })
+  // A chat's cards each read their action or question as the chat opens ("Loading the action."), and a settled one then
+  // folds into its turn's steps row: measured before that, the chat kept the loading line's height as empty space.
+  await page.waitForFunction(() => !document.querySelector('[role=log] :is([data-action-card="loading"], [data-question="loading"])'))
   let last = Infinity
   for (let i = 0; i < 4; i++) {
     const extra = await page.evaluate(() => new Promise<number>((resolve, reject) => {
@@ -69,7 +81,7 @@ for (const theme of THEMES) {
     await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
-      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
+      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       // The third note's words all shown (they come a few at a time, on the same paused clock).
       && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
     await expect.poll(async () => {
@@ -113,7 +125,7 @@ for (const theme of THEMES) {
     const log = page.getByRole('log', { name: 'Conversation' })
     const table = log.getByRole('region', { name: 'Table: Open purchase orders' })
     const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
-      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
+      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
     await expect.poll(async () => {
       if (await live()) return true

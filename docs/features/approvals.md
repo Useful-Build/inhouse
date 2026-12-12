@@ -15,11 +15,11 @@ Approvals: sections and empty state (Today redesign, build 1)
   Covered:  e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/states.ts
             (act-approvals-empty), src/screens/approvals/agent-asks.test.ts
 
-Approvals: approve, edit, Undo
+Approvals: approve, edit
   Path:     Approvals -> Review draft -> Approve and send (or Edit first)
-  Selector: panel button "Approve and send to Kestrel", toast "Undo"
-  Expected: "goes out in 10 seconds" toast; Undo inside the hold cancels the send; a reload during the hold still sends
-            it; Reset demo during the hold sends nothing
+  Selector: panel button "Approve and send to Kestrel"
+  Expected: it goes out at once (no hold and no Undo since 2026-12-11, #1570): the toast says what went out, with no
+            Undo; a reload keeps it sent; another open tab shows it sent; Reset demo puts the draft back, waiting
   Covered:  e2e/app.spec.ts, e2e/state.spec.ts, e2e/page-actions.spec.ts
 
 Approvals: Slack posts follow the post card (demo)
@@ -30,9 +30,8 @@ Approvals: Slack posts follow the post card (demo)
             attachment, no money pill, no Edit (a Shopify draft keeps Edit); with #ops-alerts unlisted (or a brand with
             no Slack) it isn't offered, the problem is a finding (its suggestion, no draft, opening the morning check's
             steps) and approving it is refused with "The channel isn’t listed any more, so this needs your approval
-            again."; unlisting in the 10 s hold sends the post back with those words and an "Approval sent back" notice;
-            no approval while the agent is paused ("The agent is paused."), and a Pause in the hold sends it back to
-            Approvals with "The agent was paused, so this needs your approval again."; the waiting Slack ask card in a
+            again."; an approved post goes out at once, so unlisting or a Pause after it changes nothing; no approval
+            while the agent is paused ("The agent is paused."); the waiting Slack ask card in a
             chat lapses the same way (Allow once after unlisting never goes out; Always allow makes no permission); a
             saved demo from before (an approval, send or note on the reorder, the Kestrel chase, the customer emails or
             a Slack post) loads without it
@@ -42,7 +41,7 @@ Approvals: Slack posts follow the post card (demo)
 Approvals: a draft with no text
   Path:     Approvals -> Edit on a draft with no text
   Selector: note field in the panel
-  Expected: the panel opens on a note field and the note survives approve and Undo
+  Expected: the panel opens on a note field and the note survives the approval
   Covered:  e2e/today-approvals.spec.ts
 
 Approvals: draft cards
@@ -58,8 +57,8 @@ Approvals: draft cards
 
 Approvals: approve all low-risk
   Path:     Approvals -> Approve all low-risk
-  Selector: button "Approve all low-risk" with its count, toast "Undo"
-  Expected: three drafts approved, one Undo takes all three back
+  Selector: button "Approve all low-risk" with its count, toast "Approved 3 drafts"
+  Expected: three drafts approved, all going out at once, with no Undo
   Covered:  e2e/today-approvals.spec.ts, e2e/toasts.spec.ts
 
 Approvals: Don't send and order
@@ -85,12 +84,11 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
   Selector: sections "Questions for you", "Actions for you" and, for an admin, "Waiting on your team" (members' cards;
             each with its count) above the drafts; a card `[data-action-card="<state>"]` (`role="group"` named by its
             title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back",
-            the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), the hold's
-            `role="timer"`; a question `[data-question]` with one button per option
+            the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
+            `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
-            (Always allow first when the server nudges it), an exact one Approve and No, the hold Undo with "Goes out in
-            N seconds" counted from the server's `sendAt` and `serverNow` (never the browser's clock; an approval here
-            says `from: 'approvals'` and holds 10 s, the same card answered in its chat holds 5 s), "Needs a check"
+            (Always allow first when the server nudges it), an exact one Approve and No; an approval goes out at once
+            from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
@@ -98,17 +96,17 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             arrived. Here it is now." (with no card in the refusal, or any other refusal, the card reads itself again; a
             card gone offers no button), an approval refused because the agent is paused says "Your Inhouse agent is
             paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
-            approval can cover."; Undo after Always allow says Always allow stays on and where to remove it; at
-            the hold's end the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
+            approval can cover."; once answered the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
             answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
-            actions and no questions nothing is added and the page looks as before. A Pause sends every card in its hold
-            back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
+            actions and no questions nothing is added and the page looks as before. A Pause sends every card approved but not yet
+            claimed back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
             buttons back and an "Approval sent back" notice; while paused no approval is taken (the card says it changed
-            and reads itself again). Removing the permission an Always allow card runs under, in its hold, sends it back
-            the same way ("The permission was removed, so this needs your approval again.", #658). Stage 2 A4: an ask
+            and reads itself again). Removing the permission an Always allow card runs under, before its claim, sends it back
+            the same way ("The permission was removed, so this needs your approval again.", #658). With no hold the claim
+            follows the approval at once, so these lapses are rare. Stage 2 A4: an ask
             card a permission can cover says in one line above its buttons what Always allow covers, in the server's
             words with the real daily limit (the permission's own under the ceiling's, the lower of the two): "Always
             allow covers tagging orders VIP, up to 50 a day. Other tags still ask." ("restocking, up to 200 units a
@@ -121,7 +119,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             routine’s instruction changes."); the permission it makes covers that routine's runs only, on the card's
             exact scope within its daily limit, never a chat's call or another routine's, and only under the instruction
             the card was made under: changing the routine's instruction or deleting the routine ends it in the same
-            write (Activity: "routine_changed", "routine_deleted"), and a run approved under it still in its hold
+            write (Activity: "routine_changed", "routine_deleted"), and a run approved under it but not yet claimed
             doesn't go out; a schedule change leaves it. A card made under an instruction since changed makes none (the
             answer stands as Allow once, toast "Allowed once. The routine changed, so it will ask again."); a grant made
             says "Allowed for this routine. It asks again if the routine's instruction changes."; an instruction change
@@ -141,7 +139,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             and claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
             e2e/real/actions-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             src/agent/mock.asking.test.ts and e2e/asking-demo-phone.spec.ts (the demo: the ask cards, the nudge, Needs a
-            check, Waiting on your team, the bell, Pause in the hold; axe and screenshots in light and dark),
+            check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo: the two
             questions, answering one, the bell's "A question is waiting", the late answer; axe and screenshots in light
             and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts,
@@ -203,8 +201,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             items that joined after it opened aren't listed: the footer says "N more arrived while you looked. They wait
             for their own OK." and its Approve still names the count it opened on, so the server moves the rest to a new
             card; after such an answer the card says how many arrived and that they're in Approvals, and Approvals reads
-            its list again once (new cards join the end); No covers what it showed too; the hold and Undo are as a
-            single card's; a batch that needs a check offers "Check each change", which opens the list with It went out
+            its list again once (new cards join the end); No covers what it showed too; an approved batch goes out at once, as a
+            single card does; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
             answers go once the card stops waiting; each row carries the store's facts when they were read (Stage 1 M3
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
@@ -222,7 +220,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark),
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and
-            Approvals, the table, the sheet and its search, the hold and the send on the demo clock, No; both themes),
+            Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),
             e2e/visual.spec.ts (act-chat-batch, pop-batch-sheet, act-approvals), src/screens/chat/AskCard.test.ts,
             src/screens/chat/BatchSheet.test.ts, src/screens/chat/item-detail.test.ts,
             server/outbox/card-details.test.ts, src/screens/chat/ask-card.property.test.ts,
@@ -259,7 +257,7 @@ Approvals: admins cards (Stage 1 M3-U, N25)
   Expected: the asker can't answer it and may withdraw it (route 126, at the rev read; toast "Withdrawn. Nothing goes
             out."); any admin who may answer it finds it under "Actions for you" (not "Waiting on your team"), told who
             asked, with no way into the asker's chat; its outcome never says "you said no": "It wasn't approved. Nothing
-            went out." or "It was taken back. Nothing went out."; Undo in the hold is the approving admin's
+            went out."; an admin's approval goes out at once, with no Undo
   Covered:  e2e/real/admin-card-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             src/agent/mock-actions.test.ts, src/agent/mock.questions-ceiling.test.ts and
             e2e/questions-ceiling-demo-phone.spec.ts (the demo as a member: only their own cards, "Waiting for an
@@ -277,7 +275,12 @@ demo's Larkdesk ticket chat)
   Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
             Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
             argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
-            `[data-card-subtitle]` "<connection> · Needs an admin's approval", `[data-card-unreviewed]` (one sentence:
+            `[data-card-subtitle]` "<connection> · Needs an admin's approval", then `[data-card-says]`: the call in one or two
+            plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
+            It notifies the customer."; a generic request tool's method and path read as what it does, "Delete campaign 123 in
+            Klaviyo"); a card with it shows no argument rows, only "N inputs" and "Show more", and the panel shows the sentence
+            over every input; when the sentence would say no more than the title ("Notes write in Notes desk") there is none
+            and the rows below stay; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
@@ -318,15 +321,15 @@ demo's Larkdesk ticket chat)
             Approve and No (still no Allow once or Always allow). Only `mcp.tool.call` reads the mark. The mark moved or
             removed hands each member's waiting card it no longer covers to the admins in the same write (a new rev;
             their Approve is a 403, the card reads "Waiting for an admin" with Withdraw, and it stays the admins' if the
-            mark comes back); a card made before the mark stays the admins'. Removed during the hold, the send is
+            mark comes back); a card made before the mark stays the admins'. Removed before the claim, the send is
             stopped and the card waits again as the admins', lapsed `approver_not_allowed` ("The approver can no longer
             approve this, so it needs approval again."); any other lapse back to waiting (a Pause, a stale approval, a
             restore hold, a lowered limit) hands such a card over too, its notice still to the member who approved, and
             a card whose insert comes after the mark was removed is the admins' from the start; turned off and back on
-            within the hold, the approval made under it goes out. Once claimed, a send isn't stopped by the mark, as for
+            before the claim, the approval made under it goes out. Once claimed, a send isn't stopped by the mark, as for
             every claimed approval. The mark is per tool, so the same tool reconnected keeps it; a card from before the
             reconnect still never reaches the tool (the hub refuses its old generation, `definition_changed`); labels
-            stack over values on a phone. After the hold it says "Sent." and the demo's agent adds its line to the chat
+            stack over values on a phone. Once sent it says "Sent." and the demo's agent adds its line to the chat
             (the demo's follow-up shows when the chat's history is next read, as the product's does). An Admin who may
             approve the card (the admins' card, or their own) also gets "Always allow this tool" when the card was made
             only because the tool is on Needs approval (the card's `levelTool`: the tool's own name and the hash the
@@ -334,25 +337,24 @@ demo's Larkdesk ticket chat)
             `approval_request` card). It reads the tool's list (route 168) and, only when the tool is still listed at
             that hash, not hidden and still on Needs approval (`ask`), approves this use ("Approved. Once it has gone
             out, <tool> is set to Always allow. Keep this page open until then."). The level waits for the use to settle
-            (sent, failed, checked or taken back), because a route 169 confirm moves the policy revision the approved
+            (sent, failed or checked), because a route 169 confirm moves the policy revision the approved
             use is sent at and the hub would refuse it (`definition_changed`); then, read again and still the card's
             tool on Needs approval, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
             one; a level as its Permissions tab sets it, never a grant): "<tool> is always allowed now, so your Inhouse
-            agent won't ask next time." (after Undo in the hold: "Taken back. Nothing went out. <tool> is always allowed
-            now, ..."). A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
+            agent won't ask next time.". A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
             changed, or an admin set it, since the card was made, so nothing was done. ..."); one an admin set meanwhile
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
             settles leaves the tool on Needs approval
-  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts and e2e/any-tool-cards-ui-phone.spec.ts
-            (the demo: the card in its chat and on Approvals, Approve and its hold, a Member's view; the 9-line internal
+  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts and shared/call-words.test.ts (the card's plain sentence)
+            (the demo: the card in its chat and on Approvals, Approve, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
             sideways scroll and a screenshot in light and dark), e2e/visual.spec.ts (act-chat-ticket-refund,
             act-approvals), src/screens/chat/allow-tool.test.ts ("Always allow this tool": who gets it, the level only
             after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
-            approval or level, Undo in the hold), server/outbox/level-after-send.test.ts (sent before the level at the
-            pinned revision; a level in the hold makes the hub refuse the use; no `levelTool` on a script's or an
+            approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
+            pinned revision; a level set before the claim makes the hub refuse the use; no `levelTool` on a script's or an
             `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
@@ -397,14 +399,14 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             or `off`; a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
             a tool left out as it is). The hub's record is v4 (modes read, write, ask, off, new; a v3 record reads as
             before, its write as Ask each time). On, an admin's call, or a member's when "Members can use changes" holds
-            that tool, goes in approved with `approved_by` "switch" (no card), is held 10 s with Undo on the chat's
-            card, then goes out once with the authority `switch` (the claim guard's third branch: the asker still an
+            that tool, goes in approved with `approved_by` "switch" (no card), with no hold or Undo (#1570),
+            and goes out once with the authority `switch` (the claim guard's third branch: the asker still an
             active admin, or a member the set still holds at the mark's rev, the tool still On at its generation, the
             brand not paused). A switch row is never a card: refused with no row when the gate is closed at the request
-            (paused, the tool not On), withdrawn (the asker told) when it can't be claimed (a Pause in the hold, the
+            (paused, the tool not On), withdrawn (the asker told) when it can't be claimed (a Pause before the claim, the
             mark taken off, the asker demoted or removed, a stale sweep). A member without the mark gets the admins
             card; nothing changes for Ask each time. The volume cap: after 10 switch calls in one turn, or 100 in a day,
-            per connection (an Undone one counts), the next call is a `count` card for the asker. A person's routine
+            per connection (one undone from before #1570 counts), the next call is a `count` card for the asker. A person's routine
             runs On tools as its creator; a system routine's call is refused (no one to ask). The tool's answer is kept
             up to 128 KiB in `result_json`, cut as a read's answer is, its structured content kept beside its text,
             handed only to the inline waiter that saw it go out (a switch write's, and an approved call's once its OK
@@ -436,6 +438,6 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
 Toasts
   Path:     approve twice, delete two routines, hover, F6
   Selector: `[data-toast]`, role "status"
-  Expected: two approvals share one toast with one Undo; at most four toasts; a held approval is never pushed out; hover
-            pauses the countdown; focus moves to the next toast then the page
+  Expected: each approval goes out at once and its toast becomes its sent notice, with no Undo; at most four toasts; a
+            notice never pushes out a toast with Undo; hover pauses the countdown; focus moves to the next toast then the page
   Covered:  e2e/toasts.spec.ts

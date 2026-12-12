@@ -11,7 +11,7 @@ import { realTargets } from './targets/real/index'
 
 /** Every client method that writes and returns a promise: the ones `injectError` can fail. */
 export type WriteMethod =
-  | 'approve' | 'undo' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
+  | 'approve' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
   | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
@@ -27,8 +27,6 @@ export type RecordRef =
 
 /** What the suite uses from the world it runs in. A target supplies values that exist there; the tests name none themselves. */
 export interface Fixtures {
-  /** How long an approved draft is held before it goes out, in ms on the client's clock (the 10 s hold). */
-  holdMs: number
   questions: {
     /** A question the agent answers with text and a table. */
     table: string
@@ -182,7 +180,7 @@ await mockAgent.preload()
 const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
+  'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
   'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
   'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
@@ -198,7 +196,7 @@ interface MockInternals {
   saved(): string
   listeners: Set<() => void>
   created: Set<string>
-  holdTimers: Record<string, ReturnType<typeof setTimeout>>
+  sendTimers: Record<string, ReturnType<typeof setTimeout>>
   notify(n: AgentNotice): void
 }
 
@@ -219,13 +217,13 @@ function injecting(mock: MockAgent, armed: Map<string, AgentErrorCode>): AgentCl
         const before = inner.state
         const serverBefore = inner.server
         const created = new Set(inner.created)
-        const timers = new Set(Object.keys(inner.holdTimers))
+        const timers = new Set(Object.keys(inner.sendTimers))
         const applied = method(...args) as Promise<unknown>
         const optimistic = inner.state
         const serverOptimistic = inner.server
-        // What this call itself added: a write made later (an approve's hold timer, say) isn't in these and survives the refusal.
+        // What this call itself added: a write made later (another approve's send, say) isn't in these and survives the refusal.
         const addedCreated = [...inner.created].filter(id => !created.has(id))
-        const addedTimers = Object.keys(inner.holdTimers).filter(id => !timers.has(id))
+        const addedTimers = Object.keys(inner.sendTimers).filter(id => !timers.has(id))
         // What this call changed: the state keys it replaced. Only those are taken back, so a write made in between stays.
         const changed = (Object.keys(optimistic) as (keyof AgentState)[]).filter(k => optimistic[k] !== before[k])
         const refused = applied.then(async () => {
@@ -250,7 +248,7 @@ function injecting(mock: MockAgent, armed: Map<string, AgentErrorCode>): AgentCl
           if (inner.server === serverOptimistic) inner.server = serverBefore
           storage.set(MOCK_STORAGE_KEY, inner.saved())
           for (const id of addedCreated) inner.created.delete(id)
-          for (const id of addedTimers) if (id in inner.holdTimers) { clearTimeout(inner.holdTimers[id]); delete inner.holdTimers[id] }
+          for (const id of addedTimers) if (id in inner.sendTimers) { clearTimeout(inner.sendTimers[id]); delete inner.sendTimers[id] }
           inner.listeners.forEach(l => l())
           const text = `The server refused ${prop} (${code}).`
           inner.notify({ type: 'error', code, text })
@@ -270,7 +268,6 @@ function mockTarget(): ContractTarget {
     name: 'mock',
     get client() { return proxy },
     fixtures: {
-      holdMs: 10_000,
       questions: {
         table: 'Which orders are stuck over 3 days?',
         approval: 'Chase ShipBob on #4821, and check for stuck orders every morning from now on.',

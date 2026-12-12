@@ -1,7 +1,7 @@
 // Stage 1 M3-S2's done-when: restock, reduce and refund work end to end through the test-fakes `action` op (the
 // outbox's own `request` through the egress's `actions` handler, as an active person), their routes and BrandAgent's
 // send through `HUB_WRITE` into the hub's fake Shopify write store. No container. Oracles, the plan's words written out:
-//  - a restock is an `ask` card; allowed once, it goes out once after its hold with the action's idempotency key;
+//  - a restock is an `ask` card; allowed once, it goes out once, at once, with the action's idempotency key;
 //  - a reduce is an exact `destructive` card every time, which its asker approves;
 //  - a member's refund is an exact `money` card for any admin (M3-X; admin-cards.spec.ts has the rest); an admin's is an
 //    exact `money` card to themselves; approved, it goes out

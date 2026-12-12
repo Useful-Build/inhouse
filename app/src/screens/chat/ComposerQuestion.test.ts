@@ -278,4 +278,55 @@ describe('ComposerQuestion', () => {
     expect(fake.answerQuestion).toHaveBeenNthCalledWith(2, q.id, { text: 'Hold them' })
     expect(panel()).toBeNull()
   })
+
+  // Answering feels instant, and the thread's line knows (carry-on.ts). Ways it could break: nothing shows the pick until
+  // the server answers; the line isn't told the chat waits, or still thinks so after; a refused answer leaves it carrying on.
+  test('a pick is marked on the click\'s frame and the chat carries on; the thread knows it waits while asked', async () => {
+    const { asking: askingIn, carrying } = await import('./carry-on')
+    const q = question()
+    let land: (v: Question) => void = () => {}
+    fake.answerQuestion.mockReturnValueOnce(new Promise<Question>(r => { land = r }))
+    await show([q])
+    expect(askingIn(CHAT)).toBe(true)
+    act(() => { rows()[1]!.click() })
+    expect(rows()[1]!.hasAttribute('data-chosen')).toBe(true)
+    expect(rows().map(r => r.disabled)).toEqual([true, true, true])
+    expect(carrying(CHAT, 4, false)).toBe(true)
+    expect(carrying(CHAT, 4, false)).toBe(true)
+    // Until what the answer resumes reaches the thread: a message, or the chat answering. Then for good.
+    expect(carrying(CHAT, 5, false)).toBe(false)
+    expect(carrying(CHAT, 4, false)).toBe(false)
+    fake.questions.mockResolvedValue([])
+    await act(async () => { land({ ...q, state: 'answered', answer: OPTIONS[1]! }) })
+    await flush()
+    expect(panel()).toBeNull()
+    expect(askingIn(CHAT)).toBe(false)
+  })
+
+  test('the turn an answer resumes ends carrying on for good, even while the question still shows as asked', async () => {
+    const { composerWait } = await import('./carry-on')
+    const q = question()
+    let land: (v: Question) => void = () => {}
+    fake.answerQuestion.mockReturnValueOnce(new Promise<Question>(r => { land = r }))
+    await show([q])
+    act(() => { rows()[0]!.click() })
+    // Asked until the server answers; meanwhile the turn the answer resumes is already answering.
+    expect(composerWait(CHAT, 4, false)).toBe('answer')
+    expect(composerWait(CHAT, 4, true)).toBe('answer')
+    fake.questions.mockResolvedValue([])
+    await act(async () => { land({ ...q, state: 'answered', answer: OPTIONS[0]! }) })
+    await flush()
+    // That turn ended with no message stored yet (stopped, or a visit after it): no "Starting" under it.
+    expect(composerWait(CHAT, 4, false)).toBeNull()
+  })
+
+  test('a refused answer takes the pick back and the chat no longer carries on', async () => {
+    const { carrying } = await import('./carry-on')
+    const q = question({ chatId: 'c_RefusedAAAAAAAAAAAAAAA' })
+    fake.answerQuestion.mockRejectedValueOnce(new AgentError('unavailable', 'Down'))
+    await show([q], { chatId: 'c_RefusedAAAAAAAAAAAAAAA' })
+    await click(rows()[0]!)
+    expect(rows().some(r => r.hasAttribute('data-chosen'))).toBe(false)
+    expect(carrying('c_RefusedAAAAAAAAAAAAAAA', 0, false)).toBe(false)
+  })
 })

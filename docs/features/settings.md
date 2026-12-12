@@ -177,7 +177,7 @@ Settings: Slack notifications
             while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
             list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
-            person's OK as a card unless a live grant covers that channel (then it posts after the hold), and goes to
+            person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
             the run person's bell while Slack posts are off (every deployable build, N2), or while Slack isn't connected
             or no one can approve it, with the agent told it didn't go to Slack; a brand Admin marking a channel for
             alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
@@ -197,8 +197,8 @@ Settings: Slack notifications
             person is an admin, so their mark asks "Mark #ops-alerts for alerts?" and gives the standing permission for
             the whole team, which Always allowed lists ("For the whole team") and Remove takes off the channel again;
             moving or taking off the mark ends it; the list lives until a reload. A fresh demo lists #ops-alerts with
-            posting on (#653), and unlisting it takes away the permissions to post there and sends a post in its hold
-            back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
+            posting on (#653), and unlisting it takes away the permissions to post there and sends a post approved but not yet
+            claimed back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
   Covered:  src/screens/settings/slack-page.test.ts, src/agent/mock-actions.test.ts (the demo's unlisted channel),
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
             server/notify-slack/routes.test.ts, server/notify-slack/send.test.ts,
@@ -327,7 +327,7 @@ Settings: Spending limits
             (400); only an Admin changes either amount (a Member reads both as text, and the server refuses a Member's
             write); Pause Inhouse agent sits here in both builds (its own section): it stops the agent, and the button,
             its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
-            "Inhouse agent is paused", with Resume); a Pause sends every approval still in its hold back to waiting;
+            "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting;
             only an Admin gets the button (a Member can't pause: the server refuses it); a cap and alert level show on
             Usage; a wrong amount says why and isn't saved; a cap below spend shows the cap banner and the capped state,
             and the spend bar shows the reached state also when the usage read says the cap is reached (its start hold

@@ -885,47 +885,39 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
   // ---------- writes ----------
   describe('write results parse and change state', () => {
-    only('approve')('approve a held draft: the result parses, the hold ends in a sent notice', async () => {
+    only('approve')('approve a post: the result parses and it goes out at once, with a sent notice (no hold)', async () => {
       const id = heldProblem()
       const result = parse(ApproveResultSchema, await t.client.approve(id), 'approve()')
-      expect(result.held).toBe(true)
       expect(t.client.getSnapshot().approved[id]).toEqual(result.record)
-      expect(t.client.getSnapshot().sent[id]).toBeUndefined()
-      await t.advance(fx.holdMs)
+      await t.advance(0)
       expect(t.client.getSnapshot().sent[id]).toBe(true)
       expect(notices).toContainEqual({ type: 'approval.sent', id, text: result.doneText })
-      checkWorld('after a hold ended')
+      checkWorld('after an approval went out')
     })
 
-    only('approve')('approve twice returns the first record, parsed, and still holds', async () => {
+    only('approve')('approve twice returns the first record, parsed', async () => {
       const id = heldProblem()
       const first = await t.client.approve(id)
       const second = parse(ApproveResultSchema, await t.client.approve(id), 'the second approve()')
-      expect(second).toEqual({ ...first, held: true })
+      expect(second).toEqual(first)
     })
 
-    only('approve', 'undo')('undo inside the hold stops the send; undo after it went out rejects with conflict and a notice', async () => {
+    only('approve')('a second approve of a post that went out sends nothing again', async () => {
       const id = heldProblem()
       await t.client.approve(id)
-      await t.client.undo(id)
-      expect(t.client.getSnapshot().approved[id]).toBeUndefined()
-      await t.advance(fx.holdMs + STEP_MS)
-      expect(notices.some(n => n.type === 'approval.sent')).toBe(false)
-      await t.client.approve(id)
-      await t.advance(fx.holdMs)
+      await t.advance(0)
       const snap = t.client.getSnapshot()
-      const refused = await errorOf(t.client.undo(id))
-      expect(refused).toBeInstanceOf(AgentError)
-      expect(parse(AgentErrorCodeSchema, (refused as AgentError).code, 'undo() error code')).toBe('conflict')
-      expect(notices.at(-1)).toMatchObject({ type: 'error', code: 'conflict' })
-      expect(t.client.getSnapshot(), 'a refused undo changes nothing').toBe(snap)
+      await t.client.approve(id)
+      await t.advance(STEP_MS)
+      expect(notices.filter(n => n.type === 'approval.sent' && n.id === id)).toHaveLength(1)
+      expect(t.client.getSnapshot(), 'a second approve changes nothing').toBe(snap)
     })
 
     only('approve')('a reversible draft finishes at once, and its result parses', async () => {
       const id = reversibleProblem()
       expect(id, 'the Act scenario has a reversible draft').toBeDefined()
       const result = parse(ApproveResultSchema, await t.client.approve(id!), 'approve() of a reversible draft')
-      expect(result.held).toBe(false)
+      expect(t.client.getSnapshot().approved[id!]).toEqual(result.record)
     })
 
     only('approve', 'editDraft')('edit a draft', async () => {
@@ -1081,7 +1073,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     // another rev, or (stale) applies instead of rejecting with the card as it is now; a hold not drawn from the server's
     // own `sendAt` and `serverNow`; Undo after the hold, or no Undo in it; Always allow that leaves no permission, or a
     // permission that a stale Remove takes away; a "Needs a check" that can't be resolved by its approver.
-    const ACTIONS = ['actions', 'action', 'answerAction', 'undoAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
+    const ACTIONS = ['actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
     only(...ACTIONS)('actions, permissions and questions: every list parses, the demo lists its sample ones, and an unknown id is refused on every target', async () => {
       const c = t.client
       for (const a of await c.actions()) parse(ActionCardSchema, a, 'an action')
@@ -1107,7 +1099,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       let refusedCount = 0
       // One call at a time, each awaited as it starts: a call started early and refused before its handler is attached would
       // be an unhandled rejection on a slower target.
-      for (const refused of [() => c.action('ac_AAAAAAAAAAAAAAAAAAAAAA'), () => c.answerAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'once'), () => c.undoAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1),
+      for (const refused of [() => c.action('ac_AAAAAAAAAAAAAAAAAAAAAA'), () => c.answerAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'once'),
         () => c.resolveAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'sent'), () => c.withdrawAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.actionItems('ac_AAAAAAAAAAAAAAAAAAAAAA', 0),
         () => c.removePermission('pg_AAAAAAAAAAAAAAAAAAAAAA', 1)]) {
         const e = await refused().then(() => null, (x: unknown) => x)
@@ -1115,7 +1107,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect(e).toMatchObject({ code: 'not_found' })
         refusedCount++
       }
-      expect(refusedCount, 'every unknown id was tried').toBe(7)
+      expect(refusedCount, 'every unknown id was tried').toBe(6)
       // A question nobody asked: not found, on every target.
       const e = await c.answerQuestion('q_AAAAAAAAAAAAAAAAAAAAAA', 'Yes').then(() => null, (x: unknown) => x)
       expect(e).toBeInstanceOf(AgentError)
@@ -1140,33 +1132,35 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(e).toMatchObject({ code: 'not_found' })
     })
 
-    ;(t.seedAction ? only(...ACTIONS) : test.skip)('an action: listed, Allow once starts the hold from the server clock, Undo takes it back, a stale answer is refused', async () => {
+    ;(t.seedAction ? only(...ACTIONS) : test.skip)('an action: listed, Allow once goes out at once with no Undo (no hold), a stale answer is refused', async () => {
       const c = t.client
       const id = await t.seedAction!()
       const listed = (await c.actions({ states: ['waiting'] })).find(a => a.id === id)
       expect(listed).toMatchObject({ state: 'waiting', kind: 'ask', can: { allowOnce: true, alwaysAllow: true, approve: false, deny: true, undo: false } })
       const card = parse(ActionCardSchema, await c.action(id), 'the card')
       const approved = parse(ActionCardSchema, await c.answerAction(id, card.rev, 'once'), 'the answered card')
-      expect(approved).toMatchObject({ id, state: 'approved', rev: card.rev + 1, can: { undo: true, allowOnce: false } })
-      // The hold is the server's: `sendAt` is the hold after the server's own `serverNow`, never the browser's clock.
-      expect(approved.sendAt!.ms - approved.serverNow.ms).toBeGreaterThan(0)
-      expect(approved.sendAt!.ms - approved.serverNow.ms).toBeLessThanOrEqual(fx.holdMs)
+      expect(approved).toMatchObject({ id, state: 'approved', rev: card.rev + 1, can: { undo: false, allowOnce: false } })
+      // No hold: its send may start by the server's own clock at the moment it was answered.
+      expect(approved.sendAt!.ms).toBeLessThanOrEqual(approved.serverNow.ms)
       // An answer at the rev it was read at, after another went through: the card as it is now.
       const stale = await c.answerAction(id, card.rev, 'deny').then(() => null, (x: unknown) => x)
-      expect(stale).toMatchObject({ code: 'conflict', current: { id, state: 'approved', rev: approved.rev } })
-      const undone = await c.undoAction(id, approved.rev)
-      expect(undone).toMatchObject({ id, state: 'undone', can: { undo: false } })
-      expect((await c.actions({ states: ['undone'] })).some(a => a.id === id)).toBe(true)
-    })
+      expect(stale).toMatchObject({ code: 'conflict', current: { id } })
+      // It goes out on its own: read the card until it has settled.
+      const settled = await vi.waitFor(async () => {
+        const now = await c.action(id)
+        if (now.state === 'approved' || now.state === 'sending') throw new Error(`still ${now.state}`)
+        return now
+      }, { timeout: 45_000, interval: 500 })
+      expect(settled).toMatchObject({ id, state: 'sent', can: { undo: false } })
+    }, 60_000)
 
     ;(t.seedAction ? only(...ACTIONS) : test.skip)('Always allow leaves a permission; a stale Remove is refused, Remove at its rev takes it away', async () => {
       const c = t.client
       const id = await t.seedAction!()
       const card = await c.action(id)
       const before = await c.permissions()
+      // It goes out at once (to the test build's fake store); the permission stays.
       expect(await c.answerAction(id, card.rev, 'always')).toMatchObject({ id, state: 'approved' })
-      // Taken back before the send, so the case sends nothing; the permission stays.
-      await c.undoAction(id, card.rev + 1)
       const added = (await c.permissions()).filter(p => !before.some(b => b.id === p.id))
       expect(added).toHaveLength(1)
       const p = parse(PermissionSchema, added[0], 'the new permission')
@@ -1188,7 +1182,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     // Ways it could break: a batch's pages skip, repeat or reorder items, or end early; its card's
     // first lines aren't its first items; an answer without what it covers is taken, or one naming totals the card never
-    // showed goes through; an approval covers anything but the items it named; Undo in the hold doesn't take it back.
+    // showed goes through; an approval covers anything but the items it named or offers Undo.
     ;(t.seedBatch ? only(...ACTIONS) : test.skip)('a batch: its items page in order, its answer names what it covers, stale totals are refused', async () => {
       const c = t.client
       const id = await t.seedBatch!()
@@ -1212,8 +1206,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const stale = await c.answerAction(id, card.rev, 'approve', { upTo: b.itemCount, totals: { ...totals, units: totals.units + 1 } }).then(() => null, (x: unknown) => x)
       expect(stale).toMatchObject({ code: 'conflict', reason: 'totals_changed' })
       const approved = parse(ActionCardSchema, await c.answerAction(id, card.rev, 'approve', { upTo: b.itemCount, totals }), 'the approved batch')
-      expect(approved).toMatchObject({ id, state: 'approved', batch: { itemCount: b.itemCount, totals }, can: { undo: true } })
-      expect(await c.undoAction(id, approved.rev)).toMatchObject({ id, state: 'undone' })
+      expect(approved).toMatchObject({ id, state: 'approved', batch: { itemCount: b.itemCount, totals }, can: { undo: false } })
     })
 
     ;(t.seedAction && t.failNextSend ? only(...ACTIONS) : test.skip)('a send whose result is unclear needs a check, and its approver says it did not go out', async () => {
@@ -1222,7 +1215,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await t.failNextSend!(true)
       const card = await c.action(id)
       await c.answerAction(id, card.rev, 'once')
-      // The hold ends and the send runs on the server's own clock: read the card until it has settled.
+      // The send runs on the server's own clock: read the card until it has settled.
       const settled = await vi.waitFor(async () => {
         const now = await c.action(id)
         if (now.state === 'approved' || now.state === 'sending') throw new Error(`still ${now.state}`)
@@ -1407,7 +1400,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     let deletedFile = ''
     const allCases: WriteCase[] = [
       { label: 'approve', method: 'approve', run: c => c.approve(heldProblem()) },
-      { label: 'undo', method: 'undo', prepare: c => c.approve(heldProblem()), run: c => c.undo(heldProblem()) },
       { label: 'editDraft', method: 'editDraft', run: c => c.editDraft(heldProblem(), 'x') },
       { label: 'undoHandled', method: 'undoHandled', run: c => c.undoHandled(heldProblem()) },
       { label: 'redoHandled', method: 'redoHandled', prepare: c => c.undoHandled(heldProblem()), run: c => c.redoHandled(heldProblem()) },
@@ -1452,7 +1444,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     /** After a failed `approve`: it never goes out later. */
     const neverSent = async (w: WriteCase) => {
       if (w.method !== 'approve') return
-      await t.advance(fx.holdMs * 2)
+      await t.advance(STEP_MS)
       expect(notices.filter(n => n.type === 'approval.sent'), 'a failed approve is never sent').toEqual([])
       expect(Object.keys(t.client.getSnapshot().sent)).toEqual([])
     }
@@ -1531,15 +1523,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(notices[0]).toMatchObject({ type: 'error', code: 'forbidden' })
     })
 
-    only('approve', 'pause')('a refused pause leaves the hold of an approve made while it was in flight: it still sends', async () => {
+    only('approve', 'pause')('a refused pause leaves an approve made while it was in flight: it still sends', async () => {
       const id = heldProblem()
       await t.injectError('pause', 'forbidden')
       const refused = errorOf(t.client.pause())
-      await t.client.approve(id) // its hold starts before the refusal lands
+      await t.client.approve(id) // it goes out before the refusal lands
       expect(await refused).toBeInstanceOf(AgentError)
       expect(t.client.getSnapshot().paused, 'the refused write is taken back').toBeNull()
-      await t.advance(fx.holdMs)
-      expect(t.client.getSnapshot().sent[id], 'the hold still sent').toBe(true)
+      await t.advance(0)
+      expect(t.client.getSnapshot().sent[id], 'the approval still went out').toBe(true)
       expect(notices.some(n => n.type === 'approval.sent' && n.id === id)).toBe(true)
     })
 
@@ -1978,7 +1970,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     /** Writes: each one saves, so with saves failing each one must reject. */
     const earlierWriteOps: fc.Arbitrary<Step>[] = [
-      fc.tuple(pick(50), fc.boolean()).map(([n, hold]) => step(`approve#${n}`, (c, i, forSave) => on(i.problems, n, id => (hold ? (c.getSnapshot().approved[id] || (forSave && c.getSnapshot().paused !== null && isPost(c, id)) ? Promise.resolve(SKIP) : c.approve(id)) : forSave && !c.getSnapshot().approved[id] ? Promise.resolve(SKIP) : c.undo(id))))),
+      pick(50).map(n => step(`approve#${n}`, (c, i, forSave) => on(i.problems, n, id => (c.getSnapshot().approved[id] || (forSave && c.getSnapshot().paused !== null && isPost(c, id)) ? Promise.resolve(SKIP) : c.approve(id))))),
       fc.tuple(pick(50), fc.string()).map(([n, s]) => step('editDraft', (c, i, forSave) => on(i.problems, n, id => (forSave && isPost(c, id) ? Promise.resolve(SKIP) : c.editDraft(id, s))))),
       fc.tuple(pick(50), fc.boolean()).map(([n, undo]) => step('undoHandled', (c, i) => on(i.problems, n, id => (undo ? c.undoHandled(id) : c.redoHandled(id))))),
       fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()))),

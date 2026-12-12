@@ -15,7 +15,7 @@ import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
 import { hasDraft, skillMaker } from '../state/derive'
-import { channelOf, DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
+import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
 import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
@@ -157,7 +157,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     // The demo's Slack cards and permissions follow the list.
     this.slackListed = m.names()
     // A post to a channel that left the list is a finding now, and one in its hold goes back with the outbox's words.
-    void this.demoActions().then(a => { a.channelsChanged(); this.persistActions(); this.lapsePosts(a.lapseText('channel'), 'today', p => !this.slackListed.includes(channelOf(p))) })
+    void this.demoActions().then(a => { a.channelsChanged(); this.persistActions() })
     this.listeners.forEach(l => l())
     return this.withAlertsPermission(list)
   })
@@ -348,7 +348,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
-  async getChat(id: string, cursor?: string): Promise<ChatPage> { return (await this.loadEngine()).getChat(id, cursor) }
+  async getChat(id: string, cursor?: string): Promise<ChatPage> {
+    const page = await (await this.loadEngine()).getChat(id, cursor)
+    return { ...page, cards: await this.pageCards(page.messages) }
+  }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()

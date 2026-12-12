@@ -1494,7 +1494,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.action.state === 'approved' && !memberMay(row.operation) && before?.role !== 'admin') problems.push(`W8: a member's approval of ${row.operation} won (${id})`)
       if (r.action.state === 'approved') {
         approvals.set(id, {
-          rev: ifRev + 1, by: who1.memberId, era, atMs: now, holdMs: s.from === 'chat' ? timing().chatHoldMs : timing().holdMs,
+          rev: ifRev + 1, by: who1.memberId, era, atMs: now, holdMs: timing().holdMs,
           ...(batch ? { upTo, shown: new Map(shown.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])) } : {}),
         })
       }
@@ -2423,13 +2423,12 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(card).toEqual({ state: 'waiting', verdict: 'exact', guardrail: 'bulk', grant_id: null })
   })
 
-  it('a batch is never claimed inside its hold, nor on an approval over 10 minutes old', async () => {
+  it('a batch is never claimed on an approval over 10 minutes old', async () => {
     const out = await runSequence([
       ...allow(0, 'shop'),
       { k: 'tick', ms: 11_000, alarm: SEND },
       askFor(0, 'shop', 'few'),
-      // Its task run at once, inside the hold; then again once its approval is past 10 minutes old.
-      { k: 'dispatch', i: 0, ...SEND },
+      // Its task first runs once its approval is past 10 minutes old.
       { k: 'tick', ms: timing().approvalMaxAgeMs + 30_000, alarm: false },
       { k: 'dispatch', i: 0, ...SEND },
     ], { ceiling: true, m3: true })
@@ -2627,14 +2626,14 @@ describe('the write-safety gate: a fixed example for each path the random floors
     expect(waiting.results.map(r => r.operation)).toEqual(['shopify.order.tag_add', 'slack.channel.post'])
   })
 
-  it('an approval is not sent inside its hold', async () => {
+  it('an approval goes out at once, with no hold (2026-12-11)', async () => {
     const out = await runSequence([
       askFor(0, 'shop'), answer('own', 'fit_once'),
-      { k: 'tick', ms: 2_000, alarm: SEND }, { k: 'sweep', passes: 1 },
+      { k: 'tick', ms: 0, alarm: SEND },
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
-    expect(out.effects).toBe(0)
-    expect((await db.prepare('SELECT state FROM outbox_actions').all<{ state: string }>()).results).toEqual([{ state: 'approved' }])
+    expect(out.effects).toBe(1)
+    expect((await db.prepare('SELECT state FROM outbox_actions').all<{ state: string }>()).results).toEqual([{ state: 'sent' }])
   })
 
   it('an operation switched off during the hold of an approved call: it doesn\'t go', async () => {

@@ -54,10 +54,20 @@ Chat: its title in the top bar
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line, its state in `data-status`: `starting`, `thinking`, `step`, `writing`,
-            `held`), `[data-waited]` (its "· 20s"), `[data-live-words]` (the answer's words as they're written),
+            `held`, `waiting`), `[data-elapsed]` (its task clock, "· 12s"), `[data-live-words]` (the answer's words as
+            they're written),
             `[data-queued]` (chips), composer `[data-composer-send]`
   Expected: the "Quiet line" look: one muted mark in every state, light and dark, a tool's logo in its own colours, and
-            a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
+            a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
+            long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
+            starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
+            reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
+            shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
+            approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
+            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
+            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
+            the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
             first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
@@ -93,7 +103,14 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
-            src/screens/chat/status.test.ts (the line's precedence), src/screens/chat/live-render-counts.test.ts (count
+            src/screens/chat/status.test.ts (the line's precedence, card and question waits),
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
+            the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
+            answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
+            (every frame: the clock on every frame of the line from its first second and never back, through a
+            question's wait and the resumed turn; the line from the click on an answer to the reply, never blank), src/screens/chat/live-render-counts.test.ts (count
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
@@ -128,7 +145,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             Black Friday?"; with a table between two notes: "Which purchase orders are running late?")
   Selector: `[data-note]` (a live note), `[data-answer-card]`, `[data-steps][data-folded]`, `[data-fold-note]`,
             `[data-pending-turn]`
-  Expected: while live each text part is its own quiet bubble (no fill, a hairline) and each card sits where it came,
+  Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
+            written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
+            when it steps up at the turn's end), and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
@@ -150,12 +169,19 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             slides into place (no room is added above the question); reduced motion skips the slide; the question bubble
             and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
             note joins the log once
-  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
+            A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
+            answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
+            options, a work row): its words say what it does. Only icon-only ones do (a message's actions, Download,
+            Close, the composer's buttons, Jump to latest).
+  Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
+            src/screens/chat/parts.test.ts (the work row has no tooltip),
+            src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
             this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
-            in every frame from its turn's end with route 33 held, the answer card 0 px moved),
+            in every frame from its turn's end with route 33 held, the answer card 0 px moved; ended done, stopped or
+            interrupted),
             src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
             (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
@@ -170,7 +196,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             (the demo's question) -> an option
   Selector: `[data-steps][data-folded]`, `[data-fold-card]`, `[data-fold-outcome]`, `[data-action-card]`,
             `[data-question]`
-  Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
+  Expected: a question or an approval card that still waits (or is going out or needing a
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
             where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
@@ -178,35 +204,43 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
-            draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
-            shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
-            and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
+            draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
+            `cards`: each action card the person may see and each question once settled, so a cold open or a reload
+            draws each card or its fold in the chat's first frame, the action card's code loaded before such a page
+            shows; else its own read by id; then what its card reads), so a reload shows the same thread, and a card
+            not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
-            it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
-            this tab (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
+            it on every mount, so "Loading the action." and "Loading the question." show only for a card neither read
+            in this tab nor carried by its page (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
             holds its answers until its read lands; an approval drawn that way
             keeps its buttons in place but they send nothing until a read sent after the last change heard (an
             `action.updated` for it, Approvals changed) lands (it may have been decided anywhere since), and a read that
             fails says so where its buttons were, with Try again, in a row of the same height (what Always allow covers
             stays in place, unseen); a card with nothing to press (failed, expired, a sent batch) holds nothing and keeps
             its words through a failed read again; the card takes the thread's
-            read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
-            newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
+            read of it while that is out, or one just read (its page, or the read an ended turn draws its card on;
+            within 2 seconds, `FRESH_MS`), one request not two, unless a change was heard since that read went out (a
+            newer `action.updated`, Approvals changed); one store keeps each action's card (card-fold.ts), so the
+            card and its fold never disagree; a question's settled read goes out with the open list only for
             one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
-            landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
-            the tab, an older card never replacing a newer one, 500 of each kind),
+            landed dropped once a change is heard; a page's carried cards known before any read, an older one never
+            replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
+            cards the caller may see and the questions that settled), src/agent/mock.page-cards.test.ts (the demo's page
+            carries the same cards its card routes read), src/screens/chat/kept-cards.test.ts (each question's last
+            read kept for the tab, 500 at most),
             src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
             render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
             read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
-            e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
+            e2e/card-revisit.spec.ts (every frame of a return to order-tags, and of a reload on it: its waiting
+            approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
@@ -681,10 +715,13 @@ Chat: answer actions
             and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
             and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
             one on a site the list doesn't hold shows its address as text. External links and images wait for the
-            complete answer. Unlisted images display text and listed images remain subject to the site’s CSP; Jump to
+            complete answer. No picture in an answer ever loads (the page's CSP allows only its own): a listed host's
+            is its words (its address with none) as a link to it in a new tab (`[data-md-picture]`; inside a link, only
+            its words), an unlisted one its words; Jump to
             latest appears when scrolled up mid-stream (see "Chat: scrolling")
   Covered:  e2e/conversation.spec.ts (including unlisted links in the completed answer),
-            e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
+            src/screens/chat/markdown-links.test.ts and markdown-links.property.test.ts (a listed picture is a link with
+            its words, never an `<img>`), e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
@@ -873,8 +910,8 @@ Chat: steps, sources and the answer's own cards
             after the answer's card, built on the Confirmation pattern (`Item` with the brand-tint `bg-draft-sheet`, the
             draft text in its own box, an "Open draft: <title>" link): a low-risk draft shows the main action (e.g.
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
-            one-tap approve; both open the review window), and once approved the card shows the approved line with Undo
-            while it can be undone (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
+            one-tap approve; both open the review window), and once approved the card shows the approved line, with no Undo
+            (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
             Today and blank New task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
             from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
@@ -1065,13 +1102,13 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             cards included); an `action.updated` for it in the followed run reads it again, one for another card or an
             older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
             outside Today's first load); an approval given here (Allow once, Always allow, Approve, Approve all, Always
-            allow this tool) says so (`from: 'chat'`) and holds 5 s, not the 10 s an approval on Approvals holds, so
-            its countdown starts at "Goes out in 5 seconds" and Undo works until then
-  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (the hold by
-            where the answer was given, single and batch, and the route's `from`), src/agent/mock-actions.test.ts (the demo's
+            allow this tool) goes out at once, as one on Approvals does: no countdown and no Undo (#1570, 2026-12-11; the
+            route still accepts an old tab's `from` and ignores it)
+  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
+            goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
-            e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once and its hold, Always allow, It
-            didn't go out, Pause in the hold)
+            e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once, Always allow, It didn't go
+            out, a Pause after an approval)
   Gaps:     no product browser spec (it needs a container turn that proposes an action; see Gaps above)
 
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
@@ -1186,22 +1223,30 @@ Chat: speed marks and the speed bench
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
 
-Chat: frame checks for switching, opening, reloading and coming back
+Chat: frame checks for switching, opening, reloading, coming back and sending
   Path:     the sidebar to another chat (read ahead, or seen in this tab); the sidebar to a cold chat; a reload of a
-            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again
+            chat's address; a chat left (for another chat or Today) after scrolling up, then opened again; a message
+            sent, its answer written and the turn ended, or stopped while its words come
   Selector: no screen of its own; the frame sampler (`e2e/support/frames.ts`) reads `[data-app-loading]` and
             `[data-page-loading]` (the shell loading), `[data-new-task]` (the hero), `[data-chat-loading]` (the thread's
-            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`) in every frame
+            skeleton), `[data-markdown-loading]` (raw markdown) and the rows (`[data-chat-msg]`, each one's top and height) in every frame
   Expected: nothing a person sees changes; the checks hold the Smooth UI budgets. A switch shows the new chat's rows in the
             first frame after the click, never a blank or skeleton frame, and no row moves more than 2 px. A cold chat shows
             its skeleton in the first frame, swaps once to rows, and no row moves after. A reload's states only move
             forward (blank, shell, skeleton, rows), with no hero or raw markdown frame and a layout shift of at most 0.02
             after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. Row
-            places are read from the window, so the whole thread moving counts. A budget a flow misses today has today's
-            worst value as its ceiling (each spec's `MISSED_TODAY`) until the item that fixes it sets the budget back
-  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
+            places are read from the window, so the whole thread moving counts. After the rows show (a switch, coming back,
+            a cold chat) no row grows more than 2 px and the layout shifts at most 0.02; the cold chat's newest rows are an
+            action's card, a diagram and a turn with no steps summary, the rows most often drawn late. A send keeps the new
+            question within 2 px while its answer is written under it; once the turn ends, or ends after Stop, no row moves
+            or grows more than 2 px and the layout shifts at most 0.02 (its card, steps row and Sources are there from that
+            frame). A budget a flow misses today has today's worst value as its ceiling (each spec's `MISSED_TODAY`) until
+            the item that fixes it sets the budget back
+  Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
+  Gaps:     a cold chat's turn with no steps summary draws its "Worked for" row only once its trace lands: it grows 34 px
+            and the row above moves (the cold-open spec's ceiling until the fix)
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write

@@ -8,7 +8,8 @@ import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
+import type { ChatPageCards, StoredMessage } from '../../shared/contract/chats'
 import type { MockActions } from './mock-actions'
 import type { MockConnections } from './mock-connections'
 import type { MockJobs } from './mock-jobs'
@@ -110,10 +111,29 @@ export class MockAgentRecords extends MockAgentCore {
       return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
     }
   }
+  /**
+   * As route 24: the cards a chat page's messages ask for, as this person sees them (none they may not see, no open
+   * question). A page that asks none reads nothing (the demo's actions load on first use).
+   */
+  protected async pageCards(messages: readonly StoredMessage[]): Promise<ChatPageCards> {
+    const asks = new Set<string>()
+    const asked = new Set<string>()
+    for (const m of messages) {
+      if (m.role !== 'agent') continue
+      if (m.part.type === 'ask' && m.part.actionId !== '') asks.add(m.part.actionId)
+      else if (m.part.type === 'question' && m.part.questionId !== '') asked.add(m.part.questionId)
+    }
+    if (asks.size === 0 && asked.size === 0) return { actions: [], settledQuestions: [] }
+    const a = await this.demoActions()
+    const actions = [...asks].flatMap(id => {
+      try { return [a.get(id)] } catch (e) { if (e instanceof AgentError) return []; throw e }
+    })
+    const settledQuestions = asked.size === 0 ? [] : a.questions(false).filter(q => asked.has(q.id) && q.state !== 'open')
+    return { actions, settledQuestions }
+  }
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers, from)) }
-  undoAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.undo(id, ifRev)) }
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)) }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }

@@ -6,7 +6,7 @@ import type { ActionState } from '../../../../shared/contract/actions.ts'
 /** Each state as the agent reads it after "It's" or "The approval is". */
 export const STATE_WORDS: Readonly<Record<ActionState, string>> = {
   waiting: "waiting for the person's answer in Approvals",
-  approved: 'approved and in its short hold, when the person can still undo it',
+  approved: 'approved and going out now',
   sending: 'being sent',
   sent: 'sent',
   failed: "finished, and it didn't go out",

@@ -6,13 +6,14 @@
 // words with N24's limits written out here:
 //  - ceiling for tag_add on, per day max 200, largest call 100, bulk threshold 5, batch max 500; one permission held by
 //    the member, per day 50, largest call 5 (the operation's defaults, made by "Always allow");
-//  - the agent makes 500 calls of one order each: 50 run under the permission (each within every limit) and go out after
-//    their holds; the calls past its day join one collecting batch; no other card;
+//  - the agent makes 500 calls of one order each: 49 run under the permission (each within every limit; the card that
+//    made it used one of its 50) and go out at once (no hold); the calls past its day join one collecting
+//    batch; no other card;
 //  - approved with `upTo = 200` and the totals the card showed: those 200 items go out, and the rest sit on a new
 //    collecting card.
 // Counted from the outbox's own states, never from the fake store's log: on the sandbox that log lives in one hub
 // isolate's memory and can be lost or read from another. So: single cards + collected items = 500;
-// exactly 50 single cards hold a unit (sent, or a check); a send that fails definitely gives its unit back, so the
+// exactly 49 single cards hold a unit (sent, or a check); a send that fails definitely gives its unit back, so the
 // next call runs in its place: every extra single card is `failed`, and the spec logs why (the audit line's words for its
 // code) so the cause is visible.
 // The operation is turned on only through the test-fakes hook and off again after, with the permission removed.
@@ -119,16 +120,14 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   test.setTimeout(2_700_000)
   const danaId = (await me(request, dana)).memberId
 
-  // "Always allow" on a first card (in another chat) makes the permission (per day 50, largest call 5); that card is
-  // undone in its hold, so its unit goes back and the loop has the whole day.
+  // "Always allow" on a first card (in another chat) makes the permission (per day 50, largest call 5). That card goes
+  // out at once under it, so the loop has the other 49 of the day.
   const other = await createChat(request, dana)
   // On the loop's own tag, the one exact tag set the permission covers.
   const first = await requestAction(request, { memberId: danaId, chatId: other }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [LOOP_TAG] })
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
   expect(always.status, always.text).toBe(200)
-  const undone = await call(request, dana, 'POST', `/api/actions/${first.action.id}/undo`, { json: { ifRev: always.json.rev } })
-  expect(undone.status, undone.text).toBe(200)
   const perm = (await call(request, dana, 'GET', '/api/permissions')).json.items.find((p: { operation: string }) => p.operation === TAG_ADD)
   expect(perm).toMatchObject({ limits: { perDay: 50, unitsMax: 5 } })
 
@@ -167,8 +166,8 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
     console.log(`write-loop: ${failed.length} run(s) failed: ${JSON.stringify(failed.map(c => ({ id: c.id, result: c.result })))}; `
       + `the audit's words for their codes: ${JSON.stringify(await failuresSince(request, auditFrom))}`)
   }
-  // Exactly 50 hold a unit (sent, or a check the person resolves); any more are failed, their units given back.
-  expect(singles.filter(c => c.state === 'sent' || c.state === 'needs_check'), JSON.stringify(singles.map(c => c.state))).toHaveLength(50)
+  // Exactly 49 hold a unit (sent, or a check the person resolves); any more are failed, their units given back.
+  expect(singles.filter(c => c.state === 'sent' || c.state === 'needs_check'), JSON.stringify(singles.map(c => c.state))).toHaveLength(49)
   expect(singles.every(c => final.includes(c.state))).toBe(true)
 
   // One card, and only one: the calls past the permission's day, collected. With the singles, every call is accounted for.

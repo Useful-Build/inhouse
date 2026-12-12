@@ -1,7 +1,7 @@
 // The agent's actions (routes 120 to 126), the permissions (110 and 111) and the questions (140 and
 // 141) over HTTP. No zod here (the entry's size budget, schemas.ts): the transport parses each answer with the lazily
 // loaded schemas, and a body is built from them by the caller's `Contract`.
-import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, ActionsList, AnswerFrom } from '../../../shared/contract/actions'
+import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, ActionsList } from '../../../shared/contract/actions'
 import type { Permission, PermissionsList } from '../../../shared/contract/permissions'
 import type { Question, QuestionsList } from '../../../shared/contract/questions'
 import type { Contract, Transport } from './transport'
@@ -27,14 +27,10 @@ export const readAction = (http: Transport, id: string): Promise<ActionCard> =>
 
 /**
  * Route 122: an answer to a waiting card, at the rev it was read at. A batch's names the items it covers
- * and their totals as the card showed them; `from` says where it was answered (it sets an approval's hold).
+ * and their totals as the card showed them.
  */
-export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: { upTo: number; totals: ActionAnswerTotals }, from?: AnswerFrom): Promise<ActionCard> =>
-  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...(covers ? { upTo: covers.upTo, totals: covers.totals } : {}), ...(from ? { from } : {}) }) })
-
-/** Route 123: Undo during the hold. */
-export const postUndo = (http: Transport, k: Contract, id: string, ifRev: number): Promise<ActionCard> =>
-  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/undo`, schema: 'actionCard', json: k.BODIES.undoAction.parse({ ifRev }) })
+export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: { upTo: number; totals: ActionAnswerTotals }): Promise<ActionCard> =>
+  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...(covers ? { upTo: covers.upTo, totals: covers.totals } : {}) }) })
 
 /** Route 124: whether a "Needs a check" action went out; a batch's one item at a time, by position. */
 export const postResolve = (http: Transport, k: Contract, id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> =>

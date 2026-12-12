@@ -180,4 +180,21 @@ describe('the Pinned group while the chat list is read', () => {
     expect(host.querySelectorAll('[data-chat-skeleton]')).toHaveLength(0)
     expect(Number(store.get(PINNED_HINT_KEY)?.split('|')[1])).toBe(pins)
   })
+
+  test('more pins than the six row widths still hold one row each', async () => {
+    store.set(PINNED_HINT_KEY, `${me()}|9`)
+    const read = vi.spyOn(agent, 'read').mockReturnValue(loading())
+    await mount()
+    expect(pinnedRows()).toBe(9)
+    read.mockRestore()
+  })
+
+  test('a list read that failed keeps the count last read, so the next load still holds the pins', async () => {
+    store.set(PINNED_HINT_KEY, `${me()}|2`)
+    const data = loading()
+    const read = vi.spyOn(agent, 'read').mockReturnValue({ ...data, resources: { ...data.resources, chat: { status: 'error', error: 'offline' } } })
+    await mount()
+    expect(store.get(PINNED_HINT_KEY)).toBe(`${me()}|2`)
+    read.mockRestore()
+  })
 })

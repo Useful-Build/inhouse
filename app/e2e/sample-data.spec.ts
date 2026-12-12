@@ -339,7 +339,7 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   await page.getByRole('menuitem', { name: 'Help and guides' }).click()
   const help = page.getByRole('dialog', { name: 'Help and guides' })
   await help.getByRole('button', { name: 'How approvals work' }).click()
-  await expect(help).toContainText('you have 10 seconds to undo')
+  await expect(help).toContainText('and it goes out at once')
   await shot(page, 'help-window')
   await page.keyboard.press('Escape')
   await expect(help).toHaveCount(0)

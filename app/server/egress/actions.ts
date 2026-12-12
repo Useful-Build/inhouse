@@ -324,7 +324,7 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<
  */
 export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
   `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
-    ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
+    ? "It's switched On, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
     : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /**

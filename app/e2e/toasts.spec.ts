@@ -1,5 +1,5 @@
-// PR 3, the toast stack (H3, M3, M4): each toast keeps its own Undo and its own countdown, approvals going out share one
-// toast with one Undo, a sent notice or any other notice never takes another toast's Undo, hover and focus pause the countdowns, the close button dismisses, and on a
+// The toast stack: each toast keeps its own Undo and its own countdown, an approval goes out at once
+// and its toast has no Undo, a notice never takes another toast's Undo, hover and focus pause the countdowns, the close button dismisses, and on a
 // phone the stack sits above the chat's composer. Screenshots of each state are attached to the report.
 // Time runs on Playwright's clock (`runFor`, and a held clock while a stack is built), so no check races a countdown.
 import { expect, test, type Fx } from './support/fx.js'
@@ -20,10 +20,8 @@ const finding = (page: Page, title: string) => page.getByRole('article', { name:
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 const STOCK = 'Ridge 30L Pack runs out in 9 days'
 const PO = 'PO-1187 from Kestrel is 6 days late'
-const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 const toasts = (page: Page) => page.locator('[data-toast-stack] [data-toast]')
 const toast = (page: Page, text: string | RegExp) => toasts(page).filter({ hasText: text })
-const HELD = 'Approved. It goes out in 10 seconds.'
 // The payout's post to #ops-alerts in Slack (#726: the PO-1187 chase email these used is a finding now, with no draft).
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const STUCK = 'Order #4821 is stuck for 4 days'
@@ -41,50 +39,24 @@ async function deleteRoutine(page: Page, name: string) {
   await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
 }
 
-test('Toasts: two approvals five seconds apart share one toast, and its one Undo takes back both', async ({ fx, page }) => {
+test('Toasts: two approvals each go out at once with their own sent notice, and neither has Undo', async ({ fx, page }) => {
   await start(page, fx)
   await approveOnCard(page, PAYOUT)
-  await expect(toast(page, HELD)).toHaveCount(1)
-  await page.clock.runFor(5000)
+  const payout = toast(page, 'Posted to #ops-alerts for Dana')
+  await expect(payout).toHaveCount(1)
+  await page.clock.runFor(1000)
   await approveOnCard(page, STUCK)
-  // The second joins the first: one toast for both, so held approvals never grow the stack.
-  await expect(toasts(page)).toHaveCount(1)
-  await expect(toasts(page)).toContainText('Approved 2 drafts. They go out in 10 seconds.')
-  await shot(page, 'toasts-two-approvals')
-
-  // One Undo takes back both, before either goes out.
-  await toasts(page).getByRole('button', { name: 'Undo', exact: true }).click()
+  const stuck = toast(page, 'Posted to #ops-alerts about #4821')
+  await expect(stuck).toHaveCount(1)
+  // Each approval's own toast became its sent notice: two toasts, no Undo in either, and the drafts are gone.
+  await expect(toasts(page)).toHaveCount(2)
+  await expect(toasts(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(card(page, PAYOUT)).toHaveCount(0)
+  await expect(card(page, STUCK)).toHaveCount(0)
+  await shot(page, 'toasts-two-approvals-sent')
+  // Notices time out like any other toast.
+  await page.clock.runFor(8000)
   await expect(toasts(page)).toHaveCount(0)
-  await expect(card(page, STUCK).getByRole('button', { name: /^Approve/ })).toBeVisible()
-  await expect(card(page, PAYOUT).getByRole('button', { name: /^Approve/ })).toBeVisible()
-
-  // Nothing went out.
-  await page.clock.runFor(11_000)
-  await expect(toast(page, /sent/i)).toHaveCount(0)
-  await expect(card(page, PAYOUT).getByRole('button', { name: /^Approve/ })).toBeVisible()
-  await expect(card(page, STUCK).getByRole('button', { name: /^Approve/ })).toBeVisible()
-  await shot(page, 'toasts-two-approvals-undone')
-})
-
-test("Toasts: the first approval's sent notice shows on its own; the shared toast keeps its Undo for the second until it goes out", async ({ fx, page }) => {
-  await start(page, fx)
-  await approveOnCard(page, PAYOUT)
-  await page.clock.runFor(5000)
-  await approveOnCard(page, STUCK)
-  const shared = toast(page, 'Approved 2 drafts.')
-  await expect(shared).toContainText('They go out in 10 seconds.')
-
-  // 10 s after the first approval it goes out: its notice shows, and the shared toast stays (same toast) for the second.
-  await page.clock.runFor(5500)
-  await expect(toast(page, 'Posted to #ops-alerts for Dana')).toBeVisible()
-  await expect(shared).toContainText('1 goes out in 10 seconds.')
-  await expect(shared.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await shot(page, 'toasts-sent-notice-keeps-other-undo')
-  await shared.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(shared).toHaveCount(0)
-  await expect(card(page, STUCK).getByRole('button', { name: /^Approve/ })).toBeVisible()
-  await page.clock.runFor(6000)
-  await expect(toast(page, 'Posted to #ops-alerts about #4821')).toHaveCount(0)
 })
 
 test('Toasts: delete two routines and undo both; a notice never pushes out an Undo', async ({ fx, page }) => {
@@ -134,30 +106,6 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
   await toast(page, 'Deleted Weekly numbers report').getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Weekly numbers report', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Monday reorder list', exact: true })).toHaveCount(0)
-  await page.clock.resume()
-})
-
-test('Toasts: a held approval is never pushed out, not even by four Undo toasts after it', async ({ fx, page }) => {
-  await start(page, fx)
-  await hold(page)
-  await approveOnCard(page, PAYOUT)
-  await expect(toast(page, HELD)).toHaveCount(1)
-  // Four toasts with Undo after the held approval (a draft not sent, then three snoozes on Today): the fifth toast
-  // pushes out the oldest of them, never the hold.
-  await card(page, STUCK).getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: "Don't send" }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await go(page, '#/today')
-  for (const title of [OVERSELL, STOCK, PO]) {
-    await finding(page, title).getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-    await expect(page.getByRole('menu')).toHaveCount(0)
-  }
-  await expect(toasts(page)).toHaveCount(4)
-  await expect(toasts(page).first()).toContainText(HELD)
-  await expect(toast(page, HELD)).toHaveCount(1)
-  await expect(toast(page, HELD).getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await shot(page, 'toasts-held-stays')
   await page.clock.resume()
 })
 
@@ -217,20 +165,6 @@ test('Toasts: hover pauses the countdown, leaving resumes it, and the close butt
   await page.mouse.move(5, 5)
   await page.clock.runFor(7500)
   await expect(toasts(page)).toHaveCount(0)
-})
-
-test('Toasts: when the focused toast leaves on its own, focus goes to the newest toast, not the page', async ({ fx, page }) => {
-  await start(page, fx)
-  await approveOnCard(page, PAYOUT)
-  const held = toast(page, HELD)
-  await expect(held).toHaveCount(1)
-  await page.keyboard.press('F6')
-  await expect(held.getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
-  // The draft goes out 10 s later: the held toast leaves and focus moves to the sent notice that took its place.
-  await page.clock.runFor(10_500)
-  await expect(held).toHaveCount(0)
-  await expect(toast(page, 'Posted to #ops-alerts for Dana').getByRole('button', { name: 'Dismiss', exact: true })).toBeFocused()
-  await shot(page, 'toasts-focus-follows-sent-notice')
 })
 
 if (phoneOn) test.describe('Toasts on a phone', () => {

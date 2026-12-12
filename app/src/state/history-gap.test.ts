@@ -34,6 +34,9 @@ async function load() {
   const live = vi.spyOn(agent, 'live')
   const store = await import('./store')
   await import('../screens/chat/run')
+  // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
+  await import('../screens/chat/card-fold')
+  await import('../screens/chat/card-code')
   await (agent as unknown as MockAgent).preload()
   const on = live.mock.calls[0]![0] as LiveHandlers
   return { mock: agent as unknown as MockAgent, ui: () => store.useUi.getState(), on }

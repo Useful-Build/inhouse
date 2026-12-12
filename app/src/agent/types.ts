@@ -23,7 +23,7 @@ import type { ChatList, ChatPage } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
 import type { RunFrame } from '../../shared/contract/run-event'
 import type { LiveFrame } from '../../shared/contract/runs'
-import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
+import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
@@ -181,10 +181,8 @@ export interface AgentClient {
   allChatIds(): string[]
 
   // approvals
-  /** Starts the 10 s hold, or finishes at once for reversible drafts. */
+  /** Approves a draft: a post goes out at once (no hold since 2026-12-11), a reversible draft is done. */
   approve(id: string): Promise<ApproveResult>
-  /** Rejects with `conflict` once a held draft went out. */
-  undo(id: string): Promise<void>
   editDraft(id: string, body: string): Promise<void>
 
   // Run: undo what Inhouse agent handled by itself
@@ -401,9 +399,8 @@ export interface AgentClient {
    * (added while it was open) move to a new card. `from`: where it was answered; an approval from the card in its chat
    * holds 5 s, any other 10 s (server/outbox/timing.ts).
    */
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard>
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard>
   /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
-  undoAction(id: string, ifRev: number): Promise<ActionCard>
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A
    * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none.

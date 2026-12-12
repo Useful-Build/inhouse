@@ -102,15 +102,21 @@ describe('cardFoldOf', () => {
   })
 
   it('a card open when last read is read again on the next thread mount, drawn as last read until that read lands', async () => {
-    const { agent, cardFoldOf, recheckOpenCards } = await load()
+    const { agent, cardFoldOf, recheckOpenCards, FRESH_MS } = await load()
     let land!: (c: ActionCard) => void
     const read = vi.spyOn(agent, 'action').mockResolvedValueOnce(card('waiting', 1)).mockReturnValueOnce(new Promise(r => { land = r }))
     const part = { type: 'ask', actionId: A } as const
     cardFoldOf(part)
     await flush()
     expect(cardFoldOf(part)).toBeNull()
-    // Without a new mount the cached state stands: no read again.
+    // Without a new mount the cached state stands: no read again. Nor with one as the read lands (just read).
     expect(read).toHaveBeenCalledTimes(1)
+    recheckOpenCards()
+    expect(cardFoldOf(part)).toBeNull()
+    expect(read).toHaveBeenCalledTimes(1)
+    // A mount later on reads it again.
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + FRESH_MS)
     recheckOpenCards()
     // The thread drawn again looks as it did (the card stays) while the card is read again, once.
     expect(cardFoldOf(part)).toBeNull()
@@ -139,8 +145,8 @@ describe('cardFoldOf', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  it("an action's read out, or landed this task, is the card's to take, until a change is heard (a newer rev, Approvals changed)", async () => {
-    const { agent, cardFoldOf, recheckOpenCards, actionRead } = await load()
+  it("an action's read out, or just landed, is the card's to take, until a change is heard (a newer rev, Approvals changed)", async () => {
+    const { agent, cardFoldOf, recheckOpenCards, actionRead, FRESH_MS } = await load()
     let heard: (u: { actionId: string; rev: number }) => void = () => {}
     let approvals: () => void = () => {}
     vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
@@ -153,10 +159,12 @@ describe('cardFoldOf', () => {
     expect(out).toBeDefined()
     lands[0](card('waiting', 1))
     await expect(out).resolves.toMatchObject({ rev: 1 })
-    // Landed this task: the card drawn because of it takes it as read; any later one reads it again.
+    // Just landed: the card drawn because of it takes it as read; one drawn past FRESH_MS reads it again.
     await Promise.resolve()
     expect(actionRead(A)).toMatchObject({ rev: 1 })
     await flush()
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + FRESH_MS)
     expect(actionRead(A)).toBeUndefined()
     // Read again (a new thread mount), and a newer rev named while that read is out: it may answer from before.
     recheckOpenCards()
@@ -176,5 +184,90 @@ describe('cardFoldOf', () => {
     expect(actionRead(A)).toBeDefined()
     approvals()
     expect(actionRead(A)).toBeUndefined()
+  })
+})
+
+// The status line under the live turn's newest card (status.ts): whom it waits on, then that it goes out, then that the
+// agent carries on. Ways it could break: a press not moving the line until the server answers; a press outliving its
+// answer; a card waiting on someone else read as waiting on this person.
+// A chat's page carries its cards (route 24 `cards`): each is known before the thread draws it, so the first frame has
+// the card or its fold, never nothing or a loading box. Ways it could break, written first: the thread reads a carried
+// card again anyway; a question the page asks with no settled read isn't taken as open; an older carried card replaces a
+// newer one; a page from a server before `cards` is taken as "no cards".
+describe('seedCards', () => {
+  const msg = (part: object) => ({ role: 'agent', part }) as never
+  const page = [msg({ type: 'ask', actionId: A }), msg({ type: 'question', questionId: Q }), msg({ type: 'question', questionId: 'qs_BBBBBBBBBBBBBBBBBBBBBB' })]
+
+  it('a carried card folds or stays from the first call, with no read of its own, and is the card\'s to take', async () => {
+    const { agent, cardFoldOf, seedCards, actionRead, lastCard, recheckOpenCards } = await load()
+    const read = vi.spyOn(agent, 'action')
+    const settled = vi.spyOn(agent, 'settledQuestion')
+    seedCards(page, { actions: [card('waiting', 2)], settledQuestions: [question('answered')] })
+    // The thread mounts as the page lands: a card just carried isn't read again.
+    recheckOpenCards()
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toBeNull()
+    expect(cardFoldOf({ type: 'question', questionId: Q })).toMatchObject({ kind: 'question', question: { state: 'answered' } })
+    expect(cardFoldOf({ type: 'question', questionId: 'qs_BBBBBBBBBBBBBBBBBBBBBB' })).toBeNull()
+    expect(actionRead(A)).toMatchObject({ rev: 2, state: 'waiting' })
+    expect(lastCard(A)).toMatchObject({ rev: 2 })
+    expect(read).not.toHaveBeenCalled()
+    expect(settled).not.toHaveBeenCalled()
+    // An older card carried later (a page read before a newer one landed) changes nothing.
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] })
+    expect(lastCard(A)).toMatchObject({ rev: 2 })
+    // A settled card carried folds at once.
+    seedCards(page, { actions: [card('sent', 3)], settledQuestions: [] })
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+  })
+
+  it('a page read before a change heard on its card, and landing after it, is not taken as current', async () => {
+    const { agent, seedCards, actionRead, cardFoldOf } = await load()
+    let heard: (u: { actionId: string; rev: number }) => void = () => {}
+    vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
+    const read = vi.spyOn(agent, 'action').mockResolvedValue(card('sent', 2))
+    seedCards([], { actions: [], settledQuestions: [] })
+    // Approved elsewhere while the page was out: the page still carries the card waiting.
+    heard({ actionId: A, rev: 2 })
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] })
+    expect(actionRead(A), 'the card mounting reads it again').toBeUndefined()
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('a page from a server before `cards` leaves each card to read itself', async () => {
+    const { agent, cardFoldOf, seedCards } = await load()
+    const read = vi.spyOn(agent, 'action').mockResolvedValue(card('waiting', 1))
+    seedCards(page, undefined)
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('cardWaitOf', () => {
+  const part = { type: 'ask', actionId: A } as const
+  const can = (o: Partial<ActionCard['can']>) => ({ allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false, ...o })
+  it('says whom a card waits on, that it goes out, and that the agent carries on once it settled', async () => {
+    const { cardWaitOf, noteAction } = await load()
+    expect(cardWaitOf({ type: 'text', text: 'Hi' })).toBeNull()
+    expect(cardWaitOf(part)).toBeNull()
+    noteAction({ ...card('waiting', 1), can: can({ approve: true, deny: true }) })
+    expect(cardWaitOf(part)).toBe('you')
+    noteAction({ ...card('waiting', 2), can: can({ withdraw: true }) })
+    expect(cardWaitOf(part)).toBe('other')
+    noteAction({ ...card('sending', 3), can: can({}) })
+    expect(cardWaitOf(part)).toBe('sending')
+    noteAction({ ...card('sent', 4), can: can({}) })
+    expect(cardWaitOf(part)).toBe('carrying')
+  })
+
+  it('a press moves it on the click\'s frame, before the server\'s card; taking the press back shows the card as read', async () => {
+    const { cardWaitOf, noteAction, notePress } = await load()
+    noteAction({ ...card('waiting', 1), can: can({ approve: true, deny: true }) })
+    notePress(A, 'approved')
+    expect(cardWaitOf(part)).toBe('sending')
+    notePress(A, 'denied')
+    expect(cardWaitOf(part)).toBe('carrying')
+    notePress(A, null)
+    expect(cardWaitOf(part)).toBe('you')
   })
 })

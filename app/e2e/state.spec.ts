@@ -1,10 +1,10 @@
-// State that has to survive or reverse: the 10 s send hold across a reload, Undo, Reset, and Pause with its Undo.
+// State that has to survive or reverse: an approval sent at once across a reload and in two tabs, Reset, and Pause with its Undo.
 import { expect, fxFor, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { everything } from './page-text.js'
 
 async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', fakeClock = false) {
-  // The 10 s hold and the toasts run on app timers: a test that waits for them installs the clock first (time keeps flowing) and adds app time with runFor.
+  // The send and the toasts run on app timers: a test that waits for them installs the clock first (time keeps flowing) and adds app time with runFor.
   if (fakeClock) await page.clock.install()
   await fx.seed({ scenario, demo: { ambient: 'Always', animateMark: true } })
   await page.goto('/?demo' + hash)
@@ -19,53 +19,37 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 const ASKS = 9
 // Drafts are on Approvals since the Today redesign (build 1): each names the finding it fixes on its About row.
 const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
-/** Approvals' Approved today list: an approval in its hold says "going out", one that went says what it did and "sent". */
+/** Approvals' Approved today list: an approval that went says what it did and "sent". */
 const approved = (page: Page) => page.locator('section[aria-labelledby=approved-today]')
-// The payout's post to #ops-alerts in Slack: a draft with the 10 s hold and no Undo after it (#726: the Kestrel reorder,
-// which these checks used before, is a finding now, as no tool sends a purchase order).
+// The payout's post to #ops-alerts in Slack: a draft that goes out at once, with no Undo (#726: the Kestrel
+// reorder, which these checks used before, is a finding now, as no tool sends a purchase order).
 const POST = 'Amazon paid out $1,240 less than expected'
 const sentToast = (page: Page) => page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })
 
-/** Approve the payout's post from its card. Returns the "goes out in 10 seconds" toast. */
+/** Approve the payout's post from its card. It goes out at once: returns the sent toast. */
 async function approvePost(page: Page) {
   await card(page, POST).getByRole('button', { name: 'Approve and post', exact: true }).click()
-  const toast = page.getByRole('status').filter({ hasText: 'Approved. It goes out in 10 seconds.' })
-  await expect(toast).toBeVisible()
-  return toast
+  const sent = sentToast(page)
+  await expect(sent).toBeVisible()
+  return sent
 }
 
-test('Act: a reload during the 10 s hold still sends the post, and Undo is gone', async ({ fx, page }) => {
+test('Act: an approved post goes out at once with no Undo, and a reload keeps it sent', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/approvals', true)
-  await approvePost(page)
-  await page.clock.runFor(3000)
-  await page.reload()
-  await expect(approved(page)).toContainText('going out')
-  await expect(card(page, POST)).toHaveCount(0)
-
-  const sent = sentToast(page)
-  await page.clock.fastForward(10_000)
-  await expect(sent).toBeVisible()
+  const sent = await approvePost(page)
   await expect(sent.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(badge(page)).toContainText(String(2 + ASKS))
+  await expect(card(page, POST)).toHaveCount(0)
   await expect(approved(page)).not.toContainText('going out')
   await expect(approved(page)).toContainText('Posted to #ops-alerts for Dana')
   await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
   await expect(approved(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-  await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
-})
 
-test('Act: Undo in the toast during the hold cancels the send', async ({ fx, page }) => {
-  await start(page, fx, 'Normal', '#/approvals', true)
-  const toast = await approvePost(page)
+  await page.reload()
+  await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
+  await expect(card(page, POST)).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
-  await toast.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(badge(page)).toContainText(String(3 + ASKS))
-  await expect(card(page, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
-
-  await page.clock.runFor(11_000)
-  await expect(badge(page)).toContainText(String(3 + ASKS))
-  await expect(card(page, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
-  await expect(sentToast(page)).toHaveCount(0)
-  await expect(card(page, POST)).not.toContainText('Approved by Sam')
+  await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
 })
 
 // Pause lives on the Spending limits page (the demo has no Run stage, whose top bar had it, since decision A13).
@@ -81,7 +65,7 @@ test('Pause, then Undo in the toast, puts Inhouse agent back to running', async 
   await expect(page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeVisible()
 })
 
-test('Act: Reset demo during the hold clears the approval and nothing is sent', async ({ fx, page }) => {
+test('Act: Reset demo after an approval puts the draft back, waiting, with nothing new sent', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/approvals', true)
   await approvePost(page)
   await expect(badge(page)).toContainText(String(2 + ASKS))
@@ -96,26 +80,21 @@ test('Act: Reset demo during the hold clears the approval and nothing is sent', 
 
   await page.clock.runFor(11_000)
   await expect(badge(page)).toContainText(String(3 + ASKS))
-  await expect(sentToast(page)).toHaveCount(0)
+  // Nothing approved after the reset, so no post is listed (the section may be gone altogether).
+  await expect(approved(page).filter({ hasText: 'Posted to #ops-alerts for Dana' })).toHaveCount(0)
 })
 
-test('Act: two tabs, closing the one that started the hold still sends the post, and the other tab says so', async ({ fx, page, context }) => {
+test('Act: two tabs, an approval in one shows as sent in the other', async ({ fx, page, context }) => {
   // Only page A seeds storage. Page B joins the same browser context and must not clear it.
-  // The clock belongs to the context, so tab B shares it with tab A.
   await start(page, fx, 'Normal', '#/approvals', true)
-  await approvePost(page)
-
   const other = await context.newPage()
   await other.goto('/?demo#/approvals')
-  await expect(approved(other)).toContainText('going out')
+  await expect(card(other, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
 
-  await page.clock.runFor(2000)
-  await page.close()
-
-  const sent = sentToast(other)
-  await other.clock.fastForward(10_000)
-  await expect(sent).toBeVisible()
+  await approvePost(page)
+  await expect(approved(other)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
   await expect(approved(other)).not.toContainText('going out')
+  await expect(card(other, POST)).toHaveCount(0)
   await other.screenshot({ path: test.info().outputPath('state-two-tabs-sent.png') })
 })
 

@@ -100,7 +100,7 @@ export function Activity() {
 function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string; onClose: () => void }) {
   useTraces()
   const phone = useUi(s => s.phone)
-  const { openProblem, unapprove, undoHandled } = useUi.getState()
+  const { openProblem, undoHandled } = useUi.getState()
   const [stepsOpen, setStepsOpen] = useState(false)
   // Closing gives focus back to the row that opened the sheet, as Window does.
   const before = useRef<HTMLElement | null>(null)
@@ -112,8 +112,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   const story = [r.why, r.result, r.by, r.fix ?? ''].map(sentence).filter(Boolean).join(' ')
   const undo = ({ type, id }: Undo) => {
     onClose()
-    if (type === 'approval') unapprove(id)
-    else if (type === 'handled') undoHandled(id)
+    if (type === 'handled') undoHandled(id)
     else void agent.setAside(id, null)
   }
   // The sheet and its button go away, so the review window gives focus back to the Activity row that opened the sheet

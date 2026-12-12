@@ -1,11 +1,10 @@
 // The toast stack, newest at the bottom. Each toast keeps its own Undo and its own countdown; pointer over a toast or
-// focus inside the stack pauses every countdown, and leaving resumes each with the time it had left. A toast that holds
-// approvals going out has no countdown: the store removes it when they went out (see `holds` in state/store.ts).
+// focus inside the stack pauses every countdown, and leaving resumes each with the time it had left.
 // The stack portals to body at `z-toast`, above every window, panel and sheet (they portal to body too), so an Undo
 // takes clicks while one is open; each modal lets a click on a toast through (`keepForToast` in src/ui).
 // Keyboard: F6 moves focus to the newest toast and remembers where it was; Escape or F6 again puts it back (to `main` if
 // that's gone). No trap: Tab moves on and a click elsewhere just leaves. While a modal window, sheet or confirm is open
-// F6 does nothing (the modal traps focus; an approval has its own Undo in the panel). After Undo or Dismiss from the
+// F6 does nothing (the modal traps focus). After Undo or Dismiss from the
 // keyboard, focus goes to the next toast, else back. The toasts always render in the same parent, so moving focus never
 // remounts one (that would restart its countdown and announce it again).
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
@@ -56,13 +55,12 @@ function ToastItem({ toast, paused, onHover, onFocusIn, onLeave }: {
   const { runToastUndo, dismissToast } = useUi.getState()
   // The time this toast has left, kept across pauses.
   const left = useRef(toast.ms)
-  const held = !!toast.holds?.length
   useEffect(() => {
-    if (held || paused) return
+    if (paused) return
     const from = Date.now()
     const timer = setTimeout(() => dismissToast(toast.id), Math.max(0, left.current))
     return () => { clearTimeout(timer); left.current -= Date.now() - from }
-  }, [held, paused, toast.id, dismissToast])
+  }, [paused, toast.id, dismissToast])
   const textId = `toast-${toast.id}-text`
   // A click has a detail of 1 or more; Enter or Space on a button gives 0.
   const fromKeys = (e: MouseEvent<HTMLButtonElement>) => e.detail === 0
@@ -141,7 +139,7 @@ export function Toasts() {
     document.addEventListener('focusin', onFocusIn)
     return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocusIn) }
   }, [back])
-  // The focused toast left another way (a held draft went out, a new approval replaced the held toast): focus moves to the newest toast,
+  // The focused toast left another way (pushed out by a new one, or replaced in place by its key, as an approval's sent notice does): focus moves to the newest toast,
   // or back once none is left, rather than being lost to body. A mouse Undo or Dismiss clears `focusId` first.
   // A toast that is gone pauses nothing (see `paused`), so its id can stay; `lost` makes sure it's handled once.
   const lost = useRef<number | null>(null)
