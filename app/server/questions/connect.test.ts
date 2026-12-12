@@ -213,7 +213,7 @@ describe("who is shown a card (failures 3 to 5)", () => {
     const id = qid(first.turnId)
     expect(await store.get(id)).not.toBeNull()
     // Not now: the turn resumes, and the agent proposes again in the resumed turn.
-    await store.answer(id, 'Not now', { actorId: 'm_cadmin5', requestId: 'req-c1', nowMs: h.clock.now })
+    await store.answer(id, ['Not now'], { actorId: 'm_cadmin5', requestId: 'req-c1', nowMs: h.clock.now })
     ok(await h.core.resumeDeferred('c-conn-cap', 'allow', id))
     await settle()
     const resumed = h.turns().find(t => t.client_key === `resume_${id}`)!

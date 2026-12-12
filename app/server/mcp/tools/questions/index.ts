@@ -9,7 +9,7 @@
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { CONNECT, ConnectProposeInputSchema, NOT_NOW, PROPOSAL_REFUSAL_TEXT, activeAdmin, appliedModes, connectedText, proposalName, proposalOf } from '../../../questions/connect.ts'
 import { questionStore } from '../../../questions/store.ts'
-import { QuestionAskInputSchema, connectOf, optionsOf } from '../../../questions/types.ts'
+import { QuestionAskInputSchema, answersOf, connectOf, optionsOf, stepsOf } from '../../../questions/types.ts'
 import type { QuestionRow } from '../../../questions/types.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler, ToolResult } from '../../server/tool.ts'
@@ -35,10 +35,22 @@ export const NOT_SHOWN_TEXT =
   + "otherwise don't call it again for this message, and tell the person an Admin can connect the tool in Tools."
 
 /**
+ * A card of several questions, answered: each question with its answer, in order, as data; the words say which answers
+ * are the person's own (quoted as JSON, as for one question).
+ */
+function cardResult(row: QuestionRow, answers: string[]): ToolResult {
+  const items = stepsOf(row).map((s, i) => ({ question: s.question, answer: answers[i]!, own_words: !s.options.includes(answers[i]!) }))
+  const lines = items.map((it, i) => `${i + 1}. ${JSON.stringify(it.question)}: ${it.own_words ? `in their own words, ${JSON.stringify(it.answer)}` : `chose ${JSON.stringify(it.answer)}`}`)
+  return answer(`The person answered your ${items.length} questions:\n${lines.join('\n')}`, { question_id: row.id, state: row.state, answers: items })
+}
+
+/**
  * What the call returns for its stored question. An answer that isn't one of the options is the person's own words: said
  * so, and quoted as JSON so its line breaks and quotes can't blur where it ends.
  */
 function result(row: QuestionRow): ToolResult {
+  const all = answersOf(row)
+  if (all !== null && row.steps_json !== null) return cardResult(row, all)
   if (row.answer !== null && !optionsOf(row).includes(row.answer)) {
     return answer(`${OWN_WORDS_TEXT} ${JSON.stringify(row.answer)}`, { question_id: row.id, state: row.state, answer: row.answer, own_words: true })
   }

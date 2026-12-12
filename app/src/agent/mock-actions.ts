@@ -21,7 +21,7 @@ import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPag
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
-import { inOwnWords, storedAnswer } from '../../shared/question-answers'
+import { inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
 import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
@@ -681,18 +681,19 @@ export class MockActions {
     if (!this.h.shown()) return []
     return this.asked.filter(r => !open || r.q.state === 'open').map(r => r.q).sort((a, b) => a.askedAt.ms - b.askedAt.ms)
   }
-  askInChat(chatId: string): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question (mock-chat-question.ts)
-    const q = chatQuestion(this.asked.length, chatId, this.h.now()); this.asked.push({ q })
+  askInChat(chatId: string, card = false): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question, or a card of several (mock-chat-question.ts)
+    const q = chatQuestion(this.asked.length, chatId, this.h.now(), card); this.asked.push({ q })
     return { type: 'question', questionId: q.id }
   }
   /** The person's choice (one of the options, exactly) or their own words, taken as the server takes them (flow.ts): it closes the question, and the agent's next line joins its chat. */
-  answerQuestion(id: string, answer: string | { text: string }): Question {
+  answerQuestion(id: string, answer: QuestionReply): Question {
     const row = this.asked.find(r => r.q.id === id)
     if (!row || !this.h.shown()) throw new AgentError(NOT_FOUND, "That isn't there any more.")
     if (row.q.state !== 'open') /* answered already, here or by someone else: the question as it is now, so the card says so */ throw new AgentError('conflict', 'This changed before your answer arrived.', { current: row.q as unknown as Record<string, unknown> })
-    const choice = storedAnswer({ options: row.q.options, connect: row.q.connect !== undefined }, typeof answer === 'string' ? { choice: answer } : answer)
-    if (choice === null) throw new AgentError('invalid', 'Choose one of the options.')
-    row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
+    const steps = row.q.steps ?? [{ question: row.q.question, options: row.q.options }]
+    const answers = storedAnswers(steps, row.q.connect !== undefined, replyBody(answer))
+    if (answers === null) throw new AgentError('invalid', 'Choose one of the options.')
+    row.q = { ...row.q, state: 'answered', answer: answers[0]!, ...(row.q.steps === undefined ? {} : { answers }), answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
     // A question asked in a chat (not a seeded one, whose late line is `followUps`) resumes it, as the server does.
     if (isChatAsked(row.q) && row.q.chatId !== null) this.h.resumed(row.q.chatId, chatQuestionReply(row.q))
     return row.q

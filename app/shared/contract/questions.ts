@@ -1,5 +1,6 @@
-// A question the agent asked a person, with 2 to 4 options. Admins
-// asked about a routine see the question, never a private chat (`chatId` is null for them).
+// A question the agent asked a person, with 2 to 4 options, or a card of 2 to 5 such questions the person answers one
+// after another and sends together (`steps`). Admins asked about a routine see the question, never a private chat
+// (`chatId` is null for them).
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
@@ -11,6 +12,8 @@ export const QuestionIdSchema = z.string().regex(/^q_[A-Za-z0-9_-]{22}$/)
 
 export const QUESTION_MAX_CHARS = 1000
 export const QUESTION_OPTION_MAX_CHARS = 200
+/** The most questions one card holds. */
+export const QUESTION_MAX_STEPS = 5
 
 export const QuestionStateSchema = z.enum(['open', 'answered', 'expired', 'closed'])
 export type QuestionState = z.infer<typeof QuestionStateSchema>
@@ -30,13 +33,27 @@ export const ConnectProposalSchema = z.discriminatedUnion('kind', [
 ])
 export type ConnectProposal = z.infer<typeof ConnectProposalSchema>
 
+/** Distinct, so a choice's text names one option. */
+const OptionsSchema = z.array(z.string().min(1).max(QUESTION_OPTION_MAX_CHARS)).min(2).max(4)
+  .refine(o => new Set(o).size === o.length, { message: 'An option is listed twice' })
+
+/** One question of a card: its words and its options. */
+export const QuestionStepSchema = z.object({ question: z.string().min(1).max(QUESTION_MAX_CHARS), options: OptionsSchema }).strict()
+export type QuestionStep = z.infer<typeof QuestionStepSchema>
+
 export const QuestionSchema = z.object({
   id: QuestionIdSchema,
   state: QuestionStateSchema,
+  /** The card's first question (its only one unless `steps` is set). */
   question: z.string().min(1).max(QUESTION_MAX_CHARS),
-  /** Distinct, so a choice's text names one option. */
-  options: z.array(z.string().min(1).max(QUESTION_OPTION_MAX_CHARS)).min(2).max(4)
-    .refine(o => new Set(o).size === o.length, { message: 'An option is listed twice' }),
+  options: OptionsSchema,
+  /**
+   * A card of several questions: all of them in order, the first being `question` and `options`. Absent for a card of
+   * one question.
+   */
+  steps: z.array(QuestionStepSchema).min(2).max(QUESTION_MAX_STEPS).optional(),
+  /** Once a card of several questions is answered: each one's answer, in order (`answer` is the first). */
+  answers: z.array(z.string().max(QUESTION_ANSWER_MAX_CHARS)).min(2).max(QUESTION_MAX_STEPS).optional(),
   /** Null for a viewer who may not open the chat. */
   chatId: ChatIdSchema.nullable(),
   askedAt: InstantSchema,
@@ -54,13 +71,18 @@ export type Question = z.infer<typeof QuestionSchema>
 export const QuestionsListSchema = z.object({ items: z.array(QuestionSchema) })
 export type QuestionsList = z.infer<typeof QuestionsListSchema>
 
+const ChoiceSchema = z.object({ choice: z.string().min(1).max(QUESTION_OPTION_MAX_CHARS) }).strict()
+const TextSchema = z.object({ text: z.string().refine(cleanOwnWords, { message: 'Empty, too long, or with hidden characters or spaces at either end' }) }).strict()
+
 /**
  * `answerQuestion(id, answer)`: `choice` is one of the question's options, exactly; `text` is the person's own words
  * (not on a connect card), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
+ * A card of several questions takes `answers`, one of those for each of its questions, in order.
  */
 export const AnswerQuestionInputSchema = z.union([
-  z.object({ choice: z.string().min(1).max(QUESTION_OPTION_MAX_CHARS) }).strict(),
-  z.object({ text: z.string().refine(cleanOwnWords, { message: 'Empty, too long, or with hidden characters or spaces at either end' }) }).strict(),
+  ChoiceSchema,
+  TextSchema,
+  z.object({ answers: z.array(z.union([ChoiceSchema, TextSchema])).min(2).max(QUESTION_MAX_STEPS) }).strict(),
 ])
 export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInputSchema>
 
