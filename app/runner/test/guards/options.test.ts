@@ -221,7 +221,7 @@ describe('the guarded options', () => {
 
   // Claude Code's commit and PR attribution reminder is coding-agent text in the person's first message.
   it.prop([config])('commit and PR attribution is off on every run', (c) => {
-    expect((guards.apply(base(c), c, run).settings as { attribution?: unknown }).attribution).toBe(false)
+    expect((guards.apply(base(c), c, run).settings as { attribution?: unknown }).attribution).toEqual({ commit: '', pr: '' })
   })
 
   it.prop([config])("deny rules cover the session's .claude/, .mcp.json, home, /opt and the runner's code", (c) => {
