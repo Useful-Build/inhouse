@@ -167,8 +167,13 @@ function requestPhrase(args: Record<string, unknown>): string | null {
   const last = named.at(-1)
   if (!last) return words.none
   const before = named.at(-2)
-  // A last step that is itself what happens ("send", "cancel"), on the thing named before it.
-  if (VERBS.has(last.word) && before) return `${cap1(last.word)} ${before.id ? `${singular(before.word)} ${before.id}` : `${article(before.word)} ${singular(before.word)}`}`
+  // A last step that is itself what happens ("send", "cancel"), on the thing named before it: only for a POST, which runs
+  // it. Under another method the step is what the call reads or removes ("DELETE .../schedule" unschedules), so a sentence
+  // could say the opposite of the call: the card keeps its rows in view instead.
+  if (VERBS.has(last.word) && before) {
+    if (method.trim().toUpperCase() !== 'POST') return null
+    return `${cap1(last.word)} ${before.id ? `${singular(before.word)} ${before.id}` : `${article(before.word)} ${singular(before.word)}`}`
+  }
   if (last.id) return `${words.one} ${singular(last.word)} ${last.id}`
   return before?.id ? `${words.many} ${last.word} of ${singular(before.word)} ${before.id}` : `${words.many} ${last.word}`
 }

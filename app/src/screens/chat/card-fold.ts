@@ -24,7 +24,7 @@ export type CardFold = { kind: 'action'; card: ActionCard } | { kind: 'question'
 type Known = { at: 'open'; card?: ActionCard } | { at: 'settled'; fold: CardFold } | { at: 'failed' }
 
 /**
- * The states whose card stays in the thread: still waiting on a person, in its hold (Undo), going out or needing a check
+ * The states whose card stays in the thread: still waiting on a person, approved and going out, or needing a check
  * (ask-card.ts `OPEN_STATES`), or ended without going out (failed, expired), which the person must see where it was asked.
  * A sent batch with failed items stays too (`staysOf`).
  */
@@ -115,10 +115,11 @@ function hear(): void {
   // Settled or asked again where this thread's card didn't answer it: read it again.
   agent.onQuestionUpdated(u => { if (known.has(keyOf('q', u.questionId))) readQuestion(u.questionId) })
   // An action changed (its card, if shown, reads itself), or Approvals did (answered in another tab or by an Admin, no
-  // run of it here): a read out now may answer from before, so a card mounting from here on sends its own.
+  // run of it here): a read out now may answer from before, so a card mounting from here on sends its own. The rev heard
+  // is kept, so a chat's page read before the change and landing after it isn't taken as current (`seedCards`).
   agent.onActionUpdated(u => {
     const key = keyOf('a', u.actionId)
-    if (u.rev > (revs.get(key) ?? 0)) { pending.delete(key); fresh.delete(key) }
+    if (u.rev > (revs.get(key) ?? 0)) { revs.set(key, u.rev); pending.delete(key); fresh.delete(key) }
   })
   agent.onApprovalsChanged(() => { pending.clear(); fresh.clear() })
 }

@@ -40,6 +40,17 @@ export function carrying(chatId: string, messages: number, answering: boolean): 
   return true
 }
 
+/**
+ * What chat `chatId`'s question tells its thread's status line (status.ts `CardWait`): the composer asks it, or the agent
+ * carries on from its answer. Read on every render of the thread, even one whose line speaks for the live turn's own card:
+ * so the turn the answer resumes (`answering`) ends carrying on for good, and the count it ends on is taken on the
+ * answer's own render, not on a later visit after the reply is already in.
+ */
+export function composerWait(chatId: string, messages: number, answering: boolean): 'answer' | 'carrying' | null {
+  const carries = carrying(chatId, messages, answering)
+  return asking(chatId) ? 'answer' : carries ? 'carrying' : null
+}
+
 /** The composer asks question `questionId` in chat `chatId` now, or none (null). */
 export function noteAsking(chatId: string, questionId: string | null): void {
   if (questionId === null ? !asked.delete(chatId) : asked.get(chatId) === questionId) return

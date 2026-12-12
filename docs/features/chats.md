@@ -1107,8 +1107,8 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
   Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
             goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
-            e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once and its hold, Always allow, It
-            didn't go out, Pause in the hold)
+            e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once, Always allow, It didn't go
+            out, a Pause after an approval)
   Gaps:     no product browser spec (it needs a container turn that proposes an action; see Gaps above)
 
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)

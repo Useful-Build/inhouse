@@ -33,6 +33,14 @@ describe('callSays', () => {
     expect(callSays('delete_profiles', 'Larkdesk', { ids: [1, 2] })).toBeNull()
   })
 
+  test('a path ending in what happens is said that way only for a POST: under another method it could say the opposite', () => {
+    // DELETE on a schedule unschedules; a GET on a refund reads it.
+    expect(callSays('http_request', 'SendGrid', { method: 'DELETE', path: '/v3/marketing/singlesends/0c1f9a2e-77aa-4bd1/schedule' })).toBeNull()
+    expect(callSays('http_request', 'Larkdesk', { method: 'GET', path: '/orders/5/refund' })).toBeNull()
+    expect(callSays('http_request', 'Larkdesk', { method: 'DELETE', path: '/posts/42/publish' })).toBeNull()
+    expect(callSays('http_request', 'Larkdesk', { method: 'POST', path: '/posts/42/publish' })).toBe('Publish post 42 in Larkdesk.')
+  })
+
   test('a name that needs quotes, runs over a line or is too long isn\'t quoted, and the id is said instead', () => {
     for (const name of ['Say "hi"', 'two\nlines', 'x'.repeat(61)]) {
       expect(callSays('create_campaign', 'Larkdesk', { name, campaign_id: 'c-1' })).toBe('Create campaign c-1 in Larkdesk.')
@@ -64,7 +72,12 @@ describe('callSays', () => {
   ], { numRuns: runs('default') })(
     'a request tool\'s sentence never shows the method or the path, and any id it names is in the path', (method, steps, id) => {
       const path = `/${[...steps, String(id)].join('/')}`
-      const says = callSays('http_request', 'Klaviyo', { method, path })!
+      const says = callSays('http_request', 'Klaviyo', { method, path })
+      // No sentence (the card keeps its rows) only when a path's last named step is what happens and the method isn't POST.
+      if (says === null) {
+        expect(method.toUpperCase()).not.toBe('POST')
+        return
+      }
       expect(says).not.toMatch(/\b(GET|POST|PUT|PATCH|DELETE)\b|\//)
       expect(says).toMatch(/^[A-Z].* in Klaviyo\.$/)
       for (const token of says.match(/\b\d[\dA-Z]*\b/g) ?? []) expect(path.split('/')).toContain(token)

@@ -1,7 +1,6 @@
 // An action the agent proposed, as its card shows it, and the person's answers to it.
 // The card's words (`title`, `lines`, `result`, `lapsed`) are the server's own. `can` is for display only: the answering
-// update itself checks who may answer. The hold's countdown is drawn from `sendAt` and `serverNow`, never a
-// browser timer.
+// update itself checks who may answer. An approved action goes out at once: there's no hold to count down.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'

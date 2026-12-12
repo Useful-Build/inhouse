@@ -220,6 +220,20 @@ describe('seedCards', () => {
     expect(cardFoldOf({ type: 'ask', actionId: A })).toMatchObject({ kind: 'action', card: { state: 'sent' } })
   })
 
+  it('a page read before a change heard on its card, and landing after it, is not taken as current', async () => {
+    const { agent, seedCards, actionRead, cardFoldOf } = await load()
+    let heard: (u: { actionId: string; rev: number }) => void = () => {}
+    vi.spyOn(agent, 'onActionUpdated').mockImplementation(l => { heard = l as typeof heard; return () => {} })
+    const read = vi.spyOn(agent, 'action').mockResolvedValue(card('sent', 2))
+    seedCards([], { actions: [], settledQuestions: [] })
+    // Approved elsewhere while the page was out: the page still carries the card waiting.
+    heard({ actionId: A, rev: 2 })
+    seedCards(page, { actions: [card('waiting', 1)], settledQuestions: [] })
+    expect(actionRead(A), 'the card mounting reads it again').toBeUndefined()
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('a page from a server before `cards` leaves each card to read itself', async () => {
     const { agent, cardFoldOf, seedCards } = await load()
     const read = vi.spyOn(agent, 'action').mockResolvedValue(card('waiting', 1))

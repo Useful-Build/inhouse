@@ -1,13 +1,12 @@
 // The mock's actions and permissions as the screens reach them (the demo catch-up's PR 1). Ways it can fail, written first:
 //  1. Settings > Always allowed or Activity reads no permission in the demo, or one in a scenario that shows no actions;
 //  2. Always allow on a demo card leaves the permission list as it was, or Remove through the client leaves it;
-//  3. a Pause during the hold leaves the card to go out, tells no open card (`onActionUpdated`), or puts no "Approval sent
-//     back" in the bell; Reset demo keeps that notice;
+//  3. a Pause after an approval sends a card that went out back, or lets a waiting card take an approval;
 //  4. the bell's approval notices show where the demo shows no actions;
 //  5. the demo's data has a stage: a turn shows only in one.
 // The Slack posts on Today (payout, stuck order) follow the product's post card (the review's High 2), written first:
-//  6. a post is still offered once #ops-alerts is unlisted, or goes out when it is unlisted in its hold;
-//  7. a post is approved while the agent is paused, or a Pause in its hold leaves it to go out;
+//  6. a post is still offered once #ops-alerts is unlisted, or an unlisting after it went out changes it;
+//  7. a post is approved while the agent is paused, or a Pause after it went out changes it;
 //  8. a post can be edited; 9. a post sent back says nothing of why, or never reaches the bell.
 import { describe, expect, it, vi } from 'vitest'
 import { hasDraft } from '../state/derive'
