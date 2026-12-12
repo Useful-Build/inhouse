@@ -22,7 +22,7 @@ import { account, ceiling, person } from '../../../permissions/test-support.ts'
 import type { ToolScope } from '../../server/tool.ts'
 import { notifyDeps } from './deps.ts'
 import type { NotifyAdmitted, NotifyWiring } from './deps.ts'
-import { NotificationSendInput, notificationSend } from './send.ts'
+import { NO_CREATOR_TEXT, NOT_A_ROUTINE_TEXT, NotificationSendInput, notificationSend } from './send.ts'
 
 const db = env.DB
 let u = 0
@@ -339,5 +339,53 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
       { template: 'notify_routine_report', personId: null, who: 'Sent by your Inhouse agent during a routine' },
       { template: 'notify_chat_message', personId: OWNER, who: "Sent by your Inhouse agent in Dana's task" },
     ])
+  })
+})
+
+// `to.creator`: a routine's report reaches whoever made the routine, found by the server from the run's own routine. Ways
+// it could fail: the model names another person and the server sends there, a person's own chat uses it to reach
+// someone, a removed creator still gets it, or the model's id ends up the only way to reach them.
+describe('to.creator (a routine run reports to its creator)', () => {
+  async function routineRun(creator: string) {
+    const rid = `r_ns_${uniq()}`
+    const chatId = `rc_${uniq()}`
+    await db.batch([
+      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Routine run', 1, 1)").bind(chatId, SYSTEM_MEMBER_ID),
+      db.prepare(`INSERT INTO routines (id, origin, name, instruction, prompt_ref, days_mask, hour, minute, missed, need, creator_id, checked_until_ms, created_at_ms, updated_at_ms)
+        VALUES (?, 'team', 'Stock watch', 'Watch stock.', NULL, 127, 9, 0, 'skip', 0, ?, 0, 0, 0)`).bind(rid, creator),
+      db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json,
+        routine_rev, creator_id, turn_id, claimed_at_ms) VALUES (?, ?, 'scheduled', '2026-11-26', '09:00', 'UTC', 0, 0, 'started', ?, ?, 'p', '{}', 1, ?, NULL, 0)`)
+        .bind(`${rid}|2026-11-26|09:00`, rid, chatId, `key-${uniq()}`, creator),
+    ])
+    return chatId
+  }
+  const bell = async (memberId: string, marker: string) => (await db.prepare('SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ? AND body LIKE ?').bind(memberId, `%${marker}%`).first<number>('n'))!
+  const report = (marker: string) => ({ to: { creator: true }, title: 'Stock watch', text: `Two items are low. ${marker}`, format: 'message' })
+
+  it("reaches the routine's creator, and only them", async () => {
+    const { scope } = await setup()
+    const chatId = await routineRun(CREATOR)
+    const marker = uniq()
+    const r = await send(report(marker), { ...scope, memberId: SYSTEM_MEMBER_ID, chatId }, undefined)
+    expect(r.isError, text(r)).toBeUndefined()
+    expect(await bell(CREATOR, marker)).toBe(1)
+    expect(await bell(OWNER, marker)).toBe(0)
+  })
+  it("is refused in a person's own chat: nothing is sent", async () => {
+    const { scope } = await setup()
+    const marker = uniq()
+    const r = await send(report(marker), scope, undefined)
+    expect(text(r)).toBe(NOT_A_ROUTINE_TEXT)
+    expect(r.isError).toBe(true)
+    expect(await bell(CREATOR, marker) + await bell(OWNER, marker)).toBe(0)
+  })
+  it('a creator who left the team gets nothing, and the run is told so', async () => {
+    const { scope } = await setup()
+    const chatId = await routineRun(CREATOR)
+    await db.prepare("UPDATE members SET status = 'removed' WHERE id = ?").bind(CREATOR).run()
+    const marker = uniq()
+    const r = await send(report(marker), { ...scope, memberId: SYSTEM_MEMBER_ID, chatId }, undefined)
+    expect(text(r)).toBe(NO_CREATOR_TEXT)
+    expect(await bell(CREATOR, marker)).toBe(0)
   })
 })

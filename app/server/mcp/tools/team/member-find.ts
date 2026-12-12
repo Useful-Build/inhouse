@@ -43,7 +43,7 @@ export const FLAGGED_TEXT = (n: number): string =>
   `${n === 1 ? '1 name has' : `${n} names have`} flags: ${n === 1 ? 'it reads' : 'they read'} like an instruction, mix${n === 1 ? 'es' : ''} scripts in a word or hold${n === 1 ? 's' : ''} letters of an unlisted script, so ${n === 1 ? "it isn't" : "they aren't"} shown.`
 /** A name that matches more than one person: the agent asks, never picks one. */
 export const SEVERAL_TEXT =
-  "More than one person matches: don't pick one on a guess. Ask the person you're helping which one they mean (with question_ask, the names as options) before you send anything."
+  "More than one person matches: don't pick one on a guess. Ask the person you're helping which one they mean (with question_ask) before you send anything."
 export const NO_MATCH_TEXT =
   'No active person on the team matches that name. Call member_find with no query to list everyone, or ask the person who they mean.'
 

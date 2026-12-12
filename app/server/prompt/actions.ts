@@ -124,6 +124,7 @@ function outcome(state: ActionState, result: string | null): string {
 export const ACTION_TEXTS: ActionTexts = {
   result: ({ title, state, result }) =>
     `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result)}. ` +
-    "If the task it was part of isn't finished, carry on with it now, without asking: nobody may be watching this chat. " +
+    "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
+    "asking: nobody may be watching this chat. " +
     "Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.",
 }

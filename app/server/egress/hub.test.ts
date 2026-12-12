@@ -17,12 +17,12 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { CONNECT_READS_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, handleHub, hubRouteDeps, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
-import { CONNECT_READS_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
+import { hintLine } from './hub-hints.fixture.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -163,23 +163,11 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     expect(f.calls[1]).toEqual({ name: 'products_get', args: {} })
   })
 
-  // What to do next, in Inhouse's words, by the kind of failure (written out here, not read from the code's table).
-  const TEMPORARY = "Inhouse: a temporary error. Try this read once more; if it fails again, carry on and tell the person what you couldn't read."
-  const SIGN_IN = "Inhouse: the app's connection needs a person to sign in again in Tools. Don't retry; tell the person and carry on with the rest."
-  const HINT: Partial<Record<string, string>> = {
-    upstream_unavailable: TEMPORARY, internal: TEMPORARY,
-    rate_limited: 'Inhouse: the app is busy. Do the rest of the task first, then try this read once more.',
-    credentials_rejected: SIGN_IN, connect_stale: SIGN_IN,
-    scope_mismatch: "Inhouse: the app's connection doesn't allow this read. Don't retry; tell the person and carry on with the rest.",
-    not_configured: "Inhouse: this app isn't connected. Don't retry; tell the person and carry on with the rest.",
-    paused: "Inhouse: this app is paused by the team. Don't retry; tell the person and carry on with the rest.",
-  }
   it.each(ERROR_CODES)('tools/call %s: a tool execution error with the code and the hub message', async code => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code, message: 'Fixed text.' } })
-    const hint = HINT[code]
     expect((await call(f, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.${hint === undefined ? '' : `\n${hint}`}` }], isError: true },
+      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.${hintLine(code)}` }], isError: true },
     })
   })
 
@@ -187,7 +175,7 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code: 'rate_limited', message: 'Shopify is busy.', retryAfterMs: 2_100 } })
     expect((await call(f, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 9, result: { content: [{ type: 'text', text: 'rate_limited: Shopify is busy. (retry after 3 s)\nInhouse: the app is busy. Do the rest of the task first, then try this read once more.' }], isError: true },
+      jsonrpc: '2.0', id: 9, result: { content: [{ type: 'text', text: `rate_limited: Shopify is busy. (retry after 3 s)${hintLine('rate_limited')}` }], isError: true },
     })
   })
 

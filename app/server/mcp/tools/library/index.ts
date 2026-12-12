@@ -82,7 +82,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       // A word search reads only the newest files; when it stopped there, the answer says so (an older file may match).
       const scanNote = capped ? ` Searched the newest ${FIND_SCAN_MAX.toLocaleString('en-US')} files.` : ''
       if (rows.length === 0) {
-        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}.${scanNote} Try fewer or other words, or ask the person to attach the file.`, { files: [] })
+        return answer(`No Library file matches${words.length > 0 ? ` "${words.join(' ')}"` : ''}${type ? ` of type ${type}` : ''}${kind ? ` among ${kind}` : ''}.${scanNote} Try fewer or other words; if it still isn't there, tell the person (in a routine, say it's missing) and don't guess what it holds.`, { files: [] })
       }
       const files = rows.map(r => {
         const { type: badge, kind: k } = kindOf(r.content_type)

@@ -1,0 +1,43 @@
+// The tool freeze: every `inhouse` tool's description and whether it always loads, and the answer texts that carry
+// the agent's rules (who to reach, what to do after an app's error, what a job's or an action's note says), byte for
+// byte. Safety words moved out of the system prompt into a description or an answer can't be dropped in a small edit
+// unseen: a diff here is a planned prompt change, rewritten by hand with its eval results (Lane 4), as prompts.golden.txt.
+import { describe, expect, it } from 'vitest'
+import type { ActionState } from '../../shared/contract/actions.ts'
+import { HUB_ERROR_HINTS } from '../egress/hub.ts'
+import { INHOUSE_TOOLS } from '../mcp/registry.ts'
+import { NO_CREATOR_TEXT, NOT_A_ROUTINE_TEXT } from '../mcp/tools/notifications/send.ts'
+import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, NO_MATCH_TEXT, SEVERAL_TEXT } from '../mcp/tools/team/member-find.ts'
+import { ACTION_TEXTS } from '../prompt/actions.ts'
+import { JOB_TEXTS } from '../prompt/job.ts'
+import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../prompt/routines/common.ts'
+
+const GOLDENS = import.meta.glob<string>('./goldens/*', { query: '?raw', import: 'default', eager: true })
+
+function renderTools(): string {
+  const out: string[] = []
+  for (const t of INHOUSE_TOOLS) out.push(`=== ${t.name}${t.alwaysLoad ? ' (always loaded)' : ''} ===`, t.description, '')
+  const texts: [string, string][] = [
+    ['member_find: data', DATA_TEXT],
+    ['member_find: several', SEVERAL_TEXT],
+    ['member_find: hidden (1)', HIDDEN_TEXT(1)],
+    ['member_find: flagged (1)', FLAGGED_TEXT(1)],
+    ['member_find: no match', NO_MATCH_TEXT],
+    ['notification_send: not a routine', NOT_A_ROUTINE_TEXT],
+    ['notification_send: no creator', NO_CREATOR_TEXT],
+    ...Object.entries(HUB_ERROR_HINTS).map(([code, hint]): [string, string] => [`hub error hint: ${code}`, hint!]),
+    ['job: carry on', JOB_TEXTS.carryOn(1)],
+    ['job: after a cut-off', JOB_TEXTS.afterCutOff(1)],
+    ...(['sent', 'denied', 'failed', 'needs_check', 'expired'] as ActionState[]).map((state): [string, string] => [`action result: ${state}`, ACTION_TEXTS.result({ title: 'Tag 3 orders', lines: [], state, result: null })]),
+    ['routine preamble (system)', ROUTINE_PREAMBLE],
+    ['routine preamble (team)', TEAM_ROUTINE_PREAMBLE],
+  ]
+  for (const [name, text] of texts) out.push(`=== ${name} ===`, text, '')
+  return out.join('\n')
+}
+
+describe('the tool freeze', () => {
+  it('every tool description and the rule-bearing answer texts are byte for byte the golden', () => {
+    expect(renderTools()).toBe(GOLDENS['./goldens/tools.golden.txt'])
+  })
+})

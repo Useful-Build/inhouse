@@ -8,7 +8,9 @@ import { TEXT_MAX, TITLE_MAX } from '../../../../shared/notify/bound.ts'
 import { LINK_KINDS } from '../../../../shared/notify/links.ts'
 import { notifyAgent } from '../../../notify-slack/send.ts'
 import type { AgentNoticeResult, RecipientOutcome } from '../../../notify-slack/send.ts'
-import { answer, tool } from '../../server/tool.ts'
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { whoToAsk } from '../../../questions/ask.ts'
+import { answer, refusal, tool } from '../../server/tool.ts'
 import type { ToolHandler } from '../../server/tool.ts'
 import { wiringOf } from './deps.ts'
 import { slackLeg } from './slack-leg.ts'
@@ -19,7 +21,8 @@ export const NotificationSendInput = z.strictObject({
   to: z.strictObject({
     members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe('Member ids: each reaches that person’s bell in the app.'),
     channels: z.array(z.string().min(1).max(81)).min(1).max(3).optional().describe('Names of Slack channels the brand’s admin listed, like "#ops-alerts".'),
-  }).refine(t => t.members !== undefined || t.channels !== undefined, 'Give at least one member or channel.'),
+    creator: z.literal(true).optional().describe('In a routine’s run only: the person who made the routine (Inhouse finds them).'),
+  }).refine(t => t.members !== undefined || t.channels !== undefined || t.creator !== undefined, 'Give at least one member or channel, or the routine’s creator.'),
   title: z.string().min(1).max(TITLE_MAX * 2).refine(codePoints(TITLE_MAX), 'At most 120 characters.').describe('A short headline, at most 120 characters.'),
   text: z.string().min(1).max(TEXT_MAX * 2).refine(codePoints(TEXT_MAX), 'At most 3,000 characters.').describe('The message, at most 3,000 characters. Links are removed.'),
   format: z.enum(['message', 'report']).describe('"message" for a short note on one line, "report" to keep line breaks.'),
@@ -34,6 +37,9 @@ const REASON: Record<string, string> = {
   rate_limited: 'slack_unavailable',
   app_origin_missing: "app_origin_missing (the app link isn't set up: send it without `link`, and tell an admin)",
 }
+
+export const NOT_A_ROUTINE_TEXT = '`to.creator` is only for a routine\'s run. Nothing was sent: name the members or channels instead.'
+export const NO_CREATOR_TEXT = 'The routine\'s creator is no longer an active person on the team. Nothing was sent to them: say so in your summary.'
 
 /** A listed channel that went to the bell instead (a repeat of a row written while the Slack legs were closed). */
 const channelToBell = (r: RecipientOutcome) => r.detail === 'channel_to_bell' || r.detail === 'to_bell'
@@ -79,11 +85,22 @@ function render(out: AgentNoticeResult) {
 export const notificationSend: ToolHandler = tool({
   input: NotificationSendInput,
   async call(args, scope, deps) {
+    // The routine's creator, found by the server from the run's own routine: the model never names them by id.
+    let members = args.to.members
+    if (args.to.creator) {
+      if (scope.memberId !== SYSTEM_MEMBER_ID) return refusal('not_a_routine', NOT_A_ROUTINE_TEXT)
+      const who = await whoToAsk(deps.db, SYSTEM_MEMBER_ID, scope.chatId)
+      if (who.askedAs !== 'creator') return refusal('no_creator', NO_CREATOR_TEXT)
+      members = [...new Set([...(members ?? []), who.askedOf])]
+    }
+    // The Slack leg's admission binds the call as the model sent it (`args`); the send goes to the creator found here.
+    const { creator: _, ...to } = args.to
+    const send = { ...args, to: { ...to, ...(members ? { members } : {}) } }
     const wiring = wiringOf(deps.notify)
     const out = await notifyAgent(
       { db: deps.db, nowMs: scope.nowMs, requestId: scope.requestId, slack: wiring ? slackLeg(wiring, deps.db, scope, args) : null },
       { memberId: scope.memberId, chatId: scope.chatId, runId: scope.runId, turnId: scope.turnId },
-      args,
+      send,
     )
     return render(out)
   },
