@@ -1242,6 +1242,8 @@ Chat: frame checks for switching, opening, reloading, coming back and sending
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
+  Gaps:     a cold chat's turn with no steps summary draws its "Worked for" row only once its trace lands: it grows 34 px
+            and the row above moves (the cold-open spec's ceiling until the fix)
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write
