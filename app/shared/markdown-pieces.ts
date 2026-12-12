@@ -85,11 +85,12 @@ export function piecesOf(tree: Node): { pieces: Piece[]; addresses: string[] } {
     if (n?.title) addresses.push(n.title)
   }
   // An image is an `<img>` (no text) or its alt, by its host. With no alt it draws nothing, or its address where the
-  // component is reached without one (components.tsx `Image`): a choice of its own, one for the whole text.
+  // component is reached (components.tsx `Image`): in the chat only a listed host's is, so that too is a choice by host,
+  // apart from the alt's (an unlisted host's alt is drawn, its bare address is not).
   const image = (n: Node, to: Node | undefined) => {
     address(to)
     if (n.alt) say(n.alt, n, imageGroup(to?.url))
-    else say(to?.url ?? '', n, 'src')
+    else say(to?.url ?? '', n, `src:${imageGroup(to?.url)}`)
   }
   // A definition's address is drawn once for each reference to it: written out once, so the work here stays linear in
   // the tree however many references name one long definition.
