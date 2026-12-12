@@ -22,7 +22,7 @@ import { execFileSync, spawn as spawnChild } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
-import { MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, capOk, parseHostlist } from '../../shared/contract/settings-table.ts'
+import { MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, parseHostlist } from '../../shared/contract/settings-table.ts'
 import { TEST_SHOP_KEY, TEST_SHOP_OWNER } from '../../server/egress/test-shop.ts'
 import { D1_NOW_MS, DoorRefusal, sqlString } from './sql.ts'
 import type { RunSql } from './sql.ts'
@@ -82,7 +82,7 @@ export interface MemoryDoor {
   insertApproval(a: NewApproval): Promise<void>
   /** Deletes the approvals with these ids (the ones a case-repeat seeded). */
   deleteApprovals(ids: string[]): Promise<void>
-  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$50"): the eval brand's $50 (O2 note). */
+  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$150"): the eval brand's $150 (O2 note). */
   setSpendingCap(cap: string): Promise<void>
   /**
    * Sets the brand's job budget (`s:job_cap`, its saved text, e.g. "$1"): a case whose turn hits a limit
@@ -99,6 +99,8 @@ export interface MemoryDoor {
    * boolean is refused.
    */
   setWebSearch(on: boolean): Promise<void>
+  /** The brand's steps per turn (`t:max_turns`, one of the product's options), or back to the default (null); read back. */
+  setMaxTurns(n: (typeof MAX_TURNS)[number] | null): Promise<void>
   /**
    * Invites a case person: a `person` row, role member, status invited, no subject, the email given. The product binds it
    * to the first sign-in with that email (server/db/members.ts resolvePerson, path 2, with its own audit line).
@@ -271,6 +273,14 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       const why = webfetchHostsRefusal(hosts)
       if (why) throw new DoorRefusal(why)
       await run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ${sqlString(JSON.stringify(hosts.join('\n')))}, 1, ${Date.now()}, 'eval', 'eval') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = settings.rev + 1, updated_at_ms = excluded.updated_at_ms, updated_by = 'eval', req_id = 'eval'`)
+    },
+    async setMaxTurns(n) {
+      if (n !== null && !MAX_TURNS.includes(n)) throw new DoorRefusal(`not one of the step options (${MAX_TURNS.join(', ')})`)
+      if (n === null) await run("DELETE FROM settings WHERE owner = 'brand' AND key = 't:max_turns'")
+      else await run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:max_turns', ${sqlString(JSON.stringify(n))}, 1, ${Date.now()}, 'eval', 'eval') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = settings.rev + 1, updated_at_ms = excluded.updated_at_ms, updated_by = 'eval', req_id = 'eval'`)
+      const now = (await run("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:max_turns'")).map((r) => r.value_json)
+      const want = n === null ? [] : [JSON.stringify(n)]
+      if (JSON.stringify(now) !== JSON.stringify(want)) throw new DoorRefusal(`the steps per turn read back ${JSON.stringify(now)}, not ${JSON.stringify(want)}`)
     },
     async setWebSearch(on) {
       if (typeof on !== 'boolean') throw new DoorRefusal('t:websearch is a switch: true or false')

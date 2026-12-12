@@ -152,6 +152,21 @@ export interface ChatResult {
   chatId?: string
   /** The case person who asked (`eval-<run>-<case>-r<rep>`). */
   askedAs?: string
+  /** The turn parked on a question card (`question_ask`): the card, open (the capability set's agent-e2e tasks answer it). */
+  asked?: QuestionSeen
+}
+
+/** One question of a card the agent asked with `question_ask`, as the person sees it. */
+export interface QuestionStep {
+  question: string
+  options: string[]
+}
+
+/** An open question card in a chat. */
+export interface QuestionSeen {
+  id: string
+  chatId: string
+  steps: QuestionStep[]
 }
 
 export interface RunContext {
@@ -171,7 +186,10 @@ export interface RunContext {
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
-  chat(prompt: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
+  /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
+  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string }): Promise<ChatResult>
+  /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
+  next?(chatId: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
   /** Ends the case-repeat: clears what the session seeded. */
   reset(): Promise<void>
   /** Stops everything the session started and waits until nothing of it runs or sends (the product target). */
@@ -210,7 +228,7 @@ export interface Target {
 
 /**
  * A turn the brand's Spending cap fenced (`cap_reached`, as a failure or a cancel reason on the turn's end row): the run
- * stops there, and the chat is never graded as a pass (O2 note: the eval brand's $50 cap).
+ * stops there, and the chat is never graded as a pass (O2 note: the eval brand's $150 cap).
  */
 export class CapReachedError extends Error {
   override name = 'CapReachedError'

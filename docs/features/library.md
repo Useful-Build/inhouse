@@ -161,7 +161,12 @@ Chat: the agent's question and the routine it made (product build)
             question waiting on Approvals and the composer back to normal for this tab; answered here, on Approvals, in
             another tab or by someone else, the composer goes back to normal live (a refused answer says how it ended
             and keeps the words typed). The thread shows nothing of an open question; a connect card stays a card in the
-            thread (it takes no words). A question's part sits in the asking turn, once (also after a reload: the
+            thread (it takes no words). A card of several questions (`question_ask` with 1 to 5 `questions`, #1690) asks
+            them one at a time: "Question 2 of 3" beside the header, Back to the one before, own words or an option for
+            each, and every answer goes together after the last (route 141 `{ answers }`, one per question in order;
+            the agent reads them numbered, each with its question); answered, it says "You answered: 1. … · 2. …"; the
+            demo asks one when a message says "ask me a few questions". One question shows no step and no Back. A
+            question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
             open, also after a reload, says how it ended, read by its id (route 140 `?settled=<id>`, only a question
