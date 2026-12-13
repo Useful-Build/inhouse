@@ -15,7 +15,8 @@ import type {
 import { CardFactsRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
 import { log } from '../index/log'
-import { connectionsIndexFor, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { connectionsIndexFor, envRecord, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
 import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
@@ -104,6 +105,8 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
     hooks: methodHooks,
     send: guardedSender({ destinations: () => null, upstream: () => upstreamFor(env), resolvePublic, bound: false }),
     resolvePublic,
+    connectReturn: () => (env as Env & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
+    policies: async () => enabledPolicies(await envRecord(env)),
   }
 }
 

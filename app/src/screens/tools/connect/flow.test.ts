@@ -11,7 +11,7 @@ import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED
 import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
 import {
-  RESERVED_SLUGS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
+  RESERVED_SLUGS, appWhere, credentialProblem, foundOf, foundSub, keyWhere, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
   signInHost, slugOfId, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
 } from './flow'
 
@@ -54,6 +54,7 @@ describe('names', () => {
     expect(nameOfHost('api.ledgerline.io:8443')).toBe('Ledgerline')
     expect(nameOfHost('helpdesk.mcp-fixtures.example.com')).toBe('Helpdesk')
     expect(nameOfHost('localhost')).toBe('Localhost')
+    expect(nameOfHost('api.githubcopilot.com')).toBe('GitHub')
     expect(nameOfHost('')).toBe('')
   })
   test("Slack's own server is named so it can be saved: its name is not the reserved slug, and every reserved host label is still refused", () => {
@@ -134,8 +135,8 @@ describe('addresses on screen', () => {
     const before = { metadata: ['https://a.example.com/.well-known/oauth-protected-resource/mcp'], issuer: 'https://id.example.com', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
     expect(signInChanges(before, before)).toEqual([])
     expect(signInChanges(before, { ...before, token: 'https://id2.example.com/token', registration: 'https://id.example.com/register' })).toEqual([
-      { label: 'Token address', was: 'id.example.com/token', now: 'id2.example.com/token' },
-      { label: 'Registration', was: 'None', now: 'id.example.com/register' },
+      { label: 'Where Inhouse picks up the sign-in', was: 'id.example.com/token', now: 'id2.example.com/token' },
+      { label: 'Where Inhouse registers itself', was: 'None', now: 'id.example.com/register' },
     ])
     expect(signInChanges(before, { ...before, metadata: [] })).toEqual([{ label: 'Details read from', was: 'a.example.com/.well-known/oauth-protected-resource/mcp', now: 'None' }])
   })
@@ -144,7 +145,7 @@ describe('addresses on screen', () => {
     const meta = ['https://a.example.com/.well-known/oauth-protected-resource/mcp', 'https://a.example.com/.well-known/oauth-protected-resource']
     const stored = { metadata: meta, issuer: 'https://id.example.com/', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
     expect(signInChanges(stored, { ...stored, issuer: 'https://id.example.com', metadata: [...meta].reverse() })).toEqual([])
-    expect(signInChanges(stored, { ...stored, issuer: 'https://id2.example.com' })).toEqual([{ label: 'Login server', was: 'id.example.com', now: 'id2.example.com' }])
+    expect(signInChanges(stored, { ...stored, issuer: 'https://id2.example.com' })).toEqual([{ label: 'Who you sign in with', was: 'id.example.com', now: 'id2.example.com' }])
   })
 })
 
@@ -230,5 +231,25 @@ describe('a credential before it is sent', () => {
     }
     expect(credentialProblem('a'.repeat(513), 512)).not.toBeNull()
     expect(credentialProblem('', 4096)).toBeNull()
+  })
+})
+
+describe('the steps window\'s words', () => {
+  const base = { name: 'GitHub', kind: 'signin' as const, renew: null, keyInstead: false, leaving: false, loginHost: 'github.com', line: null }
+  test('the line under the title says what was found, what a renewal asks or where the browser goes, the key choice first', () => {
+    expect(foundSub(base)).toBe('Found it. Sign in with your GitHub account.')
+    expect(foundSub({ ...base, kind: 'app' })).toBe("Found it. GitHub needs your team's own app.")
+    expect(foundSub({ ...base, kind: 'key' })).toBe('Found it. GitHub connects with an API key.')
+    expect(foundSub({ ...base, line: 'Your tickets and customers.' })).toBe('Your tickets and customers.')
+    expect(foundSub({ ...base, renew: 'signin' })).toBe('GitHub signs in with your GitHub account.')
+    expect(foundSub({ ...base, leaving: true })).toBe('Opening github.com.')
+    expect(foundSub({ ...base, leaving: true, keyInstead: true, kind: 'app' })).toBe('Use your GitHub API key instead of signing in.')
+  })
+  test('where to find an app or a key: GitHub\'s own places for GitHub, the usual place anywhere else', () => {
+    expect(appWhere('github.com', 'GitHub')).toContain('OAuth Apps')
+    expect(appWhere('auth.kestreldesk.com', 'Kestreldesk')).toContain("auth.kestreldesk.com's developer settings")
+    expect(appWhere(null, 'Kestreldesk')).toContain("Kestreldesk's developer settings")
+    expect(keyWhere('api.githubcopilot.com', 'GitHub')).toContain('Fine-grained tokens')
+    expect(keyWhere('mcp.kestreldesk.com', 'Kestreldesk')).toContain("In Kestreldesk's settings")
   })
 })

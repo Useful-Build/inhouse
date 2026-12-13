@@ -301,7 +301,26 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Notion's, Klaviyo's and Linear's are). A sign-in names the login page's host first, in the words and on the
             button, before anyone leaves; Sign in prepares the connection and goes to the address route 165 gave only
             when it is https and its host is the one the step named (else a plain failure, and no id is left in the
-            session); a login server that takes no Inhouse app asks for a Client ID and secret first. A sign-in refused
+            session). A sign-in, the team's own app and a key open in the steps window (`Window size="steps"`,
+            `[data-connect-steps]`): the steps and the facts (address with Change, Called with Edit, what it reads and
+            asks) on the left rail (`[data-steps-rail]`, `[data-rail-step]` with `aria-current="step"`), the step's
+            fields on the right, and Back, a quiet other way and the main button in the footer. A login server that
+            takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps: Register an app at it,
+            with the hub's exact callback address to copy (`[data-redirect-address]`, the hub's `CONNECT_REDIRECT_URI`
+            on the detect answer) and what signing in asks for, in words (`[data-scopes]`: the strongest permission
+            and how many more, with See all in a popover; a permission the table doesn't know shows as the server
+            spelled it, as text), then Paste its ID and secret (Client ID and a write-only Client secret, with "Where
+            to find it": GitHub's own places for GitHub). The secret never comes back; this tab keeps only the app's
+            ID for the steps below. When the login server turns that app away at the sign-in (`client_fault` on a
+            sign-in with no registration), the dialog opens again on step 2 saying the server didn't accept that app,
+            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. While
+            it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
+            footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
+            lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
+            back. A key on a prepared sign-in moves the same connection to the key path at the generation read (route
+            161 with `rebind`; the hub refuses it for a live login, another address or a key going back to a sign-in),
+            then the key goes to the credential route. A notice shows our words and the time only: its reason code
+            and the login server's own error are in Copy details. A sign-in refused
             because the tool's sign-in details changed (`signin_changed`) offers "Review the new sign-in details": the
             address is asked again with no login, and only a sign-in at the same address is shown, part by part beside
             what was confirmed (`[data-signin-change]`, Was and Now, alone in the step; an address spelled another way,
@@ -457,9 +476,22 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             carried to the hub, a name used again inheriting no mark and no tokens), ConnectTool.test.ts ("a sign-in
             whose details changed is reviewed in place"); src/screens/tools/connect/ConnectTool.test.ts ("tools the hub
             left out are named with why, apart from the lists, and never sent; a tool that is gone is in no list"),
-            src/screens/tools/connect/words.test.ts (each reason's sentence), server/api/tool-connections/tools.test.ts
-            (route 168 carries the reason and the count)
-  Gaps:     no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
+            src/screens/tools/connect/words.test.ts (each reason's sentence; "plain words": no protocol names on the
+            screen), server/api/tool-connections/tools.test.ts (route 168 carries the reason and the count);
+            the team's own app and a key instead: ConnectTool.test.ts ("the team's own app and an API key instead": the
+            callback address and Copy, the permissions and See all with a hostile one as text, the refused app's step 2
+            with the ID kept and the secret focused, Change the app, the key in place of a new or waiting sign-in at the
+            generation read, never for a key or a built connector), demo-app.test.ts (the demo's GitHub from the
+            address to Connected), mock.connections.test.ts (the demo's turned-away first app and the move to a key),
+            scope-words.test.ts, flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
+            hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
+            sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
+            mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
+            permissions, Use an API key instead, then step 2)
+  Gaps:     after Use an API key instead moves a sign-in to a key, the only way back to a sign-in is to remove the tool
+            and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
+            tab or a new session asks for the ID again); no e2e drives a refused app or a key instead through the
+            screen (unit and hub tests only); no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
             through the screen (hub and unit tests only); a tool the server adds after connect shows on the tool's page
             as any Needs approval tool, with no "New" tag there (route 168 carries `added`; the connect review opens for
             it and Activity has one line, with no bell notice; only a changed one counts in `connection.changed`); a

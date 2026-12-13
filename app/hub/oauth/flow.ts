@@ -75,7 +75,9 @@ import { ConnectionActorSchema } from '../index/schemas'
 import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
-import { jsonObject, MAX_SCOPES, McpFetchRefused, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
+import { jsonObject, MAX_SCOPES, McpFetchRefused, scopesFrom, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, withOfflineAccess, type McpCredential, type Upstream } from './http'
+// Detect reads the same scope rules (connections/detect.ts), so they live beside the scope tokens.
+export { scopesFrom, withOfflineAccess } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs, renewalKey } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -368,15 +370,6 @@ export function clientIdPage(c: ReturnConfig): string | null {
 
 // ---------- small rules ----------
 
-/**
- * `offline_access` added to the scopes asked when the login server's metadata lists it and some scope is asked (the
- * client SDK's `determineScope` rule): asked alone it could narrow a grant to just it. Never past 40.
- */
-export function withOfflineAccess(scopes: readonly string[], serverScopes: unknown): string[] {
-  const listed = Array.isArray(serverScopes) && serverScopes.includes(OFFLINE_ACCESS)
-  return listed && scopes.length > 0 && scopes.length < MAX_SCOPES && !scopes.includes(OFFLINE_ACCESS) ? [...scopes, OFFLINE_ACCESS] : [...scopes]
-}
-const OFFLINE_ACCESS = 'offline_access'
 
 /**
  * The scopes a sign-in asks: the server's (`scopesFrom`) and the ones a call was refused for (record.ts `stepUp`), at
@@ -387,10 +380,6 @@ export function withStepUpScopes(server: readonly string[], stepUp: readonly str
   return scopeTokens([...server.slice(0, MAX_SCOPES - step.length), ...step])
 }
 
-/** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
-export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
-  return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
-}
 
 /** The `iss` rule on a return (success or error): null when it may go on. */
 export function issRefusal(item: Pick<ConnectionSignInItem, 'issuer' | 'issSupported'>, iss: readonly string[] | null): HubResult<never> | null {

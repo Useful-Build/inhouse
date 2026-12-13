@@ -100,13 +100,55 @@ describe('the connect flow in the demo', () => {
     expect(a.read().tools.details[m.id]?.connection).toMatchObject({ state: 'live', trusted: true })
   })
 
-  it('a name the sample or a live connection already holds is refused, an unfinished one is resumed, and a key is not offered', async () => {
+  it('a name the sample or a live connection already holds is refused, an unfinished one is resumed, and a key connection waits for its key', async () => {
     const a = new MockAgent()
     const input = await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk')
     await expect(a.connections.prepare(input)).rejects.toMatchObject({ code: 'invalid' })
     const first = await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })
     expect((await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })).id).toBe(first.id)
-    await expect(a.connections.prepare({ ...input, slug: 'keydesk', binding: { transport: 'https', path: 'key', destinations: input.binding.destinations, settings: {} } })).rejects.toMatchObject({ code: 'unavailable' })
+    // A key in place of the sign-in (Use an API key instead): it waits for its key, which the demo takes unread.
+    const keyed = await a.connections.prepare({ ...input, slug: 'keydesk', binding: { transport: 'https', path: 'key', destinations: input.binding.destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} } })
+    expect(keyed).toMatchObject({ path: 'key', state: 'waiting_key' })
+    await a.connections.giveCredential(keyed.id, { kind: 'key', key: 'demo-key' })
+    expect(await a.connections.read(keyed.id)).toMatchObject({ state: 'needs_review' })
+    expect(JSON.stringify(await a.connections.read(keyed.id))).not.toContain('demo-key')
+    await expect(a.connections.prepare({ ...input, slug: 'opendesk', binding: { transport: 'https', path: 'none', destinations: input.binding.destinations, settings: {} } })).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('GitHub needs the team\'s own app: the first app is turned away, a second one signs in; a sign-in that waits moves to a key only at the generation read', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.detect('https://api.githubcopilot.com/mcp/')
+    expect(d).toMatchObject({ outcome: 'signin_needs_app', redirectUri: 'https://brand.inhouse.example/api/connect/callback' })
+    expect(d.scopes).toContain('repo')
+    const signin = { transport: 'https' as const, path: 'signin' as const, destinations: d.destinations, settings: {} }
+    const m = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', binding: signin })
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret' })
+    await a.connections.startSignIn(m.id)
+    expect((await a.connections.read(m.id)).state).toBe('waiting_signin')
+    const { takeReturnRefusal } = await import('../screens/tools/connect/pending')
+    expect(takeReturnRefusal('github')).toMatchObject({ code: 'client_fault' })
+    expect(JSON.stringify(await a.connections.read(m.id))).not.toContain('demo-secret')
+    // The move to a key: a stale generation is a conflict, another address or a key back to a sign-in is refused.
+    const key = { ...signin, path: 'key' as const, key: { header: 'Authorization', prefix: 'Bearer ' } }
+    const at = (await a.connections.read(m.id)).generation
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: key })).rejects.toMatchObject({ code: 'conflict' })
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: { ...key, destinations: { ...d.destinations, mcp: 'https://elsewhere.example.com/mcp' } } })).rejects.toMatchObject({ code: 'invalid' })
+    const moved = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: key })
+    expect(moved).toMatchObject({ id: m.id, path: 'key', state: 'waiting_key', generation: at + 1 })
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
+    await a.connections.giveCredential(m.id, { kind: 'key', key: 'demo-key' })
+    expect((await a.connections.read(m.id)).state).toBe('needs_review')
+  })
+
+  it('a second app given after a turned-away one signs in', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.detect('https://api.githubcopilot.com/mcp/')
+    const m = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', binding: { transport: 'https', path: 'signin', destinations: d.destinations, settings: {} } })
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret' })
+    await a.connections.startSignIn(m.id)
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret-2' })
+    await a.connections.startSignIn(m.id)
+    expect((await a.connections.read(m.id)).state).toBe('needs_review')
   })
 
   it('the Tools list tells its listeners, and Reset demo takes the connection and its row away', async () => {

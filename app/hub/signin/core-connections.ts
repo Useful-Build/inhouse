@@ -15,6 +15,7 @@ import { ConnectReturnSchema } from '../index/schemas'
 import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, withRevs, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
+import { loadManifests, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
 import { isSlackConnection } from '../connectors/slack/connection'
 import { SignInCoreRecord } from './core-record'
 
@@ -166,8 +167,8 @@ export class SignInCoreConnections extends SignInCoreRecord {
   }
 
   /**
-   * New sign-in details for a sign-in connection whose metadata changed: the same endpoint, settings and owner, at the
-   * generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
+   * New sign-in details for a sign-in connection whose metadata changed, or an API key in place of a sign-in that holds no
+   * working login: the same endpoint, settings and owner, at the generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
    * `rebound`), so a sign-in started or a write approved under the old details never goes; the tools keep their modes. Its index
    * entry stays (the record stays listed, as after a disconnect). What it held is revoked at the old details where it
    * can be, as a disconnect does (best effort: a failure is logged, the move stands). The same details answer the record
@@ -177,8 +178,15 @@ export class SignInCoreConnections extends SignInCoreRecord {
     if (stored === null) return err('unknown_tool')
     if (stored.generation !== generation) return err('connect_stale', 'generation')
     const from = stored.binding
-    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin' || asked.path !== 'signin') return err('invalid_args', 'rebind')
+    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin') return err('invalid_args', 'rebind')
     if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
+    // A sign-in that holds no working login may move to an API key at the same endpoint (Use an API key instead), unless
+    // its workspace is pinned or its manifest pins OAuth workspace/scopes (Slack, Xero): a working login is never dropped this way.
+    if (asked.path !== 'signin') {
+      if (asked.path !== 'key' || (stored.state !== 'waiting_signin' && stored.state !== 'sign_in_again') || stored.workspace !== undefined || requiresSignIn(manifestFor(from.destinations.mcp, await loadManifests()))) {
+        return err('invalid_args', 'rebind')
+      }
+    }
     const next = rebound(stored, asked)
     if (next === stored) return ok({ view: viewOf(next), fresh: false })
     this.#putConnection(next)
