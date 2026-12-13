@@ -81,6 +81,10 @@ test('after one closes itself, the next tooltip the pointer reaches still waits 
   expect(tip()?.textContent).toContain('Search chats')
   pass(TOOLTIP_SHOWN_MS)
   expect(tip()).toBeNull()
+  // The pointer still moving over it doesn't bring it back: only a new hover does.
+  over('a')
+  pass(1000)
+  expect(tip()).toBeNull()
   leave('a')
   // Past Radix's skip window (300 ms), a new tooltip waits the full delay again: no label flashes on the way past.
   pass(1000)
