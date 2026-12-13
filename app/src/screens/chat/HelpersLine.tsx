@@ -1,6 +1,6 @@
 // The helpers' parts of the chat's lines, outside Today's first load: the status line while a helper works (LiveSteps.tsx
 // loads it the first time a turn has a helper, showing the usual line until it's in) and the steps row's words once the
-// turn ended (Steps.tsx, "Worked for 46s" until it's in). While a helper works: the moving mark, the helpers' names
+// turn ended (Steps.tsx, read straight from the loaded chunk). While a helper works: the moving mark, the helpers' names
 // (closed, the default) or how many still work (open), the task clock and a chevron; open, a row per helper
 // (HelperRows.tsx). Like helpers.ts it imports only what the lazy chat parts already share: the task clock and the kept
 // toggle come in from the status line.
@@ -50,6 +50,4 @@ export function HelpersLine({ frames, state, clock, kept, onToggle, className }:
 }
 
 /** The steps row's words for a turn with helpers (helpers.ts `helpersSettled`): "Worked for 46s · 3 helpers". */
-export function SettledWords({ worked, frames }: { worked: string; frames: readonly HelperFrame[] }) {
-  return helpersSettled(worked, helpersOf(frames), stoppedTurn(frames))
-}
+export const settledWords = (worked: string, frames: readonly HelperFrame[]): string => helpersSettled(worked, helpersOf(frames), stoppedTurn(frames))
