@@ -22,6 +22,9 @@ export type UiState = {
   act?: (page: Page) => Promise<void>
   /** Part of the a11y scan (main pages and main pop-ups). */
   a11y?: boolean
+  /** Its act leaves the page clock held (a tooltip that would hide itself before the shot). Axe needs timers, so the
+   * a11y scan resumes it first. */
+  holdsClock?: boolean
   /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
   settings?: Record<string, string>
 }
@@ -199,7 +202,8 @@ export const STATES: UiState[] = [
     // Models: one model turned off (an off switch in both themes), and Smart's locked switch with its reason in a
     // tooltip, reached by keyboard and fully shown.
     name: 'act-settings-models', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
-    // A tooltip hides itself after 3 s: the page clock is held once it shows, so the shot and the scan never race it.
+    // A tooltip hides itself after 3 s: the page clock is held once it shows, so the shot never races it.
+    holdsClock: true,
     before: async page => { await page.clock.install() },
     act: async page => {
       // On a phone team settings are read-only text (D4): the shot is the page as it opens.
@@ -212,7 +216,7 @@ export const STATES: UiState[] = [
       await page.keyboard.press('Tab')
       await expect(page.getByRole('switch', { name: 'Smart: the team can use this model' })).toBeFocused()
       await expect(page.getByRole('tooltip').filter({ hasText: 'Choose another default model' }).first()).toBeVisible()
-      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 100)
+      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     },
   },
   {
