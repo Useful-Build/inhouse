@@ -231,8 +231,10 @@ export interface ConnectGateway {
   /**
    * The sync's read: every connection the index lists, each tool by name and hash only. One whose object
    * can't be read is named (`unreadable`), never left out; one whose object holds no record is gone and left out.
+   * `options.only`: that one connection's entry only (or none, when the index doesn't list it), so no other object is
+   * asked. A hub from before the option ignores it and lists every connection, so a caller filters the answer itself.
    */
-  listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>>
+  listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>>
   /**
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.

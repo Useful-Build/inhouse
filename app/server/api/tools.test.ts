@@ -410,6 +410,32 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     // The sync starts before the account read has answered: neither waits for the other.
     expect(order.indexOf('sync:start')).toBeLessThan(order.indexOf('list:end'))
   })
+  it('the hub\'s account read, both D1 reads and the sync all start before any answers, and the answer is the one they give at once', async () => {
+    const connections = [runtime('mcp:desk', { state: 'needs_review' })]
+    const rows = [row('shopify:store', 'connected', NOW - 30 * MIN)]
+    const enabled = ['shopify.order.tag_add']
+    const at_once = await (await toolsHandlers(() => fake({ connections, rows, enabled }).deps).listTools(ctx(admin, 'GET', '/api/tools', {}))).json()
+    const started: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    const held = <A extends unknown[], T>(name: string, fn: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => {
+      started.push(name)
+      await gate
+      return fn(...a)
+    }
+    const f = fake({ connections, rows, enabled }).deps
+    const deps: ToolsDeps = {
+      ...f,
+      gateway: { ...f.gateway, listAccounts: held('accounts', f.gateway.listAccounts) },
+      accounts: { ...f.accounts, list: held('rows', f.accounts.list), enabledOperations: held('enabled', f.accounts.enabledOperations) },
+      connections: { ...f.connections, sync: held('sync', f.connections.sync) },
+    }
+    const answer = toolsHandlers(() => deps).listTools(ctx(admin, 'GET', '/api/tools', {}))
+    // Nothing has answered yet: a read that waited on another would not have started.
+    await vi.waitFor(() => expect([...started].sort()).toEqual(['accounts', 'enabled', 'rows', 'sync']))
+    release()
+    expect(await (await answer).json()).toEqual(at_once)
+  })
   it('the handler gives what the sync listed to the retry of removed members\' connections, and a retry that throws is logged, not fatal', async () => {
     const connections = [runtime('mcp:minedesk', { owner: 'm_gone' })]
     const f = fake({ connections })
