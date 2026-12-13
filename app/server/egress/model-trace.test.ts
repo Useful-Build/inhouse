@@ -60,16 +60,29 @@ describe('the generation of a whole answer', () => {
 })
 
 describe('the generation of a call that searched', () => {
-  it('carries its searches, the input its hold covered and the bound under it, as admitted', async () => {
+  const searching = (maxTokens: number) => ({ ...body, max_tokens: maxTokens, tools: [...body.tools, { type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] })
+  const searched = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 9_000, output_tokens: 20, server_tool_use: { web_search_requests: 2 } } })
+  // A small ask is held on its byte bound; a large one is counted first (its worst case is over the start hold).
+  it.each([['bytes', 1000], ['counted', 32_000]] as const)('carries its searches, the input its hold covered and its %s bound, as admitted', async (bound, maxTokens) => {
     const { h, sunk } = await traced()
     h.settings['t:websearch'] = true
-    const searching = { ...body, tools: [...body.tools, { type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] }
-    h.answer = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 9_000, output_tokens: 20, server_tool_use: { web_search_requests: 2 } } })
-    expect((await call(h, searching)).status).toBe(200)
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 5_000 }) : searched())
+    expect((await call(h, searching(maxTokens))).status).toBe(200)
     await settle(h)
-    const admitted = h.rpc.callsOf('admitModelCall')[0]?.args[2] as { inputTokens: number } | undefined
-    expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted?.inputTokens, 'inhouse.held_bound': expect.stringMatching(/^(counted|bytes)$/) })
-    expect(admitted?.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(h.upstreamCalls.some(c => c.path === '/v1/messages/count_tokens')).toBe(bound === 'counted')
+    const admitted = h.rpc.callsOf('admitModelCall')[0]!.args[2] as { inputTokens: number }
+    expect(admitted.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted.inputTokens, 'inhouse.held_bound': bound })
+  })
+
+  it('on the one-call route too, with the bound its lease holds', async () => {
+    const sunk: TraceSpan[] = []
+    const h = await harness({ admitOneCall: true, traceSink: spans => void (async () => sunk.push(...((await spans) ?? [])))() }, { ...GRANT, requestId: 'req-g' })
+    h.answer = searched
+    expect((await call(h, searching(1000))).status).toBe(200)
+    await settle(h)
+    expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_bound': 'bytes' })
+    expect(sunk[0]?.attributes['inhouse.held_input_tokens']).toBeGreaterThanOrEqual(2 * 10_000)
   })
 })
 
