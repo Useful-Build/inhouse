@@ -12,3 +12,31 @@ export function edgeLightDelay(id: string): string {
   for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0
   return `${-(h % EDGE_LAP_MS)}ms`
 }
+
+/** The one mark a row shows, by priority: something waits on the person, the turn works, a finished turn not read yet. */
+export type RowMark = 'needs-you' | 'working' | 'unread' | null
+
+/** What a screen reader hears for each mark (the row's hidden description). */
+export const ROW_MARK_WORDS: Record<Exclude<RowMark, null>, string> = {
+  'needs-you': 'Needs you',
+  working: 'Working now',
+  unread: 'Finished, not read yet',
+}
+
+export function rowMark({ needsYou, running, unread }: { needsYou: boolean; running: boolean; unread: boolean }): RowMark {
+  if (needsYou) return 'needs-you'
+  if (running) return 'working'
+  return unread ? 'unread' : null
+}
+
+/**
+ * The tasks finished and not read yet, after one change: a task whose turn stopped working while it wasn't open joins
+ * them, and the open task leaves them (opening a task reads it). `was` and `now` are the tasks working before and after.
+ */
+export function settleUnread(unread: ReadonlySet<string>, was: ReadonlySet<string>, now: ReadonlySet<string>, open: string | null): ReadonlySet<string> {
+  const ended = [...was].filter(id => !now.has(id) && id !== open && !unread.has(id))
+  if (!ended.length && (open === null || !unread.has(open))) return unread
+  const next = new Set([...unread, ...ended])
+  if (open !== null) next.delete(open)
+  return next
+}
