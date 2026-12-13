@@ -107,7 +107,7 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
         }
         release?.()
       }
-      const base = { calls: api.calls, bytes: api.bytes, ms: now() - started, carried }
+      const base = { calls: api.calls, bytes: api.bytes, ms: now() - started, carried, cold }
       if (settled.kind === 'timeout') return { outcome: 'timeout', error: `Error: the script ran past ${deadlineMs / 1000} s`, ...base }
       if (settled.kind === 'error') return { outcome: 'error', error: errorText(settled.error), ...base }
       const read = readReturn(settled.value)

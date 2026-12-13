@@ -148,6 +148,19 @@ describe('S-25: code mode with a trusted connection and no ready Shopify', () =>
     expect([...w.h.store.map.keys()].filter(k => k.startsWith('cm:'))).toEqual([])
   })
 
+  it('without Shopify set up, a code_run asks the connections once and the counter object twice, nothing else', async () => {
+    const { w } = scripted(true)
+    w.configured = false
+    const asked = { list: [] as (string | undefined)[], ready: 0, bumps: [] as string[] }
+    const inner = w.deps.connections!
+    w.deps.connections = { ...inner, list: async name => (asked.list.push(name), inner.list(name)) }
+    w.deps.isReady = async () => (asked.ready++, w.readiness)
+    const bump = w.deps.codemode!.bumpCounter
+    w.deps.codemode = { ...w.deps.codemode!, bumpCounter: (key, limit, ttl) => (asked.bumps.push(key.split(':')[0]!), bump(key, limit, ttl)) }
+    expect(await call(w, runScope('run-1'))).toMatchObject({ ok: true })
+    expect(asked).toEqual({ list: [undefined], ready: 0, bumps: ['run', 'day'] })
+  })
+
   it('with Shopify ready nothing changes: shop.graphql reaches Shopify (the control)', async () => {
     const { w, shopifyCalls } = scripted(true)
     expect(await call(w, runScope('run-1'))).toMatchObject({ ok: true, value: { data: { result: 'reached' } } })
@@ -171,6 +184,17 @@ describe('code_run: results', () => {
     expect(cm).toHaveLength(1)
     expect(cm[0]).toEqual({ event: 'hub_codemode', tool: 'code_run', ms: 5, codeHash: expect.stringMatching(/^[0-9a-f]{12}$/), calls: 1, bytes: 10, outcome: 'ok' })
     expect(lines.join('\n')).not.toContain('SECRET_CODE_TEXT')
+  })
+
+  it('the hub_codemode line says whether the run loaded its isolate (cold) or reused a warm one', async () => {
+    const w = world()
+    const logged = () => lines.map(l => JSON.parse(l) as Record<string, unknown>).filter(l => l.event === 'hub_codemode').at(-1)
+    w.outcome = { ...w.outcome, cold: true }
+    await call(w, runScope('run-1'))
+    expect(logged()).toMatchObject({ outcome: 'ok', ms: 5, cold: true })
+    w.outcome = { ...w.outcome, cold: false }
+    await call(w, runScope('run-1'))
+    expect(logged()).toMatchObject({ outcome: 'ok', ms: 5, cold: false })
   })
 })
 
@@ -210,6 +234,14 @@ describe('code_run: caps', () => {
     w.h.clock.ms = Date.UTC(2026, 10, 22)
     expect((await call(w, runScope('fresh-run-3'))).ok).toBe(true)
     expect(w.runs).toHaveLength(DAY_CAP + 1)
+  })
+
+  it('a script the run\'s cap refuses never counts toward the day (why the two bumps stay one after the other)', async () => {
+    const w = world()
+    const day = utcDay(w.h.clock.ms).key
+    for (let i = 0; i < RUN_CAP; i++) await call(w, runScope('run-1'))
+    for (let i = 0; i < 5; i++) expect(await call(w, runScope('run-1'))).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
+    expect(w.h.store.get<{ count: number }>(`cm:day:${day}`)?.count).toBe(RUN_CAP)
   })
 
   it('a run id shaped like a day or job key never spends that budget', async () => {

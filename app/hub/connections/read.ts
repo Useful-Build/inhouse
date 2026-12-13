@@ -217,7 +217,13 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
         return []
       }
-      const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as, true)))
+      const asked = listed.value.filter(e => !off.has(e.accountId))
+      const started = Date.now()
+      const timed = await Promise.all(asked.map(async e => ({ accountId: e.accountId, set: await readSetOf(deps, e.accountId, as, true), ms: Date.now() - started })))
+      const sets = timed.map(t => t.set)
+      // One line per list naming the connection that held it up longest (a skipped one included), never one per connection.
+      const slowest = timed.reduce<(typeof timed)[number] | null>((a, t) => (a === null || t.ms > a.ms ? t : a), null)
+      if (slowest !== null) log('hub_connection_list', { accountId: slowest.accountId, ms: slowest.ms, connections: asked.length, ...(requestId !== undefined ? { requestId } : {}) })
       // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
       return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
     },

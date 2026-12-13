@@ -7,12 +7,14 @@ import type { Carried } from './isolates'
 
 /**
  * `carried` (isolates.ts): the connections whose data a warm isolate may still hold from earlier runs of the same
- * code, or `unknown`; route.ts frames a code_run answer with them. Always set by the sandbox.
+ * code, or `unknown`; route.ts frames a code_run answer with them. `cold`: this run had the loader load the code (a
+ * new isolate) rather than reuse a warm one, so `ms` can be read apart from the script's own time. Both always set by
+ * the sandbox.
  */
 export type CodeModeOutcome =
-  | { outcome: 'ok'; result: unknown; calls: number; bytes: number; ms: number; carried?: Carried }
+  | { outcome: 'ok'; result: unknown; calls: number; bytes: number; ms: number; carried?: Carried; cold?: boolean }
   /** `error` is the script's own error text, or a fixed message; never an upstream body. */
-  | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number; carried?: Carried }
+  | { outcome: 'error' | 'timeout' | 'bad_return'; error: string; calls: number; bytes: number; ms: number; carried?: Carried; cold?: boolean }
 
 export type CodeMode = {
   /** The Shopify SignIn's counter (`cm:` + key): one read-increment-write; `ok` false past `limit`. */
