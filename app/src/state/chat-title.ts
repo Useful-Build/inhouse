@@ -1,12 +1,14 @@
 // A chat's title from its first question.
+import { capitalFirst } from '../../shared/chat-title'
 import { CHAT_TITLE_LONGEST } from '../agent/types'
 
 /**
  * A started chat's title: the question whole, on one line, so the top bar and the lists show all of it and cut it with
- * an ellipsis only where their room ends. Only a question past the longest a title may be is cut, at a word break.
+ * an ellipsis only where their room ends. Only a question past the longest a title may be is cut, at a word break. It
+ * starts with a capital (`capitalFirst`).
  */
 export const titleOf = (text: string): string => {
-  const t = text.trim().replace(/\s+/g, ' ')
+  const t = capitalFirst(text.trim().replace(/\s+/g, ' '))
   if (t.length <= CHAT_TITLE_LONGEST) return t || 'New task'
   let out = ''
   for (const w of t.split(' ')) { const next = out ? `${out} ${w}` : w; if (next.length > CHAT_TITLE_LONGEST - 1) break; out = next }
@@ -29,14 +31,14 @@ const LITTLE = /^(?:a|an|the|and|or|of|for|to|in|on|by|with|from|at|about|into|o
 
 /**
  * The demo's short title for a chat, from its first message (the product's comes from the side model, server-side). A
- * message of one sentence and at most `DEMO_KEEP_WORDS` words stays as typed. A longer one gives its first sentence that
+ * message of one sentence and at most `DEMO_KEEP_WORDS` words stays as typed, with a capital first (`capitalFirst`). A longer one gives its first sentence that
  * isn't a greeting, without the request's opening or stops, at most `DEMO_TITLE_WORDS` words and never ending on a little
  * word. Deterministic, and a short title gives itself back (the store applies it after every answer).
  */
 export const shortTitleOf = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
   if (t === '') return 'New task'
-  if (t.split(' ').length <= DEMO_KEEP_WORDS && !/[.?!…]\s/.test(t)) return t
+  if (t.split(' ').length <= DEMO_KEEP_WORDS && !/[.?!…]\s/.test(t)) return capitalFirst(t)
   let topic = (t.split(/(?<=[.?!])\s+/).find(s => !GREETING.test(s)) ?? t).replace(/\bfor me\b,?/gi, '')
   for (let before = ''; before !== topic;) { before = topic; topic = topic.trim().replace(ASK, '') }
   const words = topic.replace(/[.?!…]/g, '').split(' ').filter(w => w !== '').slice(0, DEMO_TITLE_WORDS)
@@ -46,5 +48,5 @@ export const shortTitleOf = (text: string): string => {
     words.pop()
   }
   const out = words.join(' ')
-  return out ? out[0]!.toUpperCase() + out.slice(1) : 'New task'
+  return out ? capitalFirst(out) : 'New task'
 }

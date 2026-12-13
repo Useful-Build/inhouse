@@ -16,7 +16,9 @@ Chat: its title in the top bar
   Path:     Today or New task -> ask a question -> the chat's top bar
   Selector: `[data-topbar-title]`, the chat's row in Recent tasks
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
-            whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
+            whole question; a first question of at most 8 words in one sentence is its own title. A title made from the
+            question or by the side model starts with a capital (`capitalFirst`: "what sold best?" reads "What sold
+            best?"), unless its first word mixes cases (iPhone, eBay); a name the person types is never changed. While the first answer
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
             words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. A
             chat opened by its link before the chat list names it shows the same bar in the top bar, never an empty
@@ -37,7 +39,8 @@ Chat: its title in the top bar
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
-            refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
+            refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
+            mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
             chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
@@ -531,11 +534,15 @@ Chat: near and at the spending cap (S-45)
 
 Chat: empty chat tool status
   Path:     New task with no messages
-  Selector: copy and action under "What should we look into?"
-  Expected: "Connected to ..." names the tools the composer's menu lists (built-in, then connected by address). If
+  Selector: copy and action under "What should we work on today?" (`[data-new-task]`, centred in the room above the
+            composer and lifted a little, so it stays in the Skyspace cove's light at any window height)
+  Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
+            them up to four ("I can work in Shopify, Klaviyo and Gorgias."), else the first three and "and N more of
+            your tools.", where "N more" is a link that opens Tools (`workInLine`). If
             tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
             offers Manage tools. Connect tools is only for when no tools have been connected.
-  Covered:  src/screens/Chats.test.ts
+  Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, e2e/conversation.spec.ts (five tools: three
+            named and "2 more" opens Tools)
 
 Chat: composer files
   Path:     composer -> paste or drop files

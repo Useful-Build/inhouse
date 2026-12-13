@@ -28,7 +28,7 @@ const SAMPLER = `(() => {
   const tick = () => {
     const now = performance.now()
     const composer = document.querySelector('[data-composer]')
-    const heading = [...document.querySelectorAll('h2')].find(e => (e.textContent || '').includes('What should we look into?'))
+    const heading = [...document.querySelectorAll('h2')].find(e => (e.textContent || '').includes('What should we work on today?'))
     frames.push({
       hash: location.hash,
       composerTop: composer ? composer.getBoundingClientRect().top : null,
@@ -87,7 +87,7 @@ for (const [viewport, hasTouch] of ([[{ width: 1440, height: 900 }, false], [{ w
 
     test('after a reload of #/chats/new', async ({ page }) => {
       await page.goto('/?demo#/chats/new')
-      await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
       await page.reload()
       assertLayout(await sampled(page))
     })
