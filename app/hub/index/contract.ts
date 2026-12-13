@@ -232,8 +232,13 @@ export interface ConnectGateway {
   setConnectionCredential(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
   /** Route 167: the connection check, with the credential the record holds. */
   checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
-  /** Route 168: the stored snapshot, never a live list. */
-  listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
+  /**
+   * Route 168: the stored snapshot, never a live list. A stale one is listed again first, unless `stored`: then it is
+   * answered as it stands with `stale` (whether a read without `stored` would list again now), so a page can show it at
+   * once and ask again. A connection never listed is listed first either way. `tool`: that one tool only (none when
+   * the snapshot doesn't hold it). A hub from before either refuses the request (`invalid_args`): deploy the hub first.
+   */
+  listConnectionTools(scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>>
   /** Route 169: each tool by name, hash and generation, with `ifRev`. */
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
@@ -443,7 +448,8 @@ export type ConnectionTool = {
  * Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. `notStored`: how
  * many tools the server listed past the snapshot cap (none of their text is kept).
  */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number }
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number; /** Only on a `stored` read. */ stale?: boolean }
+export type ListToolsRequest = { actor: ConnectionActor; accountId: string; stored?: true; tool?: string }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {

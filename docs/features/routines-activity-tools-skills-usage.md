@@ -769,7 +769,11 @@ only)
             for review or hidden since the connection changed shows its tag and can't be set here (the connect dialog reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
-            Members for it) with the levels as words and no menu; route 169 stays an Admin's. Approvals' words follow
+            Members for it) with the levels as words and no menu; route 169 stays an Admin's. The page reads the
+            tools as the hub stores them (`?stored=1&brief=1`: at once, without input schemas), and when that list is
+            old it asks again in the background and shows the newer one; a row reads its own input schema when it
+            opens (`?tool=`), with "Loading what it can be given…", a "Try again" on failure, and "This tool changed
+            after the page loaded. Reload the page to see what it can be given now." for a changed one. Approvals' words follow
             the levels: "Always allow runs it, Needs approval shows them its card". The Sign-in line reads "Signed in at
             <login host>" from the review on (`needs_review`, as the "<name> is signed in" card says), and "Not signed
             in yet" only before the sign-in; a key path's "API key" line reads "Saved" from the review on the same way.

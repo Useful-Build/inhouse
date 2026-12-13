@@ -323,6 +323,8 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
+/** `listConnectionTools`: `stored`, the snapshot as it is stored now (no list first); `tool`, that one tool only. */
+export const ListToolsRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, stored: z.literal(true).optional(), tool: ServerToolNameSchema.optional() })
 /** `listConnections`' options: `only` narrows the read to that one connection. */
 export const ListConnectionsOptionsSchema = z.strictObject({ only: ConnectionAccountIdSchema.optional() })
 export const UpdateConnectionRequestSchema = z.strictObject({
@@ -386,6 +388,7 @@ export const ConnectionToolsSchema = z.strictObject({
   manifest: z.boolean(),
   tools: z.array(ConnectionToolSchema).max(CONNECTION_CAPS.snapshotTools),
   notStored: z.int().min(0),
+  stale: z.boolean().optional(),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,

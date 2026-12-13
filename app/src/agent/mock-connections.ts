@@ -9,7 +9,7 @@
 // person sees (tools.json details) says the same state; mock.connections.test.ts holds the two equal.
 import raw from '@sample/connections.json'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, Instant, PrepareConnectionInput, ToolDetail,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionToolsView, DetectAnswer, Instant, PrepareConnectionInput, ToolDetail,
 } from './types'
 import type { ConnectionTrustedInput, ConnectionTrustedResult } from '../../shared/contract/connections'
 import { AgentError } from './types'
@@ -88,10 +88,14 @@ export class MockConnections {
   /** Route 162: the connection as the hub says it stands. No credential, ever. */
   read(id: string): ConnectionDetail { return this.find(id).detail }
   /** Route 168: the stored tool snapshot, as the model reads it. A connection never listed has none. */
-  tools(id: string): ConnectionToolsAnswer {
+  tools(id: string, view: ConnectionToolsView = {}): ConnectionToolsAnswer {
     const { detail, tools } = this.find(id)
-    return { generation: detail.generation, rev: detail.rev, list: detail.list, manifest: false, tools }
+    // As the route answers it: a brief read carries no input schema, and the demo's stored list is never stale.
+    const shown = view.brief ? tools.map(({ inputSchema: _schema, ...t }) => t) : tools
+    return { generation: detail.generation, rev: detail.rev, list: detail.list, manifest: false, tools: shown, ...(view.stored ? { stale: false } : {}) }
   }
+  /** Route 168 for one tool, whole. */
+  tool(id: string, name: string): ConnectionTool | null { return this.find(id).tools.find(t => t.name === name) ?? null }
 
   /** Route 160: no address is asked in the demo; every address has a sign-in. */
   detect(url: string): DetectAnswer { return detected(url) }

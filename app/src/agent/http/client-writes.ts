@@ -407,7 +407,8 @@ export class HttpAgentWrites extends HttpAgentReads {
     read: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnection(this.http, id)) },
     startSignIn: async (id) => { const m = await import('./connections'); return this.plain(() => m.startConnectionSignIn(this.http, id)) },
     giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
-    tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
+    tools: async (id, view) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id, view)) },
+    tool: async (id, name) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTool(this.http, id, name)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
     setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
     // Unlike the steps above (the connect dialog says their refusals itself), a refused remove is told here, as a disconnect

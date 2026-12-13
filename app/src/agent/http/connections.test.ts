@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn } from './connections'
+import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTool, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn } from './connections'
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -49,6 +49,18 @@ describe('each route', () => {
     const r = server(200, DETAIL)
     await readConnection(r.transport, 'mcp:ledgerline')
     expect(r.calls).toEqual([{ method: 'GET', path: '/api/tools/connections/mcp%3Aledgerline', body: undefined }])
+  })
+  test('168 as stored and brief says so in its query; one tool is read whole from the stored snapshot, null when it is gone', async () => {
+    const tool = { name: 'notes_read', hubName: 'l_notes_read', title: null, description: '', inputSchema: { type: 'object' }, defHash: HASH, mode: 'read', confirmedHash: HASH, hidden: null, readOnlyHint: true, class: 'read', start: 'read' }
+    const t = server(200, { generation: 2, rev: 3, list: null, manifest: false, tools: [tool], stale: false })
+    await readConnectionTools(t.transport, 'mcp:ledgerline', { stored: true, brief: true })
+    await readConnectionTools(t.transport, 'mcp:ledgerline', { brief: true })
+    expect(await readConnectionTool(t.transport, 'mcp:ledgerline', 'notes_read')).toMatchObject({ name: 'notes_read', inputSchema: { type: 'object' } })
+    expect(await readConnectionTool(t.transport, 'mcp:ledgerline', 'notes.other')).toBeNull()
+    expect(t.calls.map(c => c.path)).toEqual([
+      '/api/tools/connections/mcp%3Aledgerline/tools?stored=1&brief=1', '/api/tools/connections/mcp%3Aledgerline/tools?brief=1',
+      '/api/tools/connections/mcp%3Aledgerline/tools?stored=1&tool=notes_read', '/api/tools/connections/mcp%3Aledgerline/tools?stored=1&tool=notes.other',
+    ])
   })
   test('165 starts the sign-in at the id, 168 reads the snapshot, 169 puts the confirm', async () => {
     const s = server(200, { authorizeUrl: 'https://auth.example.com/a', host: 'auth.example.com', expiresAt: instant })

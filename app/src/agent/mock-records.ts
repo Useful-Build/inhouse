@@ -75,7 +75,8 @@ export class MockAgentRecords extends MockAgentCore {
       ),
       giveCredential: refuseStep("Saving a key isn't available in this demo."),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
-      tools: id => load().then(c => c.tools(id)),
+      tools: (id, view) => load().then(c => c.tools(id, view)),
+      tool: (id, name) => load().then(c => c.tool(id, name)),
       // As Disconnect: the demo keeps its sample tools, and says so.
       remove: () => this.rejected('unavailable', "Removing a tool isn't available in this demo.", true),
     }
