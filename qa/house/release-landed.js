@@ -13,7 +13,8 @@ await qa.step("House opens signed in", async () => {
 });
 
 await qa.step("Tools shows the real connections in main's layout", async () => {
-  await qa.check("Connected section", async () => await pg.getByRole("heading", { level: 2, name: /^Connected/ }).isVisible());
+  // The list draws after the page title, once the connections read lands: wait for it, don't race it.
+  await qa.waitFor(pg.getByRole("heading", { level: 2, name: /^Connected/ }), "Connected section", { timeout: 15000 });
   await qa.check("Not connected section", async () => await pg.getByRole("heading", { level: 2, name: /^Not connected/ }).isVisible());
   await qa.check("Shopify is connected", async () => (await pg.getByRole("main").getByRole("button", { name: /^Shopify/ }).count()) > 0);
 });
