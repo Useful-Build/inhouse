@@ -26,7 +26,7 @@ the first reviewer missed. Sonnet alone is not strong enough to check Opus's wor
    `gate` check needs no change.
 2. **Fable 5.2 is for escalation**: the round 3 decider (at high, xhigh only if high can't decide), the stuck rule
    (`AGENTS.md` §5.5), and a last-resort fill-in when a seat in the table can't be filled (for example, Opus is unavailable). It never reviews a single small PR.
-3. **Fable 5.2 also reviews milestones**: each milestone plan before it locks, and a milestone's consolidated PR (a
+3. **Fable 5.2 also reviews milestones** (the consolidated PR's review amended by [0038](0038-fleet-and-milestone-reviewers.md): Opus reviews the milestone, Fable the fleet diff): each milestone plan before it locks, and a milestone's consolidated PR (a
    `fleet/<topic>` branch into `main`), at high, at most 2 rounds (3 in rare cases).
 4. **The ship reel** (`AGENTS.md` §5.6) is recorded only when a milestone changed something a user sees. A refactor
    milestone (M7) has nothing new to show.
