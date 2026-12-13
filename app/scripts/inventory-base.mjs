@@ -46,8 +46,9 @@ export async function decide(base, { read = api, collectorDiffers } = {}) {
     if (!idsArtifact(artifacts)) return { run: null, why: `run ${run.id} has no unexpired test-ids artifact` }
     return { run, why: `run ${run.id} (${run.html_url}) collected them at ${base.slice(0, 12)}` }
   } catch (e) {
-    console.log(`::warning::The inventory couldn't look up the base's ids, so it collects them here: ${e.message}`)
-    return { run: null, why: `the lookup failed (${e.message})` }
+    const msg = e.message.replace(/\s+/g, ' ')
+    console.log(`::warning::The inventory couldn't look up the base's ids, so it collects them here: ${msg}`)
+    return { run: null, why: `the lookup failed (${msg})` }
   }
 }
 

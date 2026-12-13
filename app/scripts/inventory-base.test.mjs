@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { decide, idsArtifact, sourceRun } from './inventory-base.mjs'
+import { COLLECTOR, decide, idsArtifact, sourceRun } from './inventory-base.mjs'
 
 const BASE = 'a'.repeat(40)
 const run = (id, over = {}) => ({ id, head_sha: BASE, event: 'merge_group', conclusion: 'success', path: '.github/workflows/ci.yml', html_url: `u/${id}`, ...over })
@@ -38,4 +39,14 @@ describe('decide: reuse, or collect here and say why', () => {
     const d = await decide(BASE, { read: async () => { throw new Error('GET x: 502') } })
     expect(d).toEqual({ run: null, why: 'the lookup failed (GET x: 502)' })
   })
+})
+
+// A collector module missing from COLLECTOR would let a change to it reuse ids its old copy listed.
+test('COLLECTOR names every local module the collector loads', () => {
+  for (const f of COLLECTOR) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+    for (const [, rel] of src.matchAll(/(?:from|import\(|new URL\()\s*['"](\.\/[^'"]+)['"]/g)) {
+      expect(COLLECTOR, `${f} loads ${rel}`).toContain(`scripts/${rel.slice(2)}`)
+    }
+  }
 })
