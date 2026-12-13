@@ -105,7 +105,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
-            says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
+            says Send and the sidebar row's edge light goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
@@ -1142,8 +1142,12 @@ Chat: queue and edit
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back
-  Selector: sidebar running dot
-  Expected: the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
+  Selector: a working row's `[data-edge-light]` (hidden description "Working now")
+  Expected: a task working in the background has a 1px light running round its row's rounded edge (sidebar and See
+            all) at one even speed (it travels the row's border box with `offset-path`, so a wide row's long sides and
+            ends get the same pace), its lap's start taken from the task id so working rows don't move in step; with
+            reduced motion, or a browser without a box `offset-path`, it's a still 1px `--border-strong` outline; it
+            goes when the turn ends; the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
   Covered:  e2e/run-lifecycle.spec.ts
 
 Chat: See all and management

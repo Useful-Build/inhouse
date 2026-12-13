@@ -42,7 +42,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Where is order 4821?')
   await page.keyboard.press('Enter')
   const startedRow = side(page).getByRole('button', { name: 'Where is order 4821?', exact: true })
-  await expect(startedRow).toHaveAccessibleDescription('Answering now')
+  await expect(startedRow).toHaveAccessibleDescription('Working now')
   await expect(header(page)).toContainText('Where is order 4821?')
   await expect(startedRow).not.toHaveAttribute('aria-describedby', /.+/, { timeout: 15_000 })
 

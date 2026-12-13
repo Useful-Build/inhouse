@@ -26,7 +26,7 @@ The app runs on ui-base v1.1.0, the shared shadcn/ui (Radix) and Tailwind v4 bas
 - **Theme:** `src/lib/theme.ts` holds light, dark or system, saved per browser. An inline script in `index.html` applies it before first paint, so there's no flash. There's no `ThemeProvider`.
 - **Regression suite:** the app's own, not the base's: `npm run test:visual` compares every screen in light and dark with committed baselines and `npm run test:a11y` runs axe on them (see `README.md`). Both run in CI, not on Wasim's laptop. Update the baselines on purpose through the `baselines` workflow when a change is meant to show.
 - **Extra scale steps:** `rounded-2xs` 2px and `rounded-t-bar` 5px (a chart bar's top). Spacing: prefer whole and half steps; any quarter step is a pixel (`w-82.5` = 330px, `gap-0.75` = 3px). Flex parts: `grow basis-55` for `flex: 1 1 220px`. Percent widths are fractions (`w-31/50` = 62%).
-- **Motion:** `animate-spark` twinkles a working helper's spark (the status line's helper rows). `animate-mark-1` to `3` move the agent mark's dots (`agent-dot-1` to `3` place them, `goo` blends them). The important modifier `!` is allowed in one place: switching off shadcn's `animate-in` and `animate-out` on a window, panel or menu (`NO_MOTION` and `NO_CLOSE_MOTION` in `src/ui/motion.ts`). A plain `animate-none` loses to them, so use the constants and never write the class by hand or use `!` anywhere else.
+- **Motion:** `animate-spark` twinkles a working helper's spark (the status line's helper rows). `animate-mark-1` to `3` move the agent mark's dots (`agent-dot-1` to `3` place them, `goo` blends them). `edge-light` is a working task's row (`ChatRow`): a short light runs round the row's rounded edge on `animate-edge-light` (4.4s a lap, `EDGE_LAP_MS` in `src/ui/chat-row-state.ts`), along the border box with `offset-path` so it keeps one speed on a wide row, cut to the outer 1px by a mask; the row passes the lap's start as an inline `animation-delay` from the task id. With reduced motion it's a still 1px `--border-strong` outline. The important modifier `!` is allowed in one place: switching off shadcn's `animate-in` and `animate-out` on a window, panel or menu (`NO_MOTION` and `NO_CLOSE_MOTION` in `src/ui/motion.ts`). A plain `animate-none` loses to them, so use the constants and never write the class by hand or use `!` anywhere else.
 
 ## Dark
 
@@ -189,7 +189,7 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   `src/screens/chat/LiveSteps.tsx`), with the newest step's connector logo when it has one.
 - The run's own first message is never a queued chip: it is the starting turn, its question already in the thread. A
   chip is only a message that waits behind a live turn.
-- Stop, Enter-queues and the sidebar's answering dot follow the turn (`isAnswering`), not the run: they end at
+- Stop, Enter-queues and the sidebar row's edge light follow the turn (`isAnswering`), not the run: they end at
   `turn.finished`, while the runner still releases the run.
 - A list a page shows says "nothing here" only once it is read and empty; while it is read the page shows a quiet
   skeleton (`ListGate`, `src/ui/list-state.tsx`) and after a failed read "Couldn't load …" with Retry.
