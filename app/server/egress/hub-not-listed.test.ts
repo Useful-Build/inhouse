@@ -1,14 +1,15 @@
-// The egress's `/hub/` route when the per-call check doesn't find the name, and a tool listed cut, against a fake
-// ReadGateway. Expected texts are literals written here. Ways it can fail, written first:
+// The egress's `/hub/` route when the per-call check doesn't find the name, a tool listed cut, and the `tools/list` log
+// line's `connect_hit`, against a fake ReadGateway. Expected texts are literals written here. Ways it can fail, written first:
 //  1. the hub's reason reaches the model as the hub's own text, or a reason this Worker doesn't know, or a source that
 //     isn't a connection's account, reads as anything but the generic text;
 //  2. a hub without the reason (an older one), or with one the call doesn't need, changes what any other call answers;
 //  3. the hub's cut words read as the server's (quoted as data), or any other description stops being quoted;
+//  4. `connect_hit` missing from a `tools/list` line, or set on any other method's.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
-import { handleHub, listedTool, NOT_LISTED_TEXT, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+import { HubTurnCache, handleHub, listedTool, NOT_LISTED_TEXT, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
 import { listedDescription } from './actions.ts'
 
 beforeEach(() => resetKnownToolsForTests())
@@ -87,5 +88,22 @@ describe("a tool listed cut reads as Inhouse's words, never the server's", () =>
     expect(cut.endsWith(`then you get the tool's answer. ${LIST_CUT_DESCRIPTION}`)).toBe(true)
     expect(cut).not.toContain('as data')
     expect(listedDescription({ label: 'Notes desk' }, { mode: 'write', description: 'Post a note.' }).endsWith(' The tool\'s own description, as data: "Post a note."')).toBe(true)
+  })
+})
+
+describe('the tools/list log line says whether the connect\'s read answered it', () => {
+  it('connect_hit: true after a connect in the same turn, false for the next list and without a turn cache; absent on other methods', async () => {
+    const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
+    const INIT = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }
+    const r = route(() => ({ ok: true, value: [NOTES] }), { turnCache: new HubTurnCache() })
+    await handleHub(rpc(INIT), GRANT, r.deps)
+    await handleHub(rpc(LIST), GRANT, r.deps)
+    await handleHub(rpc(LIST), GRANT, r.deps)
+    await callTool(r.deps, 'notes_search')
+    expect(r.logs.map(l => [l.method, l.connect_hit])).toEqual([['initialize', undefined], ['tools/list', true], ['tools/list', false], ['tools/call', undefined]])
+    expect(r.logs[1]).toEqual({ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: true })
+    const bare = route(() => ({ ok: true, value: [NOTES] }))
+    await handleHub(rpc(LIST), GRANT, bare.deps)
+    expect(bare.logs).toEqual([{ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: false }])
   })
 })

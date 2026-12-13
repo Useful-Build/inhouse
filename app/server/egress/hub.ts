@@ -73,8 +73,10 @@ export type HubEgressLog = {
   code: HubLogCode
   ms: number
   turnId: string
+  /** `tools/list` only: answered from the list its connect read in this isolate (true), or from a new hub read (false). */
+  connect_hit?: boolean
 }
-const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId']
+const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit']
 
 export interface HubRouteDeps {
   hub: ReadGatewayLike
@@ -409,6 +411,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   const started = deps.now()
   let method: HubLogMethod = 'none'
   let tool: string | undefined
+  let connectHit: boolean | undefined
   // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
   const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
@@ -423,15 +426,15 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   const done = (code: HubLogCode, response: Response, errorName?: string): Response => {
     const ms = Math.max(0, deps.now() - started)
     setAttrs(span, {
-      'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms,
+      'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms, 'inhouse.connect_hit': connectHit,
       'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
-    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId }
+    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}) }
     // The runtime allowlist behind the type: a field nobody listed never reaches the log.
     const out: Record<string, unknown> = {}
-    for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number') out[k] = line[k]
+    for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number' || typeof line[k] === 'boolean') out[k] = line[k]
     deps.log(out as unknown as HubEgressLog)
     return response
   }
@@ -535,6 +538,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     case 'tools/list': {
       // No pagination: the hub's list is short, and a `cursor` is ignored.
       const kept = cache?.takeConnect(connectKey, deps.now())
+      connectHit = kept !== undefined
       const listed = kept !== undefined ? { tools: kept.value as ListedInfo[] } : await listNow()
       if ('failed' in listed) return listed.failed
       for (const t of listed.tools) knownTools.add(t.name)
