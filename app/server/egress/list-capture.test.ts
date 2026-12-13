@@ -125,6 +125,43 @@ describe('a part too big to capture', () => {
     expect(await store.anyTainted(['own.desc@example.com'])).toBe(true)
   })
 
+  it('a part left out is never remembered as captured: the next list leaves it out again', async () => {
+    const store = await freshStore()
+    const memo = new ListCaptureMemo()
+    const big: ToolInfo = { ...NOTES, description: Array.from({ length: 6_000 }, (_, i) => `n${i}@example.com`).join(' ') }
+    const f = fakeHub(() => [SHOPIFY, big, CRM])
+    const refused: unknown[] = []
+    for (let i = 0; i < 2; i++) {
+      const { res, logs } = await egress(f.hub, recording(store, [], memo), LIST, store)
+      expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+      refused.push(...logs.filter(l => l.event === 'egress_list_capture_refused'))
+    }
+    expect(refused).toHaveLength(2)
+    expect(await store.anyTainted(['n1@example.com'])).toBe(false)
+  })
+
+  it('a part whose capture failed is never remembered as captured: the list fails, and the next one captures it', async () => {
+    const store = await freshStore()
+    const memo = new ListCaptureMemo()
+    const seen: Seen[] = []
+    const f = fakeHub(() => [SHOPIFY, NOTES])
+    let failNotes = true
+    const opts: EgressOptions = {
+      captureTaint: (body, source) => {
+        if (failNotes && source.accountId === 'mcp:notes') throw new Error('store down')
+        seen.push({ body, source })
+        return store.capture(body, source)
+      },
+      listMemo: memo,
+    }
+    expect((await egress(f.hub, opts, LIST, store)).res.status).toBe(500)
+    failNotes = false
+    const before = seen.length
+    expect((await egress(f.hub, opts, LIST, store)).res.status).toBe(200)
+    expect(seen.slice(before).map(s => s.source.accountId)).toContain('mcp:notes')
+    expect(await store.anyTainted(['fern.desc@example.com'])).toBe(true)
+  })
+
   it('a list that fits is answered byte for byte as the hub route made it', async () => {
     const f = fakeHub(() => [SHOPIFY, NOTES])
     const { res } = await egress(f.hub, recording(await freshStore(), []), LIST)

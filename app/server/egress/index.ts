@@ -98,9 +98,12 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
  * never reaches the container. Too many tokens: a call (`method` `tools/call`, or unread) answers a JSON-RPC tool error
  * with a plain reason (`TAINT_OVERFLOW_TEXT`); any other method never takes that shape (`overflowAnswer`).
  */
+/** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
+const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
+
 function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
-  return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method ?? 'unknown' }, async span => {
+  return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
       let got: Awaited<ReturnType<typeof captureListParts>>
       try {
