@@ -266,6 +266,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/tools/connections/:id/tools': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
+  // Row 176: a connected tool's own icon, to whoever reads its tools (row 168).
+  'GET /api/tools/connections/:id/icon/:hash': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
   'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no'],
 }

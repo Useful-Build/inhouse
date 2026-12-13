@@ -31,6 +31,9 @@
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
 //   version 4 doesn't recognise a version 4 record, so that connection is unavailable until the hub rolls forward (fails
 //   closed).
+// - `icon` (optional, absent on older records): the tool's own icon or that none was found, and when (icon-fetch.ts fetches
+//   it, icon.ts keeps it). A new sign-in or key keeps it; a rebind to another address drops it. Cosmetic only: nothing
+//   decides on it. A hub from before it refuses to write such a record (the strict schema), as for `owner` below.
 // - A personal connection's record holds its `owner` (a member id; never in the account id, whose grammar a member id
 //   doesn't fit). It is set at prepare and never changes or goes (checkTransition). Absent: everyone's. A hub from before
 //   `owner` refuses such a record (the strict schema), so it is unavailable there, never everyone's (fails closed).
@@ -42,6 +45,8 @@ import type {
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
 import { bindingRefusal, hrefOf } from './destinations'
+import { ICON_TYPES, type IconType } from './icon-fetch'
+import { knownLogoForEndpoint } from '../../shared/known-logo'
 import { MAX_SCOPES, SCOPE_TOKEN, scopeTokens } from '../oauth/http'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
@@ -63,6 +68,15 @@ export type ConnectionBinding = {
   era: ConnectionEra | null
   settings: Record<string, string>
 }
+
+/**
+ * The tool's own icon (`data`: its bytes as base64, `hash`: a short hash of them, the product's address for it), or
+ * that none was found; `atMs`: when it was fetched or tried. `from: 'server'`: the server handed it over in its own
+ * handshake (icon.ts `keepServerIcon`), so its list keeps it current and it is never fetched for.
+ */
+export type ConnectionIcon =
+  | { kind: 'icon'; type: IconType; data: string; hash: string; atMs: number; from?: 'server' }
+  | { kind: 'none'; atMs: number }
 
 /** One tool of the snapshot. `confirmedGen`: the generation the mode was confirmed in. */
 export type ConnectionToolRecord = {
@@ -156,6 +170,8 @@ export type ConnectionRecord = {
    * Absent: never read.
    */
   lastReadAtMs?: number
+  /** The tool's own icon, or that none was found (icon.ts). Absent: never tried. */
+  icon?: ConnectionIcon
 }
 
 /**
@@ -187,6 +203,14 @@ const envelope = z.strictObject({ kid: z.string().min(1).max(64), iv: z.string()
 const gen = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
 const settings = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(200)).refine(r => Object.keys(r).length <= 20)
 const DEF_HASH = /^[0-9a-f]{64}$/
+/** An icon's short hash: the first 16 hex digits of its bytes' SHA-256. */
+export const ICON_HASH = /^[0-9a-f]{16}$/
+/** The largest icon kept (icon-fetch.ts ICON_LIMITS.maxBytes), as base64. */
+const ICON_DATA_MAX = Math.ceil((64 * 1024) / 3) * 4
+const IconSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('icon'), type: z.enum(ICON_TYPES), data: z.string().min(4).max(ICON_DATA_MAX).regex(/^[A-Za-z0-9+/]+={0,2}$/), hash: z.string().regex(ICON_HASH), atMs: z.int().nonnegative(), from: z.literal('server').optional() }),
+  z.strictObject({ kind: z.literal('none'), atMs: z.int().nonnegative() }),
+])
 
 const BindingSchema = z.strictObject({
   transport: ConnectionTransportSchema,
@@ -253,6 +277,7 @@ export const ConnectionRecordSchema = z.strictObject({
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
   stepUpGen: z.int().min(1).optional(),
   lastReadAtMs: z.int().nonnegative().optional(),
+  icon: IconSchema.optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
@@ -486,9 +511,11 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, stepUpGen: __, ...rest } = r
+  const { stepUp: _, stepUpGen: __, icon, ...rest } = r
   return {
     ...rest,
+    // Another address may be another site: its icon is fetched afresh.
+    ...(icon !== undefined && r.binding.destinations?.mcp === next.destinations?.mcp ? { icon } : {}),
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
     generation: r.generation + 1,
     policyRev: r.policyRev + 1,
@@ -586,7 +613,32 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
  */
 export const confirmHolds = (t: Pick<ConnectionToolRecord, 'confirmedHash'>): boolean => t.confirmedHash !== null
 
-/** The sync's read: the view, and each tool by name and hash only. */
-export function summaryOf(r: ConnectionRecord): ConnectionSummary {
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })) }
+/** How long "none found" stands before the icon is tried again, and how long a kept icon stands before it is fetched afresh. */
+export const ICON_RETRY_MS = { none: 7 * 86_400_000, icon: 30 * 86_400_000 } as const
+
+/** Whether the connection wears an icon of its own at all: connected by address, with no bundled logo (which always wins). */
+export function iconWanted(r: Pick<ConnectionRecord, 'binding'>): boolean {
+  const mcp = r.binding.transport === 'https' ? r.binding.destinations?.mcp : undefined
+  return mcp !== undefined && knownLogoForEndpoint(mcp) === null
+}
+
+/**
+ * Whether the connection's icon should be fetched now: one that wears its own (`iconWanted`) and isn't paused (a paused
+ * connection contacts nothing), that was never tried, whose "none found" is a week old, or whose fetched icon is a month
+ * old. One its server handed over is never due: the list keeps it.
+ */
+export function iconDue(r: Pick<ConnectionRecord, 'binding' | 'icon' | 'paused'>, nowMs: number): boolean {
+  if (r.paused || !iconWanted(r)) return false
+  if (r.icon === undefined) return true
+  if (r.icon.kind === 'icon' && r.icon.from === 'server') return false
+  return nowMs - r.icon.atMs >= ICON_RETRY_MS[r.icon.kind]
+}
+
+/**
+ * The sync's read: the view, and each tool by name and hash only. `icon`: the kept icon's hash; `iconDue`: an icon should
+ * be fetched now (none tried yet, or the last try or the kept icon is old enough), which is all the product asks on.
+ */
+export function summaryOf(r: ConnectionRecord, nowMs: number = Date.now()): ConnectionSummary {
+  const icon = { ...(r.icon?.kind === 'icon' ? { icon: r.icon.hash } : {}), ...(iconDue(r, nowMs) ? { iconDue: true as const } : {}) }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })), ...icon }
 }

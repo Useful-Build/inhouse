@@ -11,7 +11,7 @@
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
+  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
   ListToolsRequest,
 } from '../index/contract'
@@ -19,8 +19,8 @@ import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
-  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, ListToolsRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
-  SetTrustedRequestSchema, UpdateConnectionRequestSchema,
+  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionIconRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, ListToolsRequestSchema, PrepareConnectionRequestSchema,
+  SetCredentialRequestSchema, SetTrustedRequestSchema, UpdateConnectionRequestSchema,
 } from '../index/schemas'
 import type { Registry } from '../registry/registry'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -353,6 +353,18 @@ export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope:
 export async function applyConnectionDefaults(deps: ConnectionGatewayDeps, scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
   const r = refusal(scope, ApplyDefaultsRequestSchema, req)
   return r.ok ? deps.hooks.applyConnectionDefaults({ deps }, r.req) : r.error
+}
+
+/** The tool's own icon fetched when due (connections/icon.ts), in the background: no person waits on it. */
+export async function refreshConnectionIcon(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
+  return r.ok ? deps.hooks.refreshConnectionIcon({ deps }, r.req) : r.error
+}
+
+/** The kept icon by its hash (connections/icon.ts), for the product's icon route. */
+export async function connectionIcon(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>> {
+  const r = refusal(scope, ConnectionIconRequestSchema, req)
+  return r.ok ? deps.hooks.connectionIcon({ deps }, r.req) : r.error
 }
 
 /**

@@ -58,8 +58,9 @@ const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
 // Connecting a tool (an Admin's dialog over the Tools page). Today's first load never carries it; idle prefetch and hover warm it.
 const connectChunk = chunk(() => import('./screens/tools/connect'))
 const ConnectTool = lazyRoute(connectChunk, m => m.ConnectTool)
-const warmConnect = () => Promise.all([connectChunk.load(), agent.connections.warm?.()])
-const warmTools = () => Promise.all([toolsChunk.load(), agent.connections.warm?.()])
+const warmConnections = () => agent.connections.warm?.() ?? Promise.resolve()
+const warmConnect = () => Promise.all([connectChunk.load(), warmConnections()])
+const warmTools = () => Promise.all([toolsChunk.load(), warmConnections()])
 /** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
 const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
@@ -69,7 +70,7 @@ const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 /** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
 const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
-  approvalsChunk.load, routinesChunk.load, activityChunk.load, warmTools, warmConnect, skillsChunk.load,
+  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, connectChunk.load, warmConnections, skillsChunk.load,
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
