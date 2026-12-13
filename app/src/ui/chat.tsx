@@ -1,5 +1,5 @@
 // Managing chats: the "···" menu on a chat (sidebar rows, See all rows, the top bar), the inline rename field and
-// the chat row itself, with its working light and a tooltip for a title that is cut off.
+// the chat row itself, with its marks (working, Needs you, finished and not read yet) and a tooltip for a title that is cut off.
 import { Fragment, memo, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent, ReactElement } from 'react'
 import { cva } from 'class-variance-authority'
@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
-import { edgeLightDelay } from './chat-row-state'
+import { ROW_MARK_WORDS, edgeLightDelay, rowMark } from './chat-row-state'
 import type { SampleQuestion } from '../state/sample-questions'
 
 /** Set by Pin and Delete for the menu's close, which may come after the row (and its menu) was replaced. One menu is open at a time. */
@@ -183,6 +183,10 @@ function ChatTime({ at, className }: { at: ChatEntry['at']; className: string })
 
 type ChatRowProps = {
   chat: ChatEntry; place?: 'sidebar' | 'list'; open?: boolean; running?: boolean
+  /** A card or question in this task waits on the person. */
+  needsYou?: boolean
+  /** A turn finished here while the task wasn't open, and the person hasn't opened it since. */
+  unread?: boolean
   /** Select mode: whether this row is picked. Undefined outside Select mode. */
   picked?: boolean
   /** Gets the row's chat id, so one stable handler serves every row. */
@@ -198,14 +202,17 @@ const sameChat = (a: ChatEntry, b: ChatEntry) =>
   (Object.keys(SAME_CHAT) as (keyof ChatEntry)[]).every(k => (SAME_CHAT[k] as (x: unknown, y: unknown) => boolean)(a[k], b[k]))
 /** A row renders again only when what it shows changed: a frame streaming into one chat, or any change to the agent's state, redraws no other row. */
 const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
-  a.place === b.place && a.open === b.open && a.running === b.running && a.picked === b.picked && a.onClick === b.onClick && sameChat(a.chat, b.chat)
+  a.place === b.place && a.open === b.open && a.running === b.running && a.needsYou === b.needsYou && a.unread === b.unread && a.picked === b.picked
+  && a.onClick === b.onClick && sameChat(a.chat, b.chat)
 
 /**
  * One chat in the sidebar or in See all: a button that opens it, and its "···" menu as a separate button next to it
- * (shown on hover and focus, always on a phone or touch screen). `running` lights the row's edge while its turn runs.
+ * (shown on hover and focus, always on a phone or touch screen). It shows one mark, by priority: a "Needs you" pill
+ * (`needsYou`), a light running round its edge while its turn works (`running`), a sapphire dot for a finished turn not
+ * read yet (`unread`; never on the open task). The pill and the dot turn the title to ink.
  * In See all's Select mode (`picked` set) a click picks the row instead, and the menu is hidden.
  */
-export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = false, running = false, picked, onClick }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = false, running = false, needsYou = false, unread = false, picked, onClick }: ChatRowProps) {
   const phone = useUi(s => s.phone)
   const renameChat = useUi(s => s.renameChat)
   const prefetchChat = useUi(s => s.prefetchChat)
@@ -215,8 +222,14 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
   const row = useRef<HTMLButtonElement>(null)
   const titleEl = useRef<HTMLSpanElement>(null)
   const refocus = useRef(false)
-  const runningId = useId()
+  const markId = useId()
   const selecting = picked !== undefined
+  const mark = rowMark({ needsYou, running, unread: unread && !open })
+  const ink = mark === 'needs-you' || mark === 'unread'
+  // The pill or dot ends the title's line; where the sidebar's "···" trigger shows over the row's end, it steps left of
+  // the trigger, so the title's end gives way and its start never moves.
+  const markEnd = cn('flex-none', place === 'sidebar' && !phone && !selecting
+    && 'pointer-fine:group-hover/chat:mr-6 pointer-fine:group-has-focus-visible/chat:mr-6 pointer-fine:group-has-aria-expanded/chat:mr-6')
 
   useEffect(() => { if (!editing && refocus.current) { refocus.current = false; row.current?.focus() } }, [editing])
 
@@ -286,7 +299,8 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
         <Tooltip open={tip} onOpenChange={o => setTip(o && cut())}>
           <TooltipTrigger asChild>
             <button ref={row} data-chat-open type="button" onClick={() => onClick(chat.id)} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
-              aria-describedby={running ? runningId : undefined} className={cn(chatButtonVariants({ place, reserve: phone, open, hush: !phone }), place === 'list' && phone && selecting && 'pr-3')}>
+              aria-describedby={mark ? markId : undefined}
+              className={cn(chatButtonVariants({ place, reserve: phone, open, hush: !phone && !ink }), ink && 'text-foreground', place === 'list' && phone && selecting && 'pr-3')}>
               {selecting && (
                 <span aria-hidden="true" className={cn('box-border flex size-5 flex-none items-center justify-center rounded-full text-primary-foreground', picked ? 'bg-primary' : 'border-hairline border-border-strong bg-card')}>
                   {picked && <Icon name="check" size={14} weight={500} />}
@@ -295,7 +309,10 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
               {place === 'list' && <Icon name={chat.pinned ? 'keep' : 'chat_bubble'} size={19} className="flex-none text-muted-foreground" />}
               {chat.naming
                 ? <span data-naming className={cn('h-3.5 w-28 animate-pulse rounded-md bg-fill', place === 'list' ? 'flex-1' : 'flex-none')}><span className="sr-only">{chat.title}</span></span>
-                : <span ref={titleEl} className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
+                : <span ref={titleEl} data-chat-title className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
+              {mark === 'needs-you' && <span aria-hidden="true" data-needs-you className={cn(markEnd, 'h-4.5 rounded-full bg-warning-tint px-1.75 text-2xs leading-4.5 font-strong text-warning-text')}>Needs you</span>}
+              {/* Fades in as the turn ends (the light stops at the same moment); with reduced motion it's just there. */}
+              {mark === 'unread' && <span aria-hidden="true" data-unread className={cn(markEnd, 'size-1.5 rounded-full bg-brand animate-in duration-220 ease-out fade-in motion-reduce:animate-none')} />}
               {/* On the selected fill muted text falls under 4.5:1, so a picked or open row's time steps up a level. */}
               {/* Where the "···" trigger shows over it (hover, focus, an open menu; not on a phone or touch screen), the time fades. */}
               {place === 'list' && <ChatTime at={chat.at} className={cn('flex-none text-sm tabular-nums transition-opacity duration-120', open || picked ? 'text-foreground-3' : 'text-muted-foreground',
@@ -306,8 +323,8 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
         </Tooltip>
       )}
       {/* Working: a light runs round the row's edge, its lap's start taken from the task, so working rows don't move in step. */}
-      {running && <span aria-hidden="true" data-edge-light className="edge-light" style={{ animationDelay: edgeLightDelay(chat.id) }} />}
-      {running && <span id={runningId} hidden>Working now</span>}
+      {mark === 'working' && <span aria-hidden="true" data-edge-light className="edge-light" style={{ animationDelay: edgeLightDelay(chat.id) }} />}
+      {mark && <span id={markId} hidden>{ROW_MARK_WORDS[mark]}</span>}
       {!selecting && (
         <ChatMenu chat={chat} onRename={() => setEditing(true)} focusAfter={focusAfter} box={place === 'sidebar' ? 'icon-sm' : 'icon'}
           className={cn(editing ? 'invisible' : reveal, 'absolute top-1/2 -translate-y-1/2', place === 'sidebar' ? 'right-0.5' : 'right-1.5', place === 'sidebar' && !phone && trigger)} />
