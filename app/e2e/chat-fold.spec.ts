@@ -1,7 +1,8 @@
 // Answered questions and settled approvals fold into their turn's steps. It would fail if: an approval said No to,
 // or allowed and sent (at once, with no Undo), stayed in the thread, or a question answered from the composer showed there; the
 // card left before it settled; its turn's steps row didn't gain what was asked and how it ended; a reload showed the
-// thread differently from live; or the row didn't say how long the turn worked.
+// thread differently from live; the row didn't say how long the turn worked; or a folded approval's inputs couldn't be
+// reached from its step.
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 
@@ -39,6 +40,7 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  const firstRow = (await card.locator('[data-card-detail] li, [data-card-rows] li').first().innerText()).trim()
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect(card).toHaveCount(0)
   // The keyboard isn't dropped on the page with the card: the composer has it (asking the chat's waiting question).
@@ -52,6 +54,18 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
   // The cards still waiting stay where they came.
   await expect(cardOf(page, POST)).toBeVisible()
+
+  // What it asked to do stays a click away: the card's own panel, every row, nothing to press.
+  const details = rowOf(page, WHOLESALE_TURN).locator('[data-fold-card]').getByRole('button', { name: `Show details: ${WHOLESALE}` })
+  await details.click()
+  const panel = page.getByRole('dialog', { name: WHOLESALE })
+  await expect(panel.getByRole('region', { name: 'All details' }).locator('li').first()).toBeVisible()
+  // The row's lines one by one: its text runs together in the panel's list (no line breaks in its text content).
+  for (const line of firstRow.split('\n').map(l => l.trim()).filter(Boolean)) await expect(panel.getByRole('region', { name: 'All details' })).toContainText(line)
+  await expect(panel.locator('[data-sheet-actions]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(details).toBeFocused()
 })
 
 test('an approval allowed goes out at once with no Undo, then folds once it is sent', async ({ page }) => {

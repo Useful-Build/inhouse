@@ -110,6 +110,14 @@ describe('amounts and durations', () => {
     expect(majorOf({ minor: 12345, currency: 'IQD' })).toBe(12.345)
   })
 
+  it('a stored code outside the table (only old data can hold one) shows its amount as stored with its code, never failing the screen', () => {
+    const odd = { minor: 125050, currency: 'XTS' }
+    expect(fmtMoney(odd, d)).toBe('125,050 XTS')
+    expect(fmtMoney(odd, d, { grouping: false, cents: 'always' })).toBe('125050 XTS')
+    expect(majorOf(odd)).toBe(125050)
+    expect(moneyOf(majorOf(odd), 'XTS')).toEqual(odd)
+  })
+
   test.prop([fc.integer({ min: 0, max: 600_000 })])('a duration is ms under 1 s, tenths of a second under a minute, then minutes and seconds', t => {
     const out = fmtDuration(t, d)
     if (t < 1000) expect(out).toBe(`${t}ms`)

@@ -19,8 +19,9 @@ Routines: details and actions
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
-            damaged, unless it already made a call that can write (then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run
-            now" while it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
+            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing;
+            then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
             card (route 57) and its ids in an Admin's export (route 95) follow the same rule; the demo follows it with
@@ -268,8 +269,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
-            sample reads Always allowed, three changes Ask each time; a catalog tool made to receive the store's data is
-            trusted first, as in the product) and lands on Connected. The new tool is in the Tools list and its page,
+            sample reads Always allowed, three changes Ask each time; no tool is trusted with other tools' data) and
+            lands on Connected. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
@@ -313,10 +314,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. The defaults are each
             tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
-            Blocked only where the hub starts it so), and "Trust with other tools' data" is set on first (route 164,
-            then the defaults at the revision it moved to) only for a catalog tool flagged `receivesStoreData`
-            (Klaviyo, Mailchimp, Customer.io); every other tool, a tool by address included, stays untrusted, and
-            "Members can use changes" stays off. A review after connect is the
+            Blocked only where the hub starts it so). No connect sets "Trust with other tools' data" (one rule for the
+            dialog and a chat card's connect: an Admin trusts a tool on its page), and "Members can use changes" stays
+            off. A review after connect is the
             Permissions tab's groups and rows (`PermissionGroup`: "Read-only tools · N" and "Write/delete tools · N",
             each row with its level menu, its one-line description and the chevron), each tool at what the hub will set
             it to (route 168's `start`, decided by the hub's `applyDefaults`, hub/connections/defaults.ts: Always allow
@@ -348,9 +348,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
             last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
             ("<n> tools read" Allowed, "<n> tools make changes" Ask each time or Always allowed, "<n> tools are
-            blocked" Blocked; a kind with none has no row), and, when this connect trusted a catalog tool with the
-            other tools' data (Klaviyo, Mailchimp, Customer.io), "<name> is trusted with your other tools' data. Change
-            it on the tool page." `[data-connected-trust]`. The defaults
+            blocked" Blocked; a kind with none has no row). The defaults
             send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
@@ -475,9 +473,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint with no tool classed; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
-            be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A catalog
-            connection starts untrusted unless its entry is flagged `receivesStoreData` (Klaviyo, Mailchimp, Customer.io:
-            trusted on first connect); a cross-tool send the leak guard refuses tells the person "Mark <tool>
+            be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
+            server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
+            classes it a read: its own read-only hint never makes it a read. Every connection starts untrusted; a
+            cross-tool send the leak guard refuses tells the person "Mark <tool>
             as trusted on its Tools page to send Shopify data to it." The sign-in: an issuer with a path is found by
             path insertion; `resource` is sent exactly as the resource metadata spells it; a login server that doesn't
             list S256 PKCE is refused (`metadata_unreadable`) and plain is never sent; `offline_access` is asked beside

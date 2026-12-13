@@ -84,6 +84,12 @@ export type ConnectionToolRecord = {
    * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
    */
   added?: true
+  /**
+   * The server added it after connect (it was `added`), and an Admin has confirmed it since: unlike `added`, a confirm
+   * keeps this. Its read-only hint is the server's word alone, so it never classes the tool a read (defaults.ts
+   * `classOn`); only a reviewed manifest can.
+   */
+  addedLate?: true
   /** The `policyRev` its mode or confirm last changed at (`withRevs`). Absent: taken as the record's `policyRev`. */
   rev?: number
 }
@@ -207,6 +213,7 @@ const ToolSchema = z.strictObject({
   hidden: ConnectionToolHiddenSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.optional(),
   added: z.literal(true).optional(),
+  addedLate: z.literal(true).optional(),
   rev: gen.optional(),
 })
   // The mark is only ever Needs approval at a confirmed hash: a list can't set a tool to Always allow or On.

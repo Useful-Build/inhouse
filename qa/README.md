@@ -32,9 +32,11 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
 | | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
+| | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, a reload keeps the card, and the answers go together into one reply that uses each |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
+| | `house/chat-file-no-nudge.js` | A CSV made from the store's real orders is saved with no "shall I go ahead?" in plain text, and opens with rows |
 | `vendors` | `house/connect-deferred-xero.js` | A deferred vendor gets the calm "isn't available yet" notice from house's server (the demo has no connect flow) |
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |

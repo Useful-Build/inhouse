@@ -31,7 +31,7 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
-import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
 import { API_MAX_CONNECTIONS } from '../../src/server/app.ts'
@@ -331,9 +331,13 @@ describe('a session that misbehaves', () => {
   })
 
   it('a run over its time limit ends with timeout', async () => {
-    const short = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: 30, stopGraceMs: 50 })
+    const timeout = heldRunTimeout()
+    const short = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 50 })
     try {
-      const events = await postRun(short, runStart({ prompt: 'hang' }))
+      const run = openRun(short, runStart({ prompt: 'hang' }))
+      await waitFor(() => timeout.armed() === 1, 'the run timeout armed')
+      timeout.fire()
+      const events = await run.done
       expectOneEnd(events)
       expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'timeout' })
     } finally {
@@ -487,10 +491,14 @@ describe('an audit answer the root fails to handle', () => {
 describe('streams', () => {
   it("once a run's stream has ended (its timeout), the proxy takes no more files for it; the store stays open", async () => {
     // A session that ignores the timeout's stop, so it's still live (and could still upload) when we look.
-    const short = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: 30, stopGraceMs: 3000 })
+    const timeout = heldRunTimeout()
+    const short = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 3000 })
     try {
       const start = runStart({ prompt: 'hang', runToken: 'tok_timed_out_files_0001' })
       const run = openRun(short, start)
+      // The proxy took files for the run before its timeout, so the refusal after it is the timeout's doing.
+      await waitFor(() => timeout.armed() === 1 && short.users.uids.has(start.chatId) && short.tokenForUid(short.users.uids.get(start.chatId)!, 'files') !== null, 'the run taking files')
+      timeout.fire()
       await waitFor(() => run.events.some((e) => e.type === 'failed'), 'the timeout')
       const uid = short.users.uids.get(start.chatId)!
       expect(short.tokenForUid(uid, 'store')).toBe('tok_timed_out_files_0001')
@@ -542,9 +550,11 @@ describe('streams', () => {
     async (runs) => {
       // Only the timeout racers run on a root with a short time limit; the rest stay on the default root's long one, so
       // a finish or stop racer on a loaded machine can't be cut off by the timeout meant for the held runs.
-      const timed = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: 1500, stopGraceMs: 50 })
+      // Their timeouts fire once every one of them is armed, so none fires before its run has started.
+      const timeout = heldRunTimeout()
+      const timed = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 50 })
       try {
-        await raceRuns((r) => (r.end === 'timeout' ? timed : root), runs)
+        await raceRuns((r) => (r.end === 'timeout' ? timed : root), runs, timeout)
         await waitFor(() => timed.liveCount() === 0)
       } finally {
         await timed.close()
@@ -554,7 +564,8 @@ describe('streams', () => {
   )
 
   type Racer = { n: number; end: string; stopAfter: number }
-  async function raceRuns(rootFor: (r: Racer) => TestRoot, runs: Racer[]) {
+  /** The timeout racers' held timeouts fire once every one is armed and has sent its `n` events (held mid-run). */
+  async function raceRuns(rootFor: (r: Racer) => TestRoot, runs: Racer[], timeout: ReturnType<typeof heldRunTimeout>) {
     {
       const prompt = (r: { n: number; end: string }) =>
         r.end === 'crash' ? `crash-after:${r.n}` : r.end === 'timeout' ? `finish-on-stop:${r.n}` : `race:${r.n}`
@@ -562,6 +573,11 @@ describe('streams', () => {
         const start = runStart({ prompt: prompt(r) })
         return { r, start, run: openRun(rootFor(r), start) }
       })
+      const timedOut = opened.filter((o) => o.r.end === 'timeout')
+      const fired = waitFor(
+        () => timeout.armed() === timedOut.length && timedOut.every(({ r, run }) => run.events.filter((e) => e.type === 'sdk').length === r.n),
+        'every timeout racer armed and held mid-run',
+      ).then(() => timeout.fireAll())
       await Promise.all(
         opened.map(async ({ r, start, run }) => {
           if (r.end !== 'stop') return
@@ -569,6 +585,7 @@ describe('streams', () => {
           expect([202, 404]).toContain(await post(rootFor(r), `/runs/${start.runId}/stop`))
         }),
       )
+      await fired
       const streams = await Promise.all(opened.map((o) => o.run.done))
       streams.forEach((events, i) => {
         const { r, start } = opened[i]!
@@ -696,10 +713,10 @@ describe('streams', () => {
   // session still sends, letting it flush and exit by itself rather than be killed.
   it.each(['a 410', 'timeout'])("paused for backpressure, then %s: the session is read to its end and exits cleanly", async (how) => {
     const spawned: ChildProcess[] = []
-    const runTimeoutMs = how === 'timeout' ? 4000 : 60_000
-    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 5000, runTimeoutMs })
+    // The timeout fires only once the run has stalled, so the stall always comes before it.
+    const timeout = heldRunTimeout()
+    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 5000, runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers })
     try {
-      const t0 = Date.now()
       const start = runStart({ prompt: `flood:160:${200 * 1024}` })
       const held = gate()
       slow.egress.onPush = async (b) => {
@@ -720,11 +737,12 @@ describe('streams', () => {
         last = buffered
         return quiet >= 100
       }, 'the run stalled behind the slow egress')
-      // The stall came before the timer: otherwise this case proves nothing.
-      if (how === 'timeout') expect(Date.now() - t0).toBeLessThan(runTimeoutMs)
       const exited = new Promise<[number | null, NodeJS.Signals | null]>((r) => child.once('exit', (code, signal) => r([code, signal])))
       if (how === 'a 410') held.open()
-      else await waitFor(() => !channelOf(child).isPaused(), 'the timeout resumed the session')
+      else {
+        timeout.fire()
+        await waitFor(() => !channelOf(child).isPaused(), 'the timeout resumed the session')
+      }
       // The flood ignores stop: it ends by itself once every line is read. Killed after the grace, it'd be SIGKILL.
       expect(await exited).toEqual([0, null])
       await waitFor(() => slow.liveCount() === 0)

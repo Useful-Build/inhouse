@@ -11,6 +11,7 @@ const HINTS: Partial<Record<string, string>> = {
   scope_mismatch: "Inhouse: the app's connection doesn't allow this call. Don't retry; tell the person and carry on with the rest.",
   not_configured: "Inhouse: this app isn't connected. Don't retry; tell the person and carry on with the rest.",
   paused: "Inhouse: this app is paused by the team. Don't retry; tell the person and carry on with the rest.",
+  invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
 }
 
 /** The hint's line after the error's text, or nothing for a code without one. */

@@ -73,7 +73,9 @@ async function drive(storeData: unknown, mode: 'record' | 'check', cases: readon
   return { dir, message, commands }
 }
 
-describe('the step engine, offline', () => {
+// Each case drives the recorder over the fake store and writes its step files: tens of ms on a laptop, but CI runs it
+// beside the workerd projects and measured 6.4 s for the first case (80 to 100 times slower), past the 5 s default.
+describe('the step engine, offline', { timeout: 30_000 }, () => {
   it('records a store, scrubs it, and the differential against the new recording is all equal', async () => {
     const store = recordable()
     const { dir, message, commands } = await drive(store, 'record', HAND_CASES)

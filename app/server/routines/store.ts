@@ -317,9 +317,10 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
 /**
  * Whether slot `s`'s creator holds a personal connection (or one the copy isn't told the owner of yet, read as theirs).
  * A routine may act with its creator's personal connections (acting.ts), so such a run's report can quote their own mail
- * or files: only the creator reads it. Removed rows count too, since an older report may quote them.
+ * or files: only the creator reads it. Removed rows count too, since an older report may quote them. A system routine
+ * never acts with a personal connection (acting.ts), so its runs are always the team's.
  */
-const CREATOR_PERSONAL = `EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0)`
+const CREATOR_PERSONAL = `(s.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0))`
 
 /** The fields of a slot route 86 reads, and whether its report is the creator's alone (`CREATOR_PERSONAL`). */
 export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id'>

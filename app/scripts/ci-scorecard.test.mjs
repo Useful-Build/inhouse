@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts, on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, issueText, jobLogArgs, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, jobLogArgs, ledgerMarkdown, nextForPr, parseFailures, parseRemovals, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, staleHit, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -202,4 +202,35 @@ test('a job log is read with --allow-escape-sequences only where gh has the flag
   const older = 'FLAGS\n  -X, --method string         The HTTP method for the request'
   expect(jobLogArgs('o/r', 7, newer)).toEqual([...base, '--allow-escape-sequences'])
   expect(jobLogArgs('o/r', 7, older)).toEqual(base)
+})
+
+describe('staleHit: what the ledger no longer files', () => {
+  // The 2026-12-12 case: the flaky-tests fleet closed a test's issue at 06:14, and the ledger's window still held its
+  // hit of 12-05, so it opened the issue again; others named tests the fleet had deleted or renamed.
+  const t = { id: '[desktop] e2e/live-scroll.spec.ts › at rest, a row grows', project: 'desktop', file: 'e2e/live-scroll.spec.ts', title: 'at rest, a row grows' }
+  const mark = `<!-- flake-id: ${Buffer.from(t.id).toString('base64url')} -->`
+  const closed = [{ body: `${mark}\nFlaky test`, closedAt: '2026-12-12T06:14:00Z' }]
+  const removals = parseRemovals([
+    '# a comment line',
+    'node|src/gone.test.ts -- the file went',
+    'server|server/a.test.ts|a group > an exact title -- renamed',
+    'api|e2e/api/b.spec.ts|a title with a seed* -- the seed left the title',
+  ].join('\n'))
+
+  test('a hit older than its issue\'s close is skipped; one after it is filed', () => {
+    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, closed, [])).toBe('closed after this hit')
+    expect(staleHit(t, { created: '2026-12-12T08:00:00Z' }, closed, [])).toBeNull()
+  })
+  test('a hit for another test, or with no closed issue, is filed', () => {
+    expect(staleHit({ ...t, id: '[desktop] e2e/other.spec.ts › x' }, { created: '2026-12-05T10:00:00Z' }, closed, [])).toBeNull()
+    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, [], removals)).toBeNull()
+  })
+  test('a test declared removed, by file, exact title or title stem, is skipped; its project must match', () => {
+    const g = { created: '2026-12-12T08:00:00Z' }
+    expect(staleHit({ id: 'x', project: 'node', file: 'src/gone.test.ts', title: 'anything' }, g, [], removals)).toBe('declared removed')
+    expect(staleHit({ id: 'x', project: 'server', file: 'server/a.test.ts', title: 'a group > an exact title' }, g, [], removals)).toBe('declared removed')
+    expect(staleHit({ id: 'x', project: 'server', file: 'server/a.test.ts', title: 'a group > another title' }, g, [], removals)).toBeNull()
+    expect(staleHit({ id: 'x', project: 'api', file: 'e2e/api/b.spec.ts', title: 'a title with a seed 42' }, g, [], removals)).toBe('declared removed')
+    expect(staleHit({ id: 'x', project: 'desktop', file: 'src/gone.test.ts', title: 'anything' }, g, [], removals)).toBeNull()
+  })
 })

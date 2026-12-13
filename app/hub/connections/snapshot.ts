@@ -44,7 +44,7 @@ import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRec
 import { failureOf, listingOfHubError } from './listing'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { classedBy, classOf, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
+import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
 
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
@@ -392,7 +392,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     const start = adds ? manifestStart(manifest, name) : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
-    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
+    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate ? { addedLate: true as const } : {}) } as const
     const reviewed = adds
       ? start !== null
         ? { mode: start, confirmedHash: l.defHash, confirmedGen: r.generation } as const
@@ -644,7 +644,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: t.hidden, readOnlyHint: t.readOnlyHint,
-      class: classOf(manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
+      class: classOn(r, manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
       added: t.added === true,
     })),
     notStored: r.notStored ?? 0,
@@ -721,16 +721,16 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
     // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
-    // The same floor from the tool's class (defaults.ts `classOf`: a manifest's word, else the server's own read-only
+    // The same floor from the tool's class (defaults.ts `classOn`: a manifest's word, else the server's own read-only
     // hint), whatever the transport; a read already held at this hash (confirmed before this floor) is kept, not granted.
-    if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
+    if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOn(r, manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)
     if (!a) return t
-    // An Admin's word now: the list's own mark goes.
-    const { added: _, ...rest } = t
-    return { ...rest, mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null }
+    // An Admin's word now: the list's own mark goes, but not that the server added it late (its hint stays untrusted).
+    const { added, ...rest } = t
+    return { ...rest, ...(added ? { addedLate: true as const } : {}), mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null }
   })
   const next: ConnectionRecord = { ...r, tools, policyRev: r.policyRev + 1 }
   // An `unavailable` connection stays so until a list recovers it (withList): a confirm doesn't make a stale list usable.

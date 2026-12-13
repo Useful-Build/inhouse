@@ -387,7 +387,7 @@ describe('a tool the server adds after connect', () => {
     expect(callable(byName(r, 'later'), 'write')).toBe(true)
     expect(checkRecord(r)).toEqual({ ok: true })
     const c = confirm(r, 'later', 'off')
-    expect(byName(c, 'later')).toMatchObject({ mode: 'off', hidden: null })
+    expect(byName(c, 'later')).toMatchObject({ mode: 'off', hidden: null, addedLate: true })
     expect(byName(c, 'later')).not.toHaveProperty('added')
     expect(c.policyRev).toBe(r.policyRev + 1)
     // One no Admin reviewed that leaves is dropped, like a `new` one (a renamed tool never fills the snapshot); back
@@ -397,6 +397,33 @@ describe('a tool the server adds after connect', () => {
     expect(back.tools.map(t => t.name)).toEqual(['a'])
     back = await stored(back, [tool('a'), tool('later')], [], T + 3)
     expect(byName(back, 'later')).toMatchObject({ mode: 'ask', hidden: null, added: true })
+  })
+
+  it('its own read-only hint never makes it a read, before or after an Admin\'s confirm (left on Ask in a review, Blocked) or an update; a manifest that classes it a read still can', async () => {
+    const before = confirm(await stored(fresh(), [tool('a')]), 'a')
+    const late = (description?: string) => tool('later', { annotations: { readOnlyHint: true }, ...(description ? { description } : {}) })
+    const as = (r: ConnectionRecord, mode: 'read' | 'write' | 'ask' | 'off', m: McpManifest | null = null) =>
+      confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'later', defHash: byName(r, 'later').defHash, mode }] }, m)
+    const settled = (r: ConnectionRecord, mode: 'ask' | 'off'): ConnectionRecord => {
+      const c = as(r, mode)
+      if (!c.ok) throw new Error(c.detail)
+      return c.record
+    }
+    const r = await stored(before, [tool('a'), late()], [], T + 1)
+    const reviewed = settled(r, 'ask')
+    const blocked = settled(reviewed, 'off')
+    const updated = await stored(reviewed, [tool('a'), late('now it says something else')], [], T + 2)
+    for (const [label, x] of [['added', r], ['left on Ask', reviewed], ['Blocked', blocked], ['updated', updated]] as const) {
+      expect(as(x, 'read'), label).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+      expect(toolsOf(x, null).tools.find(t => t.name === 'later'), label).toMatchObject({ class: 'write', readOnlyHint: true })
+      expect(checkRecord(x), label).toEqual({ ok: true })
+    }
+    expect([reviewed, blocked, updated].map(x => [byName(x, 'later').addedLate, byName(x, 'later').added])).toEqual([[true, undefined], [true, undefined], [true, undefined]])
+    expect(as(blocked, 'write').ok).toBe(true)
+    expect(as(blocked, 'read', classedRead(blocked, 'later')).ok).toBe(true)
+    // A tool there at connect still takes its own hint, as before.
+    const atConnect = await stored(fresh(), [tool('a'), late()])
+    expect(toolsOf(atConnect, null).tools.find(t => t.name === 'later')).toMatchObject({ class: 'read' })
   })
 
   it('the mark only ever means Needs approval: a record that marks a read, a write or an unconfirmed tool is refused, and a reviewed tool\'s mode still can\'t change in place', async () => {

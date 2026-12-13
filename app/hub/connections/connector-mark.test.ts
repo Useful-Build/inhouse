@@ -61,6 +61,18 @@ describe('the floor at the confirm', () => {
     expect(batch).toEqual({ ok: false, code: 'invalid_args', detail: 'mark' })
   })
 
+  it('a tool a built connector adds after connect keeps its read mark (our own code\'s word); an address\'s added tool does not', async () => {
+    const later = async (r0: ConnectionRecord, marked: boolean) => {
+      const c = confirmAs(await stored(r0, [tool('a', true)], marked), 'a', 'read')
+      if (!c.ok) throw new Error(c.detail)
+      return stored(c.record, [tool('a', true), tool('more', true)], marked)
+    }
+    const viaConnector = await later(connectorRecord(), true)
+    expect(viaConnector.tools.find(t => t.name === 'more')).toMatchObject({ mode: 'ask', added: true })
+    expect(confirmAs(viaConnector, 'more', 'read').ok).toBe(true)
+    expect(confirmAs(await later(addressRecord(), false), 'more', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+  })
+
   it('an address\'s tool is held to its class too: one hinted as a write is never confirmed read, one hinted read is', async () => {
     const r = await stored(addressRecord(), [tool('w', false), tool('r', true)], false)
     expect(confirmAs(r, 'w', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })

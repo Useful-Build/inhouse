@@ -44,12 +44,13 @@ function useDark() { return useSyncExternalStore(subscribeTheme, isDark, () => f
 const drawn = figureCache()
 const drawnKey = (n: number, dark: boolean, source: string) => `${n}|${dark ? 'dark' : 'light'}|${source}`
 
-/** The tab's session storage, or null where the browser refuses it (storage turned off): sizes are then kept for this page only. */
-function tabStorage(): Storage | null {
-  try { return sessionStorage } catch (e) { console.warn('Inhouse: no session storage; diagram sizes are kept for this page only.', e); return null }
+/** The browser's local storage, or null where it refuses it (storage turned off): sizes are then kept for this page only. */
+function keptStorage(): Storage | null {
+  try { return localStorage } catch (e) { console.warn('Inhouse: no local storage; diagram sizes are kept for this page only.', e); return null }
 }
-// Each figure's size by the same key, for the tab: a reload still reserves a figure's box while it draws again.
-const sizes = figureSizes(typeof window === 'undefined' ? null : tabStorage())
+// Each figure's size by the same key, kept across tabs and reloads (sign-out clears them, store-session.ts): a figure
+// drawing again, in this tab or a new one, reserves its box while it draws.
+const sizes = figureSizes(typeof window === 'undefined' ? null : keptStorage())
 const remember = (key: string, svg: string) => { const size = figureSizeOf(svg); if (size) sizes.set(key, size) }
 
 // A fresh id for every draw: `mermaid.render(id)` first removes any element with that id, which would take a figure on

@@ -15,8 +15,9 @@ import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
 /**
- * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. Missed today: a turn with
- * no steps summary draws its "Worked for" row only once its trace lands, so it grows 34 px and the row above it moves.
+ * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. Missed today: a diagram
+ * this browser never drew holds the DRAWING_BOX_PX box while it draws, then shrinks to its figure (34 px here), and the
+ * row above it moves. A turn with no steps summary no longer grows: its row is drawn from the first frame.
  */
 export const MISSED_TODAY = {
   skeletonFirstFrame: null,

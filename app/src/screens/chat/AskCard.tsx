@@ -25,6 +25,7 @@ import {
   OPEN_STATES, refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
+import { hasSettledDetails } from './ask-card'
 import { readAsks } from '../../shell/asks-count'
 import { openActions } from '../approvals/open-questions'
 import { rememberTrigger } from '../../ui/dialogs'
@@ -115,6 +116,49 @@ function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] |
   return { main: args ?? card.lines, facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
 }
 const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
+
+/** A single card's panel under its title: its sentence, every row, and their notes. */
+function SheetDetails({ card, unreviewed, args }: { card: ActionCard; unreviewed: boolean; args: ArgRow[] | null }) {
+  return (
+    <>
+      {card.says && <p className="m-0 mx-5 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
+      {unreviewed && <p className="m-0 mx-5 mt-3 mb-2.5 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
+      <SingleRows card={card} args={args} />
+      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-5 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
+      {card.detail?.note && <p className="m-0 mx-5 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
+    </>
+  )
+}
+
+/** A settled card's panel offers no answer: it has no buttons. */
+const NO_ANSWER = () => { throw new Error('Inhouse: a settled card has no answer to send.') }
+const NO_PRESS = () => ({})
+
+/**
+ * A settled single approval folded into its turn's steps (CardSteps.tsx): what it asked to do stays a click away, in the
+ * card's own panel, with nothing to press. Null when the card has nothing past its title (or is a batch: See all).
+ */
+export function SettledCardDetails({ card, className }: { card: ActionCard; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const unreviewed = isUnreviewed(card)
+  const args = unreviewed ? argRows(card.lines) : null
+  if (!hasSettledDetails(card)) return null
+  return (
+    <>
+      <Button variant="link" size="sm" className={className} aria-haspopup="dialog" aria-label={`Show details: ${card.title}`}
+        onClick={e => { rememberTrigger(e.currentTarget); setOpen(true) }}>
+        Show details
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <CardSheet card={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onAnswer={NO_ANSWER} buttons={[]} always={null} pressStart={NO_PRESS}>
+            <SheetDetails card={card} unreviewed={unreviewed} args={args} />
+          </CardSheet>
+        </Suspense>
+      )}
+    </>
+  )
+}
 
 /** How many facts and rows show under `limit`: the store's facts first (they say which order, who and what), then the rest. */
 function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: number): { takeFacts: number; takeMain: number } {
@@ -304,27 +348,29 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   }), [actionId, load])
 
   const card = read?.card ?? null
-  // "Always allow this tool" was pressed: the tool's level, set once this use has settled.
+  // "Always allow this tool" was pressed: the tool's level, set once this use has settled (`now`, the card's state).
   const pendingLevel = useRef<{ accountId: string; tool: LevelTool } | null>(null)
-  useEffect(() => {
+  const levelOnceSettled = useCallback((now: ActionCard['state'] | null) => {
     const pending = pendingLevel.current
-    if (pending === null || card === null || !settledForLevel(card.state)) return
+    if (pending === null || now === null || !settledForLevel(now)) return
     pendingLevel.current = null
     const { accountId, tool } = pending
     // Taken back in another tab still open from before approvals stopped holding: the level still goes on.
-    const undone = card.state === 'undone'
+    const undone = now === 'undone'
     setLevelAfter(accountId, tool).then(
       r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else setRefusal(levelChangedText(tool.name)) },
       (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); setRefusal(levelFailedText(tool.name)) },
     )
-  }, [card, showToast])
+  }, [showToast])
+  useEffect(() => { levelOnceSettled(card?.state ?? null) }, [card, levelOnceSettled])
   // An approved card goes out at once: while it does, it is read again until it settles, with backoff (ask-card.ts
-  // `settleDelayMs`), never giving up, and on through a read that failed.
+  // `settleDelayMs`), never giving up, and on through a read that failed. Not while a press is out: the card on screen
+  // is then its guess, and a read answered before the press's would put back the card it pressed (its buttons held).
   useEffect(() => {
-    if (!card || !settling(card) || gone) { tries.current = 0; return }
+    if (!card || !settling(card) || gone || busy) { tries.current = 0; return }
     const t = setTimeout(() => { tries.current++; void load().finally(() => setSettleReads(n => n + 1)) }, settleDelayMs(tries.current))
     return () => clearTimeout(t)
-  }, [card, load, gone, settleReads])
+  }, [card, load, gone, busy, settleReads])
 
   // A waiting batch reads itself every few seconds while the page shows (its count and totals grow as items join).
   const growing = !!card && card.state === 'waiting' && !!card.batch && !gone
@@ -369,6 +415,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (guess !== null) {
       setRead(r => ({ card: { ...shown, state: guess, can: ANSWERED }, at: r?.at ?? 0 }))
       notePress(shown.id, guess)
+      // The pressed button goes with the guess: the keyboard stays on the card (its heading), not dropped on the page,
+      // so a refusal that brings the buttons back finds the person where they were. An open panel keeps its own.
+      if (!sheet) headingRef.current?.focus()
     }
     sent.then(next => {
       take(next)
@@ -385,6 +434,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       if (b.kind === 'level') {
         pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool! }
         showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', ms: 6000 })
+        // A read may have shown this use settled before its answer came (the answer, older, was dropped): no newer card
+        // would come to set the level, so it is set now.
+        levelOnceSettled(state.current)
         return
       }
       const words = b.kind === 'answer' && b.choice === 'approve' && covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
@@ -571,13 +623,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps}>
-            {card.says && <p className="m-0 mx-5 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
-            {unreviewed && <p className="m-0 mx-5 mt-3 mb-2.5 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
-            <SingleRows card={card} args={args} />
-            {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-5 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
-            {card.detail?.note && <p className="m-0 mx-5 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
-          </CardSheet>
+          <CardSheet {...cardSheetProps}><SheetDetails card={card} unreviewed={unreviewed} args={args} /></CardSheet>
         </Suspense>
       )}
     </div>

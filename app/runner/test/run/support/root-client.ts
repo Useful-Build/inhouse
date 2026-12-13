@@ -260,6 +260,12 @@ export function heldRunTimeout() {
       armed.delete(handle)
       fn()
     },
+    /** Fires every armed run timeout, for a root with several runs held at once. */
+    fireAll() {
+      const due = [...armed]
+      armed.clear()
+      for (const [, fn] of due) fn()
+    },
   }
 }
 

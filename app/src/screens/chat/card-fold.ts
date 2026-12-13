@@ -53,6 +53,8 @@ export const FRESH_MS = 2000
  * takes it as read within `FRESH_MS`. Dropped, like `pending`, once a change is heard.
  */
 const fresh = new Map<string, number>()
+/** When each question was last known settled here (its card's answer, a read of it): a chat's page read before then is older. */
+const settledHere = new Map<string, number>()
 const listeners = new Set<() => void>()
 let version = 0
 let n = 0
@@ -105,6 +107,7 @@ const readAction = (id: string) => read(keyOf('a', id), async () => {
 // A question that isn't open is read by its id; none back means it is open (or can't be read), and its card stays.
 const readQuestion = (id: string) => read(keyOf('q', id), async () => {
   const settled = await agent.settledQuestion(id)
+  if (settled) settledHere.set(keyOf('q', id), Date.now())
   return settled ? questionKnown(settled) : { at: 'open' }
 })
 
@@ -190,9 +193,11 @@ export function noteAction(card: ActionCard): void {
 /**
  * The cards a chat's page carried (route 24 `cards`), read with it: known before the thread draws the page, so each card
  * shows in its first frame, folded or open. A question the page asks that `cards` holds no settled read of is open. A
- * page from a server before `cards` (none) leaves each card to read itself.
+ * page from a server before `cards` (none) leaves each card to read itself. `leftAt`: when the page's read left (epoch
+ * ms). Its cards are as they were then: current for `FRESH_MS` from then (a change made while it was out may not have
+ * been heard: this module may not have been listening yet), and never over a question settled here since.
  */
-export function seedCards(messages: readonly StoredMessage[], cards: ChatPageCards | undefined): void {
+export function seedCards(messages: readonly StoredMessage[], cards: ChatPageCards | undefined, leftAt: number): void {
   if (cards === undefined) return
   hear()
   for (const card of cards.actions) {
@@ -200,16 +205,18 @@ export function seedCards(messages: readonly StoredMessage[], cards: ChatPageCar
     if (card.rev < (revs.get(key) ?? 0)) continue
     // Newer than any read of it still out: a card mounting takes this one.
     pending.delete(key)
-    fresh.set(key, Date.now())
+    fresh.set(key, leftAt)
     noteAction(card)
   }
   const settled = new Map(cards.settledQuestions.map(q => [q.id, q]))
   for (const m of messages) {
     if (m.role !== 'agent' || m.part.type !== 'question' || m.part.questionId === '') continue
     const key = keyOf('q', m.part.questionId)
+    // Answered here (or read settled) after the page left: the page's question is older, and may still say open.
+    if ((settledHere.get(key) ?? -Infinity) >= leftAt) continue
     const q = settled.get(m.part.questionId)
     reads.set(key, ++n)
-    fresh.set(key, Date.now())
+    fresh.set(key, leftAt)
     set(key, q ? questionKnown(q) : { at: 'open' })
   }
 }
@@ -223,6 +230,7 @@ export function lastCard(id: string): ActionCard | undefined {
 /** A question as its card in the thread read it, or as the answer there returned it. */
 export function noteQuestion(q: Question): void {
   const key = keyOf('q', q.id)
+  if (q.state !== 'open') settledHere.set(key, Date.now())
   reads.set(key, ++n)
   set(key, questionKnown(q))
 }
