@@ -330,7 +330,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       if (moved) return refused(moved)
       if (info.kind === 'unauthorized') return refused('credentials_rejected')
       if (info.kind === 'error') return refused(info.code, 'no', info.detail, info.retryAfterMs)
-      if (info.channel.private) return refused('invalid_args', 'no', pc.arg)
+      // Not the argument's name: no change to the call fixes a private channel, so a read's refusal names no argument (read.ts).
+      if (info.channel.private) return refused('invalid_args', 'no', 'channel_private')
     }
   }
 

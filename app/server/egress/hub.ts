@@ -342,7 +342,8 @@ const NO_GUARD: ArgGuardLookup = {
 /**
  * What to do next, by the error's code, in Inhouse's own words after the app's message (an `apps` read or a script's call).
  * A temporary failure is tried once more; a connection only a person can fix is said, not retried; a busy app waits
- * while the rest of the task goes on. Other codes say nothing more: the message is the agent's to act on.
+ * while the rest of the task goes on. Refused arguments point at the argument named, if any. Other codes say nothing
+ * more: the message is the agent's to act on.
  */
 export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
   upstream_unavailable: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
@@ -353,7 +354,7 @@ export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
   scope_mismatch: 'Inhouse: the app\'s connection doesn\'t allow this call. Don\'t retry; tell the person and carry on with the rest.',
   not_configured: 'Inhouse: this app isn\'t connected. Don\'t retry; tell the person and carry on with the rest.',
   paused: 'Inhouse: this app is paused by the team. Don\'t retry; tell the person and carry on with the rest.',
-  invalid_args: 'Inhouse: the tool refused these arguments (the one named after "argument", if any): one it doesn\'t take, a required one missing, or a value not in the form its input schema asks (an id, not a name). Load its schema with tool search if it isn\'t in your prompt, fix the call and try once more.',
+  invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
 }
 
 /** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */

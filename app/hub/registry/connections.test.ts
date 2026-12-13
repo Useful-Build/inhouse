@@ -100,6 +100,19 @@ describe('a connection call through the ready gateway', () => {
     expect(await callReadyTool(deps(reads), scope, 'notes_bad', {})).toEqual({ ok: false, error: { code: 'internal', message: 'internal error: notes_bad' } })
   })
 
+  it('an invalid_args refusal keeps the argument its object named for the same tool; any other text is our name alone', async () => {
+    const answers: Record<string, string> = {
+      notes_search: 'invalid arguments: notes_search; argument query',
+      notes_other: 'invalid arguments: notes_search; argument query',
+      notes_odd: 'invalid arguments: notes_odd; argument a b',
+      notes_bare: 'UPSTREAM TEXT',
+    }
+    const { reads } = fakeConnections([], name => ({ ok: false, error: { code: 'invalid_args', message: answers[name]! } }))
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: notes_search; argument query' } })
+    for (const name of ['notes_other', 'notes_odd', 'notes_bare'])
+      expect(await callReadyTool(deps(reads), scope, name, {}), name).toEqual({ ok: false, error: { code: 'invalid_args', message: `invalid arguments: ${name}` } })
+  })
+
   it('the backstop: an answer still over the cap when it reaches the gateway (the object cuts first, read.ts) is refused with the fixed hint', async () => {
     const big: ConnectionReadAnswer = { texts: ['x'.repeat(MAX_RESULT_BYTES)], dropped: 0 }
     const { reads } = fakeConnections([], () => ({ ok: true, value: big }))
