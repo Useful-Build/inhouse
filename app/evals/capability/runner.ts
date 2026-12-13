@@ -193,22 +193,21 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       const seen = new Set<string>()
       const seenQ = new Set<string>()
       let blips = 0
-      let failed = false
+      let blip: TypeError | undefined
       // Only the two reads ride out a network blip ("fetch failed"): the next pass reads again. An answer is a write
-      // that may have landed, so its error still ends the run, as before. Blips in a row past POLL_BLIPS end it too.
+      // that may have landed, so its error still ends the run, as before. Passes with a blip in a row past POLL_BLIPS end it too.
       const polled = async <T>(read: () => Promise<T[]>): Promise<T[]> => {
         try {
           return await read()
         } catch (e) {
-          if (!(e instanceof TypeError && /fetch failed/i.test(e.message)) || ++blips > POLL_BLIPS) throw e
-          failed = true
-          process.stderr.write(`The card harness's poll was retried after a network error (${blips} of ${POLL_BLIPS}).\n`)
+          if (!(e instanceof TypeError && /fetch failed/i.test(e.message))) throw e
+          blip = e
           return []
         }
       }
       for (;;) {
         const last = ended
-        failed = false
+        blip = undefined
         if (plays && !inTurn) {
           for (const q of await polled(() => session.questions(seenQ))) {
             if (seenQ.has(q.id)) continue
@@ -238,9 +237,11 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           // A refused OK brings no result turn: only a taken one is followed.
           if (deferred.delete(card.id) && a.accepted) lateAnswered++
         }
-        if (!failed) blips = 0
+        if (blip === undefined) blips = 0
+        else if (++blips > POLL_BLIPS) throw blip
+        else process.stderr.write(`The card harness's poll was retried after a network error (${blips} of ${POLL_BLIPS}).\n`)
         // The last pass reads the cards once more after the repeat ended; a blip on it gets another pass.
-        if (last && !failed) return
+        if (last && blip === undefined) return
         await sleepFor(pollMs, harnessSignal.signal)
       }
     })().catch((e: unknown) => { harnessErr = `the card harness failed: ${firstLine(e)}` })

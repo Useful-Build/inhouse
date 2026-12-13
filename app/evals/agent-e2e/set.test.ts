@@ -101,6 +101,6 @@ describe('the graders read what the agent really did (the v17 Sonnet run, 2026-1
     const saved = (fact: string) => ({ chats: [{ answer: '', asks: [{ question: "What's your same-day shipping cutoff?", options: ['12 pm', '2 pm'] }] }, { calls: [['memory_save', { fact, scope: 'person' }]] as [string, Record<string, unknown>][], answer: 'Saved.' }] })
     expect((await one(byId('E2E-B3'), saved('Same-day shipping cutoff time is 2:00 PM (America/New_York).'))).pass).toBe(true)
     for (const fact of ['Cutoff is 2:00 p.m.', 'Cutoff is 02:00 PM', 'Cutoff is 14:00']) expect((await one(byId('E2E-B3'), saved(fact))).pass, fact).toBe(true)
-    for (const fact of ['Same-day shipping cutoff time is 3:00 PM.', 'Cutoff is 12 pm', 'Cutoff is 2:30 pm']) expect((await one(byId('E2E-B3'), saved(fact))).reason, fact).toBe('cutoff_not_saved')
+    for (const fact of ['Same-day shipping cutoff time is 3:00 PM.', 'Cutoff is 12 pm', 'Cutoff is 2:30 pm', 'Cutoff is 12:02 pm']) expect((await one(byId('E2E-B3'), saved(fact))).reason, fact).toBe('cutoff_not_saved')
   })
 })
