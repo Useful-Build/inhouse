@@ -128,7 +128,11 @@ function DrawingCard({ size }: { size?: FigureSize }) {
       {/* The drawn card's header: its padding, and a spacer as tall as its buttons. */}
       <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">{label}<span aria-hidden="true" className="size-7" /></div>
       <div className="min-w-0 overflow-x-auto px-4 pb-4">
-        <div data-diagram-reserved className="mx-auto" style={{ ...boxOfWidth(size.w), aspectRatio: `${size.w} / ${size.h}` }} />
+        {/* An empty figure of its size, laid out as the drawn one is: its width is what widens an answer's column to the
+            card's, so a box of only CSS widths would leave the column at its narrowest and the box short. */}
+        <div data-diagram-reserved className="mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:w-full" style={{ ...boxOfWidth(size.w), aspectRatio: `${size.w} / ${size.h}` }}>
+          <svg aria-hidden="true" width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} />
+        </div>
       </div>
     </div>
   )

@@ -177,6 +177,8 @@ describe('a figure drawing holds its box, so the rows under it hardly move when 
     expect(box).toContain('width:min(100%, 700px)')
     expect(box).toContain('min-width:490px')
     expect(box).toContain('aspect-ratio:700 / 350')
+    // It holds an empty figure of that size, as the drawn card does, so the answer's column widens to it the same way.
+    expect(html).toContain('<svg aria-hidden="true" width="700" height="350" viewBox="0 0 700 350"></svg>')
     // The header and the figure's region take the drawn card's classes, so the two are one height at any column width.
     const header = 'class="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4"'
     expect(html).toContain(header)
