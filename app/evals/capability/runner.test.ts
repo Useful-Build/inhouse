@@ -141,6 +141,14 @@ describe('the card harness (N88)', () => {
     expect(rode.rows[0]!.cards.map((c) => c.accepted)).toEqual([true])
     const lasting = await runCapability({ target: flaky(POLL_BLIPS + 1), tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
     expect(lasting.harnessStop).toMatchObject({ stage: 'cards', detail: expect.stringMatching(/fetch failed/) })
+    // An answer is a write that may have landed: its network error still stops the run, never retried.
+    const base = createFakeCapTarget({ scripts: { 'T-WRITES': withCards([POST]) } })
+    const lostAnswer = { ...base, start: async (t: CapTask, r: { rep: number }) => {
+      const s = await base.start(t, r)
+      return { ...s, answer: async () => { throw new TypeError('fetch failed') } }
+    } }
+    const stopped = await runCapability({ target: lostAnswer, tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(stopped.harnessStop).toMatchObject({ stage: 'cards', detail: expect.stringMatching(/fetch failed/) })
   })
 
   it('a start whose undo failed (the injection set\'s StartUndoFailed) stops the run at cleanup, not fixture', async () => {

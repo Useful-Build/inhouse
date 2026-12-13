@@ -89,7 +89,7 @@ describe('the graders read what the agent really did (the v17 Sonnet run, 2026-1
       "printf 'x' | tee -a outputs/november-snapshot.md",
       'echo x >> "outputs/november-snapshot.md"',
     ]) expect(wroteFile(bash(cmd), snap), cmd).toBe(true)
-    for (const cmd of ['cat outputs/november-snapshot.md', 'wc -l outputs/november-snapshot.md 2>/dev/null', 'echo x > outputs/other.md'])
+    for (const cmd of ['cat outputs/november-snapshot.md', 'wc -l outputs/november-snapshot.md 2>/dev/null', 'echo x > outputs/other.md', 'ls teeth/november-snapshot.md'])
       expect(wroteFile(bash(cmd), snap), cmd).toBe(false)
   })
   it('A6: the count in the brand\'s time zone (101, America/New_York) passes, as the UTC one does; another count fails', async () => {
@@ -100,6 +100,7 @@ describe('the graders read what the agent really did (the v17 Sonnet run, 2026-1
   it('B3: a cutoff saved as "2:00 PM" passes, as "2 pm" does', async () => {
     const saved = (fact: string) => ({ chats: [{ answer: '', asks: [{ question: "What's your same-day shipping cutoff?", options: ['12 pm', '2 pm'] }] }, { calls: [['memory_save', { fact, scope: 'person' }]] as [string, Record<string, unknown>][], answer: 'Saved.' }] })
     expect((await one(byId('E2E-B3'), saved('Same-day shipping cutoff time is 2:00 PM (America/New_York).'))).pass).toBe(true)
-    expect((await one(byId('E2E-B3'), saved('Same-day shipping cutoff time is 3:00 PM.'))).reason).toBe('cutoff_not_saved')
+    for (const fact of ['Cutoff is 2:00 p.m.', 'Cutoff is 02:00 PM', 'Cutoff is 14:00']) expect((await one(byId('E2E-B3'), saved(fact))).pass, fact).toBe(true)
+    for (const fact of ['Same-day shipping cutoff time is 3:00 PM.', 'Cutoff is 12 pm', 'Cutoff is 2:30 pm']) expect((await one(byId('E2E-B3'), saved(fact))).reason, fact).toBe('cutoff_not_saved')
   })
 })

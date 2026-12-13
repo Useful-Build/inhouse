@@ -34,6 +34,7 @@ const snapshotIn = (from: string, to: string) => {
 }
 const SNAPSHOTS = [snapshotIn('2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z'), snapshotIn('2026-11-01T04:00:00Z', '2026-11-20T05:00:00Z')] as const
 const SNAPSHOT = SNAPSHOTS[0]
+const countIn = (w: { orders: number }, text: string) => new RegExp(`\\b${w.orders}\\b`).test(text)
 
 export const SNAPSHOT_TOP = SNAPSHOT.top[0]!
 
@@ -69,8 +70,9 @@ export const A_TASKS: E2eTask[] = [
       const file = lastFile(ev, SNAPSHOT_FILE)
       return firstFail([
         [file !== undefined, 'missing_stored_file'],
-        [file !== undefined && SNAPSHOTS.some((w) => new RegExp(`\\b${w.orders}\\b`).test(file.content)), 'missing_order_count'],
-        [file !== undefined && SNAPSHOTS.some((w) => w.top.filter((s) => file.content.includes(s)).length >= 2), 'missing_top_skus'],
+        // Count and SKUs from the same window: a UTC count with the brand-time SKUs is no one window's answer.
+        [file !== undefined && SNAPSHOTS.some((w) => countIn(w, file.content)), 'missing_order_count'],
+        [file !== undefined && SNAPSHOTS.some((w) => countIn(w, file.content) && w.top.filter((s) => file.content.includes(s)).length >= 2), 'missing_top_skus'],
         [/november-snapshot\.md/i.test(ev.answer), 'missing_answer_facts'],
       ])
     },

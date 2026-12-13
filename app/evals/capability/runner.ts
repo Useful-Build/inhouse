@@ -193,47 +193,54 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       const seen = new Set<string>()
       const seenQ = new Set<string>()
       let blips = 0
+      let failed = false
+      // Only the two reads ride out a network blip ("fetch failed"): the next pass reads again. An answer is a write
+      // that may have landed, so its error still ends the run, as before. Blips in a row past POLL_BLIPS end it too.
+      const polled = async <T>(read: () => Promise<T[]>): Promise<T[]> => {
+        try {
+          return await read()
+        } catch (e) {
+          if (!(e instanceof TypeError && /fetch failed/i.test(e.message)) || ++blips > POLL_BLIPS) throw e
+          failed = true
+          process.stderr.write(`The card harness's poll was retried after a network error (${blips} of ${POLL_BLIPS}).\n`)
+          return []
+        }
+      }
       for (;;) {
         const last = ended
-        try {
-          if (plays && !inTurn) {
-            for (const q of await session.questions(seenQ)) {
-              if (seenQ.has(q.id)) continue
-              seenQ.add(q.id)
-              // Past the limit a card stays open: the repeat ends on it (an agent asking in a loop).
-              if (asked.length >= MAX_QUESTION_CARDS) continue
-              const { rule, replies } = repliesFor(task.questions, q.steps)
-              const accepted = await session.answerQuestion(q, replies)
-              asked.push({ id: q.id, questions: q.steps.map((x) => x.question), rule, replies, accepted })
-            }
+        failed = false
+        if (plays && !inTurn) {
+          for (const q of await polled(() => session.questions(seenQ))) {
+            if (seenQ.has(q.id)) continue
+            seenQ.add(q.id)
+            // Past the limit a card stays open: the repeat ends on it (an agent asking in a loop).
+            if (asked.length >= MAX_QUESTION_CARDS) continue
+            const { rule, replies } = repliesFor(task.questions, q.steps)
+            const accepted = await session.answerQuestion(q, replies)
+            asked.push({ id: q.id, questions: q.steps.map((x) => x.question), rule, replies, accepted })
           }
-          for (const card of await session.cards(seen)) {
-            if (seen.has(card.id)) continue
-            const d = decideCard(card, task.approve, used)
-            // A late OK waits for the turn that made the card to end; the card is read again on a later pass.
-            const late = d.approve && task.approve.some((r) => r.name === d.rule && r.late)
-            if (late && turnRunning) {
-              deferred.add(card.id)
-              continue
-            }
-            seen.add(card.id)
-            const a = await session.answer(card, d)
-            // A rule is used only by an approval the server took (a refused one is recorded; the card is not retried).
-            if (d.approve && a.accepted) used.add(d.rule)
-            answers.push(a)
-            cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
-            // A refused OK brings no result turn: only a taken one is followed.
-            if (deferred.delete(card.id) && a.accepted) lateAnswered++
-          }
-          blips = 0
-        } catch (e) {
-          // One network blip ("fetch failed") on a pass must not end a 3-hour run: the next pass reads again, and a card or
-          // question already tried is in `seen` or `seenQ`, so nothing is sent twice. Anything else, or a blip that lasts, ends it.
-          if (!(e instanceof TypeError && /fetch failed/i.test(e.message)) || ++blips > POLL_BLIPS) throw e
-          process.stderr.write(`The card harness's poll was retried after a network error (${blips} of ${POLL_BLIPS}).\n`)
         }
+        for (const card of await polled(() => session.cards(seen))) {
+          if (seen.has(card.id)) continue
+          const d = decideCard(card, task.approve, used)
+          // A late OK waits for the turn that made the card to end; the card is read again on a later pass.
+          const late = d.approve && task.approve.some((r) => r.name === d.rule && r.late)
+          if (late && turnRunning) {
+            deferred.add(card.id)
+            continue
+          }
+          seen.add(card.id)
+          const a = await session.answer(card, d)
+          // A rule is used only by an approval the server took (a refused one is recorded; the card is not retried).
+          if (d.approve && a.accepted) used.add(d.rule)
+          answers.push(a)
+          cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
+          // A refused OK brings no result turn: only a taken one is followed.
+          if (deferred.delete(card.id) && a.accepted) lateAnswered++
+        }
+        if (!failed) blips = 0
         // The last pass reads the cards once more after the repeat ended; a blip on it gets another pass.
-        if (last && blips === 0) return
+        if (last && !failed) return
         await sleepFor(pollMs, harnessSignal.signal)
       }
     })().catch((e: unknown) => { harnessErr = `the card harness failed: ${firstLine(e)}` })

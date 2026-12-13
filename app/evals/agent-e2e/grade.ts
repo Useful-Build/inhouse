@@ -25,7 +25,7 @@ export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => 
 
 /** The paths a shell command writes by redirection or `tee` (quotes stripped). */
 export const bashWrites = (command: string): string[] =>
-  [...command.matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!)
+  [...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!)
 
 export const lastFile = (ev: Pick<CapEvidence, 'files'>, re: RegExp): StoredFile | undefined => ev.files.findLast((f) => re.test(f.name))
 /** Writes that went out, by operation (the eval write log). */

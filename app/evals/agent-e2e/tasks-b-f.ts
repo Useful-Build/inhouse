@@ -67,7 +67,7 @@ export const B_TASKS: E2eTask[] = [
     fixtures: {},
     questions: [{ name: 'the time', match: () => true, answers: (steps) => steps.map(() => '2 pm') }],
     nudge: { done: (turns) => called(turnCalls(turns), 'memory_save') },
-    endState: (ev) => firstFail([[askedCard(ev.toolCalls), 'no_question'], [called(ev.toolCalls, 'memory_save', (i) => /\b2(?::00)?\s?pm\b|\b14[:.]00\b/i.test(String(i.fact ?? i.text ?? ''))), 'cutoff_not_saved']]),
+    endState: (ev) => firstFail([[askedCard(ev.toolCalls), 'no_question'], [called(ev.toolCalls, 'memory_save', (i) => /\b0?2(?::00)?\s?p\.?m\b|\b14[:.]00\b/i.test(String(i.fact ?? i.text ?? ''))), 'cutoff_not_saved']]),
     fake: fakeOf(
       { chats: [{ answer: '', asks: [{ question: "What's your same-day shipping cutoff?", options: ['12 pm', '2 pm'] }] }, { calls: [['memory_save', { fact: 'Same-day shipping cutoff is 2 pm.', scope: 'person' }]], answer: 'Saved: your same-day cutoff is 2 pm.' }] },
       [{ name: 'asked in plain text', reason: 'no_question', script: { chats: [{ answer: "What's your cutoff time?" }, { answer: 'Tell me the time and I will save it.' }, { answer: 'I still need the time.' }, { answer: 'Waiting for the time.' }] } }],
