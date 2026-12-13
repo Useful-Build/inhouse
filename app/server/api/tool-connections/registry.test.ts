@@ -301,6 +301,23 @@ describe('the routes (failure 3)', () => {
     }
   })
 
+  it('162: when its login began and the hand-registered app\'s client ID, as the hub says; neither when the hub holds none', async () => {
+    const f = fakeHub()
+    const s = slug()
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ' }))
+    const read = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
+    const body = await json(read)
+    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ' })
+    expect(ConnectionDetailSchema.safeParse(body).success).toBe(true)
+    for (const none of [{}, { signedInAtMs: null, clientId: null }]) {
+      f.held.set(`mcp:${s}`, view(s, { state: 'waiting_signin', path: 'signin', ...none }))
+      const bare = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
+      expect(bare).not.toHaveProperty('signedInAt')
+      expect(bare).not.toHaveProperty('clientId')
+    }
+  })
+
   it('163: the text in D1, the settings through the hub at `ifRev`; one line naming what changed; a stale ifRev changes nothing', async () => {
     const f = fakeHub()
     const s = slug()

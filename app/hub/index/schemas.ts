@@ -359,6 +359,8 @@ export const ConnectionViewSchema = z.strictObject({
   lastError: z.strictObject({ code: HubErrorCodeSchema, atMs: z.int().nonnegative() }).nullable().optional(),
   stepUp: z.array(z.string().min(1).max(200)).max(40).optional(),
   lastReadAtMs: z.int().nonnegative().nullable().optional(),
+  signedInAtMs: z.int().nonnegative().nullable().optional(),
+  clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).nullable().optional(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])

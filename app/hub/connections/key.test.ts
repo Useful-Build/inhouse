@@ -555,18 +555,70 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(await clientsOf(x, id)).toEqual({ v: 1, registered, app: { clientId: 'new-app', clientSecret: null } })
   })
 
-  it('is taken only while the connection waits for a login, on a sign-in connection: never on a key connection or over a login that works', async () => {
+  it('is taken on a sign-in connection only, never a key connection; one waiting for its sign-in keeps waiting', async () => {
     const x = world()
     const keyed = await prepKey(x)
     expect(codeOf(await giveApp(x, keyed))).toBe('invalid_args')
-    const id = await prepSignin(x, 'liveapp', 'std')
-    // A live login (the record as a finished sign-in leaves it).
-    x.w.store(id).put('record', { ...raw(x, id), state: 'needs_review' })
-    expect(codeOf(await giveApp(x, id))).toBe('invalid_args')
-    expect(await clientsOf(x, id)).toBeNull()
-    // `sign_in_again` waits for a login: taken.
+    expect(raw(x, keyed).appClientId).toBeUndefined()
+    const id = await prepSignin(x, 'waitapp', 'std')
     x.w.store(id).put('record', { ...raw(x, id), state: 'sign_in_again' })
     expect(await giveApp(x, id)).toMatchObject({ ok: true, value: { state: 'sign_in_again' } })
+  })
+
+  /** A record as a finished sign-in leaves it: both tokens held, and its tools confirmed or not. */
+  async function signedInWith(x: World, id: string, state: 'live' | 'needs_review', confirmed: boolean): Promise<ConnectionRecord> {
+    const ring = await parseKeyRing(x.w.ringJson)
+    if (!ring.ok) throw new Error('ring')
+    const { seal } = await import('../crypto/envelope')
+    const hash = 'a'.repeat(64)
+    const tool = {
+      name: 'list_issues', hubName: `${raw(x, id).slug}_list_issues`, title: null, description: 'Lists issues.', inputSchema: { type: 'object' }, readOnlyHint: true,
+      defHash: hash, mode: confirmed ? 'read' as const : 'new' as const, confirmedHash: confirmed ? hash : null, confirmedGen: confirmed ? raw(x, id).generation : null, hidden: null,
+    }
+    const r: ConnectionRecord = {
+      ...raw(x, id), state, tools: [tool], signedInAtMs: x.w.clock.ms,
+      list: { fetchedAtMs: x.w.clock.ms, ttlMs: 3_600_000, complete: true },
+      token: await seal(ring.ring, id, 'token', 'old-access-token'), refresh: await seal(ring.ring, id, 'refresh', 'old-refresh-token'),
+    }
+    x.w.store(id).put('record', r)
+    return raw(x, id)
+  }
+
+  it('replaces the app of a live connection: the old login ends (Sign in again, a new generation), its tools and levels stay, and the page names the new app, never its secret', async () => {
+    const x = world()
+    const id = await prepSignin(x, 'liveapp', 'noreg')
+    const before = await signedInWith(x, id, 'live', true)
+    expect(await giveApp(x, id, { clientId: 'new-app', clientSecret: 'new-app-secret' })).toEqual({ ok: true, value: { state: 'sign_in_again' } })
+    const after = raw(x, id)
+    expect(after.state).toBe('sign_in_again')
+    expect(after.generation).toBe(before.generation + 1)
+    expect(after.token).toBeNull()
+    expect(after.refresh).toBeNull()
+    // The same tools at the same levels (`rev`, when a tool's level last moved, is only stamped on, never moved).
+    const levels = (r: ConnectionRecord) => r.tools.map(t => ({ ...t, rev: undefined }))
+    expect(levels(after)).toEqual(levels(before))
+    expect(after.policyRev).toBe(before.policyRev)
+    expect(after.list).toEqual(before.list)
+    expect(after.signedInAtMs).toBe(before.signedInAtMs)
+    expect(after.appClientId).toBe('new-app')
+    expect(await clientsOf(x, id)).toEqual({ v: 1, registered: null, app: { clientId: 'new-app', clientSecret: 'new-app-secret' } })
+    const view = await G.getConnection(x.w.deps(), server, { actor: firstAdmin, accountId: id })
+    expect(view).toMatchObject({ ok: true, value: { state: 'sign_in_again', clientId: 'new-app', signedInAtMs: before.signedInAtMs } })
+    expect(JSON.stringify(view)).not.toContain('new-app-secret')
+    // The next sign-in starts with the new app.
+    x.fx.as.fetchClientDocument = async () => new Response('{}', { status: 404 })
+    const started = await x.w.deps().hooks.startConnectionSignIn({ deps: x.w.deps() }, { actor: firstAdmin, accountId: id })
+    expect(started.ok, JSON.stringify(started)).toBe(true)
+    expect(started.ok && new URL(started.value.authorizeUrl).searchParams.get('client_id')).toBe('new-app')
+  })
+
+  it('replaces the app of a connection signed in but never confirmed: it goes back to waiting for its first sign-in', async () => {
+    const x = world()
+    const id = await prepSignin(x, 'reviewapp', 'noreg')
+    await signedInWith(x, id, 'needs_review', false)
+    expect(await giveApp(x, id)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
+    expect(raw(x, id).token).toBeNull()
+    expect(raw(x, id).refresh).toBeNull()
   })
 
   it('a disconnect drops it, with every other credential: the id and secret are entered again, and are then taken', async () => {
@@ -574,8 +626,10 @@ describe('the hand-registered app (kind `client`)', () => {
     const id = await prepSignin(x, 'drop', 'noreg')
     expect(await giveApp(x, id)).toMatchObject({ ok: true })
     expect(await clientsOf(x, id)).not.toBeNull()
+    expect(raw(x, id).appClientId).toBe(FIXTURE_APP.clientId)
     expect(await x.w.core(id).disconnect(id)).toMatchObject({ ok: true })
     expect(raw(x, id).client).toBeNull()
+    expect(raw(x, id).appClientId).toBeUndefined()
     expect(raw(x, id).state).toBe('waiting_signin')
     expect(await giveApp(x, id)).toMatchObject({ ok: true })
     expect(await clientsOf(x, id)).toMatchObject({ app: { clientId: FIXTURE_APP.clientId } })

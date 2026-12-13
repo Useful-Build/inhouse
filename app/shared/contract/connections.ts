@@ -140,6 +140,10 @@ export const ConnectionDetailSchema = z.object({
   list: ListFreshnessSchema.nullable(),
   /** The reader's own personal connection ("Only you"). Absent: everyone's. */
   personal: z.literal(true).optional(),
+  /** When its current login began (a sign-in again over a live login keeps it). Absent: never signed in, or an older hub. */
+  signedInAt: InstantSchema.optional(),
+  /** The hand-registered app's client ID (route 166's `client`), never its secret. Absent: no app registered by hand. */
+  clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).optional(),
 })
 export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>
 
@@ -150,6 +154,7 @@ export const UpdateConnectionInputSchema = z.object({
   about: ConnectionAboutSchema.optional(),
   settings: SettingsSchema.optional(),
 }).strict()
+export type UpdateConnectionInput = z.infer<typeof UpdateConnectionInputSchema>
 
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
@@ -172,6 +177,7 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 
 // ---- Route 167: `POST /api/tools/connections/:id/check` ----
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
+export type ConnectionCheckResult = z.infer<typeof ConnectionCheckResultSchema>
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----
 /** The most tools one connection stores (connection-limits.ts, which the connect page reads without zod). */
