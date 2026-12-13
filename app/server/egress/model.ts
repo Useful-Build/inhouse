@@ -497,7 +497,7 @@ class CallLease {
         startMs: this.sentAtMs ?? endMs, endMs, close: kind,
         ...(this.upstreamStatus !== undefined ? { status: this.upstreamStatus } : {}),
         ...(this.firstByteMs !== undefined ? { firstByteMs: this.firstByteMs } : {}),
-        maxTokens: this.worst.maxTokens, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
+        maxTokens: this.worst.maxTokens, heldInputTokens: this.worst.inputTokens, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
       })
     } catch (e) {
       this.d.log({ event: 'trace_export_failed', status: 'build', error: safeError(e) })

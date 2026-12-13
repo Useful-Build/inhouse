@@ -147,6 +147,11 @@ export interface GenerationFacts {
   status?: number
   firstByteMs?: number
   maxTokens?: number
+  /**
+   * The input tokens the call's hold covered, its web searches' allowance included (egress `ModelCallWorst`). Exported on
+   * a call that searched, beside its real input, so what a search adds can be read off and the allowance set from it.
+   */
+  heldInputTokens?: number
   usage: PricedUsage
   /** The call's price in micro-USD, as the ledger books it. */
   micro: number
@@ -162,7 +167,10 @@ export function generationSpan(f: GenerationFacts): TraceSpan {
   if (f.status !== undefined) attributes['http.response.status_code'] = f.status
   if (f.firstByteMs !== undefined) attributes['inhouse.first_byte_ms'] = f.firstByteMs
   if (f.maxTokens !== undefined) attributes['gen_ai.request.max_tokens'] = f.maxTokens
-  if (f.usage.webSearches > 0) attributes['inhouse.web_searches'] = f.usage.webSearches
+  if (f.usage.webSearches > 0) {
+    attributes['inhouse.web_searches'] = f.usage.webSearches
+    if (f.heldInputTokens !== undefined) attributes['inhouse.held_input_tokens'] = f.heldInputTokens
+  }
   return {
     turnId: f.turnId, key: `gen:${f.callId}`, name: f.model, type: 'generation',
     startMs: f.startMs, endMs: Math.max(f.startMs, f.endMs),

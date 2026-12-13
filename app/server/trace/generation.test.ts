@@ -51,6 +51,16 @@ const facts: GenerationFacts = {
   micro: 10, input: {}, output: {},
 }
 
+describe('web searches', () => {
+  it('a call that searched carries its searches and the input its hold covered; one that did not, neither', () => {
+    const searched = generationSpan({ ...facts, heldInputTokens: 25_000, usage: { ...facts.usage, inputTokens: 21_400, webSearches: 2 } })
+    expect(searched.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': 25_000 })
+    const plain = generationSpan({ ...facts, heldInputTokens: 5_000 })
+    expect(plain.attributes).not.toHaveProperty('inhouse.web_searches')
+    expect(plain.attributes).not.toHaveProperty('inhouse.held_input_tokens')
+  })
+})
+
 describe('time to first token', () => {
   it('is the send time plus the first byte, as Langfuse reads it; absent when no byte came', async () => {
     const span = generationSpan({ ...facts, firstByteMs: 450 })
