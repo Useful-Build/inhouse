@@ -14,7 +14,7 @@
 //   and the count of dropped parts; the egress frames it as outside data (egress/hub.ts). A tool that ran and
 //   answered with an error of its own (`isError`) is an answer too, marked, under the same cut and framing, so the model
 //   can read what went wrong; a script's read gets it as the bare refusal it always was. Nothing from a protocol
-//   error's text is kept: a refusal is our code and our tool name.
+//   error's text is kept: a refusal is our code and our tool name (and an argument's name, `refusedArgOf`).
 // - The connection's trust (the leak rule's word) is the hub's record, listed with each tool; the egress's
 //   `argGuard` reads it from this list, never from D1.
 //
@@ -35,7 +35,7 @@ import { err, ok } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
-import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
+import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, REFUSED_ARG, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
@@ -99,6 +99,20 @@ const ReadCallSchema = z.strictObject({
 })
 
 /**
+ * The argument an `invalid_args` refusal named (call.ts: one the tool doesn't declare, or one breaking the manifest's
+ * rule), only when it is a key of the call's own arguments or of the tool's stored schema: never a destination's or a
+ * setting's detail, never a server's word. Null for anything else.
+ */
+export function refusedArgOf(message: string, args: Record<string, unknown>, schema: Record<string, unknown>): string | null {
+  const prefix = 'invalid arguments: '
+  if (!message.startsWith(prefix)) return null
+  const arg = message.slice(prefix.length)
+  if (!REFUSED_ARG.test(arg)) return null
+  const declared = typeof schema.properties === 'object' && schema.properties !== null && Object.hasOwn(schema.properties, arg)
+  return Object.hasOwn(args, arg) || declared ? arg : null
+}
+
+/**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
  * A script's read: an untrusted connection answers `unknown_tool` too (it isn't in a script's `tools`); the
@@ -115,8 +129,12 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
   if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
   const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}), ...(requestId !== undefined ? { requestId } : {}) })
-  // Our code and our name only: a refusal's own detail can name a destination or a server's word.
-  if (!res.ok) return { ...err(res.error.code, hubName, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
+  // Our code and our name only: a refusal's own detail can name a destination or a server's word. One exception: an
+  // argument the call sent or the tool declares, named so the model can fix it (`refusedArgOf`).
+  if (!res.ok) {
+    const arg = res.error.code === 'invalid_args' ? refusedArgOf(res.error.message, args, tool.inputSchema) : null
+    return { ...err(res.error.code, arg === null ? hubName : `${hubName}; argument ${arg}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
+  }
   if (res.value.kind !== 'read') return err('internal', hubName)
   // A script reads data, never a server's error words: its tool error stays a refusal (the bytes it read are charged).
   if (budget && res.value.isError) return { ...err('upstream_rejected', hubName), ...{ bytes: res.value.bytes ?? 0 } }
