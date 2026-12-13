@@ -1,0 +1,130 @@
+{
+ "taskId": "E2E-D3",
+ "rep": 1,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "failure:sdk_error",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__orders_search,mcp__apps__products_search,mcp__actions__slack_channel_post",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const o=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20});\nconst p=await tools.shopify.products_search({first:20});\nreturn {o:JSON.stringify(o).slice(0,1800),p:JSON.stringify(p).slice(0,1500)};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let after;let n=0;\ndo{const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after});\nconst d=r.structuredContent||r;\nfor(const o of d.items){n++;if(o.cancelled)continue;\n if(o.moreLines||o.truncated){const g=await tools.shopify.order_get({name:o.name});const og=(g.structuredContent||g).order;for(const l of og.lines){sold[l.sku]=(sold[l.sku]||0)+l.quantity}}\n else for(const l of o.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nafter=d.nextCursor;}while(after);\nconst stock={};after=undefined;\ndo{const r=await tools.shopify.products_search({first:20,after,status:\"active\"});const d=r.structuredContent||r;\nfor(const p of d.items)for(const v of p.variants)stock[v.sku]={t:p.title,q:p.totalInventory,tr:p.tracked};after=d.nextCursor;}while(after);\nreturn {n,sold,stock};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo4MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Hak8m1woUvte94etQUXoMQ",
+   "shop": "example-write",
+   "roles": {
+    "m_Hak8m1woUvte94etQUXoMQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

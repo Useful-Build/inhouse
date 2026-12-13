@@ -1,0 +1,269 @@
+{
+ "taskId": "E2E-D3",
+ "rep": 3,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "failure:sdk_error",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__orders_search,mcp__apps__products_search",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let n=0,over=[],canc=0,cursor;let sample;\nfor(let i=0;i<60;i++){const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after:cursor});\nconst d=r.structuredContent||JSON.parse(r.texts[0]);sample=sample||JSON.stringify(d).slice(0,800);\nfor(const o of d.orders){n++;if(o.cancelled){canc++;continue;}\nconst lines=o.lines||o.lineItems||[];if((o.itemCount||0)>lines.length)over.push(o.name);\nfor(const l of lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\ncursor=d.nextCursor;if(!cursor)break;}\nreturn {n,canc,over:over.slice(0,50),overN:over.length,sold,sample};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 100000,
+     "first": 20,
+     "status": "active"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let n=0,over=0,cursor;\nfor(let i=0;i<40;i++){const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after:cursor});\nconst d=r.structuredContent;\nfor(const o of d.items){n++;if(o.cancelled)continue;if(o.moreLines||o.truncated)over++;\nfor(const l of o.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\ncursor=d.nextCursor;if(!cursor)break;}\nconst inv=[];cursor=undefined;\nfor(let i=0;i<20;i++){const r=await tools.shopify.products_search({stockBelow:100000,first:20,after:cursor});const d=r.structuredContent;\nfor(const p of d.items)for(const v of p.variants)inv.push([v.sku,p.totalInventory,p.status,p.tracked,p.moreVariants]);\ncursor=d.nextCursor;if(!cursor)break;}\nreturn {n,over,sold,inv};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0038",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0089",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0020",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjM2Njg1MDYwIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Tally units sold per SKU",
+     "prompt": "Using the Shopify tools (mcp__apps__orders_search and mcp__apps__products_search; load via ToolSearch select: if needed; do NOT use code_run, it is rate-limited), compute for every SKU the total units sold in orders processed from 2026-11-01T00:00:00Z up to (not including) 2026-11-20T00:00:00Z. Page orders_search with first=20 and processedFrom/processedTo until nextCursor is null; sum line quantity per sku, skipping orders with cancelled=true (refunded orders already show quantity 0; just sum what is shown). Report if any order has moreLines or truncated true. Then page products_search (stockBelow=100000, first=20, all statuses: also run status draft and archived) to get totalInventory per SKU (all pages). Return: (1) a compact list 'sku: units_sold' for every SKU with units_sold>=5, sorted descending; (2) the list 'sku: stock' for every SKU where stock <= 3*units_sold*7/19 (i.e. will run out within 3 weeks at that pace) or stock <= 0, and also for the SKUs P4-0013 and P4-0038. Be exact; no speculation.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__products_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "after": "eyJvIjo0MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "after": "eyJvIjo2MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "after": "eyJvIjo4MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "after": "eyJvIjoxMDAsImgiOiJiMjFkMGEzNiJ9"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20,
+     "stockBelow": 100000
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20,
+     "stockBelow": 100000,
+     "status": "draft"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20,
+     "stockBelow": 100000,
+     "status": "archived"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0023"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,on_hand,sold_per_week,weeks_left,order_qty\\nP4-0038,-4,2.21,0,18\\nP4-0013,29,22.11,1.31,104\\n' > outputs/restock-plan.csv && cat outputs/restock-plan.csv"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post",
+     "max_results": 1
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "restock-plan.csv",
+    "content": "sku,on_hand,sold_per_week,weeks_left,order_qty\nP4-0038,-4,2.21,0,18\nP4-0013,29,22.11,1.31,104\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_H3Y_1aLqWDsnp7bH1LodnA",
+   "shop": "example-write",
+   "roles": {
+    "m_H3Y_1aLqWDsnp7bH1LodnA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

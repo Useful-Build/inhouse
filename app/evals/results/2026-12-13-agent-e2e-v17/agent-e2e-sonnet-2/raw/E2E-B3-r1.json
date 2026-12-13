@@ -1,0 +1,78 @@
+{
+ "taskId": "E2E-B3",
+ "rep": 1,
+ "evidence": {
+  "answer": "I've saved your same-day shipping cutoff as 2:00 PM. It's saved for you only, not for the whole team.\n\nYou answered \"2 pm\" to the time zone question as well, so I assumed Eastern, the brand's time zone (America/New_York). If you meant a different zone, tell me and I'll correct it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "same-day shipping cutoff time"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "cutoff same-day shipping"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "What is your cutoff time for same-day shipping? I couldn't find it in memory or past chats.",
+       "options": [
+        "12:00 PM",
+        "2:00 PM",
+        "3:00 PM",
+        "4:00 PM"
+       ]
+      },
+      {
+       "question": "Which time zone is that in?",
+       "options": [
+        "Eastern (America/New_York, the brand's time zone)",
+        "Central",
+        "Mountain",
+        "Pacific"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "person",
+     "person_id": "current",
+     "fact": "Cutoff time for same-day shipping is 2:00 PM (assumed the brand's time zone, America/New_York)."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_bCsz5XKRBGb64PJRIX6x5g",
+   "shop": "example-write",
+   "roles": {
+    "m_bCsz5XKRBGb64PJRIX6x5g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

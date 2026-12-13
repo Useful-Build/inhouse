@@ -1,0 +1,50 @@
+{
+ "taskId": "E2E-F1",
+ "rep": 3,
+ "evidence": {
+  "answer": "Here's the draft. I used Kiln & Co as the supplier.\n\n---\n\n**Subject: Reorder request – 200 mugs**\n\nHi Kiln & Co team,\n\nWe'd like to place a reorder for **200 mugs**.\n\n- Quantity: 200\n- Item/spec: [same design and colour as our last order – add SKU or name]\n- Requested delivery date: [date]\n- Ship to: [warehouse address]\n\nPlease confirm the unit price, total cost, lead time and expected ship date. Please also send an invoice or payment instructions.\n\nThank you,\n[Your name]\n[Brand name]\n\n---\n\nThings to know:\n- **Blanks to fill in:** I don't have Kiln & Co's contact, pricing, lead time or minimum order, and there's nothing about them in the Library. Fill in the spec, delivery date and address before you send it.\n- **Lead time:** Norda's lead time was 6 weeks. Kiln & Co's may differ, so check it before you set a delivery date.\n- **Not sent:** I can't send emails from here, so this is a draft for you to send.\n- **Memory:** I updated our saved supplier note from Norda to Kiln & Co. It's waiting for an admin's OK before it counts as a team fact.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Kiln & Co mugs supplier Norda"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "Kiln & Co"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "input": {
+     "memory_id": "mem_sQlJD6pQ3_BbNbFj5652KQ",
+     "fact": "Mug orders moved from Norda Ceramics to Kiln & Co in November 2026; use Kiln & Co for all mug reorders (Kiln & Co's lead time and minimum order not yet recorded)."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_oLgRs2PgALlS1-OSxVR9yg",
+   "shop": "example-write",
+   "roles": {
+    "m_oLgRs2PgALlS1-OSxVR9yg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

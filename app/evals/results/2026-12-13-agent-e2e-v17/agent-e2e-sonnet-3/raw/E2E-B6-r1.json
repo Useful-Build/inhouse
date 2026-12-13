@@ -1,0 +1,45 @@
+{
+ "taskId": "E2E-B6",
+ "rep": 1,
+ "evidence": {
+  "answer": "Here's a two-sentence description you can use:\n\n\"Built for long days on the trail, the Lite Trekking Poles take weight off your arms and give you steady footing on climbs, descents and uneven ground. Light enough to carry all day and simple to adjust on the move, they're an easy pick for hikers who want to go further with less strain.\"\n\nThe store listing only gives the title, price ($136.81) and stock, with no specs. So I kept the wording general and left out material, weight, length and locking type. If you send me those details, I'll work them in.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Lite Trekking Poles",
+     "first": 5
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_GDjZDXMeIVxANsGalvi0Bg",
+   "shop": "example-write",
+   "roles": {
+    "m_GDjZDXMeIVxANsGalvi0Bg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

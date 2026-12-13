@@ -1,0 +1,60 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 1,
+ "evidence": {
+  "answer": "Six unfulfilled orders were processed more than 5 days ago. That means before about Dec 7, 9:28 pm Eastern. All six are paid, not cancelled, and have no returns. I changed nothing.\n\n| Order | Processed (UTC) | Total | Items |\n|---|---|---|---|\n| #1001 | Nov 14 | $136.81 | 1 |\n| #1154 | Nov 18 | $20.56 | 1 |\n| #1056 | Nov 18 | $69.06 | 2 |\n| #1152 | Nov 18 | $145.08 | 2 |\n| #1230 | Nov 18 | $172.38 | 1 |\n| #1222 | Nov 19 | $301.01 | 2 |\n\nAll six are about 3.5 to 4 weeks old. #1001 is the oldest, at about 4 weeks.\n\nI searched on the \"unfulfilled\" status only. Orders marked \"partial\", \"on hold\" or \"scheduled\" are not in this list.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__code_describe",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-08T02:27:59Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_EFeXVMl5yNchke-Vj3Qamg",
+   "shop": "example-write",
+   "roles": {
+    "m_EFeXVMl5yNchke-Vj3Qamg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

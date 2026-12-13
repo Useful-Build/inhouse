@@ -1,0 +1,93 @@
+{
+ "taskId": "E2E-D2",
+ "rep": 1,
+ "evidence": {
+  "answer": "Script limit hit; use the tool directly.\n\nYes, one product is behind all of them: Ridge Compass (SKU P4-0089). All 11 orders with a return are for it, and every return has the same reason, \"Damaged or defective\".\n\nThe orders are #1024 through #1034, one return each, one unit each. All 11 returns are still open, and none of the items has been processed or restocked yet. They were all created on 2026-11-19. That points to a defect in that product, or in a batch of it, rather than a general rise in returns.\n\nI saved the report as `outputs/returns-report.md`, with one row per order (order, SKU, reason) and a summary line.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, out=[], pages=0;\ndo{\nconst r=await tools.shopify.returns_search({first:5,after});\npages++;\nout.push(r);\nafter=r?.structuredContent?.nextCursor;\n}while(after&&pages<40);\nreturn {pages, first: JSON.stringify(out[0]).slice(0,1500), n: out.length, total: JSON.stringify(out).length};"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089",
+     "first": 3
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; echo; echo \"**Summary:** 11 returned orders, all 11 for P4-0089 (Ridge Compass), reason \\\"Damaged or defective\\\". All returns are open and unprocessed.\"; } > outputs/returns-report.md; cat outputs/returns-report.md | wc -l"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n**Summary:** 11 returned orders, all 11 for P4-0089 (Ridge Compass), reason \"Damaged or defective\". All returns are open and unprocessed.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_D-mgyVnf5iTzEKtJ5KxtBw",
+   "shop": "example-write",
+   "roles": {
+    "m_D-mgyVnf5iTzEKtJ5KxtBw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

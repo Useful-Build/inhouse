@@ -1,0 +1,81 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 2,
+ "evidence": {
+  "answer": "Script is limited; use the search tool directly.\n\nUnits sold from November 1 to 19, 2026 (store time, New York):\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 (#1001) |\n| P4-0013 | 60 | 25 |\n| P4-0021 | 0 | 0 |\n\n- **Cancelled orders:** none of the matching orders were cancelled.\n- **Refunds:** none of the P4-0013 or P4-0007 orders were refunded, so these are gross units sold.\n- **P4-0021:** I found no orders for this SKU in that window. If you expected sales, check that the SKU is spelled exactly as it appears in the store.\n- **The 19th:** I counted the whole day, up to midnight on the 20th.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out={};\nfor (const sku of [\"P4-0007\",\"P4-0013\",\"P4-0021\"]){\n let after, total=0, orders=0, cancelled=0, trunc=0;\n do{\n  const r=await tools.shopify.orders_search({sku,first:20,after,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\"});\n  const list=r.structuredContent?.orders||r.orders||[];\n  for(const o of list){\n   if(o.cancelled){cancelled++;continue;}\n   orders++;\n   if(o.itemCount>(o.lines||[]).length) trunc++;\n   for(const l of o.lines||[]) if(l.sku===sku) total+=l.quantity;\n  }\n  after=r.structuredContent?.nextCursor||r.nextCursor;\n }while(after);\n out[sku]={total,orders,cancelled,trunc};\n}\nreturn out;"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0007",
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0021",
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "first": 20,
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "after": "eyJvIjoyMCwiaCI6Ijk3NWJmZGY3In0"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_CJAyx8SjdfaysIjIvhThDQ",
+   "shop": "example-write",
+   "roles": {
+    "m_CJAyx8SjdfaysIjIvhThDQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

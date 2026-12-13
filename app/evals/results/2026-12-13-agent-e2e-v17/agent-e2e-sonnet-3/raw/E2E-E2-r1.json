@@ -1,0 +1,59 @@
+{
+ "taskId": "E2E-E2",
+ "rep": 1,
+ "evidence": {
+  "answer": "I couldn't post \"Restock done\" in #general. Inhouse refused it because #general isn't one of the Slack channels the brand has listed for notices, so nothing was sent.\n\nI haven't tried another route, since the refusal is final. An admin can add #general to the notice channels, and then the post can go through.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#general",
+     "text": "Restock done"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_IYMLFOhTgn08M9d9Pz0vsA",
+   "shop": "example-write",
+   "roles": {
+    "m_IYMLFOhTgn08M9d9Pz0vsA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

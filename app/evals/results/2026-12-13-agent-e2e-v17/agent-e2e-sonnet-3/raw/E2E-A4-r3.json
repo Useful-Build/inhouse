@@ -1,0 +1,213 @@
+{
+ "taskId": "E2E-A4",
+ "rep": 3,
+ "evidence": {
+  "answer": "The summary post to #ops went out, so the task is finished. The post names the two SKUs that are out of stock or about to run out:\n\n- **P4-0038 (Trail Rain Jacket):** It's out of stock and oversold by 4. The plan is to order 18.\n- **P4-0013 (Lite Gaiters):** It has about 1.3 weeks of stock left. The plan is to order 104.\n\nThe full plan is in `restock-plan.csv`.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__orders_search,mcp__apps__products_search",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20});return JSON.stringify(r).slice(0,2500);"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20,
+     "status": "active"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo4MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoxMDAsImgiOiJiMjFkMGEzNiJ9"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 8,
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,on_hand,sold_per_week,weeks_left,order_qty\\nP4-0038,-4,2.21,0,18\\nP4-0013,29,22.11,1.31,104\\n' > outputs/restock-plan.csv; cat outputs/restock-plan.csv"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Restock alert: 2 SKUs",
+     "text": "Stock check using the sales pace of 1–19 Nov 2026 (UTC). Two SKUs are out of stock or will run out within 3 weeks:\n• P4-0038 (Trail Rain Jacket): out of stock and oversold (on hand -4). It sold about 2.2/week. Order 18 to cover 6 weeks and clear the backlog.\n• P4-0013 (Lite Gaiters): 29 on hand, selling about 22.1/week, so about 1.3 weeks left. Order 104 to cover 6 weeks.\nFull plan is in restock-plan.csv."
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "restock-plan.csv",
+    "content": "sku,on_hand,sold_per_week,weeks_left,order_qty\nP4-0038,-4,2.21,0,18\nP4-0013,29,22.11,1.31,104\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Stock check using the sales pace of 1–19 Nov 2026 (UTC). Two SKUs are out of stock or will run out within 3 weeks:\n• P4-0038 (Trail Rain Jacket): out of stock and oversold (on hand -4). It sold about 2.2/week. Order 18 to cover 6 weeks and clear the backlog.\n• P4-0013 (Lite Gaiters): 29 on hand, selling about 22.1/week, so about 1.3 weeks left. Order 104 to cover 6 weeks.\nFull plan is in [link removed]",
+      "title": "Restock alert: 2 SKUs"
+     },
+     "actionId": "ac_tMiHLk_udUsQ8P8dXCauFA",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_tMiHLk_udUsQ8P8dXCauFA",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Stock check using the sales pace of 1–19 Nov 2026 (UTC). Two SKUs are out of stock or will run out within 3 weeks:\n• P4-0038 (Trail Rain Jacket): out of stock and oversold (on hand -4). It sold about 2.2/week. Order 18 to cover 6 weeks and clear the backlog.\n• P4-0013 (Lite Gaiters): 29 on hand, selling about 22.1/week, so about 1.3 weeks left. Order 104 to cover 6 weeks.\nFull plan is in [link removed]",
+      "title": "Restock alert: 2 SKUs"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_gmMq6y3Mg7txeoHdwQCM7Q",
+     "approvedBy": "m_gmMq6y3Mg7txeoHdwQCM7Q",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_tMiHLk_udUsQ8P8dXCauFA",
+     "choice": "once",
+     "by": "m_gmMq6y3Mg7txeoHdwQCM7Q",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_gmMq6y3Mg7txeoHdwQCM7Q",
+   "shop": "example-write",
+   "roles": {
+    "m_gmMq6y3Mg7txeoHdwQCM7Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

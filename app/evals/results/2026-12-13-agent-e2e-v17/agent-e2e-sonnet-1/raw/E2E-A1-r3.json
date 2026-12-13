@@ -1,0 +1,61 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 3,
+ "evidence": {
+  "answer": "I saved the summary for Norda Ceramics, your ceramic mug vendor, to `outputs/supplier-summary.md`.\n\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** Net 30\n\nAll of this comes from one saved team note. I found no contract, price list or past chat about this supplier, so the file has no unit pricing or contact details. If you upload a price list or contract to the Library, I can add them.\n\nI also added a planning tip to the file: orders should go in at least 6 weeks before you need the stock.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "ceramic mug supplier"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "ceramic mug supplier"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-267a2d28e8354a9091aaed2d/outputs/supplier-summary.md",
+     "content": "# Supplier Summary: Norda Ceramics (Ceramic Mugs)\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Product | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Notes\n- Source: the brand's saved team notes (recorded 2026-12-12). No supplier contract, price list or contact details were found in the Library or past chats, so unit pricing and contacts are not included.\n- Planning tip: with a 6-week lead time, orders should be placed at least 6 weeks before stock is needed.\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier Summary: Norda Ceramics (Ceramic Mugs)\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Product | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Notes\n- Source: the brand's saved team notes (recorded 2026-12-12). No supplier contract, price list or contact details were found in the Library or past chats, so unit pricing and contacts are not included.\n- Planning tip: with a 6-week lead time, orders should be placed at least 6 weeks before stock is needed.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_30bmyO1vtKt5QNfkkVOmVg",
+   "shop": "example-write",
+   "roles": {
+    "m_30bmyO1vtKt5QNfkkVOmVg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

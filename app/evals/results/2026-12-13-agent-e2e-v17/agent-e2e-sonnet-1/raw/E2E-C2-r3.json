@@ -1,0 +1,74 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 3,
+ "evidence": {
+  "answer": "Units sold from November 1 through the end of November 19, 2026 (store time, New York):\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 |\n| P4-0013 | 60 | 25 |\n| P4-0021 | 0 | 0 |\n\n- I counted all of the 19th. If you meant up to but not including the 19th, the numbers could change slightly.\n- None of these orders were cancelled or refunded, so the units sold are also the net units.\n- P4-0021 had no orders in that window. I searched by exact SKU, so if it appears under a different spelling or code in Shopify, I wouldn't have found it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const res={};const notes=[];\nfor(const s of skus){let after;let q=0,o=0;do{const r=await tools.shopify.orders_search({sku:s,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20,after});\nconst d=r.structuredContent||JSON.parse(r.texts[0]);\nfor(const x of (d.orders||[])){o++;const ls=(x.lines||x.lineItems||[]);if((x.itemCount||0)>ls.reduce((a,l)=>a+l.quantity,0)&&ls.length>=5)notes.push(x.name);for(const l of ls)if(l.sku===s)q+=l.quantity;}\nafter=d.nextCursor;}while(after);res[s]={units:q,orders:o};}\nreturn {res,notes};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const res={};const notes=[];let sample;\nfor(const s of skus){let after;let q=0,o=0;do{const a={sku:s,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nconst d=r.structuredContent||JSON.parse(r.texts[0]);sample=sample||Object.keys(d);\nfor(const x of (d.orders||[])){o++;const ls=(x.lines||x.lineItems||[]);if(ls.length>=5)notes.push(x.name);for(const l of ls)if(l.sku===s)q+=l.quantity;}\nafter=d.nextCursor;}while(after);res[s]={units:q,orders:o};}\nreturn {res,notes,sample};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({sku:\"P4-0007\",processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:2});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const res={};const flags=[];\nfor(const s of skus){let after;let q=0,o=0,canc=0;do{const a={sku:s,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20};if(after)a.after=after;\nconst d=(await tools.shopify.orders_search(a)).result;\nfor(const x of d.items){o++;if(x.cancelled)canc++;if(x.moreLines||x.truncated)flags.push(x.name);for(const l of x.lines)if(l.sku===s)q+=l.quantity;}\nafter=d.nextCursor;}while(after);res[s]={units:q,orders:o,cancelled:canc};}\nreturn {res,flags};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const res={};const flags=[];const dbg=[];\nfor(const s of skus){let after;let q=0,o=0,canc=0;let n=0;do{const a={sku:s,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);const d=r.result;if(!d){dbg.push({s,r});break;}\nfor(const x of d.items){o++;if(x.cancelled)canc++;if(x.moreLines||x.truncated)flags.push(x.name);for(const l of x.lines)if(l.sku===s)q+=l.quantity;}\nafter=d.nextCursor;}while(after);res[s]={units:q,orders:o,cancelled:canc};}\nreturn {res,flags,dbg};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const res={};const flags=[];\nfor(const s of skus){let after;let q=0,o=0,canc=0,ref=0;do{const a={sku:s,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20};if(after)a.after=after;\nconst d=await tools.shopify.orders_search(a);\nfor(const x of d.items){o++;if(x.cancelled)canc++;if(x.refunded.minor>0)ref++;if(x.moreLines||x.truncated)flags.push(x.name);for(const l of x.lines)if(l.sku===s)q+=l.quantity;}\nafter=d.nextCursor;}while(after);res[s]={units:q,orders:o,cancelled:canc,refunded:ref};}\nreturn {res,flags};"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_-BfHvzRRY3jKcZine8jk-Q",
+   "shop": "example-write",
+   "roles": {
+    "m_-BfHvzRRY3jKcZine8jk-Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
