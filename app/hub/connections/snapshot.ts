@@ -571,7 +571,7 @@ type Budget = { bytes: number; ms: number }
 async function refreshNow(ctx: RefreshCtx, budget?: Budget): Promise<Refresh> {
   const start = ctx.read()
   if (!start) return { record: null, stored: false }
-  const res = await ctx.call(budget ? { kind: 'list', budget } : { kind: 'list' })
+  const res = await ctx.call(budget ? { kind: 'list', budget } : { kind: 'list', shared: true })
   if (budget) {
     // A script's refresh: its bytes are reported, and a failure is never recorded (it may be the script's own budget).
     const bytes = res.ok ? (res.value.kind === 'list' ? (res.value.bytes ?? 0) : 0) : (res.bytes ?? 0)
