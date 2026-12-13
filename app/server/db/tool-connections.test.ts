@@ -217,6 +217,35 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
     expect(await sync(answer)).toMatchObject({ ok: true, writes: 0 })
   })
 
+  it('asks the hub for the named connection alone, and a hub that answers only it writes what one that ignores the option does', async () => {
+    const [a, b] = [slug(), slug()]
+    const answer = { ok: true, value: [conn(a, { policyRev: 2, state: 'live' }), conn(b, { policyRev: 2, state: 'live' })] }
+    const asked: unknown[] = []
+    // A hub that knows the option: the named connection's entry only.
+    const hub = {
+      listConnections: async (_s: CallerScope, options?: { only?: string }) => {
+        asked.push(options)
+        return { ok: true, value: answer.value.filter(c => options?.only === undefined || c.accountId === options.only) } as HubResult<never>
+      },
+    }
+    await sync({ ok: true, value: [conn(a), conn(b)] })
+    const r = await syncConnections({ db, hub, requestId: reqId(), now: () => T, log: () => {}, only: `mcp:${a}` })
+    expect(asked).toEqual([{ only: `mcp:${a}` }])
+    const narrowed = await rowsOf([`mcp:${a}`, `mcp:${b}`])
+    // The same start, a hub from before the option (it lists every connection): the same rows and the same answer.
+    await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections')])
+    await sync({ ok: true, value: [conn(a), conn(b)] })
+    const old = await sync(answer, { only: `mcp:${a}` })
+    const strip = (rows: ToolConnectionRow[]) => rows.map(({ req_id: _r, ...rest }) => rest)
+    expect(strip(await rowsOf([`mcp:${a}`, `mcp:${b}`]))).toEqual(strip(narrowed))
+    expect(old).toEqual(r)
+    expect(narrowed).toMatchObject([{ policy_rev: 2, state: 'live' }, { policy_rev: 1, state: 'needs_review' }])
+    // The full sync asks with no option.
+    asked.length = 0
+    await syncConnections({ db, hub, requestId: reqId(), now: () => T, log: () => {} })
+    expect(asked).toEqual([undefined])
+  })
+
   it('the named connection the list no longer names is tombstoned `absent`; a list that names it again takes it back', async () => {
     const [a, b] = [slug(), slug()]
     await sync({ ok: true, value: [conn(a), conn(b)] })

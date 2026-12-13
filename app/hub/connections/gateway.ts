@@ -18,7 +18,7 @@ import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
-  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
+  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
   SetTrustedRequestSchema, UpdateConnectionRequestSchema,
 } from '../index/schemas'
 import type { Registry } from '../registry/registry'
@@ -243,18 +243,23 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and read
  * after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
  * included, takes the summary as it is, so a slow server never holds a turn up.
+ *
+ * `options.only`: one connection, for a route that just changed it. Its summary is asked beside the index rather than
+ * after it, since each object call crosses to wherever the objects live; the summary counts only when the index lists
+ * it, exactly as the full read would have answered for that connection, and no other object is asked.
  */
-export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
+export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
-  const listed = await settledAnswer(deps.index().indexList())
-  if (!listed.ok) return listed
+  const parsed = ListConnectionsOptionsSchema.safeParse(options ?? {})
+  if (!parsed.success) return err('invalid_args', 'options')
+  const only = parsed.data.only
   const recovers = scope.kind === 'server' && scope.job === SYNC_JOB
-  const read = async (accountId: string): Promise<ConnectionListEntry | null> => {
+  const summaryOf = async (accountId: string): Promise<HubResult<ConnectionSummary>> => settledAnswer(deps.object(accountId).connectionSummary(accountId))
+  const read = async (accountId: string, asked: Promise<HubResult<ConnectionSummary>>): Promise<ConnectionListEntry | null> => {
     try {
-      const object = deps.object(accountId)
-      const s = await settledAnswer(object.connectionSummary(accountId))
+      const s = await asked
       if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
-        const again = await recoveredSummary(object, accountId, s.value.owner)
+        const again = await recoveredSummary(deps.object(accountId), accountId, s.value.owner)
         if (again !== null) return again
       }
       if (s.ok) return s.value
@@ -266,13 +271,27 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
       return { accountId, unreadable: 'internal' }
     }
   }
-  const out = await Promise.all(listed.value.map(e => read(e.accountId)))
+  if (only !== undefined) {
+    const early = summaryOf(only)
+    // Settled here, so an answer the index makes unused can never reject unhandled.
+    early.catch(() => {})
+    const listed = await settledAnswer(deps.index().indexList())
+    if (!listed.ok) return listed
+    if (!listed.value.some(e => e.accountId === only)) return ok([])
+    const entry = await read(only, early)
+    return ok(entry === null ? [] : [entry])
+  }
+  const listed = await settledAnswer(deps.index().indexList())
+  if (!listed.ok) return listed
+  const out = await Promise.all(listed.value.map(e => read(e.accountId, summaryOf(e.accountId))))
   return ok(out.filter((e): e is ConnectionListEntry => e !== null))
 }
 
 /**
  * A connection's summary after its recovery list (`listConnections`), or null when nothing was stored: the summary
- * read before stands. A failure is logged by its code and never makes the connection unreadable.
+ * read before stands. A failure is logged by its code and never makes the connection unreadable. The recovery answers
+ * the summary it stored (recover.ts), so no second call crosses to the object; an object that answers without one (a
+ * version from before it did) is asked for it, as before.
  */
 async function recoveredSummary(object: ConnectionObjectStub, accountId: string, owner: string | null): Promise<ConnectionSummary | null> {
   try {
@@ -281,7 +300,9 @@ async function recoveredSummary(object: ConnectionObjectStub, accountId: string,
       log('hub_internal', { accountId, code: `connection_recover_${recovered.error.code}` })
       return null
     }
-    if (!(recovered.value as { refreshed: boolean }).refreshed) return null
+    const value = recovered.value as { refreshed: boolean; summary?: ConnectionSummary }
+    if (!value.refreshed) return null
+    if (value.summary !== undefined) return value.summary
     const again = await settledAnswer(object.connectionSummary(accountId))
     return again.ok ? again.value : null
   } catch {
