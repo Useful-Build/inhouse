@@ -74,6 +74,8 @@ export class MockAgentRecords extends MockAgentCore {
         s => s ?? this.rejected('unavailable', "Signing in isn't available in this demo.", false),
       ),
       giveCredential: (id, input) => step(c => c.giveCredential(id, input)),
+      update: (id, input) => step(c => c.update(id, input)),
+      check: id => step(c => c.check(id)),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: (id, view) => load().then(c => c.tools(id, view)),
       tool: (id, name) => load().then(c => c.tool(id, name)),
@@ -88,6 +90,7 @@ export class MockAgentRecords extends MockAgentCore {
     const resets = this.resets
     return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
       listed: id => this.read().tools.details[id]?.connection !== undefined,
+      row: id => this.read().tools.details[id],
       now: () => this.stamp().at,
       restored: () => this.savedConnections.made,
       publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },

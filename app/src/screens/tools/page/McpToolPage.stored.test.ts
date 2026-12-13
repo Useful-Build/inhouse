@@ -7,6 +7,7 @@
 //  - a row shows a schema read for another definition of the tool, or shows nothing with no way to try again.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 
@@ -71,7 +72,7 @@ const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.
 const show = async () => {
   const connection = { id: ID, state: 'live' as const, path: 'none' as const, trusted: false, changed: 0 }
   const detail: ToolDetail = { name: 'Kestrel Desk', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: ID, connection }
-  await act(async () => root.render(createElement(McpToolPage, { toolKey: ID, detail, connection })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: ID, detail, connection }))))
   await flush()
 }
 const rows = () => [...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))

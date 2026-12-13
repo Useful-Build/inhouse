@@ -35,8 +35,8 @@ import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '
 import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
 import {
-  ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
-  ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema,
+  ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCheckResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
+  ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
 } from '../../../shared/contract/connections'
 
 /**
@@ -107,6 +107,7 @@ export const ANSWERS = {
   // A tool connected by address (routes 160 to 171). The key's route answers 204: no body.
   connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
   connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(), connectionTrusted: ConnectionTrustedResultSchema, connectionRemoved: RemoveConnectionResultSchema,
+  connectionChecked: ConnectionCheckResultSchema,
 }
 
 /** What each write sends. */
@@ -128,7 +129,7 @@ export const BODIES = {
   removePermission: RemovePermissionInputSchema, answerQuestion: AnswerQuestionInputSchema,
   updateCeiling: UpdateCeilingInputSchema,
   connectionDetect: DetectInputSchema, connectionPrepare: PrepareConnectionInputSchema, connectionCredential: ConnectionCredentialInputSchema, connectionConfirm: ConfirmToolsInputSchema,
-  connectionTrusted: ConnectionTrustedInputSchema,
+  connectionTrusted: ConnectionTrustedInputSchema, connectionUpdate: UpdateConnectionInputSchema,
 }
 
 /** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */

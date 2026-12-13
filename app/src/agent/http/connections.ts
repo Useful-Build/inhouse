@@ -1,10 +1,10 @@
-// Connecting a tool by address, over HTTP (routes 160 to 171; 161 prepares, 162 reads, 164 trusts, 171 removes).
+// Connecting a tool by address, over HTTP (routes 160 to 171; 161 prepares, 162 reads, 163 edits, 164 trusts, 167 checks, 171 removes).
 // The Admins' Tools screens call these; no zod here (the entry's size budget, schemas.ts): the transport parses each answer
 // with the lazily loaded schemas, and a body is built from them. This module loads on the first call, never with Today.
 // A credential goes in through `giveConnectionCredential` and never comes back: the route answers 204 with no body.
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer,
-  PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer,
+  PrepareConnectionInput, UpdateConnectionInput,
 } from '../../../shared/contract/connections'
 import type { ConnectionToolsView } from '../types'
 import type { Transport } from './transport'
@@ -28,6 +28,16 @@ export async function prepareConnection(http: Transport, input: PrepareConnectio
 /** Route 162: the connection as the hub says it stands. */
 export const readConnection = (http: Transport, id: string): Promise<ConnectionDetail> =>
   http.call({ method: 'GET', path: at(id), schema: 'connection' })
+
+/** Route 163: its name and what it's for (each left out stays as it is), at the revision read. */
+export async function updateConnection(http: Transport, id: string, input: UpdateConnectionInput): Promise<ConnectionDetail> {
+  const k = await http.contract()
+  return http.call({ method: 'PUT', path: at(id), schema: 'connection', json: k.BODIES.connectionUpdate.parse(input) })
+}
+
+/** Route 167: reads the connection's tools from its server now; how many it lists. */
+export const checkConnection = (http: Transport, id: string): Promise<ConnectionCheckResult> =>
+  http.call({ method: 'POST', path: at(id, '/check'), schema: 'connectionChecked', json: {} })
 
 /** Route 165: where the browser goes to sign in. The caller navigates there. */
 export const startConnectionSignIn = (http: Transport, id: string): Promise<ConnectionSignInStart> =>

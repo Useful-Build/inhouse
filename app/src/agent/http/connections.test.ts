@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTool, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn } from './connections'
+import { checkConnection, confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTool, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn, updateConnection } from './connections'
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -87,6 +87,18 @@ describe('each route', () => {
     await expect(setConnectionTrusted(server(409, { error: { code: 'conflict', message: 'stale', current: null } }).transport, 'mcp:ledgerline', { trusted: false, ifRev: 4 }))
       .rejects.toMatchObject({ code: 'conflict' })
   })
+  test('163 puts the name and what it\'s for at the revision read, and reads the connection back, with its sign-in time and app ID', async () => {
+    const signed = { ...DETAIL, path: 'signin', state: 'live', signedInAt: instant, clientId: 'Iv23liQ8nR2xKp7vT4mZ' }
+    const s = server(200, { ...signed, name: 'Ledger', about: 'Invoices and refunds' })
+    expect(await updateConnection(s.transport, 'mcp:ledgerline', { ifRev: 3, name: 'Ledger', about: 'Invoices and refunds' })).toEqual({ ...signed, name: 'Ledger', about: 'Invoices and refunds' })
+    expect(s.calls).toEqual([{ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline', body: { ifRev: 3, name: 'Ledger', about: 'Invoices and refunds' } }])
+  })
+  test('167 posts the check at the escaped id and reads how many tools it listed', async () => {
+    const s = server(200, { listed: 12 })
+    expect(await checkConnection(s.transport, 'mcp:ledgerline')).toEqual({ listed: 12 })
+    expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/check', body: {} }])
+    await expect(checkConnection(server(200, { listed: -1 }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
+  })
   test('171 deletes the connection at its escaped id and reads whether its sign-in was revoked', async () => {
     const s = server(200, { revoked: false })
     expect(await removeConnection(s.transport, 'mcp:ledgerline')).toEqual({ revoked: false })
@@ -108,6 +120,12 @@ describe('each route', () => {
 })
 
 describe('a body the shared schema refuses is never sent', () => {
+  test('a rename with a character the name can\'t hold, or at a revision of 0, is refused here', async () => {
+    const s = server(200, DETAIL)
+    await expect(updateConnection(s.transport, 'mcp:ledgerline', { ifRev: 1, name: 'Ledger<script>' })).rejects.toBeTruthy()
+    await expect(updateConnection(s.transport, 'mcp:ledgerline', { ifRev: 0, name: 'Ledger' })).rejects.toBeTruthy()
+    expect(s.calls).toEqual([])
+  })
   test('a bad address, a key with a space, a header with a space, a tool listed twice, a revision of 0', async () => {
     const s = server(200, {})
     await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()

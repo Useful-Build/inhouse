@@ -170,6 +170,12 @@ export type ConnectionRecord = {
    * Absent: never read.
    */
   lastReadAtMs?: number
+  /**
+   * The hand-registered app's client ID, in the clear beside its sealed `client` envelope, so an Admin's page names the
+   * app without opening anything sealed. An ID isn't a secret (the provider shows it on every sign-in page); the secret
+   * stays sealed. It goes when the envelope goes. Absent: no app registered by hand (or one saved before this was kept).
+   */
+  appClientId?: string
   /** The tool's own icon, or that none was found (icon.ts). Absent: never tried. */
   icon?: ConnectionIcon
 }
@@ -246,6 +252,8 @@ const ToolSchema = z.strictObject({
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
 /** A pinned workspace: a Slack team id. */
 const WORKSPACE_ID = /^T[A-Z0-9]{2,30}$/
+/** A hand-registered app's client ID: route 166's rule for it (schemas.ts `ConnectionCredentialSchema`). */
+export const APP_CLIENT_ID = /^[\x21-\x7e]{1,512}$/
 
 export const ConnectionRecordSchema = z.strictObject({
   v: z.literal(4),
@@ -277,6 +285,7 @@ export const ConnectionRecordSchema = z.strictObject({
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
   stepUpGen: z.int().min(1).optional(),
   lastReadAtMs: z.int().nonnegative().optional(),
+  appClientId: z.string().regex(APP_CLIENT_ID).optional(),
   icon: IconSchema.optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
@@ -511,7 +520,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, stepUpGen: __, icon, ...rest } = r
+  const { stepUp: _, stepUpGen: __, appClientId: ___, icon, ...rest } = r
   return {
     ...rest,
     // Another address may be another site: its icon is fetched afresh.
@@ -553,7 +562,8 @@ export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): Conn
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
-  return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
+  const { appClientId: _, ...rest } = r
+  return { ...rest, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
 }
 
 /** A policy change: pause, trust or the settings. Bumps `policyRev` only when something changed. */
@@ -604,6 +614,8 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     lastError: r.lastError,
     stepUp: r.stepUp !== undefined && r.stepUpGen === r.generation ? [...r.stepUp] : [],
     lastReadAtMs: r.lastReadAtMs ?? null,
+    signedInAtMs: r.signedInAtMs ?? null,
+    clientId: r.client !== null ? (r.appClientId ?? null) : null,
   }
 }
 

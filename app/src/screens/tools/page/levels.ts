@@ -12,7 +12,7 @@
 // tool is always a mode the hub takes.
 import type { ConnectionTool } from '../../../agent/types'
 import { defaultTools, firstConnect } from '../connect/flow'
-import { toolTitle } from '../tool-text'
+import { readableText, toolTitle } from '../tool-text'
 import { refusalText } from '../connect/words'
 import { lostOf } from './view'
 import type { State } from './view'
@@ -105,6 +105,38 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   out.write.sort(byTitle)
   out.notUsed.sort(byTitle)
   return out
+}
+
+/**
+ * A search in Permissions: the words typed, each in lower case; none when nothing but spaces was typed. A tool matches
+ * when every word is in its title or its description (the plain text the row shows), case ignored.
+ */
+export const searchWords = (q: string): readonly string[] => q.toLowerCase().split(/\s+/).filter(w => w !== '')
+/** A tool's description as the row shows it, in lower case: worked out once per tool read (a list's tools are kept as read). */
+const plainLower = new WeakMap<ConnectionTool, string>()
+function plainOf(t: ConnectionTool): string {
+  let p = plainLower.get(t)
+  if (p === undefined) { p = readableText(t.description).toLowerCase(); plainLower.set(t, p) }
+  return p
+}
+export function matchesSearch(row: Pick<PermRow, 'title' | 'tool'>, words: readonly string[]): boolean {
+  if (words.length === 0) return true
+  const title = row.title.toLowerCase()
+  const text = plainOf(row.tool)
+  return words.every(w => title.includes(w) || text.includes(w))
+}
+/** A group's rows that match the search, in their order: every row while nothing is searched. */
+export const matching = <R extends Pick<PermRow, 'title' | 'tool'>>(rows: readonly R[], words: readonly string[]): readonly R[] =>
+  words.length === 0 ? rows : rows.filter(r => matchesSearch(r, words))
+
+/** What the group's menu says while a search is on: the matches it sets, and that the rest stay. */
+export function searchScope(kind: Kind, matches: number, total: number): { label: string; note: string } {
+  const kindWord = kind === 'read' ? 'read-only' : 'write/delete'
+  const other = total - matches
+  return {
+    label: matches === 1 ? 'For 1 match' : `For ${matches} matches`,
+    note: `Sets the ${matches === 1 ? 'one' : matches} matching ${kindWord} ${matches === 1 ? 'tool' : 'tools'} only.${other === 1 ? ' The other one stays as it is.' : other > 1 ? ` The other ${other} stay as they are.` : ''}`,
+  }
 }
 
 /**

@@ -408,6 +408,13 @@ export type ConnectionView = {
   stepUp?: string[]
   /** When a read last succeeded; null or absent: never read. */
   lastReadAtMs?: number | null
+  /** When its current login began (a sign-in again over a live login keeps it); null or absent: never signed in. */
+  signedInAtMs?: number | null
+  /**
+   * The hand-registered app's client ID (route 166's `client`), never its secret. Null or absent: no app registered by
+   * hand, or one saved before the ID was kept beside it.
+   */
+  clientId?: string | null
 }
 
 /**

@@ -3,8 +3,10 @@
 // A tool that has worked has two tabs: Overview (the connection, with an Admin's Pause and Disconnect, and the trust
 // switch, route 164, that the egress guard's refusals point to) and Permissions (each tool's level, Permissions.tsx: an
 // Admin sets them, a Member reads them). An Admin also gets a way into the connect dialog, where every credential step is
-// done. Words are ours, from the hub's state word.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+// done, and on the page itself: the name and what it's for (the pencil, route 163), a check of the tools now (route 167)
+// and, for a sign-in through an app registered by hand, that app's ID with Replace app (route 166). A Member sees none of
+// those. Words are ours, from the hub's state word.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -14,7 +16,8 @@ import { AgentError } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
+import { Spinner } from '@/components/ui/spinner'
+import { Button, DetailList, EmptyState, Icon, IconButton, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
@@ -25,14 +28,18 @@ import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
+import { EditDetails } from './EditDetails'
+import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
+/** A Connection row's value with its action at the end (App's Replace app, Tools checked's Check now). */
+const SPLIT = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5'
 type Tab = 'overview' | 'permissions'
 const TABS: readonly (readonly [Tab, string])[] = [['overview', 'Overview'], ['permissions', 'Permissions']]
 
@@ -151,17 +158,70 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     }
   }
 
-  const goConnect = () => go('connect', { connectKey: slug })
+  // Both stable: the Permissions rows are memoised on them.
+  const goConnect = useCallback(() => go('connect', { connectKey: slug }), [go, slug])
   // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
   // revision too, so the connection is read again (the trust switch then saves at the new one).
-  const onRead = (id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setRereadConn(n => n + 1) } }
+  const onRead = useCallback((id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setRereadConn(n => n + 1) } }, [])
+
+  // The name and what it's for, edited in place of the title (an Admin's, at the revision read).
+  const [editing, setEditing] = useState(false)
+  async function saveDetails(nm: string, ab: string): Promise<string | null> {
+    if (conn === null) return "We couldn't save that. Try again."
+    try {
+      await agent.connections.update(connection.id, { ifRev: conn.rev, name: nm, about: ab })
+    } catch (e) {
+      if (alive.current) setRereadConn(n => n + 1)
+      return e instanceof AgentError && e.code === 'conflict' ? 'Someone changed this tool meanwhile. Check it and save again.' : "We couldn't save that. Try again."
+    }
+    if (!alive.current) return null
+    setEditing(false); setRereadConn(n => n + 1)
+    showToast('Changes saved.')
+    return null
+  }
+
+  // "Check now": the hub reads the tools from the server now (and stores them for every live MCP path); the page then reads what it stored and says what changed.
+  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; review: boolean } | { at: 'failed'; text: string } | null>(null)
+  async function checkNow(): Promise<void> {
+    const id = connection.id
+    const before = snap
+    setChecking({ at: 'checking' })
+    try {
+      await agent.connections.check(id)
+      const t = await agent.connections.tools(id, { stored: true, brief: true })
+      if (!alive.current) return
+      setSnap({ id, snap: t }); setRereadConn(n => n + 1)
+      const changed = before === null ? null : toolsChanged(before.tools, t.tools)
+      const review = t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true)))
+      setChecking({ at: 'done', changed, review })
+    } catch (e) {
+      if (!alive.current) return
+      setChecking({ at: 'failed', text: e instanceof AgentError && e.reason === 'unreachable' ? `${name} isn't answering. Try again in a moment.` : "We couldn't check its tools. Try again." })
+    }
+  }
+
+  // Replace app: the new app's ID and secret, saved over the old one (a live login held under it ends: Sign in again).
+  const [replacing, setReplacing] = useState(false)
+  async function replaceApp(clientId: string, clientSecret: string | null): Promise<string | null> {
+    const signedIn = listed && holdsCredential && lost === null
+    try {
+      await agent.connections.giveCredential(connection.id, { kind: 'client', clientId, clientSecret })
+    } catch {
+      return "We couldn't save the app. Check its ID and secret, and try again."
+    }
+    if (!alive.current) return null
+    setReplacing(false); setReread(n => n + 1)
+    showToast(signedIn ? `${name}'s app is replaced. Sign in again to use it.` : `${name}'s app is replaced.`)
+    return null
+  }
 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
   if (reads && conn !== null) {
     if (connection.path === 'signin') {
-      const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'
+      const since = conn.signedInAt !== undefined ? ` ${signedInWhen(fmtDayWord(conn.signedInAt, openedAt, display()), fmtTime(conn.signedInAt, display()))}` : ''
+      const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}${since}` : 'Not signed in yet'
       // A server refused a call for want of a scope: the next sign-in asks for it, so the line says to sign in again.
       const stepUp = connection.stepUp === true && holdsCredential && lost === null
       info.push(['Sign-in', stepUp ? (
@@ -170,6 +230,15 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {who === 'admin' && <Button variant="outline" size="sm" disabled={signingIn} onClick={() => void signInAgain()}>Sign in again</Button>}
         </span>
       ) : signedIn])
+      // The app registered by hand that the sign-in uses: its ID (never its secret), and a way to replace it.
+      if (conn.clientId !== undefined && who === 'admin') {
+        info.push(['App', (
+          <span key="app" className={SPLIT}>
+            <span data-client-id className="min-w-0 font-mono text-sm wrap-anywhere">{conn.clientId}</span>
+            <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>Replace app</Button>
+          </span>
+        )])
+      }
     }
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
@@ -177,7 +246,32 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
   // These two need no read of the connection, so a Member's Overview has them too.
   info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Whole team'])
-  if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
+  if (checkedAt !== null) {
+    const when = `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`
+    // An Admin's check of a live MCP server now: built connectors have fixed manifest tools, so only https MCP servers check.
+    const checkable = who === 'admin' && live && !paused && conn !== null && conn.transport !== 'connector'
+    info.push(['Tools checked', !checkable ? when : (
+      <span key="checked" data-tools-checked className={SPLIT}>
+        <span className="min-w-0">
+          {when}
+          {checking?.at === 'done' && (
+            <span data-checked className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-success-text">
+              <span className="flex items-center gap-1.5"><Icon name="check_circle" size={16} className="flex-none" />{checkedWords(checking.changed)}</span>
+              {checking.changed !== null && checking.changed > 0 && (
+                <Button variant="link" size="sm" className="h-auto p-0 text-brand-text" onClick={checking.review ? goConnect : () => setTab('permissions')}>
+                  {checking.review ? 'Review' : 'View permissions'}
+                </Button>
+              )}
+            </span>
+          )}
+          {checking?.at === 'failed' && <span role="alert" className="mt-0.5 block text-sm text-pretty text-destructive-text">{checking.text}</span>}
+        </span>
+        {checking?.at === 'checking'
+          ? <span role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Checking {name}'s tools</span>
+          : <Button variant="outline" size="sm" onClick={() => { void checkNow() }}>Check now</Button>}
+      </span>
+    )])
+  }
   if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
   const overview = (info.length > 0 || controls) && (
@@ -200,14 +294,23 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       <Button variant="quiet" onClick={() => go('apps')} className="gap-1">
         <Icon name="arrow_back" size={17} />Tools
       </Button>
-      <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
-        leading={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
-        tag={tag}
-        actions={live && !paused ? (
-          <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
-            <Icon name="chat_bubble" size={17} />Ask about {name}
-          </Button>
-        ) : undefined} />
+      {editing && conn !== null ? (
+        <div className="mt-4 flex items-start gap-4">
+          <ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />
+          <EditDetails name={conn.name} about={conn.about} onSave={saveDetails} onCancel={() => setEditing(false)} />
+        </div>
+      ) : (
+        <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
+          leading={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
+          tag={who === 'admin' && conn !== null
+            ? <span className="flex items-center gap-1">{tag}<IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={() => setEditing(true)} /></span>
+            : tag}
+          actions={live && !paused ? (
+            <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
+              <Icon name="chat_bubble" size={17} />Ask about {name}
+            </Button>
+          ) : undefined} />
+      )}
 
       {notice !== null && (
         <section data-tool-notice className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="What needs doing">
@@ -257,6 +360,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           </TabPanel>
         </PageTabs>
       ) : overview}
+      {replacing && <ReplaceApp name={name} signedIn={listed && holdsCredential && lost === null} onCancel={() => setReplacing(false)} onSave={replaceApp} />}
       {confirming && (
         <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
           Your Inhouse agent stops reading {name} and its access is removed. You can connect it again any time.

@@ -31,7 +31,7 @@ import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput, UpdateConnectionInput,
 } from '../../shared/contract/connections'
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
@@ -90,8 +90,8 @@ export type { CeilingList, CeilingMeasure, CeilingRow, CeilingValues, UpdateCeil
 export type { Question } from '../../shared/contract/questions'
 export type { Job, JobOutcome, JobProgress, JobState } from '../../shared/contract/jobs'
 export type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDestinations, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer,
-  DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDestinations, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer,
+  DetectAnswer, PrepareConnectionInput, UpdateConnectionInput,
 } from '../../shared/contract/connections'
 
 /** How route 168 is read: see `tools`. */
@@ -110,6 +110,13 @@ export interface ConnectionsClient {
   prepare(input: PrepareConnectionInput): Promise<ConnectionDetail>
   /** Route 162: the connection as the hub says it stands now. */
   read(id: string): Promise<ConnectionDetail>
+  /**
+   * Route 163: its name and what it's for (each left out stays), at the revision read; then the tools are read again, so
+   * the Tools list and the page's header show the new words. A stale revision is `conflict`.
+   */
+  update(id: string, input: UpdateConnectionInput): Promise<ConnectionDetail>
+  /** Route 167: reads its tools from the server now and stores them; then the tools are read again. `listed`: how many it lists. */
+  check(id: string): Promise<ConnectionCheckResult>
   /** Route 165: where the browser goes to sign in. */
   startSignIn(id: string): Promise<ConnectionSignInStart>
   /** Route 166: a key, or a registered app's id and secret. Write-only. */

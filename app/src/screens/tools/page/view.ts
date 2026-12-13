@@ -146,3 +146,24 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
 /** Whether `a` was read after a change `b` hasn't seen (a newer generation, or the same one at a later revision). */
 export const laterThan = (a: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>, b: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>): boolean =>
   a.generation > b.generation || (a.generation === b.generation && a.rev > b.rev)
+
+/**
+ * How many tools a check changed: tools listed before and not now, now and not before, or listed both times with another
+ * definition. A tool that left the list (`gone`) counts as not listed.
+ */
+export function toolsChanged(before: readonly Pick<ConnectionToolsAnswer['tools'][number], 'name' | 'defHash' | 'hidden'>[], after: typeof before): number {
+  const listed = (ts: typeof before) => new Map(ts.filter(t => t.hidden !== 'gone').map(t => [t.name, t.defHash]))
+  const a = listed(before)
+  const b = listed(after)
+  let n = 0
+  for (const [name, hash] of a) if (b.get(name) !== hash) n++
+  for (const name of b.keys()) if (!a.has(name)) n++
+  return n
+}
+
+/** When a sign-in began, in a sentence after "Signed in at <host>": "today at 9:41 AM", "on Dec 2 at 9:41 AM". */
+export const signedInWhen = (day: string, time: string): string => `${day === 'today' ? 'today' : `on ${day}`} at ${time}`
+
+/** What a finished check says: no baseline, no change, or how many tools changed. */
+export const checkedWords = (changed: number | null): string =>
+  changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`
