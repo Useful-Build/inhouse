@@ -1,5 +1,6 @@
 // One room for every connection's tools in a single list answer (read.ts `connectionReads.list`, write.ts
-// `listWriteToolsMethod`), so a brand's connections together never break the answer that carries them.
+// `listWriteToolsMethod`), so a brand's connections together never break the answer that carries them, and one
+// deadline for each connection's part of it, so one hung connection never holds up the rest (LIST_DEADLINE_MS).
 //
 // Why a room: each answer crosses a Workers RPC hop (ReadGateway.listTools, ConnectGateway.listWriteTools), and "the
 // maximum serialized RPC limit is 32 MiB" (https://developers.cloudflare.com/workers/runtime-apis/rpc/, read
@@ -18,6 +19,33 @@
 //   compiled tools, and what the serializer writes beyond the JSON's own length (tags, small numbers, empty containers).
 import { LIST_CUT_DESCRIPTION } from '../index/contract'
 import { log } from '../index/log'
+
+/**
+ * How long one connection's object gets to answer its part of a list. The egress's `initialize` waits on the whole list
+ * and the CLI gives up on it after 15 s (runner `session/env.ts`), then reconnects once into the same wait, so one hung
+ * object (cold in a far region, a stuck renewal) would end every turn. Its stored snapshot is a storage read, well
+ * inside this when the object is healthy.
+ */
+export const LIST_DEADLINE_MS = 3_000
+
+/** What `beforeListDeadline` answers when the object didn't answer in time. */
+export const LIST_TIMED_OUT: unique symbol = Symbol('list_timed_out')
+
+/**
+ * The answer, or LIST_TIMED_OUT once LIST_DEADLINE_MS passes first. A rejection is passed on for the caller's own skip.
+ * The late answer is still awaited by the race, so its rejection is never unhandled; the timer goes when either lands.
+ */
+export async function beforeListDeadline<T>(answer: Promise<T>): Promise<T | typeof LIST_TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<typeof LIST_TIMED_OUT>(resolve => {
+    timer = setTimeout(() => resolve(LIST_TIMED_OUT), LIST_DEADLINE_MS)
+  })
+  try {
+    return await Promise.race([answer, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The room, in `serializedCost` units, for the connections listed whole in one answer. */
 export const LIST_ROOM_BYTES = 16 * 1024 * 1024
