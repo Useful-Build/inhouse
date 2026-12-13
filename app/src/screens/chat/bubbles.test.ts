@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
-import type { TurnStep } from './view'
+import { answerText, mayBeAnswer, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
+import type { ChatEvent } from '../../../shared/contract/runs'
+import type { LiveFrame } from '../../agent/types'
+import { withFrames, withStored, type LiveTurn } from '../../state/live-words'
+import { liveKind } from './status'
+import { emptyView, reduce, type TurnStep } from './view'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
 const msg = (n: number, part: MessagePart): AgentMsg => ({ id: `t1.${n}`, role: 'agent', trace: 't1', part })
@@ -185,5 +189,57 @@ describe('row keys', () => {
   test('a turn is keyed by the question before it and its place after it', () => {
     expect(turnKey('local-k1', 0)).toBe('turn:local-k1:0')
     expect(turnKey(null, 1)).toBe('turn:top:1')
+  })
+})
+
+// #1767: a note the model wrote before a tool call drew as the answer card while the call's input was written (its step
+// comes only once the input is whole). Ways it could fail: the newest text stays the answer after a live state that came
+// since (the runner's Thinking at the tool call's start), after live words of a later block, or after a step; or the
+// turn's last words never get the answer's look.
+describe('mayBeAnswer', () => {
+  const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const AT = { iso: '2026-12-13T10:00:00.000Z', ms: Date.UTC(2026, 11, 13, 10) }
+  const started = [
+    { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'Sum the CSV', attachments: [], priority: 'next', by: 'm_sam' },
+    { type: 'turn.started', turnId: T, model: 'sonnet' },
+  ] as const satisfies readonly ChatEvent[]
+  const words = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'text', text: 'Probably TS annotations aren’t supported; plain JS.' }, model: 'sonnet', at: AT })
+  const stepEv: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Running a script', tool: 'Bash' }
+  /** The view and live words after `xs`, stored events and live frames in the order they came, as the screen holds them. */
+  const after = (xs: readonly (ChatEvent | LiveFrame)[]) => {
+    let v = emptyView()
+    let live: LiveTurn | undefined
+    for (const x of xs) {
+      if ('kind' in x) live = withFrames(live, [x])
+      else {
+        v = reduce(v, x, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr')
+        live = withStored(live, x).turn
+      }
+    }
+    return mayBeAnswer(v, liveKind(v, live))
+  }
+  const thinking: LiveFrame = { kind: 'state', turnId: T, state: 'thinking' }
+  const writing: LiveFrame = { kind: 'state', turnId: T, state: 'writing' }
+  const block = (b: number): LiveFrame => ({ kind: 'text', turnId: T, block: b, offset: 0, text: 'More' })
+
+  test('the newest text is the answer only until a tool call, a step or more words follow it', () => {
+    const base = [...started, thinking, writing, block(0), words(0)]
+    expect(after(base)).toBe(true)
+    // The runner's Thinking as the tool call starts: the words were a note (the bug: they stayed the answer card).
+    expect(after([...base, thinking])).toBe(false)
+    expect(after([...base, thinking, stepEv])).toBe(false)
+    expect(after([...base, stepEv])).toBe(false)
+    expect(after([...base, writing, block(1)])).toBe(false)
+    // The turn's last words, nothing after them: the answer's look from their first word.
+    expect(after([...base, thinking, stepEv, thinking, writing, block(1), words(1)])).toBe(true)
+  })
+
+  test('anything the run says after the text makes it a note, until another text part is stored', () => {
+    // Each later thing: Thinking (a tool call or the next model call), a new block's words, or a step.
+    const later = fc.array(fc.constantFrom('thinking', 'words', 'step'), { minLength: 1, maxLength: 6 })
+      .map(ks => ks.flatMap((k, i): (ChatEvent | LiveFrame)[] => (k === 'thinking' ? [thinking] : k === 'words' ? [writing, block(i + 1)] : [stepEv])))
+    fc.assert(fc.property(later, xs => {
+      expect(after([...started, thinking, writing, block(0), words(0), ...xs])).toBe(false)
+    }), { numRuns: runs('default') })
   })
 })

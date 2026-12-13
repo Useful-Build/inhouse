@@ -25,7 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, mayBeAnswer, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
 import { taskAnchorOf, taskStart } from './chat/task-clock'
@@ -120,9 +120,10 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 const NO_QUEUE: QueuedMsg[] = []
 /** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
-/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while
- *  no step has come after it, may be the answer: it draws as the answer card from its first word, so a turn that ends on
- *  it changes nothing but the card's finished parts; one a later step follows eases back to a note (same element). */
+/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while nothing has
+ *  come after it (bubbles.ts `mayBeAnswer`), may be the answer: it draws as the answer card from its first word, so a
+ *  turn that ends on it changes nothing but the card's finished parts; one a later step or tool call follows eases back
+ *  to a note (same element). */
 const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
@@ -629,7 +630,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && view?.writing && i === slots.length - 1 && liveKeys.length === 0 ? CARD : NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === slots.length - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
