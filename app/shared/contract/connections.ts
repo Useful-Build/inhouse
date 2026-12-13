@@ -195,7 +195,8 @@ export const ConnectionToolSchema = z.object({
   hubName: HubToolNameSchema,
   title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
   description: z.string().max(TOOL_TEXT_MAX.description),
-  inputSchema: z.record(z.string(), z.unknown()),
+  /** Absent in a brief answer (`?brief=1`): the tool's own read (`?tool=`) carries it. */
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
   defHash: DefHashSchema,
   mode: ConnectionToolModeSchema,
   confirmedHash: DefHashSchema.nullable(),
@@ -220,7 +221,14 @@ export const ConnectionToolsAnswerSchema = z.object({
   tools: z.array(ConnectionToolSchema).max(CONNECTION_TOOLS_MAX),
   /** How many tools the server listed past what one connection stores (they aren't shown or usable). Absent from an older hub. */
   notStored: z.number().int().min(0).optional(),
+  /** Only on a stored read (`?stored=1`): the list is old enough that a read without it lists the server again. */
+  stale: z.boolean().optional(),
 })
+/**
+ * Route 168's query. `stored`: the snapshot as it is stored, at once, with `stale`. `brief`: no tool carries its
+ * `inputSchema`. `tool`: that one tool only (none when the connection doesn't hold it).
+ */
+export const ConnectionToolsQuerySchema = z.object({ stored: z.literal('1').optional(), brief: z.literal('1').optional(), tool: ServerToolNameSchema.optional() }).strict()
 export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 
 // ---- Route 169: `PUT /api/tools/connections/:id/tools` ----

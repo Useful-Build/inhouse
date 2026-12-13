@@ -337,3 +337,17 @@ describe('which scenarios have them', () => {
     expect(notice('Tool disconnected')).toBeUndefined()
   })
 })
+
+describe('the tools read as the tool page asks for it', () => {
+  it('a brief read carries no input schema and is never stale; one tool is read whole', async () => {
+    const a = new MockAgent()
+    const whole = await a.connections.tools(LARK)
+    const brief = await a.connections.tools(LARK, { stored: true, brief: true })
+    expect(brief.stale).toBe(false)
+    expect(brief.tools.every(t => t.inputSchema === undefined)).toBe(true)
+    expect(brief.tools.map(t => t.name)).toEqual(whole.tools.map(t => t.name))
+    expect(await a.connections.tool(LARK, 'search_tickets')).toEqual(whole.tools.find(t => t.name === 'search_tickets'))
+    expect((await a.connections.tool(LARK, 'search_tickets'))!.inputSchema).toBeDefined()
+    expect(await a.connections.tool(LARK, 'no_such_tool')).toBeNull()
+  })
+})

@@ -3,9 +3,10 @@
 // with the lazily loaded schemas, and a body is built from them. This module loads on the first call, never with Today.
 // A credential goes in through `giveConnectionCredential` and never comes back: the route answers 204 with no body.
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer,
   PrepareConnectionInput,
 } from '../../../shared/contract/connections'
+import type { ConnectionToolsView } from '../types'
 import type { Transport } from './transport'
 
 const enc = encodeURIComponent
@@ -38,9 +39,15 @@ export async function giveConnectionCredential(http: Transport, id: string, inpu
   await http.call({ method: 'PUT', path: at(id, '/credential'), schema: 'connectionKeySaved', json: k.BODIES.connectionCredential.parse(input) })
 }
 
-/** Route 168: the stored tool snapshot, exactly as the model reads it. */
-export const readConnectionTools = (http: Transport, id: string): Promise<ConnectionToolsAnswer> =>
-  http.call({ method: 'GET', path: at(id, '/tools'), schema: 'connectionTools' })
+/** Route 168: the stored tool snapshot, exactly as the model reads it (`view`: as stored at once, or without input schemas). */
+export const readConnectionTools = (http: Transport, id: string, view: ConnectionToolsView = {}): Promise<ConnectionToolsAnswer> => {
+  const q = [view.stored ? 'stored=1' : null, view.brief ? 'brief=1' : null].filter(x => x !== null).join('&')
+  return http.call({ method: 'GET', path: at(id, '/tools') + (q === '' ? '' : `?${q}`), schema: 'connectionTools' })
+}
+
+/** Route 168 for one tool, whole, from the stored snapshot; null when the connection no longer holds it. */
+export const readConnectionTool = async (http: Transport, id: string, name: string): Promise<ConnectionTool | null> =>
+  (await http.call({ method: 'GET', path: `${at(id, '/tools')}?stored=1&tool=${encodeURIComponent(name)}`, schema: 'connectionTools' })).tools.find(t => t.name === name) ?? null
 
 /** Route 169: confirms each tool as a read, a write or off, at the generation and revision the page read. */
 export async function confirmConnectionTools(http: Transport, id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult> {

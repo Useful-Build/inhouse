@@ -2,6 +2,7 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
+import type { ConnectionToolsAnswer } from '../../../../shared/contract/connections'
 import { connectReasonText } from '../../../../shared/connect-reasons'
 import { STATE } from './states'
 
@@ -141,3 +142,7 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
     ? { title: 'Trusted', text: `Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to ${name}. Its scripts can read from ${name} too.` }
     : { title: 'Not trusted', text: `Your Inhouse agent won't send what it reads in your other tools to ${name}, and its scripts can't read from ${name}. It still uses what ${name} gives it.` }
 }
+
+/** Whether `a` was read after a change `b` hasn't seen (a newer generation, or the same one at a later revision). */
+export const laterThan = (a: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>, b: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>): boolean =>
+  a.generation > b.generation || (a.generation === b.generation && a.rev > b.rev)

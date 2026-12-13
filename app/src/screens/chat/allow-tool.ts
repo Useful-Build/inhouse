@@ -32,7 +32,8 @@ export const levelFailedText = (name: string): string => `${name} still needs ap
 
 /** The tool as the hub holds it now, when it is still listed and still on Needs approval; else null. */
 async function askingTool(accountId: string, want: LevelTool) {
-  const snap = await agent.connections.tools(accountId)
+  // As stored and without input schemas: a confirm names the tool by the hash read here, and the hub refuses a stale one.
+  const snap = await agent.connections.tools(accountId, { stored: true, brief: true })
   const tool = snap.tools.find(t => t.name === want.name)
   return tool && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
 }

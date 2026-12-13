@@ -13,13 +13,14 @@
 // the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
-import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, ListToolsRequest, WriteToolInfo } from '../index/contract'
 import { z } from 'zod'
 import { err } from '../index/errors'
 import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { driftAfterCall, driftBeforeCall } from './drift'
-import { applyDefaultsOp, confirmToolsOp, snapshotToolsOp } from './snapshot'
+import { applyDefaultsOp, confirmToolsOp } from './snapshot'
+import { snapshotToolsOp } from './tools-read'
 import { RECOVER_CHANGED, recoverChangedOp } from './recover'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
@@ -143,7 +144,7 @@ export type MethodHooks = {
   startConnectionSignIn(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ authorizeUrl: string; host: string; expiresAt: Instant }>>
   setConnectionCredential(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
   checkConnection(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
-  listConnectionTools(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
+  listConnectionTools(ctx: MethodHookContext, req: ListToolsRequest): Promise<HubResult<ConnectionTools>>
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
   /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
@@ -161,7 +162,7 @@ export const methodHooks: MethodHooks = {
   checkConnection: (ctx, req) => checkConnection(ctx, req),
   // snapshot.ts: each runs inside the connection's own object, through its `connectionOp`.
   // Each acts as its Admin: a personal connection's own object answers its owner only.
-  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}, req.actor.memberId))),
+  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, { ...(req.stored ? { stored: true } : {}), ...(req.tool !== undefined ? { tool: req.tool } : {}) }, req.actor.memberId))),
   confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
   applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
   listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections the acting member may use
@@ -231,7 +232,7 @@ export const objectOps: ObjectOps = {
   checkList: checkListOp, // the connection check's list with the credential the record holds
   checkGate: checkGateOp, // a check of a connection with no credential, refused while paused
   checkConnector: ctx => checkConnectorOp(ctx), // route 167 for a built connector, its own check() with the key held
-  [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // route 168, refreshed first when stale
+  [SNAPSHOT_TOOLS]: (ctx, req) => snapshotToolsOp(ctx, req), // tools-read.ts: route 168, refreshed first when stale unless asked as stored
   [RECOVER_CHANGED]: ctx => recoverChangedOp(ctx), // the sync's read: a list again for a connection an old rule left out of use
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // route 169
   [APPLY_DEFAULTS]: (ctx, req) => applyDefaultsOp(ctx, req), // route 169's defaults on connect (defaults.ts)

@@ -6,7 +6,7 @@
 // the generation, revision and hashes the page read, so a bulk change has the same per-tool checks as one tool, and the
 // tab reads the tools again either way and names any that didn't change. Tools the agent can't use are listed last,
 // closed, with the reason.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -65,22 +65,48 @@ function LevelMenu({ value, label, disabled, onPick, className }: { value: Group
   )
 }
 
-/** What the agent reads for a tool: its description in full and what it can be given. The text is the server's, shown as plain text. */
-function Detail({ id, tool }: { id: string; tool: ConnectionTool }) {
-  const hasArgs = Object.keys(tool.inputSchema).length > 0
+/** Reads one tool whole (route 168 for that tool): what a row opens when the page's list came without input schemas. */
+export type ReadTool = (name: string) => Promise<ConnectionTool | null>
+
+/**
+ * What the agent reads for a tool: its description in full and what it can be given. The text is the server's, shown as plain text.
+ * A tool listed without its input schema (the tool page's list) reads it when the row opens (`read`), and shows it only
+ * for the definition the row stands for: a tool that changed since says so, never another definition's schema.
+ */
+function Detail({ id, tool, read }: { id: string; tool: ConnectionTool; read?: ReadTool }) {
+  const [tries, setTries] = useState(0)
+  const key = `${tool.name}|${tool.defHash}|${tries}`
+  const [got, setGot] = useState<{ key: string; tool: ConnectionTool | null | 'failed' } | null>(null)
+  const listed = tool.inputSchema
+  useEffect(() => {
+    if (listed !== undefined || read === undefined) return
+    let current = true
+    read(tool.name).then(t => { if (current) setGot({ key, tool: t }) }, () => { if (current) setGot({ key, tool: 'failed' }) })
+    return () => { current = false }
+  }, [listed, read, tool.name, key])
+  const answer = got !== null && got.key === key ? got.tool : undefined
+  const whole = answer !== undefined && answer !== 'failed' && answer !== null && answer.defHash === tool.defHash ? answer : null
+  const schema = listed ?? whole?.inputSchema
+  const NOTE = 'mt-3 mb-0 text-xs text-muted-foreground'
   return (
     <div id={id} data-permission-detail className="px-4 pb-4">
       <div className="mb-1.5 text-xs text-muted-foreground">What the agent reads <span className="font-mono">{tool.name}</span></div>
       <pre data-model-text tabIndex={0} className={cn(PRE, 'wrap-anywhere whitespace-pre-wrap')}>{tool.description === '' ? '(no description)' : tool.description}</pre>
-      {hasArgs && <>
-        <div className="mt-3 mb-1.5 text-xs text-muted-foreground">What it can be given</div>
-        <pre data-model-schema tabIndex={0} className={cn(PRE, 'whitespace-pre')}>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-      </>}
+      {schema !== undefined
+        ? Object.keys(schema).length > 0 && <>
+          <div className="mt-3 mb-1.5 text-xs text-muted-foreground">What it can be given</div>
+          <pre data-model-schema tabIndex={0} className={cn(PRE, 'whitespace-pre')}>{JSON.stringify(schema, null, 2)}</pre>
+        </>
+        : answer === undefined
+          ? <p data-schema-state="loading" aria-live="polite" className={NOTE}>Loading what it can be given…</p>
+          : answer === 'failed'
+            ? <p data-schema-state="failed" className={NOTE}>We couldn't load what it can be given. <Button variant="link" size="sm" className="h-auto p-0 text-xs text-brand-text" onClick={() => setTries(n => n + 1)}>Try again</Button></p>
+            : <p data-schema-state="changed" className={NOTE}>This tool changed after the page loaded. Reload the page to see what it can be given now.</p>}
     </div>
   )
 }
 
-function Row({ row, first, admin, busy, flush, onPick, onReview }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean; onPick: (l: Level) => void; onReview?: () => void }) {
+function Row({ row, first, admin, busy, flush, onPick, onReview, readTool }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean; onPick: (l: Level) => void; onReview?: () => void; readTool?: ReadTool }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   return (
@@ -114,7 +140,7 @@ function Row({ row, first, admin, busy, flush, onPick, onReview }: { row: PermRo
       </div>
       {/* Why the tool is back in a review, under the title on the row's whole width, not wrapped in its narrow column. */}
       {row.note !== null && <p data-note className={cn('m-0 -mt-1 pr-2 pb-2.5 text-sm text-pretty text-warning-text', flush ? 'pl-4.5' : 'pl-4')}>{row.note}</p>}
-      {open && <Detail id={id} tool={row.tool} />}
+      {open && <Detail id={id} tool={row.tool} {...(readTool !== undefined ? { read: readTool } : {})} />}
     </li>
   )
 }
@@ -124,8 +150,10 @@ function Row({ row, first, admin, busy, flush, onPick, onReview }: { row: PermRo
  * the rows Show all hides included, and Mixed counts them too), then its rows. Past SHOWN + 1 rows only the first SHOWN
  * show until "Show all N". The Permissions tab shows it as a card; the connect review (`flush`) inside its own box.
  */
-export function PermissionGroup({ kind, rows, admin, busy, onPick, onReview, flush = false }: {
+export function PermissionGroup({ kind, rows, admin, busy, onPick, onReview, readTool, flush = false }: {
   kind: Kind; rows: readonly PermRow[]; admin: boolean; busy: boolean; onPick: (changes: Change[]) => void; flush?: boolean
+  /** Reads a tool whole when its row opens: for a list that came without input schemas (the tab's). */
+  readTool?: ReadTool
   /** Opens the review of a tool still waiting for its first one (the tab's rows only; the review itself is already there). */
   onReview?: () => void
 }) {
@@ -146,7 +174,7 @@ export function PermissionGroup({ kind, rows, admin, busy, onPick, onReview, flu
       </div>
       <div className={cn(!flush && CARD)}>
         <ul id={`${id}-rows`} className="m-0 list-none p-0">
-          {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}
+          {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} {...(readTool !== undefined ? { readTool } : {})} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}
         </ul>
         {folds(rows) && (
           <div className={cn('border-t border-divider py-1.5', flush ? 'pl-4.5' : 'pl-4')}>
@@ -209,6 +237,7 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const groups = permissionGroups(snap.tools, state)
+  const readTool = useCallback<ReadTool>(name => agent.connections.tool(connectionId, name), [connectionId])
 
   /** Saves the changes in one confirm, reads the tools again whatever happened, and says what holds now. */
   async function save(changes: Change[]): Promise<void> {
@@ -223,7 +252,8 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     } catch (e) { console.warn("Inhouse: the tools' levels were not saved.", e) }
     let now: ConnectionToolsAnswer | null = null
     try {
-      now = await agent.connections.tools(connectionId)
+      // As stored: the confirm just wrote it, so nothing is gained by listing the server first.
+      now = await agent.connections.tools(connectionId, { stored: true, brief: true })
       if (alive.current) onRead(connectionId, now)
     } catch (e) { console.warn("Inhouse: the tools' levels could not be read again.", e) }
     if (!alive.current) return
@@ -247,8 +277,8 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   return (
     <div data-permissions aria-busy={busy || undefined}>
       <p className={cn(DESC, 'mt-5')}>{empty ? `${name} offers no tools we can list.` : intro}</p>
-      {groups.read.length > 0 && <PermissionGroup kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} onReview={onReview} />}
-      {groups.write.length > 0 && <PermissionGroup kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} onReview={onReview} />}
+      {groups.read.length > 0 && <PermissionGroup kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
+      {groups.write.length > 0 && <PermissionGroup kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {groups.notUsed.length > 0 && <NotUsed rows={groups.notUsed} />}
       {/* Tools the server listed past what one connection holds: counted, so the list never reads as all of them. */}
       {(snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-3')}>{notStoredText(snap.notStored ?? 0)}</p>}

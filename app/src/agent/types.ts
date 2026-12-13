@@ -31,7 +31,7 @@ import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput,
 } from '../../shared/contract/connections'
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
@@ -94,6 +94,9 @@ export type {
   DetectAnswer, PrepareConnectionInput,
 } from '../../shared/contract/connections'
 
+/** How route 168 is read: see `tools`. */
+export type ConnectionToolsView = { stored?: true; brief?: true }
+
 /**
  * Connecting a tool by address, for the Admins' Tools screens (routes 160 to 169). Plain calls: a
  * refusal rejects with an `AgentError` (its reason one of the fixed plain reasons, or a route not built yet) and
@@ -111,8 +114,13 @@ export interface ConnectionsClient {
   startSignIn(id: string): Promise<ConnectionSignInStart>
   /** Route 166: a key, or a registered app's id and secret. Write-only. */
   giveCredential(id: string, input: ConnectionCredentialInput): Promise<void>
-  /** Route 168: the stored tool snapshot, exactly as the model reads it. */
-  tools(id: string): Promise<ConnectionToolsAnswer>
+  /**
+   * Route 168: the stored tool snapshot, exactly as the model reads it. `stored`: as it is stored, at once, with `stale`
+   * saying whether a read without it would bring a newer one. `brief`: without each tool's input schema (`tool` reads it).
+   */
+  tools(id: string, view?: ConnectionToolsView): Promise<ConnectionToolsAnswer>
+  /** Route 168 for one tool, whole (its input schema too), from the stored snapshot. Null: the connection no longer holds it. */
+  tool(id: string, name: string): Promise<ConnectionTool | null>
   /** Route 169: confirms each tool as a read, a write or off. A stale generation or revision is `conflict`. */
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
   /** Route 164: whether another tool's data may go to it (the leak guard's trust), at the revision read. A stale one is `conflict`. */

@@ -132,7 +132,7 @@ const tool = (name: string, o: Record<string, unknown> = {}) => ({
 /** The stored tool list (route 168), set at the browser: a connection that lost its login can't be listed on the test build. */
 async function toolsAre(page: Page, tools: Record<string, unknown>[]) {
   const now = Date.now()
-  await page.route(/\/api\/tools\/connections\/mcp%3A[a-z0-9]+\/tools$/, async route => {
+  await page.route(/\/api\/tools\/connections\/mcp%3A[a-z0-9]+\/tools(\?.*)?$/, async route => {
     if (route.request().method() !== 'GET') { await route.fallback(); return }
     await route.fulfill({ json: { generation: 1, rev: 1, list: { fetchedAt: { iso: new Date(now).toISOString(), ms: now }, ttlMs: 60_000, complete: true }, manifest: false, tools } })
   })

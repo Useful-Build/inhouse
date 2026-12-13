@@ -5,13 +5,16 @@
 //   refreshes it first (through connectionCall, so pause, the fence and the destination rule hold) and answers what it
 //   stored; a refresh that fails answers the snapshot as it was, with its stale `list`, unless nothing was ever listed
 //   whole: then it answers the failure's listed reason (`invalid` with `reason`), never an empty list.
+//   With `?stored=1` it answers the snapshot as stored, at once, and `stale` says whether to ask again without it (a
+//   page shows the stored one meanwhile). `?brief=1` leaves each tool's input schema out (most of a large answer's
+//   bytes) and `?tool=` answers that one tool whole. Same access, same hub read, same text.
 // - 169 confirms each tool `read`, `write`, `ask` or `off` by name and the hash the reviewer saw, for the generation it
 //   read, against `ifRev` (the hub's `policyRev`); or, on connect, applies the defaults to every tool the page showed
 //   (`defaults`: the hub's `applyConnectionDefaults` decides each mode, hub/connections/defaults.ts). The hub decides and
 //   records; a stale generation, revision or hash is 409. Then one `connection.tools_confirmed` line, counts by mode as
 //   the hub set them, and this connection's copy is synced from the hub before the answer (`refreshCopy`), so the tool
 //   rows the prompt reads are current at once; a failure there is logged only.
-import { ConfirmToolsInputSchema, ConnectionIdSchema, ConnectionToolsAnswerSchema } from '../../../shared/contract/connections.ts'
+import { ConfirmToolsInputSchema, ConnectionIdSchema, ConnectionToolsAnswerSchema, ConnectionToolsQuerySchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionToolsAnswer } from '../../../shared/contract/connections.ts'
 import type { ConnectGateway, ConnectionTools } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
@@ -31,18 +34,19 @@ const idOf = (c: ConnectionsCtx): string | null => {
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-/** The hub's snapshot as this API answers it. Checked: a malformed hub answer throws (500). */
-export function toolsAnswerOf(t: ConnectionTools): ConnectionToolsAnswer {
+/** The hub's snapshot as this API answers it (`brief`: without input schemas). Checked: a malformed hub answer throws (500). */
+export function toolsAnswerOf(t: ConnectionTools, brief = false): ConnectionToolsAnswer {
   return ConnectionToolsAnswerSchema.parse({
     generation: t.generation, rev: t.policyRev,
     list: t.list === null ? null : { fetchedAt: instant(t.list.fetchedAtMs), ttlMs: t.list.ttlMs, complete: t.list.complete },
     manifest: t.manifest,
     tools: t.tools.map(x => ({
-      name: x.name, hubName: x.hubName, title: x.title, description: x.description, inputSchema: x.inputSchema, defHash: x.defHash,
+      name: x.name, hubName: x.hubName, title: x.title, description: x.description, ...(brief ? {} : { inputSchema: x.inputSchema }), defHash: x.defHash,
       mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint, class: x.class, start: x.start,
       rejectedWhy: x.rejectedWhy, added: x.added,
     })),
     notStored: t.notStored,
+    ...(t.stale !== undefined ? { stale: t.stale } : {}),
   } satisfies ConnectionToolsAnswer)
 }
 
@@ -52,10 +56,13 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')
-  const r = await settledAnswer(gatewayOf(c).listConnectionTools(scopeOf(c, 'tool_connections.tools'), { actor, accountId: id }))
+  const query = ConnectionToolsQuerySchema.safeParse(Object.fromEntries(new URL(c.request.url).searchParams))
+  if (!query.success) return apiError('invalid')
+  const { stored, brief, tool } = query.data
+  const r = await settledAnswer(gatewayOf(c).listConnectionTools(scopeOf(c, 'tool_connections.tools'), { actor, accountId: id, ...(stored ? { stored: true as const } : {}), ...(tool !== undefined ? { tool } : {}) }))
   // A connection never listed whole whose last list failed is refused with that failure's listed reason.
   if (!r.ok) return connectionFailure(r.error)
-  return apiJson(toolsAnswerOf(r.value))
+  return apiJson(toolsAnswerOf(r.value, brief === '1'))
 }
 
 /**

@@ -345,6 +345,8 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'ask' as const } : t))))
     await setLevel('Permission for Read tickets', 'Needs approval')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'list_tickets', defHash: hash(12), mode: 'ask' }] })
+    // One save, one read of the tools (as stored, the save just wrote them), and the connection read again for its revision.
+    expect([fake.tools.mock.calls.length, fake.tools.mock.calls[1], fake.read.mock.calls.length]).toEqual([2, ['mcp:kestreldesk', { stored: true, brief: true }], 2])
     expect(fake.toast).toHaveBeenCalledWith('Read tickets needs approval. Your Inhouse agent asks before each use.')
     expect(permRow('list_tickets')!.getAttribute('data-level')).toBe('approve')
     expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('mixed')
@@ -484,7 +486,7 @@ describe('the Permissions tab', () => {
     fake.me = { name: 'Max', can: MEMBER }
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live' })
-    expect(fake.tools).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(fake.tools).toHaveBeenCalledWith('mcp:kestreldesk', { stored: true, brief: true })
     expect(fake.read).not.toHaveBeenCalled()
     await openTab('Permissions')
     expect(host.textContent).toContain('An admin chooses when your Inhouse agent can use each tool in Kestrel Desk.')
