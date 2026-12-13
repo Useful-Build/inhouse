@@ -1,28 +1,48 @@
-<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>
+<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script><script>for(const k of['localStorage','sessionStorage'])try{globalThis[k]}catch{const m=new Map;Object.defineProperty(globalThis,k,{configurable:true,enumerable:true,value:{get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:x=>m.has(x=String(x))?m.get(x):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:x=>{m.delete(String(x))},clear:()=>{m.clear()}}})}</script><script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!a.hasAttribute('download')&&!/^\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Refund requests by day</title>
-<!-- A sample page that loads a chart library from a CDN, as an agent sometimes writes one. The CSP stamped in above
-     stops the outside script, so the chart never draws and the table below it is what shows. All numbers are invented. -->
+<!-- A sample page as an agent sometimes writes one: its chart library from a public CDN the preview lists (so the chart
+     draws), the store's logo from the store's own site (the preview blocks it: its alt text shows and the panel says
+     why), a sort it keeps in localStorage and an Export CSV button. All numbers are invented. -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   body { margin: 0; padding: 24px; background: #fff; color: #1d1d1f; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  h1 { margin: 0 0 16px; font-size: 20px; }
+  h1 { margin: 8px 0 16px; font-size: 20px; }
   table { border-collapse: collapse; }
   td, th { padding: 6px 12px; border-bottom: 1px solid #e6e6e9; text-align: left; }
+  button { margin: 12px 8px 12px 0; padding: 6px 12px; border: 1px solid #d2d2d7; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
 </style>
 </head>
 <body>
+<img src="https://cdn.kestrel-supply-example.net/logo.png" alt="Kestrel Supply" height="24">
 <h1>Refund requests by day</h1>
 <canvas id="chart" width="560" height="200"></canvas>
-<table>
-  <tr><th>Day</th><th>Refund requests</th></tr>
-  <tr><td>Sat</td><td>3</td></tr><tr><td>Sun</td><td>4</td></tr><tr><td>Mon</td><td>5</td></tr><tr><td>Tue</td><td>4</td></tr>
-  <tr><td>Wed</td><td>5</td></tr><tr><td>Thu</td><td>4</td></tr><tr><td>Fri</td><td>6</td></tr>
-</table>
+<div><button id="sort" type="button">Busiest first</button><button id="export" type="button">Export CSV</button></div>
+<table id="days"></table>
 <script>
-  if (typeof Chart !== 'undefined') new Chart(document.getElementById('chart'), { type: 'bar', data: { labels: ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'], datasets: [{ data: [3, 4, 5, 4, 5, 4, 6] }] } })
+  const days = [['Sat', 3], ['Sun', 4], ['Mon', 5], ['Tue', 4], ['Wed', 5], ['Thu', 4], ['Fri', 6]]
+  const busiest = () => localStorage.getItem('order') === 'busiest'
+  const rows = () => busiest() ? [...days].sort((a, b) => b[1] - a[1]) : days
+  const show = () => {
+    document.getElementById('days').innerHTML = '<tr><th>Day</th><th>Refund requests</th></tr>' + rows().map(([d, n]) => `<tr><td>${d}</td><td>${n}</td></tr>`).join('')
+    document.getElementById('sort').textContent = busiest() ? 'By day' : 'Busiest first'
+  }
+  document.getElementById('sort').addEventListener('click', () => {
+    localStorage.setItem('order', busiest() ? 'day' : 'busiest')
+    show()
+  })
+  document.getElementById('export').addEventListener('click', () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob(['Day,Refund requests\n' + rows().map(r => r.join(',')).join('\n') + '\n'], { type: 'text/csv' }))
+    a.download = 'refund-requests.csv'
+    document.body.append(a)
+    a.click()
+    a.remove()
+  })
+  show()
+  if (typeof Chart !== 'undefined') new Chart(document.getElementById('chart'), { type: 'bar', data: { labels: days.map(d => d[0]), datasets: [{ data: days.map(d => d[1]) }] } })
 </script>
 </body>
 </html>

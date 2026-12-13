@@ -63,9 +63,9 @@ export function DocPage({ doc }: { doc: DocPreview }) {
 }
 
 /**
- * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab, never `allow-same-origin`),
- * so the person can use it as they would any page, but it has no cookie, storage or sign-in of the app's, and its page's
- * own CSP stops every fetch. The app's loading look holds its
+ * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab, downloads and dialogs,
+ * never `allow-same-origin`), so the person can use it as they would any page, but it has no cookie, storage or sign-in
+ * of the app's, and the preview's CSP (PAGE_CSP) stops every fetch. The app's loading look holds its
  * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
  * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's
  * Download, never the server's answer shown in the frame. On a phone the frame is a square, so the viewer around it

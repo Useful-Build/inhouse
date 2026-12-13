@@ -26,7 +26,7 @@ import { useRead } from './use-read'
 import { panelDownload } from './download'
 import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
-export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
+export const OUTSIDE_NOTE = 'This page tried to load something from the internet that Inhouse blocks.'
 
 /** The page's saved text, read for the note only: whether it names an outside address it would load. */
 async function readOutside(src: string, signal: AbortSignal): Promise<boolean> {

@@ -334,8 +334,10 @@ Chat: side panel (desktop)
             the panel shows at full screen with no Full screen button, Close the only way back, until the window has
             room again. A page shows in the Library's `PageFrame` from route 172, edge to edge, and the person can use
             it as any page: its sandbox (`PAGE_SANDBOX`, the frame's attribute and the route's CSP alike) is
-            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`, never `allow-same-origin` or
-            `allow-top-navigation`, with the page's no-network CSP (`form-action 'none'` still stops every post; a link
+            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals`, never
+            `allow-same-origin` or `allow-top-navigation`, under the preview's policy (`PAGE_CSP`, decision 0037: the
+            listed CDNs and Google Fonts load, storage lives in the page's memory, an Export button saves its file,
+            dialogs and print work; `connect-src 'none'` and `form-action 'none'` still stop every fetch and post; a link
             meant for a new tab opens there as an ordinary tab); no new route, Bypass or `srcdoc`; a sheet is the app's
             own table (quoted commas, line ends and doubled quotes kept in their cells, the first 500 rows with "Showing
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
@@ -362,8 +364,9 @@ Chat: side panel (desktop)
             in the first load (`scripts/check-product-build.mjs` part 11); pictures never open in the panel (they
             enlarge under their answer); DOCX, PPTX and every other type stay a download; a page whose saved text names
             an outside address it would load as it opens (a script, a style sheet, a picture, a frame, media, an outside
-            `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
-            page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
+            `url()` or `@import`; never an `<a href>` link, an inline script's text, a `data:` picture or an address
+            under a source the preview's policy lists, `PAGE_SOURCES`) shows "This page tried to load something from
+            the internet that Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
             missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
             at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
@@ -410,8 +413,10 @@ Chat: side panel (desktop)
             edge to edge, 640px at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
             on reopening; Full screen up to the sidebar, Escape in the frame kept by the page, Escape outside and Exit
             full screen, Close at full screen; at 1100px the sidebar keeps 252px and the chat 380px, on opening and after a resize; a
-            hover and a click inside the demo page; a CDN page shows the note, its
-            table still draws and no request reaches the CDN), src/state/pane-width.test.ts (the saved width read,
+            hover and a click inside the demo page; the CDN page: its chart library comes from the CDN with no referrer
+            and draws, its sort kept in localStorage and its Export CSV work, its logo from an unlisted host is blocked,
+            the note says so and no request reaches that host; a link in a page with no target opens a new tab, a
+            `download` link saves), src/state/pane-width.test.ts (the saved width read,
             clamped and kept; blocked storage), server/api/library.test.ts and e2e/api/library.spec.ts (the route's
             sandbox), e2e/library.spec.ts and e2e/real/html-preview-sandbox.spec.ts (the frame's sandbox),
             e2e/visual.spec.ts (`chat-side-panel`: the page and the sheet, light and dark, 1440),
@@ -423,9 +428,10 @@ Chat: side panel (desktop)
             file saved after this tab joined: telling live frames from the attach's replay needs the attach's last seq
             in the client, not done; a long job's continuation turns are the server's, so a page one of them saves never
             opens by itself (its card does); the outside-load note is read from the saved text in the browser, not
-            marked at save; the preview route adds a rule after the page's stamp (`HTML_PREVIEW_LINKS`, never stored) so a link
-            with no `target` opens in a new tab and an in-page `#` link stays (e2e/file-download.spec.ts); the demo's
-            page is a static file and has no link; with `allow-popups` a page can open an
+            marked at save, and an address under a listed source counts as loaded whatever loads it (a frame or a video
+            from a listed CDN is still blocked, only not explained); the preview's stamp (never stored) has a rule so a link
+            with no `target` opens in a new tab and an in-page `#` or a `download` link stays (e2e/file-download.spec.ts);
+            the demo's page has no link; with `allow-popups` a page can open an
             outside address in a new tab after a click, carrying what the page itself shows in the address (no cookie,
             storage or app data: the frame's origin stays opaque)
 

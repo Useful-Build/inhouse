@@ -1,14 +1,15 @@
-// When the side panel says a page tried to load something from the internet: an outside address the page would fetch
-// as it opens, and never a link the person would follow, an inline script or an inline picture.
+// When the side panel says a page tried to load something from the internet that Inhouse blocks: an outside address the
+// page would fetch as it opens, never a link the person would follow, an inline script or an inline picture, and never
+// an address under a source the preview's policy lists (a public CDN, Google Fonts).
 import { describe, expect, test } from 'vitest'
 import { loadsFromOutside } from './outside'
 
 describe('loadsFromOutside', () => {
   test.each([
-    ['a CDN script', '<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>', true],
+    ['a script from a CDN the policy doesn\'t list', '<script src="https://cdn.example.test/npm/chart.js"></script>', true],
     ['a protocol-relative script', "<script src='//cdn.example.test/x.js'></script>", true],
     ['an http script, unquoted and in capitals', '<SCRIPT SRC=http://cdn.example.test/x.js></SCRIPT>', true],
-    ['a style sheet', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">', true],
+    ['a style sheet', '<link rel="stylesheet" href="https://styles.example.test/site.css">', true],
     ['a preload with no rel words it skips', '<link rel="preload" as="font" href="https://cdn.example.test/f.woff2">', true],
     ['a picture', '<img alt="logo" src="https://example.test/logo.png">', true],
     ['a picture in a srcset', '<img src="a.png" srcset="a.png 1x, https://example.test/a@2x.png 2x">', true],
@@ -26,6 +27,18 @@ describe('loadsFromOutside', () => {
     ['an address only in a comment', '<!-- <script src="https://cdn.example.test/x.js"></script> -->', false],
     ['an address in text', '<p>See https://example.test for more.</p>', false],
     ['a quoted > before the address', '<img alt="a > b" src="https://example.test/x.png">', true],
+    // The sources the preview's policy lists (PAGE_SOURCES) load, so there's nothing to explain.
+    ['a listed CDN script', '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>', false],
+    ['each other listed CDN, protocol-relative and with a backslash too', '<script src="//unpkg.com/d3@7"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js"></script><script src="\\\\cdn.tailwindcss.com"></script>', false],
+    ['Google Fonts as its snippet writes it', '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">', false],
+    ['Google Fonts by @import, and a font file by url()', "<style>@import url('https://fonts.googleapis.com/css2?family=Inter');@font-face{src:url(https://fonts.gstatic.com/s/inter/v13/a.woff2)}</style>", false],
+    ['a listed CDN in a srcset', '<img src="a.png" srcset="https://cdn.jsdelivr.net/npm/flag-icons/flags/4x3/us.svg 2x">', false],
+    ['jsDelivr outside its npm mirror', '<script src="https://cdn.jsdelivr.net/gh/someone/repo/x.js"></script>', true],
+    ['a listed CDN over http', '<script src="http://unpkg.com/d3@7"></script>', true],
+    ['a listed CDN on another port', '<script src="https://unpkg.com:8443/d3@7"></script>', true],
+    ['a look-alike host', '<script src="https://unpkg.com.example.test/d3@7"></script>', true],
+    ['a listed source, then one that isn\'t', '<script src="https://unpkg.com/d3@7"></script><img src="https://cdn.shop.example.test/logo.png">', true],
+    ['one listed url() and one not in the same style', '<div style="background:url(https://cdn.jsdelivr.net/npm/x/a.png), url(https://example.test/b.png)"></div>', true],
   ])('%s: %s', (_what, html, outside) => {
     expect(loadsFromOutside(`<!DOCTYPE html><html><head></head><body>${html}</body></html>`)).toBe(outside)
   })

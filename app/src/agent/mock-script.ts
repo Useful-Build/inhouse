@@ -338,7 +338,7 @@ const EVERY_FORMAT_ANSWER = "I saved this week's numbers in every format: a work
 const SLIDES_ASK = /\b(slides|slide deck|deck)\b/i
 const SLIDES_FILE = 'weekly-numbers.pptx'
 const SLIDES_ANSWER = "I made this week's numbers into a six-slide deck: the headlines, orders and refunds by day, the top products and next week's plan."
-/** Asked for a page that uses a CDN, the agent saves one that loads its chart library from outside, which Inhouse blocks. */
+/** Asked for a page that uses a CDN, the agent saves one whose chart library comes from a CDN the preview lists (it draws) and whose logo comes from the store's site (blocked, so the panel says so). */
 const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
