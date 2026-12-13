@@ -26,7 +26,7 @@ import { markOutcome, withSpan } from '../../server/trace/span'
 import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
-import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
+import { McpFetchRefused, type McpCredential, type Upstream, type WireEvent } from '../oauth/http'
 import { endRenewedLogin, type RenewalTracker } from '../oauth/flow'
 import { renewalBackoffMs, renewalKey } from '../oauth/exceptions'
 import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
@@ -46,7 +46,7 @@ type Refreshed = { fetchedAtMs: number; untilMs?: number }
 /** What a caller asks. A write names the pins it was approved under; the server sets them, never a request. */
 export type ConnectionCallRequest =
   /** `budget`: a list a script's read makes first (a stale list's refresh), held to what the script has left. */
-  | { kind: 'list'; budget?: { bytes: number; ms: number } }
+  | { kind: 'list'; budget?: { bytes: number; ms: number }; /** A stale list's refresh before a call (snapshot.ts): may join one already running. */ shared?: true }
   /**
    * A script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
@@ -220,8 +220,36 @@ function rpcOf(body: string): string | null {
   }
 }
 
-/** One call to a connection. See the module header. */
+/** The whole list each object is reading now, by the fence it started under (keyed by the object's own era cache). */
+const listing = new WeakMap<EraCache, { fence: string; result: Promise<CallResult> }>()
+
+/**
+ * One call to a connection. See the module header. A stale list's refresh asked while another is already running (two
+ * calls that both found the stored list stale) joins that one instead of listing again: it gets the same answer, stored
+ * once. Only under the same generation, policy and state; never a script's list (its budget is its own) and never a
+ * list someone asked for (a check, the Tools page), which always goes to the server itself.
+ */
 export async function connectionCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
+  const r = host.read()
+  if (req.kind !== 'list' || !req.shared || req.budget || !r) return oneCall(host, req)
+  const fence = `${r.generation}|${r.policyRev}|${r.state}|${r.paused}`
+  const running = listing.get(host.eras)
+  if (running?.fence === fence) return running.result
+  const result = oneCall(host, req).finally(() => {
+    if (listing.get(host.eras)?.result === result) listing.delete(host.eras)
+  })
+  listing.set(host.eras, { fence, result })
+  return result
+}
+
+/** The JSON-RPC methods a call sends, by the short name its wire steps are logged under (anything else is `other`). */
+const STEP_NAMES: Record<string, string> = { 'server/discover': 'discover', initialize: 'init', 'notifications/initialized': 'inited', 'tools/list': 'list', 'tools/call': 'call' }
+
+/** A failed call's requests, in order, as `name:fate:answer:status@start+ms` (fixed words and numbers only). */
+export const wireSteps = (wire: readonly WireEvent[]): string =>
+  wire.slice(0, 12).map(e => `${e.rpc === null ? e.method.slice(0, 6).toLowerCase() : STEP_NAMES[e.rpc] ?? 'other'}:${e.fate}:${e.answer ?? ''}:${e.status ?? ''}@${e.atMs ?? ''}+${e.ms ?? ''}`).join(' ')
+
+async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
   const r0 = host.read()
   if (!r0) return refused('not_configured')
   const fence = fenceOf(r0)
@@ -338,6 +366,17 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
 
   let stopped: HubErrorCode | null = null
   let toolCallsLeft = 0
+  /** For the call's span: requests that went to the address check, and the time spent in it. */
+  let hops = 0
+  let dnsMs = 0
+  const resolvePublic: ResolvePublic = async (name, signal) => {
+    const asked = host.now()
+    try {
+      return await host.resolvePublic(name, signal)
+    } finally {
+      dnsMs += Math.max(0, host.now() - asked)
+    }
+  }
   /** Set once this call has its answer: a request still waiting on its address check must then never leave. */
   let closed = false
   // Every request the SDK sends comes through here (oauth/http.ts mcpFetch hands it over with `redirect: 'manual'`), and
@@ -345,11 +384,12 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const HOP_CODE: Record<Exclude<HopRefusal, 'stopped'>, HubErrorCode> = { not_https: 'invalid_args', not_listed: 'invalid_args', class: 'invalid_args', address: 'invalid_args', never_sent: 'invalid_args', dns: 'upstream_unavailable', aborted: 'upstream_unavailable' }
   const guarded: Upstream = async request => {
     const rpc = rpcOf(await request.clone().text())
+    hops++
     const hop = await sendHop({
       destinations,
       purpose: 'mcp',
       cls,
-      resolvePublic: host.resolvePublic,
+      resolvePublic,
       base,
       // The call may have answered already (`sent: 'no'` among them): a hop still waiting then never leaves.
       closed: () => closed,
@@ -487,9 +527,17 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
         else if (kept) host.eras.forget(kept)
         const ms = Math.max(0, host.now() - started)
         const code = o.kind === 'ok' ? (o.isError ? 'tool_error' : 'ok') : o.reason
+        // Where the time went: the address checks, how many requests left, the era, and whether the handshake was
+        // skipped. A failed call also names each request it made (method, fate, status, timing: never a body).
+        const timing: { dnsMs: number; hops: number; session: string; era?: string; steps?: string } = { dnsMs, hops, session: kept ? 'reused' : 'new', ...(o.kind === 'ok' ? { era: o.era } : { steps: wireSteps(o.wire) }) }
         span.setAttribute('inhouse.ms', ms)
+        span.setAttribute('inhouse.dns_ms', timing.dnsMs)
+        span.setAttribute('inhouse.hops', timing.hops)
+        span.setAttribute('inhouse.session', timing.session)
+        if (timing.era !== undefined) span.setAttribute('inhouse.era', timing.era)
+        if (timing.steps !== undefined) span.setAttribute('inhouse.wire', timing.steps)
         markOutcome(span, code, code !== 'ok')
-        log('mcp_call', { accountId: r0.accountId, upstreamTool: tool.name, outcome: req.kind, code, ms })
+        log('mcp_call', { accountId: r0.accountId, upstreamTool: tool.name, outcome: req.kind, code, ms, ...timing })
         return o
       })
       const s = settle(out)
