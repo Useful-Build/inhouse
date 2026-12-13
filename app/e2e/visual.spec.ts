@@ -55,7 +55,8 @@ for (const theme of THEMES) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
       if (!s.act) await growToContent(page)
-      await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
+      // A held clock (`holdsClock`) is shot as the view: a full page would have to measure on it, and waits out the test.
+      await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: !s.holdsClock })
     })
   }
 }

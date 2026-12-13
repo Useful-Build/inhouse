@@ -22,8 +22,8 @@ export type UiState = {
   act?: (page: Page) => Promise<void>
   /** Part of the a11y scan (main pages and main pop-ups). */
   a11y?: boolean
-  /** Its act leaves the page clock held (a tooltip that would hide itself before the shot). Axe needs timers, so the
-   * a11y scan resumes it first. */
+  /** Its act leaves the page clock held (a tooltip that would hide itself before the shot). Its shot is the view, so
+   * the page should fit it; axe needs timers, so the a11y scan resumes it first. */
   holdsClock?: boolean
   /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
   settings?: Record<string, string>
