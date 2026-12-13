@@ -40,7 +40,8 @@
 // The fleet's final PR tightens it to the measured size plus 1 KB.
 // Raised to 308 on 2026-12-13 (Wasim's standing OK for the Bug fixes 2 milestone): the fleet's chat polish (the folded
 // approval's Show details, the first-frame steps row, the member-change reload) loads with Today, and the fleet review's
-// reload fix puts it at 307.0 KB in CI. The fleet's final PR tightens it to the measured size plus 1 KB.
+// reload fix puts it at 307.0 KB in CI. The fleet's final PR measured the whole fleet, with main merged in, at 307.0 KB,
+// so the budget stays at 308: measured plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
