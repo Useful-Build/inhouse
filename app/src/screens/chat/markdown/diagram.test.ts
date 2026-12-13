@@ -189,7 +189,7 @@ describe('a figure drawing holds its box, so the rows under it hardly move when 
     expect(html).toContain('<span aria-hidden="true" class="size-7"></span>')
   })
 
-  it('a figure of no known size reserves the default box', () => {
+  it('a figure never drawn in this tab reserves the default box', () => {
     expect(DRAWING_BOX_PX).toBe(150)
     const html = drawing()
     expect(tag(html, 'data-md-diagram')).toContain(`height:${DRAWING_BOX_PX}px`)
