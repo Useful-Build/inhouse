@@ -15,6 +15,7 @@ import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
+import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
@@ -31,7 +32,7 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -50,6 +51,9 @@ function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }
   const c = readChatConnect()
   return c !== null && c.kind === 'address' && c.slug === connectKey ? c : null
 }
+
+/** Said while a confirm is on its way: it finishes, and answers a chat's card, even if the dialog is closed. */
+const CARRIES_ON = <p data-carries-on className="mt-1.5 text-sm text-pretty text-foreground-3">You can close this. Setting up carries on.</p>
 
 const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'Something went wrong. Try again.', advice: null, reason: null }
 
@@ -94,7 +98,8 @@ export function ConnectTool() {
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   // On connect: the levels the Admin picked in the review (levels.ts `Picks`); what the rows show is what Confirm sends.
   const [picks, setPicks] = useState<Picks>({})
-  const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
+  // `gone`: the connection opened isn't there, so trying again can't help (the page offers a new connect instead).
+  const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice; gone?: true } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
   // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
@@ -180,6 +185,8 @@ export function ConnectTool() {
       // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
       const refused = takeReturnRefusal(slug)
       const at = stepOfState(c.state)
+      // The tool page's sign-in was refused for want of a registered app: open at the app card, not at a Sign in that is refused again.
+      if (takeNeedsApp(slug) && at === 'signin') setNeedsApp(true)
       if (refused !== null) {
         const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
         // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
@@ -188,8 +195,9 @@ export function ConnectTool() {
         else useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
       }
       if (at === 'review' || at === 'connected') await loadTools(c)
-    } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
-    finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
+    } catch (e) {
+      if (alive.current && mine === seq.current) setNotice({ at: 'page', n: noticeOf(e, 'load'), ...(e instanceof AgentError && e.code === NOT_FOUND ? { gone: true as const } : {}) })
+    } finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
   }
 
   useEffect(() => {
@@ -442,7 +450,8 @@ export function ConnectTool() {
       const at = { generation: snap.generation, ifRev: snap.rev }
       await agent.connections.confirmTools(conn.id, { ...at, ...body })
       const now = await agent.connections.read(conn.id)
-      if (!alive.current) return
+      // Closed while it finished: nothing is left to show, but a chat's card still waits on this connect, so it's answered all the same.
+      if (!alive.current) { if (now.state === 'live') { void agent.retry('tools'); answerCard(now, counts) } return }
       connRef.current = now
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
@@ -516,8 +525,13 @@ export function ConnectTool() {
         <View step="address">
           <Head mark={<IconMark icon="add_link" />} title="Connect a tool" />
           {notice?.at === 'page'
-            ? <><NoticeCard notice={notice.n} host={null} /><Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button></>
-            : <p role="status" className="mt-4 text-sm text-muted-foreground">Opening the connection.</p>}
+            ? <>
+                <NoticeCard notice={notice.n} host={null} />
+                {notice.gone === true
+                  ? <Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button>
+                  : <Button className="mt-6 w-full" size="lg" disabled={working} onClick={() => { void load(connectKey) }}>Try again</Button>}
+              </>
+            : <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Opening the connection.</p>}
         </View>
       </ConnectWindow>
     )
@@ -658,6 +672,7 @@ export function ConnectTool() {
             : <>
                 <PromiseBox reads={null} />
                 <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Setting up its tools.</p>
+                {busy === 'confirm' && CARRIES_ON}
               </>}
         </View>
       </ConnectWindow>
@@ -674,6 +689,7 @@ export function ConnectTool() {
                 takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-4 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-4 text-sm text-pretty text-muted-foreground">{nm} offers no tools we can list.</p> : null}
+          {busy === 'confirm' && CARRIES_ON}
           {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
           {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-4 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}

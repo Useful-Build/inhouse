@@ -6,6 +6,9 @@
 // read waits on a server's list (a slow one would hold every turn up).
 import { describe, expect, it } from 'vitest'
 import { confirmConnectionTools, listConnections, listConnectionTools } from './gateway'
+import { objectOps } from './hooks'
+import { RECOVER_CHANGED, recoverChangedOp } from './recover'
+import { ok } from '../index/errors'
 import { READ_CALL } from './read'
 import { checkRecord, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { SYNC_JOB, type CallerScope } from '../index/contract'
@@ -66,6 +69,30 @@ describe('the sync read recovers a connection the old rule left out of use', () 
     w.clock.ms += 1_000
     await listConnections(w.deps(), sync)
     expect(raw(w, id).list!.fetchedAtMs).toBe(fetched)
+  })
+
+  it('the recovery answers the summary it stored, so the object is asked for the summary once; one that answers none is asked again', async () => {
+    const { w, id, otherHash } = await confirmedSearch()
+    storeOld(w, id, { hidden: 'changed', confirmedHash: otherHash })
+    w.calls.length = 0
+    const recovered = await listConnections(w.deps(), sync)
+    expect(w.calls.filter(c => c === `${id}.connectionSummary`)).toHaveLength(1)
+    const entry = recovered.ok ? recovered.value.find(c => c.accountId === id) : undefined
+    expect(entry).toMatchObject({ state: 'live' })
+
+    // An object from before the recovery answered its summary: the same answer, read with one more call.
+    const { w: old, id: oldId, otherHash: oldHash } = await confirmedSearch()
+    old.ops = { ...objectOps, [RECOVER_CHANGED]: async ctx => {
+      const r = await recoverChangedOp(ctx)
+      return r.ok ? ok({ refreshed: r.value.refreshed }) : r
+    } }
+    old.evict(oldId)
+    old.clock.ms = w.clock.ms
+    storeOld(old, oldId, { hidden: 'changed', confirmedHash: oldHash })
+    old.calls.length = 0
+    const again = await listConnections(old.deps(), sync)
+    expect(old.calls.filter(c => c === `${oldId}.connectionSummary`)).toHaveLength(2)
+    expect(again.ok ? again.value.find(c => c.accountId === oldId) : undefined).toEqual(entry)
   })
 
   it('a sign-in that left it `needs_review` with confirms from an older generation: the sync read lists once and it is live', async () => {

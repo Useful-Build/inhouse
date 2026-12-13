@@ -1078,6 +1078,23 @@ describe('a connection that is already there', () => {
     await press('Connect a tool')
     expect(useUi.getState().connectKey).toBe('')
   })
+  test('a link that fails to open for any other reason offers Try again, which opens it in place; while it opens the line has a spinner', async () => {
+    fake.read.mockRejectedValueOnce(new AgentError('unavailable', "We couldn't save that. Try again in a moment.")).mockResolvedValue(conn({ state: 'waiting_signin' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("We couldn't reach Inhouse. Try again in a moment.")
+    expect(button('Connect a tool')).toBeUndefined()
+    await press('Try again')
+    expect(fake.read).toHaveBeenCalledTimes(2)
+    expect(useUi.getState().connectKey).toBe('kestreldesk')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Kestreldesk')
+    // While it opens: the spinner beside the line.
+    fake.read.mockReset().mockReturnValue(new Promise(() => {}))
+    act(() => root.unmount()); root = createRoot(host)
+    await show()
+    const opening = [...page().querySelectorAll('[role="status"]')].find(e => e.textContent === 'Opening the connection.')
+    expect(opening?.querySelector('[data-slot="spinner"]')).not.toBeNull()
+  })
   test('going back to the address starts the page again, with nothing left from the last connection', async () => {
     fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
     useUi.setState({ connectKey: 'kestreldesk' })
@@ -1610,6 +1627,35 @@ describe("a chat card's address", () => {
     await flush()
     // Answered: straight back to the chat, where the agent carries on.
     expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+  })
+
+  test('closed while its tools are being set up, the connect still answers the card once, also when the dialog opens again at the now-live connection', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValue(snapshot(confirmed(TICKETS)))
+    fake.answerQuestion.mockResolvedValue({})
+    let land!: (v: { rev: number }) => void
+    fake.confirmTools.mockImplementation(() => new Promise(r => { land = r }))
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    // While it's on its way the dialog says closing is safe.
+    expect(page().querySelector('[data-carries-on]')?.textContent).toBe('You can close this. Setting up carries on.')
+    await press('Close')
+    act(() => root.unmount()); root = createRoot(host)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    // Opened again before it lands, at the connection that is now live: it shows Connected and answers nothing itself.
+    useUi.setState({ page: 'connect', connectKey: 'kestreldesk' })
+    await show()
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+    await act(async () => land({ rev: 4 })); await flush()
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(CARD.questionId, 'Connect')
+    expect(stored()).toBeNull()
+    act(() => root.unmount()); root = createRoot(host)
+    await show()
+    await flush()
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
   })
 
   test('a card the connect couldn\'t answer stays in the dialog, and Done goes back to the task', async () => {

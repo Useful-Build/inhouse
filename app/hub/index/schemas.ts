@@ -323,6 +323,8 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
+/** `listConnections`' options: `only` narrows the read to that one connection. */
+export const ListConnectionsOptionsSchema = z.strictObject({ only: ConnectionAccountIdSchema.optional() })
 export const UpdateConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   accountId: ConnectionAccountIdSchema,

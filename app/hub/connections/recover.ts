@@ -2,9 +2,9 @@
 // before decision 0033's amendment left with confirmed tools out of use, which no call and no listing would ever read
 // again, lists once more under the usual rules and comes back with no Admin.
 import { err, ok } from '../index/errors'
-import type { HubResult } from '../index/contract'
+import type { ConnectionSummary, HubResult } from '../index/contract'
 import type { ObjectOpContext } from './hooks'
-import { confirmHolds, type ConnectionRecord } from './record'
+import { confirmHolds, summaryOf, type ConnectionRecord } from './record'
 import { refreshIfStale } from './snapshot'
 
 /** The object operation the sync's read runs on a connection that may need it. */
@@ -22,10 +22,13 @@ export const recoverable = (r: ConnectionRecord): boolean =>
 /**
  * One list for a recoverable connection, under the usual rules (`refreshIfStale`: not while fresh, paused or in a
  * failed list's back-off), so the sync never lists a server more often than a call would. Anything else is left as it is.
+ * A list that stored answers the summary as it now stands, so the sync's read needn't cross to this object again for it.
  */
-export async function recoverChangedOp(ctx: ObjectOpContext): Promise<HubResult<{ refreshed: boolean }>> {
+export async function recoverChangedOp(ctx: ObjectOpContext): Promise<HubResult<{ refreshed: boolean; summary?: ConnectionSummary }>> {
   const r = ctx.read()
   if (!r) return err('unknown_tool')
   if (!recoverable(r)) return ok({ refreshed: false })
-  return ok({ refreshed: (await refreshIfStale(ctx)).stored })
+  if (!(await refreshIfStale(ctx)).stored) return ok({ refreshed: false })
+  const now = ctx.read()
+  return ok({ refreshed: true, ...(now ? { summary: summaryOf(now) } : {}) })
 }

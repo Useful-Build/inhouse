@@ -205,6 +205,61 @@ describe('prepare, list, remove', () => {
     release.resolve()
     expect((await p).ok).toBe(true)
   })
+
+  it('`only` asks that one object beside the index, never after it, and answers its entry as the full read does', async () => {
+    const w = world()
+    for (const s of ['aa', 'bb', 'cc']) await prep(w, s)
+    const full = await listConnections(w.deps(), server)
+    w.calls.length = 0
+    const index = deferred()
+    const summaryAsked = deferred()
+    w.around = async (_a, method, call) => {
+      if (method === 'indexList') await index.promise
+      if (method === 'connectionSummary') summaryAsked.resolve()
+      return call()
+    }
+    const p = listConnections(w.deps(), server, { only: 'mcp:bb' })
+    // Asked while the index read is still held: a read that waited on the index would never get here.
+    await summaryAsked.promise
+    index.resolve()
+    expect(await p).toEqual({ ok: true, value: full.ok ? full.value.filter(c => c.accountId === 'mcp:bb') : [] })
+    expect([...w.calls].sort()).toEqual([`${INDEX_OBJECT}.indexList`, 'mcp:bb.connectionSummary'])
+  })
+
+  it('`only` answers nothing for a connection the index does not list, the index\'s refusal as it is, and refuses a malformed id', async () => {
+    const w = world()
+    await prep(w, 'aa')
+    await prep(w, 'bb')
+    // A record the index doesn't list (a prepare that stopped after its record, before the index): the full read leaves it out too.
+    await w.core(INDEX_OBJECT).indexRemove('mcp:bb', null)
+    const full = await listConnections(w.deps(), server)
+    expect(full.ok && full.value.map(c => c.accountId)).toEqual(['mcp:aa'])
+    expect(await listConnections(w.deps(), server, { only: 'mcp:bb' })).toEqual({ ok: true, value: [] })
+
+    w.around = async (_a, method, call) => {
+      if (method === 'indexList') return { ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never
+      if (method === 'connectionSummary') throw new Error('object unreachable')
+      return call()
+    }
+    // The summary asked beside it threw; the index's answer is the one returned, and nothing rejects unhandled.
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual({ ok: false, error: { code: 'rate_limited', message: 'rate limited' } })
+    w.around = (_a, _m, call) => call()
+    for (const only of ['shopify:main', 'mcp:', 42]) {
+      expect(await listConnections(w.deps(), server, { only } as never)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa', extra: true } as never)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
+  it('`only` names its object unreadable as the full read does', async () => {
+    const w = world()
+    await prep(w, 'aa')
+    w.around = async (_a, method, call) => {
+      if (method === 'connectionSummary') throw new Error('object unreachable')
+      return call()
+    }
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual(await listConnections(w.deps(), server))
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual({ ok: true, value: [{ accountId: 'mcp:aa', unreadable: 'internal' }] })
+  })
 })
 
 describe('the index under parallel prepares and removes', () => {

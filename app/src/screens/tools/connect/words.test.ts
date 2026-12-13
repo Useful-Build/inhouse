@@ -85,6 +85,11 @@ describe('a refusal with no reason', () => {
     expect(noticeOf('a string', 'detect').text).toBe('Something went wrong. Try again.')
     expect(noticeOf(null, 'signin').reason).toBeNull()
   })
+  test("a read that times out or gets a 5xx says Inhouse wasn't reached, never that something wasn't saved; a write keeps the client's line", () => {
+    const unavailable = new AgentError('unavailable', "We couldn't save that. Try again in a moment.")
+    for (const at of ['detect', 'tools', 'load'] as const) expect(noticeOf(unavailable, at).text, at).toBe("We couldn't reach Inhouse. Try again in a moment.")
+    for (const at of ['prepare', 'signin', 'credential', 'confirm', 'connector'] as const) expect(noticeOf(unavailable, at).text, at).toBe("We couldn't save that. Try again in a moment.")
+  })
   test('each step has its own title', () => {
     expect(new Set(WHERE.map(w => noticeOf(null, w).title)).size).toBe(WHERE.length)
   })
