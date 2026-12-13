@@ -182,8 +182,11 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
   await page.keyboard.press('Escape')
 
   // A line cut short shows whole in a tooltip on hover; the card's menu shows in the tile's corner.
+  // The pointer first leaves the spot it pressed: the app's tooltips never open there (src/ui/tooltip.tsx), and the
+  // scroll can bring this card under it.
   const approval = card('amazon-fee-reimbursement-case.pdf')
   await approval.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
   await approval.locator('[data-tile]').hover()
   await expect(page.getByRole('tooltip')).toContainText('Today: Amazon paid out $1,240 less than expected')
   const menu = (await approval.getByRole('button', { name: 'Actions for amazon-fee-reimbursement-case.pdf' }).boundingBox())!
