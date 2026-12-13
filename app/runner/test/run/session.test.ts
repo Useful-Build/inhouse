@@ -306,6 +306,22 @@ describe('runSession', () => {
     expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'failed', reason: 'sdk_error', message: EDE_THROW }])
   })
 
+  // The real SDK at a per-turn limit (0.3.328, a local run with maxTurns 1, 2026-12-13): its `error_max_turns` result
+  // (is_error), then the iteration throws. Read as a crash, a long turn ended `sdk_error` and never became a job.
+  for (const [subtype, thrown] of [
+    ['error_max_turns', 'Claude Code returned an error result: Reached maximum number of turns (10)'],
+    ['error_max_budget_usd', 'Claude Code returned an error result: Reached maximum budget ($3)'],
+  ] as const) {
+    it(`a per-turn limit's result (${subtype}), then the SDK's throw, ends finished with that result, not sdk_error`, async () => {
+      const limit = { type: 'result', subtype, is_error: true, num_turns: 10, total_cost_usd: 0.2, usage: { input_tokens: 7 } } as unknown as SDKMessage
+      const q = fakeQuery([assistant, limit], { thenThrow: thrown })
+      const h = harness(q.query)
+      h.deliver({ type: 'run', config: config() })
+      await h.done
+      expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'finished', subtype, isError: true, numTurns: 10, costUsd: 0.2, usage: { input_tokens: 7 } }])
+    })
+  }
+
   it('an interrupt delivered with the run, in the same tick, reaches the query', async () => {
     const q = fakeQuery([assistant], { holdUntilInterrupt: true })
     const h = harness(q.query)
