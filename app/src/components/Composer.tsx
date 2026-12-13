@@ -20,7 +20,7 @@ import { useDictation } from './use-dictation'
 import { prepareNewChat, prepareOnOpen } from '../state/prestart'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { ToolTile } from './ToolTile'
 import { chunk } from '../lib/lazy-route'
@@ -35,11 +35,12 @@ const LazyQuestion = lazy(async () => {
   return m === undefined ? new Promise<never>(() => {}) : { default: m.ComposerQuestion }
 })
 
-// The tooltip shows for keyboard focus only, not when a menu closes and puts focus back on its button.
-function Tip({ label, children }: { label: string; children: ReactElement }) {
+// `null` for no tooltip: the control says it all (Send, Stop, the model's name), and a label would only cover the field.
+function Tip({ label, children }: { label: string | null; children: ReactElement }) {
+  if (label === null) return children
   return (
     <Tooltip>
-      <TooltipTrigger asChild onFocus={e => { if (!e.currentTarget.matches(':focus-visible')) e.preventDefault() }}>{children}</TooltipTrigger>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   )
@@ -342,7 +343,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           <Icon name="reply" size={15} />
           <b className="font-semibold whitespace-nowrap text-foreground">Replying to Inhouse agent</b>
           <span className="ellipsis min-w-0 flex-1">{replyTo}</span>
-          <IconButton icon="close" label="Stop replying" size={16} box="icon-sm" onClick={() => patch({ replyTo: null })} className={cn('-my-1.5 flex-none', phone && TAP)} />
+          <IconButton icon="close" label="Stop replying" tip={false} size={16} box="icon-sm" onClick={() => patch({ replyTo: null })} className={cn('-my-1.5 flex-none', phone && TAP)} />
         </InputGroupAddon>
       )}
       {(atts.length > 0 || rejected.length > 0) && (
@@ -365,7 +366,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           {dictation.error !== null ? (
             <>
               <span role="alert" className="ellipsis min-w-0 flex-1">{dictation.error}</span>
-              <IconButton icon="close" label="Dismiss" size={16} box="icon-sm" onClick={dictation.dismiss} className="-my-1.5 flex-none" />
+              <IconButton icon="close" label="Dismiss" tip={false} size={16} box="icon-sm" onClick={dictation.dismiss} className="-my-1.5 flex-none" />
             </>
           ) : (
             <>
@@ -446,7 +447,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           </DropdownMenuContent>
         </DropdownMenu>
         {!slim && <DropdownMenu modal={false} open={pop === 'tools'} onOpenChange={onOpen('tools')}>
-          <Tip label="Tools read in this task">
+          <Tip label="Tools">
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label={toolsName ? `Tools read in this task: ${toolsName}` : 'Tools read in this task'}
                 className={cn('flex h-8.5 min-w-0 items-center gap-2.5 rounded-full pr-2.5 pl-1.5 hover:bg-accent', pop === 'tools' && 'bg-accent')}>
@@ -469,14 +470,12 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         </DropdownMenu>}
         <div className="min-w-0 flex-1" />
         {!slim && modes.length > 0 && <DropdownMenu modal={false} open={pop === 'model'} onOpenChange={onOpen('model')}>
-          <Tip label="Model">
-            <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={`Model: ${modelLabel}`}
-                className={cn('flex h-8 flex-none items-center gap-1 rounded-full pr-2 pl-3 text-sm whitespace-nowrap text-foreground-2 hover:bg-accent', pop === 'model' && 'bg-accent')}>
-                {modelLabel}<Icon name="expand_more" size={17} className="text-muted-foreground" />
-              </button>
-            </DropdownMenuTrigger>
-          </Tip>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={`Model: ${modelLabel}`}
+              className={cn('flex h-8 flex-none items-center gap-1 rounded-full pr-2 pl-3 text-sm whitespace-nowrap text-foreground-2 hover:bg-accent', pop === 'model' && 'bg-accent')}>
+              {modelLabel}<Icon name="expand_more" size={17} className="text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
           <DropdownMenuContent {...menuProps} align="end" alignOffset={-46} className={cn(MENU, phone ? 'w-menu-mode-phone' : 'w-menu-mode')}>
             <ModelItems modes={listed} sel={sel} onPick={id => patch({ modelSel: id })} />
             <div className="mt-1 border-t border-divider px-2.5 pt-2 pb-1.5 text-xs text-muted-foreground">Admins choose which models the team can use, in Settings.</div>
@@ -494,20 +493,18 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         {/* While the answer streams Stop keeps Send's place, and a typed message gets its own button beside it: it
             waits above the box for the answer to end (H8). Editing sends at once, in place of the old question. */}
         {running && canSend && (
-          <Tip label={editing ? 'Send' : 'Send when this answer ends'}>
+          <Tip label={editing ? null : 'Send when done'}>
             <InputGroupButton variant={null} size="icon-sm" aria-label={editing ? 'Send' : 'Queue message'} onClick={send} className={cn(ROUND, 'size-9 bg-secondary text-foreground-2 hover:bg-fill-hover')}>
               <Icon name={editing ? 'arrow_upward' : 'schedule_send'} size={19} weight={400} />
             </InputGroupButton>
           </Tip>
         )}
         {running ? (
-          <Tip label="Stop">
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={SEND}>
-              <Icon name="stop" size={19} weight={400} fill />
-            </InputGroupButton>
-          </Tip>
+          <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={SEND}>
+            <Icon name="stop" size={19} weight={400} fill />
+          </InputGroupButton>
         ) : (
-          <Tip label={noModel ? NO_MODEL_YET : answering ? 'Send your answer' : 'Send'}>
+          <Tip label={noModel ? NO_MODEL_YET : null}>
             <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
               <Icon name="arrow_upward" size={19} weight={400} />
             </InputGroupButton>

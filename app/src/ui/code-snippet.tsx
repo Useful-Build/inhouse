@@ -24,7 +24,7 @@ export function CodeSnippet({ text, label, copyLabel, onCopy, lang = '', live = 
         className="py-3 group-data-[size=sm]/code-block:py-3 group-data-[size=sm]/code-block:pr-11 group-data-[size=sm]/code-block:pl-3.5 leading-prose">
         {lines ? <span>{lines.map((l, i) => <Fragment key={i}>{i > 0 && '\n'}<TokenLine line={l} /></Fragment>)}</span> : text}
       </CodeBlockContent>
-      <IconButton icon="content_copy" label={copyLabel} size={16} box="icon-sm" className="absolute top-1.5 right-1.5 bg-muted hover:bg-fill-hover" onClick={() => onCopy(text)} />
+      <IconButton icon="content_copy" label={copyLabel} tip="Copy" size={16} box="icon-sm" className="absolute top-1.5 right-1.5 bg-muted hover:bg-fill-hover" onClick={() => onCopy(text)} />
     </CodeBlock>
   )
 }

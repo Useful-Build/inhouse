@@ -1088,8 +1088,8 @@ Skills: a skill's page
             "Edit in a task"), "Only <first name>" on another person's and "Whole team" once shared, and a team skill
             has no "Edit in a task"; "Only you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
             id is the maker's), never a name match, so two people with the same name never read each other's skill as
-            their own; a team skill whose maker has left (the server's `makerLeft`) shows the switch with the server's
-            no-owner words as its reason (an admin deletes it instead) and its help line says only "Everyone's chats and
+            their own; a team skill whose maker has left (the server's `makerLeft`) shows the switch with the reason
+            "Its maker has left, so it stays shared" (an admin deletes it instead) and its help line says only "Everyone's chats and
             routines use it."; the switch is disabled while a change saves; a stale rev (409) shows the skill as the
             server has it and reads its instructions again, so the next Share sends the rev of the version on screen; on
             a phone "Who uses it" sits above the instructions; a private skill's Delete says only its maker's chats stop

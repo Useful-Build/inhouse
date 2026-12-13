@@ -59,7 +59,7 @@ const RATE_ITEM = 'h-9.5 pl-2.5 text-base text-foreground [&>span:first-child]:h
 /** Thumbs up or down on an answer: a pressed toggle, filled while on. */
 function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: boolean; onClick: () => void }) {
   return (
-    <IconButton icon={icon} label={label} size={17} variant="action" box="icon-sm" filled={on} aria-pressed={on} onClick={onClick} className={cn(on && 'text-foreground hover:text-foreground')} />
+    <IconButton icon={icon} label={label} tip={false} size={17} variant="action" box="icon-sm" filled={on} aria-pressed={on} onClick={onClick} className={cn(on && 'text-foreground hover:text-foreground')} />
   )
 }
 
@@ -408,7 +408,7 @@ function Thread() {
     const more = items.length === 0 ? null : (
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={o => setMenuId(o ? m.id : null)}>
         <DropdownMenuTrigger asChild>
-          <IconButton icon="more_horiz" label="More" size={18} variant="action" box="icon-sm" className="flex-none" />
+          <IconButton icon="more_horiz" label="More" tip={false} size={18} variant="action" box="icon-sm" className="flex-none" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
           {items.map((it, j) => (
@@ -436,7 +436,7 @@ function Thread() {
         </DropdownMenuContent>
       </DropdownMenu>
     )
-    const copyBtn = <IconButton icon="content_copy" label="Copy message" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copy(txt)} />
+    const copyBtn = <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copy(txt)} />
     if (phone) {
       return (
         <div data-on="1" className="relative mt-1.5 flex max-w-full items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
@@ -537,9 +537,9 @@ function Thread() {
                           Phone and touch: in the flow under the bubble, always visible. */}
                       <UserTurn max={bubbleMax} selected={editingId === m.id} actions={
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
-                          <IconButton icon="content_copy" label="Copy message" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
+                          <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
-                          <IconButton icon="edit" label="Edit message" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
+                          <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
                         </div>
                       }>
                         {m.quote && (

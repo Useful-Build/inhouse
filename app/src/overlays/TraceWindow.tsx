@@ -76,7 +76,7 @@ function TraceBody({ id }: { id: string }) {
             </div>
             {failedRead && <Button variant="outline" size="sm" className="mt-2.5" onClick={() => retryTrace(id)}>Retry</Button>}
           </div>
-          <IconButton icon="close" label="Close" size={21} box="icon-lg" onClick={close} className="self-start text-foreground-2" />
+          <IconButton icon="close" label="Close" tip={false} size={21} box="icon-lg" onClick={close} className="self-start text-foreground-2" />
         </div>
       </Window>
     )
@@ -297,7 +297,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
         <div className={cn('flex-none', phone && 'order-last w-full')}>
           <Segmented label="View" value={tech ? 'tech' : 'plain'} options={[['plain', 'Plain'], ['tech', 'Technical']]} onChange={v => setTech(v === 'tech')} />
         </div>
-        <IconButton icon="close" label="Close" size={21} box="icon-lg" onClick={close} className="self-start text-foreground-2" />
+        <IconButton icon="close" label="Close" tip={false} size={21} box="icon-lg" onClick={close} className="self-start text-foreground-2" />
       </div>
 
       <div className="grid grid-cols-trace-stats border-y border-divider">
@@ -346,7 +346,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
         <IconButton icon={playing ? 'pause' : 'play_arrow'} label={playing ? 'Pause replay' : 'Replay'} size={24} box="icon-lg" filled onClick={() => onPlay(false)}
           className="flex-none rounded-full border border-border-strong hover:bg-accent" />
         <IconButton icon="replay" label="Restart" size={22} box="icon-lg" onClick={() => onPlay(true)} className="flex-none hover:bg-accent" />
-        {t != null && <IconButton icon="stop" label="Stop and show everything" size={22} box="icon-lg" onClick={onStop} className="flex-none hover:bg-accent" />}
+        {t != null && <IconButton icon="stop" label="Stop and show everything" tip="Show all" size={22} box="icon-lg" onClick={onStop} className="flex-none hover:bg-accent" />}
         <Button variant="outline" aria-label={`Replay speed ${speed}×. Change speed`} onClick={() => setSpeed(NEXT_SPEED[speed])} className="flex-none gap-1.5 tabular-nums">
           {speed}×<Icon name="unfold_more" size={17} className="text-muted-foreground" />
         </Button>

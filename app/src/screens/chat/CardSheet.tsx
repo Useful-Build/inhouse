@@ -59,7 +59,7 @@ export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, butto
               <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{card.title}</SheetTitle>
               <p className={cn('m-0 mt-0.5 text-sm', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')}>{sub.text}</p>
             </div>
-            <IconButton icon="close" label="Close" onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
+            <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto pb-3" data-sheet-list tabIndex={0} role="region" aria-label="All details">{children}</div>
