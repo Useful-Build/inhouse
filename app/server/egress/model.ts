@@ -142,15 +142,19 @@ const overInputBound = () => messagesError(400, 'invalid_request_error', `The in
 const countUnanswered = () => messagesError(503, 'api_error', 'The model service did not answer the token count.')
 
 /** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
-export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<ModelCallWorst | Response> {
+export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<{ worst: ModelCallWorst; bound: Bound } | Response> {
   let input = insp.byteBound
+  let bound: Bound = 'bytes'
   if (insp.mustCount || worstAt(insp, model, price, input).micro > START_HOLD_MICRO) {
     const counted = await countProjection(insp.projection, headers, meta, d)
     if (counted === 'unavailable') return countUnanswered()
-    if (counted !== 'fallback') input = countedInput(counted)
+    if (counted !== 'fallback') {
+      input = countedInput(counted)
+      bound = 'counted'
+    }
   }
   if (input > INPUT_BOUND) return overInputBound()
-  return worstAt(insp, model, price, input)
+  return { worst: worstAt(insp, model, price, input), bound }
 }
 
 async function messages(request: Request, body: object, model: string, headers: Headers, grant: RunGrant, price: Price, webSearch: boolean, d: EgressDeps, checked: Pick<ModelCallTiming, 'token_ms' | 'settings_ms'>): Promise<Response> {
@@ -167,8 +171,9 @@ async function messages(request: Request, body: object, model: string, headers: 
     since = now
     return ms
   }
-  const first = await worstCase(insp, model, price, headers, metaOf(grant), d)
-  if (first instanceof Response) return first
+  const firstCase = await worstCase(insp, model, price, headers, metaOf(grant), d)
+  if (firstCase instanceof Response) return firstCase
+  const first = firstCase.worst
   const countMs = lap()
 
   const { turnId } = grant
@@ -191,7 +196,7 @@ async function messages(request: Request, body: object, model: string, headers: 
 
   const clamped = worst.maxTokens !== first.maxTokens
   // Only with an export sink: the request and the answer are kept for the call's generation span (trace/generation.ts).
-  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
+  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent, bound: firstCase.bound }
   const lease = new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace)
   return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers }, d)
 }
@@ -309,7 +314,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   }
   const clamped = worst.maxTokens !== insp.maxTokens
   const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
-  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
+  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent, bound }
   // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
   const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses })
   return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers, bound }, d)
@@ -391,7 +396,7 @@ class CallLease {
   private readonly timing: ModelCallTiming
   private readonly d: EgressDeps
   /** What the call's generation span needs beyond the lease's own facts; absent when nothing is exported. */
-  private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown> } | undefined
+  private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound } | undefined
   /**
    * The bound its worst case was held on (`ADMIT_ONE_CALL` only): real input past the held input is logged, and a cut
    * on the loose byte bound is priced on the real input once the stream told it. With the request's rate and searches.
@@ -400,7 +405,7 @@ class CallLease {
   /** True once the answer told the call's real input (a stream's `message_start`). */
   private inputKnown: () => boolean = () => false
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }, bound?: { kind: Bound; rate: InputRate; searchUses: number }) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -497,7 +502,7 @@ class CallLease {
         startMs: this.sentAtMs ?? endMs, endMs, close: kind,
         ...(this.upstreamStatus !== undefined ? { status: this.upstreamStatus } : {}),
         ...(this.firstByteMs !== undefined ? { firstByteMs: this.firstByteMs } : {}),
-        maxTokens: this.worst.maxTokens, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
+        maxTokens: this.worst.maxTokens, held: { inputTokens: this.worst.inputTokens, bound: this.trace.bound }, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
       })
     } catch (e) {
       this.d.log({ event: 'trace_export_failed', status: 'build', error: safeError(e) })
