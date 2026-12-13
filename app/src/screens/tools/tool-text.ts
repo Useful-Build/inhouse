@@ -108,3 +108,21 @@ export function toolTitle(t: { name: string; title: string | null }): string {
     .map(w => ((w.match(/[A-Z]/g)?.length ?? 0) >= 2 ? w : w.toLowerCase())).join(' ')
   return words === '' ? t.name : words[0]!.toUpperCase() + words.slice(1)
 }
+
+/** The parts of a text a search marks: runs of plain text and of a searched word (lower case), in order; joined, the text itself. */
+export function marked(text: string, words: readonly string[]): { text: string; hit: boolean }[] {
+  if (words.length === 0 || text === '') return [{ text, hit: false }]
+  const low = text.toLowerCase()
+  const hit = new Array<boolean>(text.length).fill(false)
+  // Lower-casing can change a string's length (a few letters outside ASCII): then nothing is marked rather than the wrong letters.
+  if (low.length === text.length) {
+    for (const w of words) for (let i = low.indexOf(w); i !== -1; i = low.indexOf(w, i + 1)) hit.fill(true, i, i + w.length)
+  }
+  const out: { text: string; hit: boolean }[] = []
+  for (let i = 0; i < text.length; i++) {
+    const last = out[out.length - 1]
+    if (last !== undefined && last.hit === hit[i]) last.text += text[i]
+    else out.push({ text: text[i]!, hit: hit[i]! })
+  }
+  return out
+}

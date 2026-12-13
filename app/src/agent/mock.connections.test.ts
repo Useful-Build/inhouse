@@ -8,6 +8,9 @@
 //  - a Member reads a connection (its tools, as route 168, they read), or a scenario that has no tools connected (the first day, the morning check still reading, the hub
 //    unable to answer) still lists or answers one;
 //  - the changed tool isn't hidden in the snapshot the page reads, or the page's notice has nothing to count.
+//  - from the tool's page, a check, a new name or a replaced app doesn't take in the demo (the page and the list disagree, a
+//    stale revision is taken), a replaced app keeps the old login or drops the tools' levels, or its Sign in again doesn't
+//    bring the tool back; or a Member takes any of those steps.
 import { describe, expect, it, vi } from 'vitest'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
@@ -307,5 +310,52 @@ describe('the tools read as the tool page asks for it', () => {
     expect(await a.connections.tool(LARK, 'search_tickets')).toEqual(whole.tools.find(t => t.name === 'search_tickets'))
     expect((await a.connections.tool(LARK, 'search_tickets'))!.inputSchema).toBeDefined()
     expect(await a.connections.tool(LARK, 'no_such_tool')).toBeNull()
+  })
+})
+
+describe('the tool page\'s own steps in the demo', () => {
+  it('Larkdesk names its app (an ID only) and when it signed in; a check stamps its list now and lists the same tools', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.read(LARK)
+    expect(d.clientId).toBe('lkd-app-4f7c2a9e81d3')
+    expect(d.signedInAt?.ms).toBeLessThan(d.list!.fetchedAt.ms)
+    const before = await a.connections.tools(LARK)
+    expect(await a.connections.check(LARK)).toEqual({ listed: before.tools.length })
+    const after = await a.connections.tools(LARK)
+    expect(after.tools).toEqual(before.tools)
+    expect(after.list!.fetchedAt.ms).toBeGreaterThan(before.list!.fetchedAt.ms)
+    // The list's row keeps what the sample said of it: the changed tool still counts, and the scope a call asked for.
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'live', changed: 1, stepUp: true })
+  })
+  it('a new name and what it\'s for take at the revision read, on the page and in the list; a stale revision is a conflict', async () => {
+    const a = new MockAgent()
+    const { rev } = await a.connections.read(LARK)
+    const e = await a.connections.update(LARK, { ifRev: rev + 1, name: 'Lark' }).then(() => null, (x: unknown) => x)
+    expect((e as InstanceType<typeof AgentError>).code).toBe('conflict')
+    expect(await a.connections.update(LARK, { ifRev: rev, name: 'Lark', about: 'Tickets' })).toMatchObject({ name: 'Lark', about: 'Tickets' })
+    expect(a.read().tools.details[LARK]).toMatchObject({ name: 'Lark', desc: 'Tickets' })
+  })
+  it('a replaced app ends the login (Sign in again) and keeps every tool\'s level; the demo\'s sign-in brings it back live', async () => {
+    const a = new MockAgent()
+    const before = await a.connections.tools(LARK)
+    await a.connections.giveCredential(LARK, { kind: 'client', clientId: 'lkd-app-new', clientSecret: 'not-kept' })
+    const d = await a.connections.read(LARK)
+    expect(d).toMatchObject({ state: 'sign_in_again', clientId: 'lkd-app-new' })
+    expect(JSON.stringify(d)).not.toContain('not-kept')
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'sign_in_again' })
+    expect(a.read().tools.details[LARK]?.connection?.stepUp).toBeUndefined()
+    expect((await a.connections.tools(LARK)).tools).toEqual(before.tools)
+    await a.connections.startSignIn(LARK)
+    const back = await a.connections.read(LARK)
+    expect(back.state).toBe('live')
+    expect(back.signedInAt!.ms).toBeGreaterThan(d.signedInAt!.ms)
+    expect((await a.connections.tools(LARK)).tools).toEqual(before.tools)
+  })
+  it('a Member is refused each of them', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    for (const call of [() => a.connections.check(LARK), () => a.connections.update(LARK, { ifRev: 4, name: 'Lark' }), () => a.connections.giveCredential(LARK, { kind: 'client', clientId: 'x', clientSecret: null })]) {
+      expect(await call().then(() => null, (x: unknown) => x)).toBeInstanceOf(AgentError)
+    }
   })
 })

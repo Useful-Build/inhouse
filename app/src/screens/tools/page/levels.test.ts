@@ -12,12 +12,14 @@
 //  - after connect, a review turns a write On or a blocked tool back on by itself, drops a kept confirm's mode (a tool an
 //    older rule stored `changed` with the same text), sends the defaults the hub refuses then, sends a tool the hub left
 //    out, or says a tool changed when only the sign-in did.
+//  - a search misses a tool whose title or shown description holds the words (case, markdown), finds one that doesn't,
+//    reorders the rows, or a group's menu while searching sets a tool that isn't a match.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, shownRows,
-  offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
+  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope,
+  searchWords, shownRows, offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
 
@@ -288,4 +290,45 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
       }
     },
   )
+})
+
+describe('searching the tools', () => {
+  const rows = permissionGroups([
+    tool('get_campaigns', { description: 'Lists your **email** and SMS campaigns.' }),
+    tool('get_coupons', { title: 'Coupons', description: 'Lists your coupons.' }),
+    write('send_campaign', { description: 'Sends a campaign now.' }),
+    write('delete_profile', { description: '' }),
+  ], 'live')
+  const all = [...rows.read, ...rows.write]
+  const names = (rs: readonly PermRow[]) => rs.map(r => r.name)
+
+  test('the words are the typed ones in lower case; spaces alone are no search', () => {
+    expect(searchWords('  Send  CAMPAIGN ')).toEqual(['send', 'campaign'])
+    expect(searchWords('   ')).toEqual([])
+    expect(matching(all, [])).toBe(all)
+  })
+  test('a tool matches when every word is in its title or its description as the row shows it, case ignored', () => {
+    expect(names(matching(all, searchWords('Campaign')))).toEqual(['get_campaigns', 'send_campaign'])
+    expect(names(matching(all, searchWords('coupons')))).toEqual(['get_coupons'])
+    // The description as shown: the markdown marks are gone, so "email and" reads as typed.
+    expect(names(matching(all, searchWords('email and sms')))).toEqual(['get_campaigns'])
+    expect(names(matching(all, searchWords('send campaign')))).toEqual(['send_campaign'])
+    expect(names(matching(all, searchWords('delete')))).toEqual(['delete_profile'])
+    expect(names(matching(all, searchWords('campagin')))).toEqual([])
+  })
+  test.prop([fc.array(fc.constantFrom('campaign', 'list', 'send', 'zzz', 'COUPONS', 'e'), { maxLength: 3 })])('the matches are exactly the rows that match, in the rows\' own order', ws => {
+    const words = searchWords(ws.join(' '))
+    const got = matching(all, words)
+    expect(got).toEqual(all.filter(r => matchesSearch(r, words)))
+    expect(got.every(r => words.every(w => `${r.title} ${r.tool.description.replace(/\*/g, '')}`.toLowerCase().includes(w)))).toBe(true)
+  })
+  test('a group\'s menu while searching sets its matches only: the bulk change never reaches another row', () => {
+    const found = matching(rows.write, searchWords('campaign'))
+    expect(bulkChanges(found, 'blocked').map(c => c.row.name)).toEqual(['send_campaign'])
+  })
+  test('the menu says what it sets and that the rest stay, in plain words', () => {
+    expect(searchScope('write', 9, 208)).toEqual({ label: 'For 9 matches', note: 'Sets the 9 matching write/delete tools only. The other 199 stay as they are.' })
+    expect(searchScope('read', 1, 2)).toEqual({ label: 'For 1 match', note: 'Sets the one matching read-only tool only. The other one stays as it is.' })
+    expect(searchScope('read', 5, 5).note).toBe('Sets the 5 matching read-only tools only.')
+  })
 })

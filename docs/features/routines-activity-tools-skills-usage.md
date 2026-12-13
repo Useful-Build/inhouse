@@ -784,6 +784,28 @@ only)
             trusting without a question, reads the connection again after either answer, and a stale revision says
             "Someone changed this tool meanwhile. The page shows how it is now."; a Member gets the words and no switch.
             This is the place the leak guard's refusal ("Mark <tool> as trusted on its Tools page") points to.
+            An Admin's pencil beside the title ("Edit name and what it's for") swaps the header for the name and "What
+            it's for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
+            changes and Cancel; an unchanged form just closes): it saves through route 163 at the revision the page
+            read, toasts "Changes saved." and reads the connection again; a stale revision says "Someone changed this
+            tool meanwhile. Check it and save again.". The Sign-in line ends with when it signed in ("Signed in at
+            <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
+            hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
+            and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            empties on send) and saves through route 161; over a working login it says "<name> moves to Sign in again
+            until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
+            the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
+            when no tool was ever confirmed), keeping its tools and levels. A live tool shows an Admin "Tools checked"
+            (`[data-tools-checked]`) with "Check now" (route 167): "Checking <name>'s tools" while it runs, then
+            "Checked just now. No changes." or "N tools changed." with Review (the connect dialog's review); a failure
+            reads "<name> isn't answering. Try again in a moment." or "We couldn't check its tools. Try again.". A
+            Member sees none of the pencil, the App row, Replace app or Check now. Permissions with more than six read and
+            write tools gets a search that stays at the top as the tab scrolls (`[data-permission-search]`:
+            "Search N tools", a count "N of M tools", a clear button): it matches every word against a tool's name and
+            plain description, marks the matches, filters Not used too, and with none says "No tools in <name> match
+            “<words>”." with Clear search; while searching a group's menu reads "For N matches" and sets only the
+            matching tools ("Sets the N matching read-only tools only. The other X stay as they are."). Past 60 rows
+            a group's rows skip layout and paint while off screen (`content-visibility: auto`).
   Covered:  e2e/real/tool-permissions-ui.spec.ts (the Permissions tab on a live tool: an Admin sets one tool and the
             group turns Mixed, sets a group, Always allow on the writes asks first, each read back from route 168; a
             Member reads the levels with no menu and route 169 refuses them; axe and screenshots in light and dark),
@@ -804,7 +826,14 @@ only)
             hidden rows, a failed and a partial save, a saved change whose
             read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
-            the initials), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps
+            the initials), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
+            none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
+            Cancel; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
+            hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
+            generation, tools and levels kept, the old login gone, the next sign-in's client), registry.test.ts in
+            server/api/tool-connections (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts
+            (routes 163 and 167), view.test.ts and levels.test.ts in src/screens/tools/page (what changed, the
+            signed-in words, the search's match and scope words; properties), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps
             only known keys), src/screens/tools/page/mcp-row.test.ts (the row's mark), server/api/tools.test.ts (route C
             carries `logo`, never the address), server/db/tool-connections.test.ts (the logo is carried, never stored;
             an unreadable `destinations` costs only the logo), e2e/real/members-approve-ui.spec.ts (S-40: the switch
@@ -820,7 +849,10 @@ only)
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", with a "Sign in again" button beside it for an Admin
+            again to allow this", with a "Sign in again" button beside it for an Admin; an app saved before the hub
+            kept its Client ID shows no App row until it's replaced; Replace app drops the old login without revoking
+            it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
+            measures the off-screen rows
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
@@ -841,14 +873,19 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             Admin connects a tool by the same dialog on sample data ("Tools: connect a tool by address" above; a Member's
             steps are refused). A script's work shows
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
-            them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
+            them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read.
+            The page's own steps work on Larkdesk for an Admin: its Sign-in line says when it signed in (11 days ago)
+            and its App row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
+            what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
+            its Permissions. Once one of these changes Larkdesk the demo keeps its copy (until Reset demo), and from then
+            on its levels and trust save too
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
-            scenarios have them)
+            scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)
   Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Running a script"; the demo's "Close Maya

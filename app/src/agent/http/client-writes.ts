@@ -405,8 +405,12 @@ export class HttpAgentWrites extends HttpAgentReads {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
     prepare: async (input) => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) },
     read: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnection(this.http, id)) },
+    // The Tools list and the page's header read the name from the tools: read them again once the change is in.
+    update: async (id, input) => { const m = await import('./connections'); const d = await this.plain(() => m.updateConnection(this.http, id, input)); await this.loadTools(true); return d },
+    check: async (id) => { const m = await import('./connections'); const r = await this.plain(() => m.checkConnection(this.http, id)); await this.loadTools(true); return r },
     startSignIn: async (id) => { const m = await import('./connections'); return this.plain(() => m.startConnectionSignIn(this.http, id)) },
-    giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
+    // A saved app or key moves the connection's state (an app replaced over a login ends it), which the Tools list shows.
+    giveCredential: async (id, input) => { const m = await import('./connections'); await this.plain(() => m.giveConnectionCredential(this.http, id, input)); await this.loadTools(true) },
     tools: async (id, view) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id, view)) },
     tool: async (id, name) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTool(this.http, id, name)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },

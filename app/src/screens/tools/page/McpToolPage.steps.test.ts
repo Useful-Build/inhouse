@@ -1,0 +1,358 @@
+// @vitest-environment jsdom
+// The tool page's own steps for an Admin, rendered: the app a sign-in uses, Check now, its name and what it's for, and
+// searching Permissions. Ways it could break, written first:
+//  - a Member sees the app, Replace app, Check now or the pencil; the client secret shows or stays in a field after saving;
+//  - Replace app over a working login doesn't say the tool moves to Sign in again, or keeps its tools from showing;
+//  - Check now says "No changes." when tools changed, or leaves the button busy after a failure;
+//  - a rename saves at another revision than the one read, or a conflict reads as a plain failure;
+//  - a search hides a match, a group's menu sets tools the search hid, or no results leaves no way back.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
+import { AgentError } from '../../../agent/types'
+
+type Can = { editTechnical: boolean; editBrandSettings: boolean }
+const fake = vi.hoisted(() => ({
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
+  me: null as { name: string; can: Can; role?: string } | null,
+  settings: {} as Record<string, string>,
+  ui: null as { toolTab: 'permissions' | null } | null,
+  details: {} as Record<string, { name: string; connection?: unknown }>,
+  memo: (() => { const seen = new WeakMap<object, unknown>(); return <T>(key: object, make: () => T): T => { if (!seen.has(key)) seen.set(key, make()); return seen.get(key) as T } })(),
+}))
+vi.mock('../../../agent', () => ({
+  agent: {
+    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, setToolPaused: fake.setToolPaused, disconnectTool: fake.disconnectTool,
+    // Stable snapshots for the same settings and tools (useSyncExternalStore asks again on each render).
+    getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
+    read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
+    setSetting: fake.setSetting,
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential },
+  },
+  demo: null,
+  now: () => Date.now(),
+}))
+vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
+vi.mock('../../../state/store', () => {
+  const state = {
+    go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
+    toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) },
+  }
+  fake.ui = state
+  return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
+})
+
+const { McpToolPage } = await import('./McpToolPage')
+const { LEVELS } = await import('./levels')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
+const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
+const hash = (n: number): string => n.toString(16).padStart(64, '0')
+const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+const NOW = Date.now()
+const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
+const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
+  id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestrel Desk', about: 'Helpdesk tickets and customers', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
+  destinations: SIGNIN, era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
+})
+const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
+  name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, class: 'read', start: 'read', ...o,
+})
+const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generation: 1, rev: 1, list, manifest: false, tools })
+
+/** What route C says of the connection: the page's status and notice follow it. */
+const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
+  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, changed: 0, ...c }
+  return { detail: { name, desc: about, ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: connection.id, connection }, connection }
+}
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  sessionStorage.clear()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  fake.confirmTools.mockResolvedValue({ rev: 2 })
+  fake.setSetting.mockResolvedValue(undefined)
+  fake.settings = {}
+  fake.details = {}
+  fake.retry.mockResolvedValue(undefined)
+  fake.read.mockResolvedValue(detailOf())
+  fake.tools.mockResolvedValue(snapshot([]))
+  fake.me = { name: 'Dana', role: 'admin', can: ADMIN }
+  // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
+
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
+  const { detail, connection } = detailFor(c, opts.name)
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection }))))
+  await flush()
+}
+const text = () => host.textContent ?? ''
+const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
+const button = (name: string | RegExp): HTMLButtonElement | undefined =>
+  [...host.querySelectorAll('button')].find(b => (typeof name === 'string' ? label(b) === name : name.test(label(b))))
+const press = async (name: string | RegExp) => {
+  const b = button(name)
+  if (!b) throw new Error(`no button ${String(name)}: ${[...host.querySelectorAll('button')].map(label).join(' | ')}`)
+  await act(async () => { b.click() })
+  await flush()
+}
+
+const openTab = async (name: string) => {
+  const t = [...host.querySelectorAll('[role="tab"]')].find(x => x.textContent === name)
+  if (!t) throw new Error(`no tab ${name}`)
+  await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  await flush()
+}
+const permRow = (name: string) => host.querySelector(`[data-permission="${name}"]`)
+const group = (kind: string) => host.querySelector(`[data-permission-group="${kind}"]`)
+const triggers = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')]
+const trigger = (label: string) => triggers().find(b => b.getAttribute('aria-label')?.startsWith(`${label}: `))
+/** Opens a level's menu from the keyboard (Radix opens on Enter) and picks a level in it; the menu is outside the page. */
+const setLevel = async (label: string, level: string) => {
+  const b = trigger(label)
+  if (!b) throw new Error(`no menu ${label}: ${triggers().map(x => x.getAttribute('aria-label')).join(' | ')}`)
+  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  await flush()
+  const items = [...document.body.querySelectorAll('[role="menuitemradio"]')]
+  const name = (i: Element) => i.querySelector('span.block')?.textContent
+  expect(items.map(name)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
+  // Radix's radio group marks the level that holds (none for Mixed), matching the trigger.
+  const holds = b.getAttribute('data-level')
+  expect(items.filter(i => i.getAttribute('aria-checked') === 'true').map(name)).toEqual(LEVELS.filter(l => l.level === holds).map(l => l.label))
+  const item = items.find(i => name(i) === level)
+  if (!item) throw new Error(`no level ${level}`)
+  await act(async () => { (item as HTMLElement).click() })
+  await flush()
+}
+
+/** Types into a field as a person does (React reads the native value setter's change). */
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await flush()
+}
+const field = (id: string) => document.body.querySelector<HTMLInputElement>(`#${id}`)!
+const iconButton = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+
+describe('the app a sign-in uses, and when it signed in', () => {
+  const SIGNED = { iso: new Date(NOW).toISOString(), ms: NOW }
+  test('an Admin reads the app\'s ID (never a secret) with Replace app, and the sign-in line says when', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', clientId: 'Iv23liQ8nR2xKp7vT4mZ', signedInAt: SIGNED }))
+    await show({ state: 'live' })
+    expect(text()).toMatch(/Signed in at auth\.kestreldesk\.com today at \d{1,2}:\d{2}/)
+    expect(host.querySelector('[data-client-id]')?.textContent).toBe('Iv23liQ8nR2xKp7vT4mZ')
+    expect(button('Replace app')).toBeDefined()
+  })
+  test('a sign-in through no app of ours has no App row; a sign-in from an earlier day says its day', async () => {
+    const earlier = NOW - 9 * 86_400_000
+    fake.read.mockResolvedValue(detailOf({ state: 'live', signedInAt: { iso: new Date(earlier).toISOString(), ms: earlier } }))
+    await show({ state: 'live' })
+    expect(text()).toMatch(/Signed in at auth\.kestreldesk\.com on \w{3} \d{1,2} at \d{1,2}:\d{2}/)
+    expect(host.querySelector('[data-client-id]')).toBeNull()
+    expect(button('Replace app')).toBeUndefined()
+  })
+  test('a Member sees no app, no sign-in line and nothing to change: the connection is not read', async () => {
+    fake.me = { name: 'Max', can: MEMBER }
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    await show({ state: 'live' })
+    expect(fake.read).not.toHaveBeenCalled()
+    expect(text()).not.toContain('Signed in')
+    expect(host.querySelector('[data-client-id]')).toBeNull()
+    for (const b of ['Replace app', 'Check now']) expect(button(b)).toBeUndefined()
+    expect(iconButton("Edit name and what it's for")).toBeNull()
+  })
+  test('Replace app asks first, then saves the new ID and secret as the app: the tool moves to Sign in again and the page says so', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', clientId: 'old-app', signedInAt: SIGNED }))
+    fake.giveCredential.mockResolvedValue(undefined)
+    await show({ state: 'live' })
+    await press('Replace app')
+    const dialog = document.body.querySelector('[data-replace-app]')!
+    expect(dialog.textContent).toContain("Replace Kestrel Desk's app?")
+    expect(dialog.textContent).toContain('Kestrel Desk moves to Sign in again until someone signs in with the new app. Its tools and permissions stay as they are.')
+    const submit = () => [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Replace app')!
+    expect(submit().disabled).toBe(true)
+    await typeInto(field('replace-client-id'), ' new-app ')
+    await typeInto(field('replace-client-secret'), 'new-secret')
+    await act(async () => { submit().click() })
+    await flush()
+    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'client', clientId: 'new-app', clientSecret: 'new-secret' })
+    expect(fake.toast).toHaveBeenCalledWith("Kestrel Desk's app is replaced. Sign in again to use it.")
+    expect(document.body.querySelector('[data-replace-app]')).toBeNull()
+  })
+  test('a refused app keeps the window open with why, and the secret is never left in its field', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', clientId: 'old-app' }))
+    fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'no'))
+    await show({ state: 'live' })
+    await press('Replace app')
+    await typeInto(field('replace-client-id'), 'new-app')
+    await typeInto(field('replace-client-secret'), 'new-secret')
+    const dialog = document.body.querySelector('[data-replace-app]')!
+    await act(async () => { [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Replace app')!.click() })
+    await flush()
+    expect(dialog.textContent).toContain("We couldn't save the app. Check its ID and secret, and try again.")
+    expect(field('replace-client-secret').value).toBe('')
+    expect(fake.toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('Check now', () => {
+  const checked = () => host.querySelector('[data-tools-checked]')
+  test('an Admin checks a live tool\'s list now: the row says it\'s checking, then that nothing changed', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    let done: (v: { listed: number }) => void = () => {}
+    fake.check.mockReturnValue(new Promise(r => { done = r }))
+    await show({ state: 'live' })
+    await press('Check now')
+    expect(fake.check).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(checked()!.querySelector('[role="status"]')?.textContent).toMatch(/Checking Kestrel Desk's tools$/)
+    expect(button('Check now')).toBeUndefined()
+    await act(async () => { done({ listed: 1 }) })
+    await flush()
+    expect(checked()!.textContent).toContain('Checked just now. No changes.')
+    expect(button('Check now')).toBeDefined()
+    expect(fake.tools).toHaveBeenLastCalledWith('mcp:kestreldesk', { stored: true, brief: true })
+  })
+  test('a check that changed tools says how many, with Review to the connect dialog', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    fake.check.mockResolvedValue({ listed: 2 })
+    await show({ state: 'live' })
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { defHash: hash(99) }), tool('close_ticket')]))
+    await press('Check now')
+    expect(checked()!.textContent).toContain('Checked just now. 2 tools changed.')
+    await press('Review')
+    expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+  })
+  test('a check the server doesn\'t answer says so, and Check now stays', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    fake.check.mockRejectedValue(new AgentError('unavailable', 'x', { reason: 'unreachable' }))
+    await show({ state: 'live' })
+    await press('Check now')
+    expect(checked()!.querySelector('[role="alert"]')?.textContent).toBe("Kestrel Desk isn't answering. Try again in a moment.")
+    expect(button('Check now')).toBeDefined()
+  })
+  test('a paused tool, or one whose login is lost, offers no check', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'sign_in_again', list }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
+    await show({ state: 'sign_in_again' })
+    expect(text()).toContain('Tools checked')
+    expect(button('Check now')).toBeUndefined()
+  })
+})
+
+describe('the name and what it\'s for', () => {
+  test('an Admin\'s pencil opens both in place of the title; Save changes sends them at the revision read', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7 }))
+    fake.update.mockResolvedValue(detailOf({ state: 'live', name: 'Kestrel', about: 'Tickets' }))
+    await show({ state: 'live' })
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    const form = host.querySelector('[data-edit-details]')!
+    expect(host.querySelector('h1')).toBeNull()
+    expect(document.activeElement).toBe(field('tool-name'))
+    expect(form.textContent).toContain('Your Inhouse agent reads this to pick the right tool.')
+    await typeInto(field('tool-name'), 'Kestrel ')
+    await typeInto(field('tool-about'), 'Tickets')
+    await press('Save changes')
+    expect(fake.update).toHaveBeenCalledWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel', about: 'Tickets' })
+    expect(fake.toast).toHaveBeenCalledWith('Changes saved.')
+    expect(host.querySelector('[data-edit-details]')).toBeNull()
+  })
+  test('a name it can\'t hold holds the save and says why; Cancel keeps the old words', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live' }))
+    await show({ state: 'live' })
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    await typeInto(field('tool-name'), 'Kestrel <Desk>')
+    expect(button('Save changes')!.disabled).toBe(true)
+    expect(host.querySelector('#tool-name-problem')?.textContent).toMatch(/^Start with a letter or number/)
+    await press('Cancel')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(host.querySelector('h1')?.textContent).toBe('Kestrel Desk')
+  })
+  test('a stale revision says someone changed it, reads the connection again and keeps the form', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live' }))
+    fake.update.mockRejectedValue(new AgentError('conflict', 'stale'))
+    await show({ state: 'live' })
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    await typeInto(field('tool-name'), 'Kestrel')
+    const reads = fake.read.mock.calls.length
+    await press('Save changes')
+    expect(host.querySelector('[data-edit-details] [role="alert"]')?.textContent).toBe('Someone changed this tool meanwhile. Check it and save again.')
+    expect(fake.read.mock.calls.length).toBeGreaterThan(reads)
+    expect(fake.toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('searching Permissions', () => {
+  const many = () => snapshot([
+    tool('get_campaigns', { title: 'Get campaigns', description: 'Lists your email and SMS campaigns.' }),
+    tool('get_coupons', { title: 'Get coupons', description: 'Lists your coupons.', defHash: hash(41), confirmedHash: hash(41) }),
+    ...Array.from({ length: 5 }, (_, i) => tool(`w_${i}`, { mode: 'ask', readOnlyHint: false, class: 'write', title: i < 2 ? `Send campaign ${i}` : `Write ${i}`, defHash: hash(90 + i), confirmedHash: hash(90 + i) })),
+  ])
+  const search = () => host.querySelector<HTMLInputElement>('[data-permission-search] input')!
+  const names = (kind: string) => [...(group(kind)?.querySelectorAll('[data-permission]') ?? [])].map(r => r.getAttribute('data-permission'))
+  test('a short list has no search: it\'s read at a glance', async () => {
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('get_customer'), tool('close_ticket', { mode: 'ask', readOnlyHint: false, class: 'write' })]))
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-permission-search]')).toBeNull()
+  })
+  test('the matches show in their groups with a count, words marked; a group\'s menu sets only its matches and says so', async () => {
+    fake.tools.mockResolvedValue(many())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(search().placeholder).toBe('Search 7 tools')
+    await typeInto(search(), 'CAMPAIGN')
+    expect(host.querySelector('[data-search-count]')?.textContent).toBe('3 of 7 tools')
+    expect(names('read')).toEqual(['get_campaigns'])
+    expect(names('write')).toEqual(['w_0', 'w_1'])
+    expect(group('write')!.querySelector('h2')?.textContent).toBe('Write/delete tools · 2 of 5')
+    expect([...permRow('get_campaigns')!.querySelectorAll('mark')].map(m => m.textContent)).toEqual(['campaign', 'campaign'])
+    const menu = trigger('Permission for every matching write/delete tool')!
+    expect(menu.querySelector('[data-search-scope]')?.textContent).toBe('For 2 matches')
+    await setLevel('Permission for every matching write/delete tool', 'Blocked')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'w_0', defHash: hash(90), mode: 'off' }, { name: 'w_1', defHash: hash(91), mode: 'off' }] })
+  })
+  test('no match says so with Clear search, which brings every tool back', async () => {
+    fake.tools.mockResolvedValue(many())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    await typeInto(search(), 'campagin')
+    expect(host.querySelector('[data-permission-empty]')?.textContent).toContain('No tools in Kestrel Desk match “campagin”.')
+    expect(group('read')).toBeNull()
+    await press('Clear search')
+    expect(search().value).toBe('')
+    expect(names('read')).toEqual(['get_campaigns', 'get_coupons'])
+    expect(document.activeElement).toBe(search())
+  })
+  test('a list past LAZY_PAST rows lets the browser skip the rows off screen; a shorter one draws every row', async () => {
+    const { LAZY_PAST } = await import('./Permissions')
+    const reads = Array.from({ length: LAZY_PAST + 1 }, (_, i) => tool(`r_${String(i).padStart(3, '0')}`, { defHash: hash(200 + i), confirmedHash: hash(200 + i) }))
+    fake.tools.mockResolvedValue(snapshot(reads))
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    await press(`Show all ${LAZY_PAST + 1}`)
+    const rows = [...group('read')!.querySelectorAll('[data-permission]')]
+    expect(rows).toHaveLength(LAZY_PAST + 1)
+    expect(rows.every(r => r.classList.contains('skip-offscreen'))).toBe(true)
+    await typeInto(search(), 'r_00')
+    expect([...group('read')!.querySelectorAll('[data-permission]')].some(r => r.classList.contains('skip-offscreen'))).toBe(false)
+  })
+})

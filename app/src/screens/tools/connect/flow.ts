@@ -89,9 +89,13 @@ export function nameOfHost(host: string): string {
 
 const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 
+/** Why a name can't be kept as a tool's name, in words, or null: its characters only (a connection's slug never changes after it's made). */
+export const nameTextProblem = (name: string): string | null =>
+  CONNECTION_NAME.test(name) ? null : 'Start with a letter or number. Use letters, numbers, spaces and . & \' ( ) + / , : - only, 40 at most.'
 /** Why a name can't be used, in words, or null. The slug comes from it, so it must leave at least a letter and a character. */
 export function nameProblem(name: string): string | null {
-  if (!CONNECTION_NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' ( ) + / , : - only, 40 at most.'
+  const text = nameTextProblem(name)
+  if (text !== null) return text
   const slug = slugOfName(name)
   if (!/^[a-z][a-z0-9]{1,23}$/.test(slug)) return 'Use at least 2 letters or numbers, and start with a letter.'
   if (RESERVED_SLUGS.includes(slug)) return 'Inhouse already uses that name.'
