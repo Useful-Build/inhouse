@@ -42,7 +42,7 @@
 // approval's Show details, the first-frame steps row, the member-change reload) loads with Today, and the fleet review's
 // reload fix puts it at 307.0 KB in CI. The fleet's final PR measured the whole fleet, with main merged in, at 307.0 KB,
 // so the budget stays at 308: measured plus 1 KB.
-// Raised to 310 on 2026-12-13 (UI polish 2, waiting on Wasim's OK): the sidebar rows' marks (the Needs you pill, the
+// Raised to 310 on 2026-12-13 (UI polish 2, Wasim's OK): the sidebar rows' marks (the Needs you pill, the
 // finished-not-read dot and the browser's record of it) load with Today, at 309.0 KB in CI. Measured plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
