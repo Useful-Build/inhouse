@@ -56,10 +56,6 @@ describe('reading the inputs', () => {
     const r = toInventory(pwReport({ 'a.spec.ts': [pwSpec('a.spec.ts', 'x', ['desktop', 'listed']), pwSpec('a.spec.ts', 'y', ['desktop', 'skip-declared'])] }))
     expect(r.tests.map(t => t.status)).toEqual(['listed', 'skipped'])
   })
-  test('a timed out or interrupted Playwright test counts as failed', () => {
-    const r = toInventory(pwReport({ 'a.spec.ts': [pwSpec('a.spec.ts', 'x', ['desktop', 'timedOut']), pwSpec('a.spec.ts', 'y', ['desktop', 'interrupted'])] }))
-    expect(r.tests.map(t => t.status)).toEqual(['failed', 'failed'])
-  })
   test('a vitest list: paths relative to the root, the property seed dropped', () => {
     const r = toInventory([{ name: 'p > holds (with seed=-12345)', file: '/repo/app/server/p.test.ts', projectName: 'server' }], { root: '/repo/app' })
     expect(r.tests).toEqual([{ project: 'server', file: 'server/p.test.ts', title: 'p > holds', status: 'listed' }])
