@@ -9,15 +9,18 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { agent, demo, now } from '../../../agent'
-import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
+import type { AgentErrorCode, ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
+import { AgentError } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
+import { LoadError } from '../../../ui/retry'
 import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
 import { leaveToSignIn } from '../connect/signin'
-import { forgetDialogReturn, forgetPending, rememberDialogReturn } from '../connect/pending'
+import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberNeedsApp } from '../connect/pending'
+import { needsClient } from '../connect/words'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -55,7 +58,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const [readSnap, setSnap] = useState<{ id: string; snap: ConnectionToolsAnswer } | null>(null)
   const conn = readConn !== null && readConn.id === connection.id ? readConn : null
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
-  const [toolsFailed, setToolsFailed] = useState(false)
+  // Why the tools couldn't be read (its code, for the retry line), or null while they're read or were.
+  const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
   useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
@@ -77,7 +81,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (reads) agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
     // In review too: whether any tool was ever confirmed decides the setup card's words.
     if (listed || (reads && isReview(connection.state))) {
-      agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
+      agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(null) } }, (e: unknown) => { if (current && alive.current) { setSnap(null); setToolsFailed(e instanceof AgentError ? { code: e.code } : {}) } })
     }
     return () => { current = false }
   }, [reads, listed, connection.id, connection.state, connection.changed, reread])
@@ -105,7 +109,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
-  // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
+  // except a login server that needs a registered app, which opens the dialog at its app card.
   // A connect left before its sign-in comes back to the connect dialog, which finishes it; a sign-in again, to this page.
   const [signingIn, setSigningIn] = useState(false)
   async function signInAgain(toDialog = false): Promise<void> {
@@ -113,9 +118,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setSigningIn(true)
     try {
       if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
-    } catch {
+    } catch (e) {
       forgetPending(); forgetDialogReturn()
-      if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+      if (!alive.current) return
+      setSigningIn(false)
+      // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
+      if (needsClient(e)) { rememberNeedsApp(conn.slug); goConnect(); return }
+      showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
     }
   }
 
@@ -217,8 +226,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
               rev={who === 'admin' && conn !== null ? conn.rev : null} onSaved={() => { if (alive.current) setReread(n => n + 1) }} className={LABEL} />
           </TabPanel>
           <TabPanel value="permissions">
-            {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
-            {toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
+            {snap === null && toolsFailed === null && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
+            {toolsFailed !== null && <LoadError what="its tools" error={toolsFailed.code} onRetry={() => { setToolsFailed(null); setReread(n => n + 1) }} />}
             {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} onReview={goConnect} />}
             {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
             <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />

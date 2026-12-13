@@ -188,6 +188,23 @@ describe('an Admin', () => {
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
     expect(button('Continue connecting')).toBeDefined()
   })
+  test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
+    const { takeNeedsApp } = await import('../connect/pending')
+    fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'no_client' }))
+    await show({ state: 'waiting_signin' })
+    await press('Sign in to Kestrel Desk')
+    expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+    expect(fake.toast).not.toHaveBeenCalled()
+    expect(fake.leave).not.toHaveBeenCalled()
+    expect(takeNeedsApp('kestreldesk')).toBe(true)
+    // The control: a refusal the dialog can't fix stays a toast on this page, and marks nothing for the dialog.
+    fake.go.mockReset()
+    fake.startSignIn.mockRejectedValue(new AgentError('unavailable', 'x'))
+    await press('Sign in to Kestrel Desk')
+    expect(fake.go).not.toHaveBeenCalled()
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+    expect(takeNeedsApp('kestreldesk')).toBe(false)
+  })
   test('reads the connection, and has Pause access and Disconnect on a connected tool', async () => {
     await show({ state: 'live' })
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
@@ -270,6 +287,18 @@ describe('the Permissions tab', () => {
     tool('export_all', { hidden: 'rejected', mode: 'new', confirmedHash: null }),
   ])
 
+  test("tools that couldn't be read say so with Retry, never Reload; Retry reads them again in place", async () => {
+    fake.ui!.toolTab = 'permissions'
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValue(tools())
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its tools. Try again in a moment.")
+    expect(text()).not.toContain('Reload')
+    expect(host.querySelector('[data-permissions]')).toBeNull()
+    await press('Retry')
+    expect(fake.tools).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('[data-permissions]')).not.toBeNull()
+  })
   test('tools the server listed past what a connection holds are counted under the groups', async () => {
     fake.tools.mockResolvedValue({ ...tools(), notStored: 47 })
     await show({ state: 'live' })

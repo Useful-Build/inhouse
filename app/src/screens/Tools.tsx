@@ -25,6 +25,7 @@ import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
 import { listedCatalog } from '../../shared/catalog'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { LoadError } from '../ui/retry'
 
 const AMBER_DOT = 'bg-warning'
 const GREY_DOT = 'bg-faint'
@@ -105,6 +106,8 @@ export function Tools() {
   useResetOnRestore(() => setConnecting(null))
   const say = (text: string) => { showToast(text, { icon: 'info', ms: 4000 }) }
   const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
+  const [retrying, setRetrying] = useState(false)
+  const retryTools = () => { setRetrying(true); void agent.retry('tools').finally(() => setRetrying(false)) }
   const [removing, setRemoving] = useState<NotConnected | null>(null)
   const [busy, setBusy] = useState(false)
   const remove = async (r: NotConnected) => {
@@ -140,9 +143,7 @@ export function Tools() {
       <ShowSetup />
       {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
       {tools.connectionsUnreadable === true && (
-        <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
-          {"We couldn't read your custom tools, so they aren't listed here. Reload to try again."}
-        </p>
+        <div data-connections-unreadable className="mb-4.5"><LoadError what="your custom tools" onRetry={retryTools} busy={retrying} /></div>
       )}
 
       {needle && connected.length + notConnected.length === 0 && (
