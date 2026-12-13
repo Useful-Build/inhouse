@@ -84,6 +84,14 @@ describe('ChatQuestion', () => {
     expect(host.querySelector('[data-question="open"]')).not.toBeNull()
     expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(expect.arrayContaining(['Small', 'Large']))
   })
+  test('on a routine run\'s page, a question asked of someone else says so, never that it isn\'t waiting', async () => {
+    // Neither read holds it for a teammate: the open list and the settled read are only the asked person's.
+    fake.questions.mockResolvedValue([])
+    await act(async () => root.render(createElement(ComposerAsksContext.Provider, { value: false }, createElement(ChatQuestion, { questionId: Q }))))
+    await flush()
+    expect(host.textContent).toBe('Your Inhouse agent asked someone else on your team a question here.')
+    expect(host.querySelectorAll('button')).toHaveLength(0)
+  })
   test('skipped in the composer, the thread draws the card so it can still be answered there', async () => {
     const id = 'q_SSSSSSSSSSSSSSSSSSSSSS'
     fake.questions.mockResolvedValue([question({ id })])
