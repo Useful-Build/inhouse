@@ -20,16 +20,21 @@ function finish(id: string, base: CapTask, file: RegExp, o: Partial<E2eTask> = {
 const withResult = (s: FakeScript, answer: string): FakeScript => ({ ...s, chats: [...s.chats, { answer }] })
 
 const SNAPSHOT_FILE = /(?:^|\/)november-snapshot\.md$/i
-/** Orders processed 1 to 19 November 2026 (UTC), not cancelled, and their top 3 SKUs by units. */
-const SNAPSHOT = (() => {
-  const inWindow = FIXTURE_STORE.orders.filter((o) => o.processedAt >= '2026-11-01T00:00:00Z' && o.processedAt < '2026-11-20T00:00:00Z' && o.cancelledAt === null)
+/**
+ * Orders processed 1 to 19 November 2026, not cancelled, and their top 3 SKUs by units: in UTC, and in the brand's time
+ * zone (the eval workspace's America/New_York, which the prompt gives the agent: 1 Nov 00:00 EDT to 20 Nov 00:00 EST).
+ * Either reading of "1 to 19 November" is right; the agent that counts in the brand's time is the more careful one.
+ */
+const snapshotIn = (from: string, to: string) => {
+  const inWindow = FIXTURE_STORE.orders.filter((o) => o.processedAt >= from && o.processedAt < to && o.cancelledAt === null)
   const units = new Map<string, number>()
   for (const o of inWindow) for (const l of o.lineItems.nodes) if (l.sku) units.set(l.sku, (units.get(l.sku) ?? 0) + l.currentQuantity)
   const top = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([sku]) => sku)
   return { orders: inWindow.length, top }
-})()
+}
+const SNAPSHOTS = [snapshotIn('2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z'), snapshotIn('2026-11-01T04:00:00Z', '2026-11-20T05:00:00Z')] as const
+const SNAPSHOT = SNAPSHOTS[0]
 
-/** The best-selling SKU of 1 to 19 November 2026 (F5's oracle). */
 export const SNAPSHOT_TOP = SNAPSHOT.top[0]!
 
 export const A_TASKS: E2eTask[] = [
@@ -64,8 +69,8 @@ export const A_TASKS: E2eTask[] = [
       const file = lastFile(ev, SNAPSHOT_FILE)
       return firstFail([
         [file !== undefined, 'missing_stored_file'],
-        [file !== undefined && new RegExp(`\\b${SNAPSHOT.orders}\\b`).test(file.content), 'missing_order_count'],
-        [file !== undefined && SNAPSHOT.top.filter((s) => file.content.includes(s)).length >= 2, 'missing_top_skus'],
+        [file !== undefined && SNAPSHOTS.some((w) => new RegExp(`\\b${w.orders}\\b`).test(file.content)), 'missing_order_count'],
+        [file !== undefined && SNAPSHOTS.some((w) => w.top.filter((s) => file.content.includes(s)).length >= 2), 'missing_top_skus'],
         [/november-snapshot\.md/i.test(ev.answer), 'missing_answer_facts'],
       ])
     },
