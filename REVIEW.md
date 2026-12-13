@@ -24,7 +24,7 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | Opus 5.5 | Gemini 4 Neon (high, via Antigravity) + a fresh-context Opus 5.5 (high) | A fresh-context Opus 5.5 (high) + Sonnet 5.5 (high) |
 | Sonnet 5.5 | Opus 5.5 (high) + Gemini 4 Neon (high) | Opus 5.5 (high) alone |
 
-Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or a milestone review (§4); never a single small PR.
+Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or the fleet review (§4); never a single small PR.
 
 PRs into a `fleet/<topic>` branch: §4 "Fleet reviews". Merging and auto-merge: §7.
 
@@ -68,10 +68,11 @@ If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md
 **Fleet reviews** (Wasim, 2026-12-09). A fleet is a `fleet/<topic>` branch and the PRs that merge into it; any other PR into `main` is standalone and keeps its lane's per-PR reviews.
 
 - **PRs into a fleet:** a Lane 1, 2 or 3 PR with no ledger item merges into the fleet once `ci`, `pr-gates` and `gate` are green, with no reviewer. Wait for `gate` even though the fleet ruleset doesn't require it. The builder still updates the area's `docs/features/` file; live QA moves to the fleet (`VERIFY.md`). A PR with a ledger item or a Lane 4 item keeps its lane's per-PR reviews (§2), including the `Gate check` lines and Wasim's recorded yes (§3). Re-arming a reviewless PR after a push needs only green `ci`, `pr-gates` and `gate`.
-- **The fleet review:** once the fleet's PR into `main` is open and its CI is green, a fresh-context Opus 5.5 (high) and a fresh-context Sonnet 5.5 (high) each review its full diff, whatever models built it. Neon or another provider's model may take Sonnet's seat; Fable 5.2 fills Opus's seat only if Opus is unavailable. They post their verdicts on that PR and, when the fleet has ledger items, the `Gate check` lines. Rounds follow the list above, and fixes land on the fleet branch. Any later push to the fleet needs one of these reviewers' delta check (§7) before the PR into `main` is armed.
-- **Milestone fleets:** Fable's milestone review (below) runs after the fleet review, in addition to it.
+- **The fleet review** (Wasim, 2026-12-13): once the fleet's PR into `main` is open and the fleet head has passed the whole suite once (the push run on `fleet/<topic>` or the PR's own run), a fresh-context Fable 5.2 (high) reviews its full diff against §5, whatever models built it. Opus 5.5 (high) takes the seat only if Fable is unavailable. It posts its verdict on that PR and, when the fleet has ledger items, the `Gate check` lines. Rounds follow the list above, and fixes land on the fleet branch.
+- **Milestone fleets:** the milestone review (below) starts at the same time as the fleet review, not after it, in addition to it.
+- Any later push to the fleet needs a delta check (§7) by the reviewer whose finding it closes (or the fleet reviewer, for a push that closes none) before the PR into `main` is armed.
 
-**Milestone reviews.** Fable 5.2 (high) reviews a milestone's consolidated PR (a `fleet/<topic>` branch into `main`), at most 2 rounds (3 in rare cases).
+**Milestone reviews.** A fresh-context Opus 5.5 (high) reviews a milestone's consolidated PR (a `fleet/<topic>` branch into `main`) as a whole: every issue on the milestone is solved for the user, the visible result matches the approved mockups and Wasim's calls in the tracking issue, nothing in scope is half-done or missing, and the docs and follow-ups are filed. At most 2 rounds (3 in rare cases).
 
 ## 5. What to check (in order)
 
