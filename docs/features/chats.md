@@ -306,7 +306,7 @@ Chat: side panel (desktop)
   Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
             line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
             (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
-            Download's tooltip says "Download", Exit full screen's names Esc; a deck's Download opens a menu of
+            Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
             PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
             while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
             loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
