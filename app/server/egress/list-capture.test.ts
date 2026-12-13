@@ -49,6 +49,7 @@ async function freshStore(): Promise<TaintStore> {
 }
 
 type Seen = { source: TaintSource; body: string }
+const accountOf = (source: TaintSource): string | undefined => ('accountId' in source ? source.accountId : undefined)
 /** The real store's capture, with every call it is asked for written down. */
 const recording = (store: TaintStore, seen: Seen[], memo?: ListCaptureMemo): EgressOptions => ({
   captureTaint: (body, source) => {
@@ -148,7 +149,7 @@ describe('a part too big to capture', () => {
     let failNotes = true
     const opts: EgressOptions = {
       captureTaint: (body, source) => {
-        if (failNotes && source.accountId === 'mcp:notes') throw new Error('store down')
+        if (failNotes && accountOf(source) === 'mcp:notes') throw new Error('store down')
         seen.push({ body, source })
         return store.capture(body, source)
       },
@@ -158,7 +159,7 @@ describe('a part too big to capture', () => {
     failNotes = false
     const before = seen.length
     expect((await egress(f.hub, opts, LIST, store)).res.status).toBe(200)
-    expect(seen.slice(before).map(s => s.source.accountId)).toContain('mcp:notes')
+    expect(seen.slice(before).map(s => accountOf(s.source))).toContain('mcp:notes')
     expect(await store.anyTainted(['fern.desc@example.com'])).toBe(true)
   })
 
