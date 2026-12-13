@@ -147,7 +147,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             `[data-pending-turn]`
   Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
             written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
-            when it steps up at the turn's end), and each card sits where it came,
+            when it steps up at the turn's end) only while nothing has come after it: a tool call the model starts
+            writing after it (the runner says Thinking as the call starts, before its step is stored, #1767), a step,
+            or later words ease it back to a note, and the status line says Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
@@ -176,7 +178,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
   Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
-            "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+            "Worked for" words; property: every part once and in order, no card in the answer card; `mayBeAnswer`: the
+            newest text is a note once Thinking, words or a step follow it, property over what follows),
+            runner/test/run/live.test.ts (Thinking when a tool call starts after words in a call, once, never a helper's), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
             this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
