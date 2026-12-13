@@ -145,7 +145,7 @@ test('Runs: the sidebar shows a running dot on a chat answering in the backgroun
   const refundsRow = side(page).getByRole('button', { name: REFUNDS, exact: true })
   await expect(refundsRow).toHaveAccessibleDescription('Working now')
   // The working row's edge light runs round it; with reduced motion it's a still outline (no moving light).
-  const light = side(page).locator('[data-chat-row]', { has: refundsRow }).locator('[data-edge-light]')
+  const light = side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: REFUNDS, exact: true }) }).locator('[data-edge-light]')
   await expect.poll(() => light.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('ih-edge')
   await shot(page, 'runs-sidebar-running-dot')
   await page.emulateMedia({ reducedMotion: 'reduce' })
