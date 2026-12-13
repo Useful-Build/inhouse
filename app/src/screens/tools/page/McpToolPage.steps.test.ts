@@ -246,13 +246,14 @@ describe('Check now', () => {
     expect(fake.go).not.toHaveBeenCalled()
     expect(permRow('list_tickets')).not.toBeNull()
   })
-  test('an open MCP connection (path none) refreshes its list live after check', async () => {
+  test('an open MCP connection (path none) reads the stored snapshot refreshed by check', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', path: 'none', list }))
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
     fake.check.mockResolvedValue({ listed: 1 })
     await show({ state: 'live', path: 'none' })
     await press('Check now')
-    expect(fake.tools).toHaveBeenLastCalledWith('mcp:kestreldesk', { brief: true })
+    expect(fake.check).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(fake.tools).toHaveBeenLastCalledWith('mcp:kestreldesk', { stored: true, brief: true })
   })
   test('a built connector offers no Check now because its tools come from a fixed manifest', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', transport: 'connector', path: 'key', list }))

@@ -179,8 +179,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     return null
   }
 
-  // "Check now": the hub reads the tools from the server now; the page then reads what it stored and says what changed.
-  // An open connection (`none`) has a credential-free check that doesn't store its list, so the page asks for a live list read then.
+  // "Check now": the hub reads the tools from the server now (and stores them for every live MCP path); the page then reads what it stored and says what changed.
   const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; review: boolean } | { at: 'failed'; text: string } | null>(null)
   async function checkNow(): Promise<void> {
     const id = connection.id
@@ -188,7 +187,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setChecking({ at: 'checking' })
     try {
       await agent.connections.check(id)
-      const t = await agent.connections.tools(id, connection.path === 'none' ? { brief: true } : { stored: true, brief: true })
+      const t = await agent.connections.tools(id, { stored: true, brief: true })
       if (!alive.current) return
       setSnap({ id, snap: t }); setRereadConn(n => n + 1)
       const changed = before === null ? null : toolsChanged(before.tools, t.tools)
