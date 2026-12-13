@@ -270,7 +270,7 @@ test('New task: blank task shows three questions and the routine; Search is 20px
   await expect(keys).toBeVisible()
 
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   const cards = page.locator('main [data-prompt-card]')
   await expect(cards).toHaveCount(3)
   for (const text of await cards.allInnerTexts()) expect(SHOPIFY_POOL.some(q => text.includes(q)), text).toBe(true)

@@ -116,7 +116,7 @@ test('S2: A suggested question streams its answer with the orders table, and tim
   await start(page, fx)
   // "#/chats" opens the newest chat, so a person starts a new one: its empty state offers the suggestions.
   await goTo(page, 'New task')
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   await page.getByRole('button', { name: 'Which orders are stuck over 3 days?' }).click()
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.getByText('3 orders · $556')).toBeVisible({ timeout: 15_000 })

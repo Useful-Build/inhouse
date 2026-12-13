@@ -10,7 +10,7 @@ import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
+import { chatTools, draftView, emptyToolsNote, toolDetail, workInLine } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
@@ -298,6 +298,7 @@ function Thread() {
   const tools = chatTools(ctx)
   const connected = tools.keys.map(k => toolDetail(ctx.data, k).name)
   const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
+  const workIn = connected.length > 0 ? workInLine(connected) : null
 
   const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */
@@ -493,11 +494,18 @@ function Thread() {
   return (
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
-        <div data-new-task className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
-          <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
-            <h2 className="text-3xl leading-title font-medium tracking-title">What should we look into?</h2>
-            {connected.length > 0
-              ? <p className="mt-2.5 text-md text-foreground-3">Connected to {listNames(connected)}.</p>
+        // Centred in the room above the composer and lifted a little, so the title and its line stay in the cove's light
+        // (SkyspaceBackground is fixed to the window's top) at any window height. The lift is a translate, not padding:
+        // padding here would grow this block's share of the height and move the composer down.
+        <div data-new-task className="flex grow shrink-0 flex-col justify-center px-(--app-pad-x) pt-8">
+          <div className="mx-auto flex w-full max-w-today-column -translate-y-5 flex-col items-center text-center">
+            <h2 className="text-3xl leading-title font-medium tracking-title">What should we work on today?</h2>
+            {workIn
+              ? <p className="mt-2.5 text-md text-foreground-3">
+                  {workIn.lead}
+                  {workIn.more && <Button variant="link" className="h-auto p-0 text-md underline underline-offset-3" onClick={() => go('apps')}>{workIn.more}</Button>}
+                  {workIn.tail}
+                </p>
               : emptyTools && <>
                   <p className="mt-2.5 text-md text-foreground-3">{emptyTools.text}</p>
                   <Button variant="outline" className="mt-3" onClick={() => go('apps')}>{emptyTools.kind === 'none' ? 'Connect tools' : 'Manage tools'}</Button>

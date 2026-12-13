@@ -113,7 +113,7 @@ test('loading a chat\'s address (a reload, a link) reads the chat while the chat
     await expect(page.locator('[data-chat-msg]').filter({ hasText: WORDS })).toBeVisible()
     expect(list.held(), 'the chat list was asked for and is still held').toBeGreaterThan(0)
     expect(served.reads(), 'the chat was read once').toBe(1)
-    await expect(page.getByRole('heading', { name: 'What should we look into?' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toHaveCount(0)
   } finally { list.release(); served.release() }
 })
 
