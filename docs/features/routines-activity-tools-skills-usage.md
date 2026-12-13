@@ -632,7 +632,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
-            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Not now, a Member, settled
+            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, settled
             cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to

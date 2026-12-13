@@ -12,6 +12,9 @@ import { agent, demo } from '../../agent'
 import type { Question } from '../../agent/types'
 import type { ConnectProposal } from '../../../shared/contract/questions'
 import { SEES_AS_ONE_LINE, catalogEntry } from '../../../shared/catalog'
+import { intent } from '../../lib/intent'
+import { useResetOnRestore } from '../../lib/use-reset-on-restore'
+import { preloadPage } from '../../shell/page-chunks'
 import { useUi } from '../../state/store'
 import { Button } from '../../ui'
 import { STOP_TEXT, connectCatalog, connectedSummary, entryLoginHost, proposalName } from '../tools/connect/from-chat'
@@ -37,6 +40,8 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   const [phase, setPhase] = useState<Phase>({ at: 'idle' })
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  // Back from the tool's sign-in can restore this card from the browser's back-forward cache with Connect still disabled.
+  useResetOnRestore(() => setPhase(p => (p.at === 'leaving' ? { at: 'idle' } : p)))
 
   const entry = connect.kind === 'catalog' ? catalogEntry(connect.catalogKey) : null
   const name = proposalName(connect)
@@ -120,7 +125,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
           {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? "Connecting a tool isn't part of this demo." : 'Only an Admin can connect tools.'}</p>}
           {unknownKey && <p className="m-0 text-muted-foreground">Inhouse doesn't know this tool any more.</p>}
           <div className="mt-1.5 flex flex-wrap gap-2">
-            {manage && !unknownKey && <Button disabled={busy || working} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
+            {manage && !unknownKey && <Button disabled={busy || working} {...(connect.kind === 'address' ? intent(() => preloadPage('connect')) : undefined)} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
             <Button variant="soft" disabled={busy || working} onClick={notNow}>{NOT_NOW}</Button>
           </div>
         </>

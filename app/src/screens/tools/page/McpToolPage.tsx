@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { agent, demo, now } from '../../../agent'
 import type { AgentErrorCode, ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
@@ -64,6 +65,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // What was read, with the connection it was read for: a page kept while the route moves to another tool (a bell link) must never show
   // or act on the first one's answers under the second one's name.
   const [readConn, setConn] = useState<ConnectionDetail | null>(null)
+  const [readDoneFor, setReadDoneFor] = useState<string | null>(null)
   const [readSnap, setSnap] = useState<{ id: string; snap: ConnectionToolsAnswer } | null>(null)
   const conn = readConn !== null && readConn.id === connection.id ? readConn : null
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
@@ -91,7 +93,10 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const holdsCredential = listed || isReview(connection.state)
   useEffect(() => {
     let current = true
-    if (reads) agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
+    if (reads) agent.connections.read(connection.id).then(
+      c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setReadDoneFor(connection.id) } },
+      () => { if (current && alive.current) { setConn(null); setReadDoneFor(connection.id) } },
+    )
     return () => { current = false }
   }, [reads, connection.id, connection.state, connection.changed, reread, rereadConn])
   useEffect(() => {
@@ -218,6 +223,10 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
+  if (reads && conn === null && readDoneFor !== connection.id) {
+    info.push([connection.path === 'key' ? 'API key' : 'Sign-in', <Skeleton key="s" aria-hidden="true" data-conn-loading className="inline-block h-4 w-36 align-middle animate-none rounded-sm" />])
+    info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <Skeleton key="a" aria-hidden="true" data-conn-loading className="inline-block h-4 w-44 align-middle animate-none rounded-sm" />])
+  }
   if (reads && conn !== null) {
     if (connection.path === 'signin') {
       const since = conn.signedInAt !== undefined ? ` ${signedInWhen(fmtDayWord(conn.signedInAt, openedAt, display()), fmtTime(conn.signedInAt, display()))}` : ''

@@ -11,6 +11,7 @@ import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConn
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
+import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
@@ -60,15 +61,6 @@ function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }
 const CARRIES_ON = <p data-carries-on className="mt-1.5 text-sm text-pretty text-foreground-3">You can close this. Setting up carries on.</p>
 
 const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'Something went wrong. Try again.', advice: null, reason: null }
-
-/** Back from the tool's sign-in page can restore this page as it was (the browser's back-forward cache): stop waiting then. */
-function useStopOnRestore(stop: () => void) {
-  useEffect(() => {
-    const on = (e: PageTransitionEvent) => { if (e.persisted) stop() }
-    window.addEventListener('pageshow', on)
-    return () => window.removeEventListener('pageshow', on)
-  })
-}
 
 export function ConnectTool() {
   const connectKey = useUi(s => s.connectKey)
@@ -125,7 +117,7 @@ export function ConnectTool() {
   // The tools a first connect's defaults were last sent for (connection and list generation): sent once on their own, then by Try again.
   const autoFor = useRef<string | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useStopOnRestore(() => { setBusy(null); leaving.current = false })
+  useResetOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
   useEffect(() => {
     if (card.current !== null) rememberChatConnect(card.current)

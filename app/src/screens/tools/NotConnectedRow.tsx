@@ -3,6 +3,8 @@
 // The name opens the tool's page when it has one; with no buttons the row ends in the same chevron as a Connected row.
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
+import { intent } from '../../lib/intent'
+import { preloadPage } from '../../shell/page-chunks'
 import { Button, Icon, LogoTile } from '../../ui'
 import { ToolMark } from './page/ToolMark'
 import { BusyLabel } from './page/BusyLabel'
@@ -48,13 +50,14 @@ export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAct
   const main = 'flex min-w-0 grow basis-36 items-center gap-3.5 rounded-lg text-left'
   // Only a row that does something lights up under the pointer.
   const live = onOpen !== null || buttons
+  const warm = row.action !== null && (row.action.does === 'resume' || row.action.does === 'catalog') ? intent(() => preloadPage('connect')) : undefined
   return (
     <div data-not-connected={row.key} data-tool-row {...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {})}
       className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl p-3', live && 'transition-colors hover:bg-card')}>
       {onOpen !== null ? <button type="button" data-row-main onClick={onOpen} className={main}>{body}</button> : <div data-row-main className={main}>{body}</div>}
       {buttons && (
         <span className="ml-auto flex flex-none gap-2">
-          {row.action !== null && <Button variant="outline" size="sm" disabled={busy} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
+          {row.action !== null && <Button variant="outline" size="sm" disabled={busy} {...warm} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
           {row.remove && <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}><BusyLabel busy={removing} idle="Remove" doing="Removing" /></Button>}
         </span>
       )}

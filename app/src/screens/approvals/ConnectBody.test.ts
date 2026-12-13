@@ -98,6 +98,29 @@ describe('a catalog card', () => {
     expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
 
+  test('browser Back from the sign-in (persisted pageshow) makes Connect and Not now pressable again', async () => {
+    fake.read.mockRejectedValue(new (await import('../../agent/types')).AgentError('not_found', 'Not found.'))
+    fake.detect.mockResolvedValue({ outcome: 'signin', reason: null, era: null, destinations: DEST, connector: null })
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://mcp.klaviyo.com/authorize?state=s', host: 'mcp.klaviyo.com', expiresAt: instant(0) })
+    await show(card())
+    await press('Connect')
+    expect(buttons()).toEqual(['Opening the sign-in', 'Not now'])
+    expect([...host.querySelectorAll<HTMLButtonElement>('button')].every(b => b.disabled)).toBe(true)
+
+    // Non-persisted pageshow leaves the wait alone; persisted (bfcache restore) resets it.
+    const fire = (persisted: boolean) => {
+      const e = new Event('pageshow') as PageTransitionEvent
+      Object.defineProperty(e, 'persisted', { value: persisted })
+      window.dispatchEvent(e)
+    }
+    await act(async () => { fire(false) })
+    expect(buttons()).toEqual(['Opening the sign-in', 'Not now'])
+    await act(async () => { fire(true) })
+    expect(buttons()).toEqual(['Connect', 'Not now'])
+    expect([...host.querySelectorAll<HTMLButtonElement>('button')].every(b => !b.disabled)).toBe(true)
+  })
+
   test('back from the sign-in, the card finishes it once (no new sign-in), says how many tools, and answers Connect', async () => {
     rememberChatConnect({ chatId: CHAT, questionId: Q, slug: 'klaviyo', kind: 'catalog' })
     fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValueOnce(conn({ state: 'live' }))
