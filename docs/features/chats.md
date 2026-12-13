@@ -113,7 +113,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
             answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
             (every frame: the clock on every frame of the line from its first second and never back, through a
-            question's wait and the resumed turn; the line from the click on an answer to the reply, never blank), src/screens/chat/live-render-counts.test.ts (count
+            question's wait and the resumed turn; from the click on an answer to the whole reply, on every frame the
+            line or the start of the reply, live or stored, no blank frame allowed), src/screens/chat/live-render-counts.test.ts (count
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
