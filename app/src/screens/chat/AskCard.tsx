@@ -281,6 +281,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
   const rev = useRef(first?.rev ?? 0)
+  // An answer's guess is on screen until its press settles: a read at the guess's own rev left before the press reached
+  // the server (a batch's poll, a live notice), so it holds the card pressed and would put its buttons back.
+  const guessing = useRef(false)
   const tries = useRef(0)
   // Bumped by every notice that this card may have changed (an `action.updated` for it, Approvals changed): a read that
   // left before the newest one may answer the card from before that change.
@@ -292,7 +295,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   // `fresh` is false for a read that left before a change was heard: drawn (it is still newer than what shows), but it
   // doesn't let held buttons send or clear a failure.
   const take = useCallback((card: ActionCard, fresh = true) => {
-    if (card.rev < rev.current) return
+    if (card.rev < rev.current || (guessing.current && card.rev === rev.current)) return
     rev.current = card.rev
     // A card that moved by itself (to "Needs a check", back to waiting, settled) changes what waits on this person.
     if (state.current !== null && state.current !== card.state) void readAsks()
@@ -413,6 +416,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     // thread's line moves on, before the server's word. Its card replaces the guess; a refusal puts back the card pressed.
     const guess = b.kind === 'level' || b.kind === 'answer' ? (b.kind === 'answer' && b.choice === 'deny' ? 'denied' : 'approved') : null
     if (guess !== null) {
+      guessing.current = true
       setRead(r => ({ card: { ...shown, state: guess, can: ANSWERED }, at: r?.at ?? 0 }))
       notePress(shown.id, guess)
       // The pressed button goes with the guess: the keyboard stays on the card (its heading), not dropped on the page,
@@ -420,6 +424,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       if (!sheet) headingRef.current?.focus()
     }
     sent.then(next => {
+      guessing.current = false
       take(next)
       notePress(shown.id, null)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
@@ -444,6 +449,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       showToast(words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)
+      guessing.current = false
       if (guess !== null) {
         setRead(r => ({ card: shown, at: r?.at ?? 0 }))
         notePress(shown.id, null)
