@@ -5,10 +5,13 @@ import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
 import { useCtx, useUi } from '../state/store'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { ToolChannel } from '../agent/types'
 import { fmtDay, fmtTime } from '../lib/format'
+import { intent } from '../lib/intent'
+import { useResetOnRestore } from '../lib/use-reset-on-restore'
+import { preloadPage } from '../shell/page-chunks'
 import { toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
@@ -59,14 +62,6 @@ function useToolControls() {
  * this app's own: nothing to go to, so it says so, as every other action that isn't connected in the demo does.
  */
 const CONNECT_FAILED = "We couldn't connect the tool. Try again."
-/** Back from the tool's sign-in page can restore this page as it was (the browser's back-forward cache): run `reset` then. */
-function useResetOnRestore(reset: () => void) {
-  useEffect(() => {
-    const on = (e: PageTransitionEvent) => { if (e.persisted) reset() }
-    window.addEventListener('pageshow', on)
-    return () => window.removeEventListener('pageshow', on)
-  })
-}
 
 /** Resolves true when the browser is on its way to the tool (stay disabled), false when there is nothing to wait for. */
 async function connectTool(key: string, label: string, say: (text: string) => void): Promise<boolean> {
@@ -136,7 +131,7 @@ export function Tools() {
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
-          <Button variant="outline" size="lg" onClick={() => go('connect', { connectKey: '', connectEntry: '' })}>
+          <Button variant="outline" size="lg" {...intent(() => preloadPage('connect'))} onClick={() => go('connect', { connectKey: '', connectEntry: '' })}>
             <Icon name="link" size={18} />Connect a tool
           </Button>
         )}

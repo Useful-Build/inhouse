@@ -422,6 +422,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       await this.loadTools(true)
       return r
     },
+    warm: async () => { await import('./connections') },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   /** Route 100, after the chat's own save (`createChat`) has answered: a chat started a moment ago would be a 404. */

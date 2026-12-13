@@ -122,6 +122,8 @@ export interface ConnectionsClient {
    * sign-in it held wasn't revoked at the tool. A refusal is told once (and one already gone reads the tools again).
    */
   remove(id: string): Promise<{ revoked: boolean }>
+  /** Loads the connections client chunk ahead of the first call so opening a tool page or Connect doesn't wait on it. */
+  warm?(): Promise<void>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
