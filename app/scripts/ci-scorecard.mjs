@@ -338,11 +338,24 @@ function prRunsOf(repo, pr, cache) {
   return runs
 }
 
+/**
+ * The `gh api` call for a job's raw log. A raw log holds terminal escape codes (Vitest's colours), and a newer `gh`
+ * refuses to print a response that holds them unless told `--allow-escape-sequences`: the runner's `gh` did, and the
+ * scheduled scorecard of 2026-12-08 failed on it. An older `gh` prints the log and has no such flag, so the flag goes in
+ * only when `gh api --help` lists it.
+ */
+export function jobLogArgs(repo, jobId, apiHelp) {
+  const args = ['api', `repos/${repo}/actions/jobs/${jobId}/logs`]
+  return /--allow-escape-sequences\b/.test(apiHelp) ? [...args, '--allow-escape-sequences'] : args
+}
+let apiHelp
+
 /** A job's whole log (the changes job's is short). */
 function jobLog(repo, jobId, cache) {
   const file = cache && path.join(cache, `log-job-${jobId}.txt`)
   if (file && existsSync(file)) return readFileSync(file, 'utf8')
-  const log = gh(['api', `repos/${repo}/actions/jobs/${jobId}/logs`])
+  apiHelp ??= gh(['api', '--help'])
+  const log = gh(jobLogArgs(repo, jobId, apiHelp))
   if (file) writeFileSync(file, log)
   return log
 }
