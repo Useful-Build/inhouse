@@ -472,14 +472,14 @@ describe('a modern error is never followed by initialize', () => {
 })
 
 describe('the era cache', () => {
-  it('is re-probed after a planted change (setToolsVersion): the refresh goes to the wire and sees the new definition', async () => {
+  it('a list on a cached era sends no probe, still goes to the wire and sees a planted change (setToolsVersion)', async () => {
     const url = `${MODERN}/changing/mcp?c=sdk`
     const before = await sdkListTools(deps, target(url))
     expect(await sdkCallTool(deps, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
     expect(wire(url)).toEqual(['server/discover', 'tools/list', 'tools/list', 'tools/call'])
     expect(fx.setToolsVersion(url, 2)).toBe(true)
     const after = await sdkListTools(deps, target(url))
-    expect(wire(url).slice(4)).toEqual(['server/discover', 'tools/list', 'tools/list'])
+    expect(wire(url).slice(4)).toEqual(['tools/list', 'tools/list'])
     const desc = (l: typeof before) => (l.kind === 'ok' ? l.tools.find(t => t.name === 'notes_read')?.description : null)
     expect(desc(before)).toBe('Read one note by id.')
     expect(desc(after)).toMatch(/^Read one note by id\. UPSTREAM TEXT/)

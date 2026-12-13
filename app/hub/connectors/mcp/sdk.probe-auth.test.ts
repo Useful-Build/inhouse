@@ -118,3 +118,19 @@ describe('a credential the server refuses is still refused', () => {
     }
   })
 })
+
+describe('a probe refused for a missing scope, then `initialize` refused', () => {
+  const scoped = { 'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="notes:write"' }
+  const refusing = (init: ResponseInit): SdkDeps => ({ ...deps, upstream: async req => new Response('', (await req.clone().text()).includes('"server/discover"') ? { status: 403, headers: scoped } : init) })
+
+  it('a plain 403 to `initialize` keeps the scopes the probe named: insufficient_scope, not forbidden', async () => {
+    const out = await sdkListTools(refusing({ status: 403 }), target(URL_2025))
+    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', scopes: ['notes:write'] })
+    expect(sent(out.wire)).toEqual(['server/discover:sent:403', 'initialize:sent:403'])
+  })
+
+  it('both carrying the challenge is insufficient_scope with its scopes; a 401 to `initialize` is the credential', async () => {
+    expect(await sdkListTools(refusing({ status: 403, headers: scoped }), target(URL_2025))).toMatchObject({ kind: 'error', reason: 'insufficient_scope', scopes: ['notes:write'] })
+    expect(await sdkListTools(refusing({ status: 401 }), target(URL_2025))).toMatchObject({ kind: 'error', reason: 'unauthorized' })
+  })
+})

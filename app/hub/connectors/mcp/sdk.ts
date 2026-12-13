@@ -12,8 +12,9 @@
 //   era cache say `modern`.
 // - `connect({ prior })` adopts a cached verdict with no round trip (modern) or runs the plain handshake (legacy). The
 //   cache (`EraCache`) is in object memory, bound to the endpoint and the credential generation, and expires with the
-//   discover result's `ttlMs` (capped at an hour). A list always probes afresh (so a list refreshes it) unless the caller
-//   pins the era as legacy (`sdkListTools`'s `era`; the Slack probe).
+//   discover result's `ttlMs` (capped at an hour). A list and a call both use a verdict still in the cache and probe
+//   when there is none; only a probe's own verdict is cached, so a server is probed again at least once an hour. The
+//   caller can pin the era as legacy (`sdkListTools`'s `era`; the Slack probe).
 // - The transport gets no auth provider (so the SDK's `auth()` never runs: no token endpoint, no `console.warn`, no saved
 //   or dropped login) and `onInsufficientScope: 'throw'` (the SDK's default is `'reauthorize'`). Our fetch attaches the
 //   credential; a 401 or 403 comes back to the caller as it is. Its SSE reconnection is off (`maxRetries: 0`).
@@ -31,8 +32,10 @@
 //
 // Recovery is the hub's, never the SDK's, and each branch has a wire-count test (sdk.test.ts):
 // - a read whose answer was lost is sent once more, with a new id; so is a read answered `input_required` with only
-//   `requestState`; so is a read on a reused 2025 session the server no longer knows (404), on a new session; a read
-//   asked `once` (a server no reviewed manifest knows: its read-only word is its own) is sent once, like a write;
+//   `requestState`; a read asked `once` (a server no reviewed manifest knows: its read-only word is its own) is sent
+//   once, like a write, for both;
+// - a read on a reused 2025 session the server no longer knows (404) is sent once more, on a new session, `once` or
+//   not: the server said the session is gone (2025-11-25 transports, "Session Management" 4), so the call never ran;
 // - a write is exactly one `tools/call` POST, whatever comes back (our fetch also caps it at one). A write on a 2025
 //   server starts its own session. `sent: 'no'` only when no `tools/call` POST left the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
@@ -79,9 +82,31 @@ const CALL_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initializ
 
 export type Era = 'modern' | 'legacy'
 
-/** The era verdicts this object has seen, by endpoint and credential generation. Never stored. */
+/** A kept 2025 session is offered to a read only this long after its last use: an idle one may be gone upstream. */
+export const SESSION_IDLE_MS = 5 * 60_000
+
+/**
+ * What this object has seen of an endpoint, by credential generation: its era verdict, and the 2025 session its last
+ * read left (one at a time). Never stored.
+ */
 export class EraCache {
   #entries = new Map<string, { prior: PriorDiscovery; expiresAtMs: number }>()
+  #kept: { session: LegacySession; mark: string; usedAtMs: number } | null = null
+  /**
+   * The session a read may reuse: the same endpoint and generation, the same credential (`mark`: the caller's word for
+   * which one it is sending, so a renewed token starts its own session), used within `SESSION_IDLE_MS`.
+   */
+  session(endpoint: string, generation: number, mark: string, nowMs: number): LegacySession | null {
+    const k = this.#kept
+    return k && k.session.endpoint === endpoint && k.session.generation === generation && k.mark === mark && nowMs < k.usedAtMs + SESSION_IDLE_MS ? k.session : null
+  }
+  keep(session: LegacySession, mark: string, nowMs: number): void {
+    this.#kept = { session, mark, usedAtMs: nowMs }
+  }
+  /** Drops the kept session when it is this one (a failed read's: the next read starts its own). */
+  forget(session: LegacySession): void {
+    if (this.#kept?.session.id === session.id) this.#kept = null
+  }
   static key = (endpoint: string, generation: number) => `${generation}|${endpoint}`
   get(endpoint: string, generation: number, nowMs: number): PriorDiscovery | null {
     const e = this.#entries.get(EraCache.key(endpoint, generation))
@@ -383,18 +408,23 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
  * `connect`, and when the probe was refused 401 or 403, the 2025 handshake once, on a new connection in the same
  * operation (its record and budget). A 2025 server may refuse `server/discover`, a method it doesn't know, that way with a
  * good credential (a 4xx with no modern error is a 2025 server: 2026-07-28 basic/versioning, "Backward Compatibility"),
- * and the SDK reads it as an auth error, never an era. Answered: the server is 2025 (`remember` caches it). Refused 401 or
+ * and the SDK reads it as an auth error, never an era (so a dead credential costs two requests an attempt). Answered:
+ * the server is 2025 (`remember` caches it). Refused 401 or
  * 403: the credential is. Refused any other 4xx (a server that takes no `initialize`, so not a 2025 one): the probe's own
- * refusal stands (`blame`). Our fetch never sends `initialize` after a modern error, so then the probe's refusal stands too.
+ * refusal stands (`blame`), as it does when it named the scopes it wants and `initialize` is refused a plain 403. Our
+ * fetch never sends `initialize` after a modern error, so then the probe's refusal stands too.
  * `conn` is replaced in place.
  */
 async function negotiate(op: Op, conn: Conn, target: McpTarget, prior: PriorDiscovery | null): Promise<{ ok: true } | { ok: false; blame?: string }> {
+  /** The probe's refusal named the scopes it wants (403 `insufficient_scope`). */
+  let challenged = false
   try {
     await connect(op, conn, prior)
     return { ok: true }
   } catch {
     const probe = lastSent(op.record)
     if (prior !== null || probe?.rpc !== 'server/discover' || probe.answer !== 'response' || !AUTH_PROBE_STATUSES.has(probe.status ?? 0) || budgetFailure(op)) return { ok: false }
+    challenged = probe.insufficientScope === true
   }
   await conn.client.close()
   Object.assign(conn, connection(op, target, null))
@@ -404,13 +434,16 @@ async function negotiate(op: Op, conn: Conn, target: McpTarget, prior: PriorDisc
   } catch {
     const init = lastSent(op.record)
     const status = init?.rpc === 'initialize' && init.answer === 'response' ? (init.status ?? 0) : 0
+    // A plain 403 after a probe that named the missing scopes: the probe's refusal says more, so it stands.
+    if (challenged && status === 403 && init?.insufficientScope !== true) return { ok: false, blame: 'server/discover' }
     return status >= 400 && status < 500 && status !== 429 && !AUTH_PROBE_STATUSES.has(status) ? { ok: false, blame: 'server/discover' } : { ok: false }
   }
 }
 
 /**
- * Every tool an endpoint lists, page by page, from the wire. Negotiates afresh (a probe, or the 2025 handshake), and
- * caches the era it found; `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
+ * Every tool an endpoint lists, page by page, from the wire. Uses the era verdict in the cache, as a call does; with
+ * none it probes and caches what it found. A cached verdict is never renewed from itself, so it runs out and the next
+ * operation probes. `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
 export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
   // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
@@ -418,13 +451,14 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
   const op = operation(deps, target, LIST_METHODS, 0, opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole)
   const conn = connection(op, target, null)
   try {
-    const negotiated = await negotiate(op, conn, target, opts.era === 'legacy' ? { kind: 'legacy' } : null)
+    const prior: PriorDiscovery | null = opts.era === 'legacy' ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
+    const negotiated = await negotiate(op, conn, target, prior)
     if (!negotiated.ok) {
       deps.eras.drop(target.endpoint, target.generation)
       return failFrom(op, deps, target, negotiated.blame)
     }
     const { client } = conn
-    const era = remember(deps, target, client)
+    const era = opts.era === 'legacy' || prior === null ? remember(deps, target, client) : prior.kind
     if (!era) return fail(op, 'malformed')
     // The capability is a server's own word about itself, and real servers list tools without declaring it: the list
     // is asked for either way. Only a server that declared none and doesn't know the method has no tools.
@@ -443,7 +477,10 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
         if (!declared && page === 0 && lastSent(op.record, 'tools/list')?.rpcCode === METHOD_NOT_FOUND) {
           return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
         }
-        return failFrom(op, deps, target, 'tools/list')
+        const failed = failFrom(op, deps, target, 'tools/list')
+        // An answer that may mean the cached era is wrong: the next operation probes again (as after a call).
+        if (failed.reason === 'rejected' || failed.reason === 'malformed') deps.eras.drop(target.endpoint, target.generation)
+        return failed
       }
       // A tool whose x-mcp-header declarations break the rule is left out, and named. The rule is the
       // 2026-07-28 transport's, so on a 2025 server, as in the SDK (`_excludeInvalidXMcpHeaderTools`), it doesn't apply.
@@ -563,8 +600,10 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   const read = call.mode === 'read'
   /** Whether the recovery rules may send it a second time: a read not asked `once`. */
   const again = read && call.once !== true
-  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, true)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
+  // A second `tools/call` may leave for a read that may be sent again, or for any read on a reused session (only after
+  // the server answered 404 to it, below).
+  const op = operation(deps, target, CALL_METHODS, again || reuse ? 2 : 1, read ? call.budget : undefined, true)
   let recovered = false
   let conn = connection(op, target, reuse)
   let usedSession = reuse
@@ -606,9 +645,10 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
           if (op.abort.signal.aborted) op.abort = new AbortController()
           continue
         }
-        if (again && !recovered && usedSession && last?.status === 404) {
+        if (!recovered && usedSession && last?.answer === 'response' && last.status === 404) {
           // The server no longer knows the reused 2025 session (2025-11-25 transports, "Session Management" 4): the
-          // call never ran there. Start a new session and send it once more.
+          // call never ran there. Start a new session and send it once more (a read asked `once` too: `usedSession`
+          // is only ever a read's).
           recovered = true
           await conn.client.close()
           conn = connection(op, target, null)
