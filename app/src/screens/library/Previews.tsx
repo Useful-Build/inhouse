@@ -74,7 +74,11 @@ export function DocPage({ doc }: { doc: DocPreview }) {
  * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
  * background expects white; no token is white in both themes).
  */
-export function PageFrame({ src, title, phone, fill }: { src: string; title: string; phone: boolean; /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean }) {
+export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX }: {
+  src: string; title: string; phone: boolean
+  /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean
+  /** Narrower than PAGE_SANDBOX for a page nobody opened (the gallery's miniature); the route's CSP sandbox still applies. */ sandbox?: string
+}) {
   const [answer, setAnswer] = useState<'waiting' | 'ok' | 'failed'>('waiting')
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
@@ -103,7 +107,7 @@ export function PageFrame({ src, title, phone, fill }: { src: string; title: str
   const ready = loaded && answer === 'ok'
   return (
     <div className={`relative ${box} w-full`} aria-busy={!ready}>
-      <iframe src={src} title={title} sandbox={PAGE_SANDBOX} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
+      <iframe src={src} title={title} sandbox={sandbox} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
         className={cn('block size-full bg-[#fff]', frame, !ready && 'invisible')} />
       {!ready && <PreviewLoading className={cn('absolute inset-0', frame)} />}
     </div>
@@ -318,11 +322,15 @@ export function SlideFace({ src, pill }: { src: string; pill?: string }) {
 
 /** The width an HTML page is laid out at before it's drawn small: a desktop window. */
 const PAGE_WIDTH = 1280
+/** A miniature's sandbox: its own script only (see PageMini). */
+export const MINI_SANDBOX = 'allow-scripts'
 
 /**
- * An HTML page in miniature: the viewer's own sandboxed frame (PageFrame, its sandbox and its route as they are), laid
- * out at a desktop width and scaled down to the sheet. It can't be used from the card: no pointer reaches it, `inert`
- * keeps it and everything in it out of the tab order, and screen readers skip it (the card's name says what it is).
+ * An HTML page in miniature: the viewer's own frame and route (PageFrame), laid out at a desktop width and scaled down to
+ * the sheet. It runs as soon as the card comes near the view, before anyone opened the file, so its sandbox is
+ * `allow-scripts` alone: the page draws itself, but can't start a download, open a tab or send a form from a card nobody
+ * clicked. It can't be used from the card either: no pointer reaches it, `inert` keeps it and everything in it out of the
+ * tab order, and screen readers skip it (the card's name says what it is).
  */
 export function PageMini({ src, name }: { src: string; name: string }) {
   const box = useRef<HTMLDivElement>(null)
@@ -339,7 +347,7 @@ export function PageMini({ src, name }: { src: string; name: string }) {
     <div ref={box} aria-hidden="true" inert className={cn('pointer-events-none bg-[#fff] preview-dim', SHEET, LIFT)}>
       {k > 0 && size && (
         <div className="origin-top-left" style={{ width: PAGE_WIDTH, height: size.h / k, transform: `scale(${k})` }}>
-          <PageFrame src={src} title={`Miniature of ${name}`} phone={false} fill />
+          <PageFrame src={src} title={`Miniature of ${name}`} phone={false} fill sandbox={MINI_SANDBOX} />
         </div>
       )}
     </div>

@@ -67,6 +67,13 @@ export function watchUnread(subscribe: (listener: (s: UiState, prev: UiState) =>
   follow()
 }
 
+/** Sign out: the list and whose it is go from this browser, and nothing is saved again until someone signs in. */
+export function forgetUnread(): void {
+  member = undefined
+  put(new Set(), false)
+  localStorage.removeItem(KEY)
+}
+
 const subscribe = (l: () => void) => { heard.add(l); return () => { heard.delete(l) } }
 /** The tasks finished and not read yet, now (for tests and for code outside React). */
 export const unreadNow = (): ReadonlySet<string> => unread

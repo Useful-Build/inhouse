@@ -165,12 +165,13 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
   await expect(zip).toContainText('ZIP')
   await expect(zip.locator('img, table, iframe')).toHaveCount(0)
 
-  // HTML: the page itself in miniature once its card is near the view, in the same sandbox as the viewer, out of reach
-  // of the pointer, the keyboard and screen readers. Its own script still draws its numbers.
+  // HTML: the page itself in miniature once its card is near the view, out of reach of the pointer, the keyboard and
+  // screen readers. Nobody opened it, so its sandbox lets only its own script run (no downloads, tabs or forms); that
+  // script still draws its numbers.
   const html = card('weekly-numbers-dashboard.html')
   await html.scrollIntoViewIfNeeded()
   const frame = html.locator('iframe')
-  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
   const mini = html.locator('[inert]')
   await expect(mini).toHaveAttribute('aria-hidden', 'true')
   expect(await mini.evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none')

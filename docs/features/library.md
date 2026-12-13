@@ -24,7 +24,7 @@ Library: gallery cards
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
-            first page, an HTML page its own miniature (the viewer's sandboxed frame at 1280px wide, scaled down,
+            first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
             `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
             a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
             with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a

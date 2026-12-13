@@ -11,6 +11,7 @@ import type { ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedS
 import { demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
+import { forgetUnread } from './unread'
 
 // ---------- memory ----------
 // What the person was doing survives a reload. Saved on change (debounced) and on pagehide.
@@ -224,6 +225,8 @@ export function endSession(): void {
   forgetSession()
   // The diagram sizes kept across tabs (hashes and two numbers each) go with the person.
   localStorage.removeItem(FIGURE_SIZES_KEY)
+  // So do the tasks not read yet (task ids and whose they are).
+  forgetUnread()
 }
 
 /**
