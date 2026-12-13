@@ -3,7 +3,8 @@
 //  - a task whose turn ends while another task is open (or no task is) gets no dot, or the open task gets one;
 //  - opening a task, or finding it open once the person is known (a reload), doesn't clear its dot;
 //  - the list isn't kept for a reload, or one person's list shows for another in the same browser;
-//  - a list kept in a shape this version can't read stops the app.
+//  - a list kept in a shape this version can't read stops the app;
+//  - signing out leaves the person's task ids in this browser, or a later change writes them back.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { UiState } from './store-types'
 
@@ -27,7 +28,7 @@ async function load() {
   // A fresh page: the old page's listeners are gone with it.
   vi.resetModules()
   fake.listeners.clear()
-  const { watchUnread, unreadNow } = await import('./unread')
+  const { watchUnread, unreadNow, forgetUnread } = await import('./unread')
   let state = ui([], null)
   const listeners: ((s: UiState, prev: UiState) => void)[] = []
   watchUnread(l => listeners.push(l), () => state)
@@ -35,6 +36,7 @@ async function load() {
     unread: () => [...unreadNow()].sort(),
     to: (s: UiState) => { const prev = state; state = s; for (const l of listeners) l(s, prev) },
     signIn: (m: string) => { fake.member = m; for (const l of fake.listeners) l() },
+    signOut: () => { fake.member = undefined; forgetUnread(); for (const l of fake.listeners) l() },
   }
 }
 
@@ -87,4 +89,19 @@ test('a turn that ends before the person is known is kept once they are; a garbl
   expect(l.unread()).toEqual(['refunds'])
   expect(warn).toHaveBeenCalledTimes(1)
   warn.mockRestore()
+})
+
+test('sign out removes the list from this browser, and a later change doesn\'t write it back', async () => {
+  const l = await load()
+  l.signIn('m_sam')
+  l.to(ui(['refunds'], null))
+  l.to(ui([], null))
+  expect(localStorage.getItem(KEY)).not.toBeNull()
+  l.signOut()
+  expect(l.unread()).toEqual([])
+  expect(localStorage.getItem(KEY)).toBeNull()
+  // The store clears its runs on the way out: nothing is saved for nobody.
+  l.to(ui(['payout'], null))
+  l.to(ui([], null))
+  expect(localStorage.getItem(KEY)).toBeNull()
 })
