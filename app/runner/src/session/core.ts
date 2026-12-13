@@ -190,11 +190,7 @@ export function leftOutNote(leftOut: string[]): string {
 export const SDK_MESSAGE_MAX_DEPTH = LOCAL_MAX_DEPTH - 4
 
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 2000)
-/**
- * The per-turn limits' results. The real SDK (0.3.328, probed 2026-12-13) yields one, then throws "Claude Code returned an
- * error result: Reached maximum number of turns": the result is the run's end, so the Worker reads `max_turns` or
- * `turn_budget` and the turn can carry on as a job, not `sdk_error`.
- */
+/** Per-turn limit results: the SDK (0.3.328) yields one, then throws; the result is the end (max_turns, turn_budget). */
 const LIMIT_ENDS: ReadonlySet<string> = new Set(['error_max_turns', 'error_max_budget_usd'])
 type Result = Extract<SDKMessage, { type: 'result' }>
 
