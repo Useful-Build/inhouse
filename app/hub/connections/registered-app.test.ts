@@ -108,4 +108,48 @@ describe('an API key at an address detect found a sign-in for', () => {
     const wrong = await G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: 'mcp:forge', credential: { kind: 'key', key: 'not-the-key-9f2' } })
     expect(wrong).toMatchObject({ ok: false, error: { code: 'connect_refused' } })
   })
+
+  it('refuses path key on manifest-pinned servers (Slack, Xero) on both fresh prepare and rebind', async () => {
+    const { w } = rig()
+    const keyBind = (mcp: string) => ({
+      transport: 'https' as const,
+      path: 'key' as const,
+      destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
+      key: { header: 'Authorization', prefix: 'Bearer ' },
+      settings: {},
+    })
+    for (const [slug, mcp] of [['slackkey', 'https://mcp.slack.com/mcp'], ['xerokey', 'https://mcp.xero.com/mcp']] as const) {
+      const fresh = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: keyBind(mcp) })
+      expect(fresh, slug).toMatchObject({ ok: false, error: { code: 'invalid_args', message: expect.stringContaining('key_not_allowed') } })
+    }
+    const slackSignin = {
+      transport: 'https' as const,
+      path: 'signin' as const,
+      destinations: { mcp: 'https://mcp.slack.com/mcp', metadata: ['https://mcp.slack.com/.well-known/oauth-protected-resource'], issuer: 'https://slack.com', authorize: 'https://slack.com/oauth/v2_user/authorize', token: 'https://slack.com/api/oauth.v2.access', registration: null, revoke: 'https://slack.com/api/auth.revoke' },
+      settings: {},
+    }
+    const prepared = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'slackconn', binding: slackSignin })
+    expect(prepared).toMatchObject({ ok: true })
+    const gen = prepared.ok ? prepared.value.generation : 0
+    // Even if a direct object call bypasses gateway, core-connections #rebind refuses key on Slack.
+    const direct = await w.object('mcp:slackconn').prepareConnection({ accountId: 'mcp:slackconn', slug: 'slackconn', binding: keyBind('https://mcp.slack.com/mcp'), memberId: firstAdmin.memberId, rebind: { generation: gen } })
+    expect(direct).toMatchObject({ ok: false, error: { code: 'invalid_args', message: expect.stringContaining('rebind') } })
+  })
+
+  it('detect threads deployment-enabled policies into manifest scopes', async () => {
+    const { w } = rig()
+    const customManifest = [{
+      endpoint: DETECT_ADDRESSES.signin_needs_app,
+      settings: {},
+      tools: {},
+      scopes: ['channels:read'],
+      policies: { privateSearch: { scopes: ['groups:history'], shows: [] } },
+    }]
+    const off = value(await G.detectConnection(w.deps(), server, { actor: firstAdmin, url: DETECT_ADDRESSES.signin_needs_app }))
+    expect(off.outcome).toBe('signin_needs_app')
+    w.policies = ['privateSearch']
+    const { detectConnection } = await import('./detect')
+    const on = value(await detectConnection({ deps: w.deps() }, { url: DETECT_ADDRESSES.signin_needs_app }, { manifests: customManifest }))
+    expect(on.scopes).toEqual(['channels:read', 'groups:history'])
+  })
 })

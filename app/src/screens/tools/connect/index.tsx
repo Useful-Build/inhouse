@@ -12,7 +12,7 @@ import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
 import { Button, Icon } from '../../../ui'
-import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
@@ -141,7 +141,7 @@ export function ConnectTool() {
    * client away turned the team's own app away (one it registered itself the hub drops, and registers again): step 2.
    */
   const showRefusal = (c: ConnectionDetail, refused: ReturnRefusal) => {
-    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null) app.refuse(c, refused.vendor ?? null)
+    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null)) app.refuse(c, refused.vendor ?? null)
     else setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
   }
 
@@ -667,8 +667,8 @@ export function ConnectTool() {
         <WhoRow value={who} onChange={setWho}>{known?.seesAsOne === true && who === 'everyone' && <p className="mt-2 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}</WhoRow>
       )
       // An API key in place of the sign-in, while no login works for it: before it's prepared, or while it waits for its
-      // (first or next) sign-in. Never on a live one, and never for a built connector.
-      const keyable = !builtKey && (conn === null ? checked !== null : conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin')
+      // (first or next) sign-in. Never on a live one, never for a built connector, and never for a sign-in-only server (Slack, Xero).
+      const keyable = !builtKey && !isSignInOnlyEndpoint(mcp) && (conn === null ? checked !== null : conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin')
       const toKey: Link | null = keyable && (kind === 'signin' || kind === 'app') ? { label: 'Use an API key instead', onClick: () => { app.setKeyInstead(true); setNotice(null) } } : null
       // Signs in with the team's own app and still waits for that sign-in: the app can be pasted again (a new one replaces it).
       const changeApp: Link | null = app.own && conn !== null && conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin'

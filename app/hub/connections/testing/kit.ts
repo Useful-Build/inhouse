@@ -151,7 +151,7 @@ export class ConnWorld {
   }
 
   deps(): ConnectionGatewayDeps {
-    return { registry: buildRegistry(this.modules), object: id => this.object(id), index: () => this.index(), hooks: methodHooks, send: guardedSender({ destinations: () => null, upstream: async () => this.upstream, resolvePublic: (h, sig) => this.resolvePublic(h, sig), bound: false }), resolvePublic: (h, sig) => this.resolvePublic(h, sig), connectReturn: () => this.connectReturn }
+    return { registry: buildRegistry(this.modules), object: id => this.object(id), index: () => this.index(), hooks: methodHooks, send: guardedSender({ destinations: () => null, upstream: async () => this.upstream, resolvePublic: (h, sig) => this.resolvePublic(h, sig), bound: false }), resolvePublic: (h, sig) => this.resolvePublic(h, sig), connectReturn: () => this.connectReturn, policies: () => this.policies }
   }
 
   /** The record a connection's object holds now (raw). */

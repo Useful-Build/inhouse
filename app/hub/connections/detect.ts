@@ -328,7 +328,7 @@ function namedAddress(raw: unknown, required: boolean): string | null {
  * of another issuer, or resource metadata for another resource, is never accepted, and nothing here follows a redirect.
  * A refusal whose challenge names another scheme (an `ApiKey` header) is a key server's: asked no further.
  */
-async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 'auth' }>, era: ConnectionEra | null, manifest: McpManifest | null): Promise<HubResult<DetectResult>> {
+async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 'auth' }>, era: ConnectionEra | null, manifest: McpManifest | null, policies: readonly string[]): Promise<HubResult<DetectResult>> {
   const key = () => answer('key', null, era, destinationsOf(target.href))
   const { bearer, resourceMetadata } = bearerChallenge(refusal.challenge)
   // A 403 says only "not you"; a 401 is asked further unless its challenge names another scheme.
@@ -408,7 +408,7 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   // The team registers its own app here, and sets its permissions there: the scopes the sign-in will ask, chosen as the
   // sign-in chooses them (oauth/flow.ts) before any login, so the Admin sees them first. Scope tokens only, at most 40.
   const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  const scopes = scopesOf(manifest, []) ?? withOfflineAccess(scopesFrom(challengeScope(refusal.challenge ?? '').join(' '), strings(resource?.scopes_supported)), doc.scopes_supported)
+  const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(scopesFrom(challengeScope(refusal.challenge ?? '').join(' '), strings(resource?.scopes_supported)), doc.scopes_supported)
   return ok({ outcome: 'signin_needs_app', reason: null, era, destinations, connector: null, scopes: scopeTokens(scopes) })
 }
 
@@ -447,13 +447,14 @@ function blocked(v: Verdict, mcp: string, era: ConnectionEra | null): HubResult<
   return null
 }
 
-export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: DetectLimits }
+export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: DetectLimits; policies?: readonly string[] }
 
 /** Route 160's hub half: the address as asked with no credential. */
 export async function detectConnection(ctx: MethodHookContext, req: { url: string }, opts: DetectOptions = {}): Promise<HubResult<DetectResult>> {
   const run = new Run(ctx.deps.send, opts.limits ?? DETECT_LIMITS)
   try {
-    return await detect(run, req.url, opts.manifests ?? (await loadManifests()), ctx.deps.connectors, true)
+    const policies = opts.policies ?? (await ctx.deps.policies?.()) ?? []
+    return await detect(run, req.url, opts.manifests ?? (await loadManifests()), ctx.deps.connectors, true, policies)
   } catch (e) {
     if (e instanceof Stop) return refuse(e.code)
     // Nothing of the error is logged or answered: one fixed code.
@@ -479,7 +480,7 @@ function sameOriginMove(from: URL, location: string | null): string | null {
 }
 
 /** `follow`: whether a move on the first POST may still be followed (once a run, never twice). */
-async function detect(run: Run, url: string, manifests: readonly McpManifest[], built: { forHost(host: string): { id: string } | null } | undefined, follow: boolean): Promise<HubResult<DetectResult>> {
+async function detect(run: Run, url: string, manifests: readonly McpManifest[], built: { forHost(host: string): { id: string } | null } | undefined, follow: boolean, policies: readonly string[]): Promise<HubResult<DetectResult>> {
   let target: URL
   try {
     target = new URL(url)
@@ -504,11 +505,11 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   const discover = await run.post(probe, modernHeaders('server/discover'), 1, 'server/discover', modernParams())
   if (discover.v === 'moved' && follow && manifest === null) {
     const moved = sameOriginMove(target, discover.location)
-    if (moved !== null) return detect(run, moved, manifests, built, false)
+    if (moved !== null) return detect(run, moved, manifests, built, false, policies)
   }
   const early = blocked(discover, mcp, null)
   if (early) return early
-  if (discover.v === 'auth') return signInKind(run, target, discover, null, manifest)
+  if (discover.v === 'auth') return signInKind(run, target, discover, null, manifest, policies)
 
   let era: ConnectionEra
   let list: Verdict
@@ -520,7 +521,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
     const init = await run.post(probe, {}, 2, 'initialize', { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: SDK_CLIENT_INFO })
     const stopped = blocked(init, mcp, null)
     if (stopped) return stopped
-    if (init.v === 'auth') return signInKind(run, target, init, null, manifest)
+    if (init.v === 'auth') return signInKind(run, target, init, null, manifest, policies)
     const started = rpcResult(init)
     if (started === null) {
       // Neither handshake got an MCP answer. A server that named a version we don't speak is that; any other is not MCP.
@@ -538,7 +539,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   // 3. The list, with no credential.
   const stopped = blocked(list, mcp, era)
   if (stopped) return stopped
-  if (list.v === 'auth') return signInKind(run, target, list, era, manifest)
+  if (list.v === 'auth') return signInKind(run, target, list, era, manifest, policies)
   const result = rpcResult(list)
   if (result !== null && Array.isArray(result.tools)) return answer('open', null, era, destinationsOf(mcp))
   return refuse('list_unreadable')

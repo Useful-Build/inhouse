@@ -25,6 +25,7 @@ import {
 import type { Registry } from '../registry/registry'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { bindingRefusal, type ResolvePublic } from './destinations'
+import { loadManifests, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
 import type { BuiltConnector } from './connector-gate'
 import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
@@ -72,6 +73,8 @@ export type ConnectionGatewayDeps = {
   resolvePublic: ResolvePublic
   /** The hub's `CONNECT_REDIRECT_URI`, raw (oauth/flow.ts `returnAddress` validates it), for detect's answer. Absent: none. */
   connectReturn?: () => unknown
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`), for detect's scopes. Absent: none. */
+  policies?: () => Promise<readonly string[]> | readonly string[]
 }
 
 const serverScope = (scope: unknown): boolean => {
@@ -105,6 +108,8 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     if ((binding.path === 'key') !== (binding.key !== undefined)) return err('invalid_args', 'key')
     const bad = bindingRefusal(binding.destinations)
     if (bad) return err('invalid_args', `destination_${bad.refusal}`)
+    // A reviewed server whose manifest pins workspace or OAuth scopes (Slack, Xero) must sign in, never accept a bearer key.
+    if (binding.path === 'key' && requiresSignIn(manifestFor(binding.destinations.mcp, await loadManifests()))) return err('invalid_args', 'key_not_allowed')
   }
   const accountId = `mcp:${slug}`
   // A soft check first, so a full brand writes nothing; the index's own transaction is the hard one.

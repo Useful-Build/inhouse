@@ -231,3 +231,12 @@ export const personalSlugOf = (name: string, suffix: string = randomSuffix()): s
 export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): CatalogEntry[] {
   return entries.filter(e => e.proven !== null && e.closed === undefined).sort((a, b) => Number(b.first) - Number(a.first))
 }
+
+/** Exact endpoints whose reviewed manifest pins OAuth workspace or scopes, so "Use an API key instead" is never offered. */
+export const SIGN_IN_ONLY_ENDPOINTS: readonly string[] = ['https://mcp.slack.com/mcp', 'https://mcp.xero.com/mcp']
+
+/** True when `endpoint` matches a sign-in-only manifest endpoint exactly (normalized URL href). */
+export function isSignInOnlyEndpoint(endpoint: string | null | undefined): boolean {
+  if (endpoint === null || endpoint === undefined) return false
+  try { return SIGN_IN_ONLY_ENDPOINTS.includes(new URL(endpoint).href) } catch { return false }
+}

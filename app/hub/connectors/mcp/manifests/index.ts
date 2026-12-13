@@ -71,6 +71,9 @@ export function scopesOf(m: McpManifest | null, policies: readonly string[]): st
   return [...new Set([...m.scopes, ...extra])].sort()
 }
 
+/** True when the reviewed manifest pins OAuth workspace or scopes, so an API key cannot bypass them. */
+export const requiresSignIn = (m: McpManifest | null): boolean => m !== null && (m.pinTeam === true || m.scopes !== undefined)
+
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const fixedOf = (m: McpManifest | null, tool: string): Readonly<Record<string, FixedValue>> | null =>
