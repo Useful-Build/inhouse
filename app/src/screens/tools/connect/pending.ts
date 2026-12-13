@@ -151,3 +151,19 @@ export function takeReturnRefusal(slug: string): ReturnRefusal | null {
   if (r !== null) refusal = null
   return r
 }
+
+// The tool page's Sign in was refused because the login server takes no Inhouse app by itself: the connect dialog it opens
+// starts at the registered-app card. In memory, for this page load.
+let needsAppFor: string | null = null
+
+/** Remembers that this slug's sign-in needs a registered app. */
+export function rememberNeedsApp(slug: string): void {
+  needsAppFor = slug
+}
+
+/** Whether this slug's sign-in was found to need a registered app, once. */
+export function takeNeedsApp(slug: string): boolean {
+  const yes = needsAppFor === slug
+  if (yes) needsAppFor = null
+  return yes
+}

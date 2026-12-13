@@ -324,6 +324,8 @@ export const PrepareConnectionRequestSchema = z.strictObject({
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
 export const ConnectionIconRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, hash: z.string().regex(/^[0-9a-f]{16}$/) })
+/** `listConnections`' options: `only` narrows the read to that one connection. */
+export const ListConnectionsOptionsSchema = z.strictObject({ only: ConnectionAccountIdSchema.optional() })
 export const UpdateConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   accountId: ConnectionAccountIdSchema,

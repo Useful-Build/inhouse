@@ -249,6 +249,8 @@ export type WireEvent = {
   overBudget?: 'bytes' | 'time'
   /** Answer bytes read for this request (a script's reads are charged these, before any shaping). */
   bytes?: number
+  /** The answer carried a JSON-RPC result or error for this request's own id (the server read and answered the request). */
+  answered?: true
 }
 
 export type McpFetchOptions = {
@@ -287,6 +289,12 @@ export function legacyOnly(supported: unknown): boolean {
 const LEGACY_PROBE_STATUSES = new Set([400, 404, 405, 406, 415, 422])
 /** A probe refused for its credential, or by a 2025 server that checks one before it looks at the method: not yet a verdict. */
 export const AUTH_PROBE_STATUSES: ReadonlySet<number> = new Set([401, 403])
+/**
+ * What a server answers a request on a session it no longer holds: 404 (2025-11-25 transports, "Session Management" 4),
+ * and 400 or 401 from servers that check the session before anything else. Only with no JSON-RPC answer to the request's
+ * own id (`WireEvent.answered`) does one mean the request never ran.
+ */
+export const SESSION_GONE_STATUSES: ReadonlySet<number> = new Set([400, 401, 404])
 /** Answer headers the SDK may read; everything else (Location, Set-Cookie, ...) stays here. */
 const PASSED_HEADERS = ['content-type', 'mcp-session-id', 'www-authenticate', 'retry-after']
 
@@ -408,6 +416,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
      */
     const note = (m: Record<string, unknown>): boolean => {
       const mine = m.id === id && id !== null
+      if (mine && ('result' in m || 'error' in m)) event.answered = true
       const error = typeof m.error === 'object' && m.error !== null ? (m.error as { code?: unknown; data?: unknown }) : null
       if (error && typeof error.code === 'number' && (mine || m.id === null || m.id === undefined)) {
         event.rpcCode = error.code
@@ -423,7 +432,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     /** Once the answer is known (JSON read whole, or the matching stream event): may the legacy handshake follow? */
     const decide = () => {
       if (modernSeen) return
-      if (res.status === 404 && sessionSent) handshakeOk = true
+      if (SESSION_GONE_STATUSES.has(res.status) && sessionSent && event.answered !== true) handshakeOk = true
       // A probe read as "a 2025 server" (2026-07-28 streamable-http "Backward Compatibility"): one of the statuses a
       // 2025 server refuses an unknown request with, or an in-band JSON-RPC error over JSON or an event stream.
       // Never a 408 or 429 (the SDK's classifier reads both as legacy: an outage isn't a verdict). A 401 or 403 licenses

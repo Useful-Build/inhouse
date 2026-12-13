@@ -188,8 +188,8 @@ Tools: list and pages
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo says "Removing a tool isn't
             available in this demo."). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
-            (`[data-connections-unreadable]`: "We couldn't read your custom tools, so they aren't listed here. Reload to
-            try again."); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
+            (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
+            reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
             alike; connected tools with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
             Resume brings it all back; nothing on Tools sends a request until a button is pressed: a tool offered shows
@@ -312,7 +312,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
             that needs no sign-in goes straight to its tools. On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
-            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. The defaults are each
+            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
+            being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
+            that lands after the dialog closed still answers a chat's connect card, once, also when the dialog is opened
+            again at the now-live connection. A read that times out or gets a 5xx (checking the address, reading the
+            tools, opening a connection) says "We couldn't reach Inhouse. Try again in a moment."; a write keeps the
+            client's "We couldn't save that. Try again in a moment." A link to a connection the dialog can't open says
+            why with "Try again" (the line while it opens has a spinner); only one that isn't there ("We can't find that
+            connection. It may have been removed.") offers "Connect a tool" instead. The defaults are each
             tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
             Blocked only where the hub starts it so). No connect sets "Trust with other tools' data" (one rule for the
             dialog and a chat card's connect: an Admin trusts a tool on its page), and "Members can use changes" stays
@@ -716,7 +723,8 @@ only)
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as one slim line
             (`[data-tool-setup="signin"]`: "Sign-in not finished. <name> connects as soon as someone signs in." with
-            "Sign in to <name>", whose return opens the connect dialog), a key still to give as "Finish connecting <name>"
+            "Sign in to <name>", whose return opens the connect dialog; a login server that takes no Inhouse app by
+            itself opens the connect dialog at its registered-app card instead of a toast), a key still to give as "Finish connecting <name>"
             with "Continue connecting", and one signed in but not finished as "<name> is signed in" with "Finish
             connecting", each to the connect dialog, and Connected -> "Review each tool" there lands on this page's Permissions tab. A link to a
             connection when the tools by address couldn't be read shows the page's failure and Try again, never "That
@@ -731,7 +739,8 @@ only)
             brand's people see of it (Stage 1 M4-U2b, D3: see "Tools: tools connected by address in the demo" below). A
             tool a reviewed manifest classes destructive says "This tool can delete things." under its name on its row
             (`[data-destructive]`), as in the connect review. Permissions (Claude's connector layout in our own
-            `ui-base` parts): each tool is at one of three levels, Always allow (runs without asking), Needs approval
+            `ui-base` parts; tools that couldn't be read say "Couldn't load its tools. Try again in a moment." with
+            Retry, which reads them again in place): each tool is at one of three levels, Always allow (runs without asking), Needs approval
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
@@ -823,8 +832,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             Admin connects a tool by the same dialog on sample data ("Tools: connect a tool by address" above; a Member's
             steps are refused). A script's work shows
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
-            them; Tool disconnected says "We couldn't read your custom tools, so they aren't listed here. Reload to try
-            again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
+            them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
