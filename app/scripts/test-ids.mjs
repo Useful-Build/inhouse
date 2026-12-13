@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// PLANT for #1769 proof: touches the collector so the inventory collects the base itself (reverted before merge).
 // Every test id a checkout collects, without running a test (codebase health round, PR-7: ci.yml's inventory job runs
 // it on the base and on the head, then `test-inventory.mjs removed` compares the two). Writes test-inventory/1 files
 // into <out>:
