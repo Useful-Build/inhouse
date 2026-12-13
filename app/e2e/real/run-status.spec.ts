@@ -5,7 +5,7 @@
 // dock moved while the turn was placed; the line said "Reading your question" or any word no event sent; the
 // line stayed once the answer's words showed, or live words held a link or loaded a picture, or stayed by their stored
 // part; or after `turn.finished`, with `run.finished` still held, the composer
-// still offered Stop or the sidebar row still said "Answering now" (the dead Stop).
+// still offered Stop or the sidebar row still said "Working now" (the dead Stop).
 import type { WebSocketRoute } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -97,7 +97,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   // run.finished is held: the runner is still releasing. The person is already back in charge.
   await expect(composer.getByRole('button', { name: 'Stop' })).toHaveCount(0)
   await expect(composer.locator('[data-composer-send]')).toHaveAttribute('aria-label', 'Send')
-  await expect(page.locator('#sidebar').getByText('Answering now')).toHaveCount(0)
+  await expect(page.locator('#sidebar').getByText('Working now')).toHaveCount(0)
   await expect(page.getByText('Reading your question')).toHaveCount(0)
 
   frame({ type: 'run.finished', runId: RUN, turns: 1, durationMs: 1000, cost: { minor: 0, currency: 'USD' } })
