@@ -15,8 +15,9 @@ import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
-import { actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, type HubListCapture, type ReadGatewayLike } from './hub.ts'
+import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
+import { captureListParts, ListCaptureMemo } from './list-capture.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
@@ -31,6 +32,7 @@ import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
+import { setAttrs, withSpan } from '../trace/span.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
@@ -59,49 +61,87 @@ function withoutToken(request: Request): Request {
 export interface EgressOptions {
   /** Runs on `/hub/`, `/mcp/` and text-like `/files/` responses before returning; required, so no route skips it. */
   captureTaint: CaptureTaint
+  /** Which `/hub/` list parts were captured lately (list-capture.ts). Absent: every list is captured whole each time. */
+  listMemo?: ListCaptureMemo
 }
 
 /** What the agent reads when a result holds more tokens than the leak check tracks in one read (fail closed). */
 export const TAINT_OVERFLOW_TEXT =
   'Not read: the result holds more ids, emails or order numbers than one read may carry. Ask for fewer items (a smaller page or a narrower search).'
 
+/** What a JSON-RPC request asks: its method and, for `tools/call`, the tool's name (each null when it can't be read). */
+type RpcAsk = { method: string | null; tool: string | null }
+
 /**
- * The hub tool a `/hub/` call names (`tools/call`'s `params.name`), read from a copy of the request within the hub's
- * own body cap; null for anything else, so nothing in its answer counts as catalogue data (decision L2).
+ * The method and tool a request names, read from a copy within `cap` (the route's own body cap, so any body its handler
+ * answered fits). A `/hub/` call's tool decides how its answer is read (decision L2); nothing else in it counts as
+ * catalogue data.
  */
-async function hubToolName(copy: Request): Promise<string | null> {
-  const bytes = await readCapped(copy, HUB_MAX_BODY_BYTES)
-  if (bytes === null) return null
+async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
+  const bytes = await readCapped(copy, cap)
+  if (bytes === null) return { method: null, tool: null }
   try {
     const message: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    if (typeof message !== 'object' || message === null || (message as { method?: unknown }).method !== 'tools/call') return null
-    const name = (message as { params?: { name?: unknown } }).params?.name
-    return typeof name === 'string' ? name : null
+    if (typeof message !== 'object' || message === null) return { method: null, tool: null }
+    const method = (message as { method?: unknown }).method
+    if (typeof method !== 'string') return { method: null, tool: null }
+    const name = method === 'tools/call' ? (message as { params?: { name?: unknown } }).params?.name : undefined
+    return { method, tool: typeof name === 'string' ? name : null }
   } catch {
-    return null
+    return { method: null, tool: null }
   }
 }
 
 /**
- * Awaits taint capture on a 200 `/hub/` or `/mcp/` response before returning it. Fails closed on capture error so
- * uncaptured private data never reaches the container. A result with too many tokens answers the call as a
- * JSON-RPC tool error with a plain reason (`TAINT_OVERFLOW_TEXT`), never the result.
+ * Awaits taint capture on a 200 `/hub/` or `/mcp/` response before returning it, in a span (the tokens written, whether
+ * the memo held every part, the store's time: never text). Fails closed on capture error so uncaptured private data
+ * never reaches the container. Too many tokens: a call (`method` `tools/call`, or unread) answers a JSON-RPC tool error
+ * with a plain reason (`TAINT_OVERFLOW_TEXT`); any other method never takes that shape (`overflowAnswer`).
  */
-async function captureResponse(res: Response, d: EgressDeps, source: TaintSource, captureTaint: CaptureTaint): Promise<Response> {
-  if (res.status !== 200) return res
-  const text = await res.text()
-  const route = source.route
-  try {
-    await captureTaint(text, source)
-  } catch (err) {
-    if (err instanceof TaintOverflowError) {
-      d.log({ event: 'egress_taint_capture_refused', route, reason: 'too_many_tokens', runner: d.runner })
-      return jsonAnswer({ jsonrpc: '2.0', id: rpcId(text), result: { content: [{ type: 'text', text: TAINT_OVERFLOW_TEXT }], isError: true } })
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture): Promise<Response> {
+  if (res.status !== 200) return Promise.resolve(res)
+  return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method ?? 'unknown' }, async span => {
+    if (list !== undefined) {
+      let got: Awaited<ReturnType<typeof captureListParts>>
+      try {
+        got = await captureListParts(list.entries, opts.captureTaint, opts.listMemo, d.now)
+      } catch (err) {
+        d.log({ event: 'egress_taint_capture_failed', route: source.route, error: safeError(err), runner: d.runner })
+        return jsonAnswer({ error: 'internal' }, 500)
+      }
+      setAttrs(span, { 'inhouse.capture.tokens': got.tokens, 'inhouse.capture.memo_hit': got.memoHit, 'inhouse.t.d1_ms': got.storeMs, 'inhouse.capture.left_out': got.leftOut.length })
+      // One line per connection left out: its account and how many tools, never their text.
+      for (const l of got.leftOut) d.log({ event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: l.accountId, tools: l.tools, runner: d.runner })
+      if (got.leftOut.length === 0) return res
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept } }), { status: 200, headers: res.headers })
     }
-    d.log({ event: 'egress_taint_capture_failed', route, error: safeError(err), runner: d.runner })
-    return jsonAnswer({ error: 'internal' }, 500)
-  }
-  return new Response(text, { status: res.status, headers: res.headers })
+    const text = await res.text()
+    const since = d.now()
+    try {
+      const n = await opts.captureTaint(text, source)
+      setAttrs(span, { 'inhouse.capture.tokens': typeof n === 'number' ? n : undefined, 'inhouse.capture.memo_hit': false, 'inhouse.t.d1_ms': Math.max(0, d.now() - since) })
+    } catch (err) {
+      if (err instanceof TaintOverflowError) {
+        d.log({ event: 'egress_taint_capture_refused', route: source.route, reason: 'too_many_tokens', runner: d.runner })
+        return overflowAnswer(text, method)
+      }
+      d.log({ event: 'egress_taint_capture_failed', route: source.route, error: safeError(err), runner: d.runner })
+      return jsonAnswer({ error: 'internal' }, 500)
+    }
+    return new Response(text, { status: res.status, headers: res.headers })
+  })
+}
+
+/**
+ * The answer to a result too big to capture. A call reads `TAINT_OVERFLOW_TEXT` as a tool error. A list keeps the shape
+ * of its method with nothing listed, as nothing of it was captured; any other method answers a JSON-RPC error. A request
+ * whose method couldn't be read is answered as a call, as every result was before.
+ */
+function overflowAnswer(text: string, method: string | null): Response {
+  const id = rpcId(text)
+  if (method === null || method === 'tools/call') return jsonAnswer({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: TAINT_OVERFLOW_TEXT }], isError: true } })
+  if (method === 'tools/list') return jsonAnswer({ jsonrpc: '2.0', id, result: { tools: [] } })
+  return jsonAnswer({ jsonrpc: '2.0', id, error: { code: -32603, message: 'internal: the answer could not be checked' } })
 }
 
 /** The JSON-RPC id of an answer, so a refusal answers the same call (null when it can't be read). */
@@ -161,15 +201,22 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     const copy = request.clone() as unknown as Request
     const res = await handleHub(withoutToken(request), grant, hub)
     if (res.status !== 200) return res
-    // A connection's answer is captured as that connection's own, by the account the hub's list named.
+    const ask = await rpcAsk(copy, HUB_MAX_BODY_BYTES)
+    // The hub's `initialize` answer is all ours (hub.ts, `HUB_SERVER_INFO` and a version from our own list): no server
+    // text, nothing to capture.
+    if (ask.method === 'initialize') return res
+    // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
+    // connection's part at a time.
     const source = hubCaptureSource(res)
-    return captureResponse(res, d, { route: 'hub', tool: await hubToolName(copy), ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts.captureTaint)
+    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res))
   }
   if (actions !== undefined) {
+    const copy = request.clone() as unknown as Request
     const res = await handleActions(withoutToken(request), grant, actions)
     // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
     const accountId = actionsCaptureSource(res)
-    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts.captureTaint)
+    const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
+    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method)
   }
   const path = url.pathname
   switch (route) {
@@ -183,13 +230,16 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       return auditRoute(request, path, grant, d)
     case 'mcp': {
       if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+      const copy = request.clone() as unknown as Request
       const res = await d.mcp(withoutToken(request), {
         memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId,
         ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
         ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}),
         ...(grant.personAsking === true ? { personAsking: true as const } : {}),
       })
-      return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
+      // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
+      const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
+      return captureResponse(res, d, { route: 'mcp' }, opts, ask.method)
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)
@@ -270,9 +320,12 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   }
 }
 
+/** This isolate's list capture memo (list-capture.ts): an isolate serves one brand's Worker. */
+const isolateListMemo = new ListCaptureMemo()
+
 export class Egress extends WorkerEntrypoint<Env, EgressProps> {
   async fetch(request: Request): Promise<Response> {
     const taint = taintStore(this.env.DB, this.env.AUDIT_HASH_KEY, () => Date.now())
-    return handleEgress(request, egressDeps(this.env, this.ctx, this.ctx.props), { captureTaint: (body, source) => taint.capture(body, source).then(() => undefined) })
+    return handleEgress(request, egressDeps(this.env, this.ctx, this.ctx.props), { captureTaint: (body, source) => taint.capture(body, source), listMemo: isolateListMemo })
   }
 }

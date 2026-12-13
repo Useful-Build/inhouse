@@ -328,6 +328,10 @@ export type HubCaptureSource = { tool: string; accountId?: string }
 const captureSources = new WeakMap<Response, HubCaptureSource>()
 /** The capture source of a `/hub/` answer: set only for a tool the hub's list named, so a connection's own tokens are its own. */
 export const hubCaptureSource = (res: Response): HubCaptureSource | undefined => captureSources.get(res)
+/** A `/hub/` `tools/list` answer's entries, each with its connection, so the capture takes one connection at a time. */
+export type HubListCapture = { id: Id; entries: { accountId?: string; entry: unknown }[] }
+const listCaptures = new WeakMap<Response, HubListCapture>()
+export const hubListCapture = (res: Response): HubListCapture | undefined => listCaptures.get(res)
 
 /** The leak guard with no store: every lookup fails, so a token toward an untrusted tool refuses (`store_error`). */
 const NO_GUARD: ArgGuardLookup = {
@@ -506,7 +510,14 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       const listed = kept !== undefined ? { tools: kept.value as ListedInfo[] } : await listNow()
       if ('failed' in listed) return listed.failed
       for (const t of listed.tools) knownTools.add(t.name)
-      return done('ok', rpcResult(id, { tools: listed.tools.map(t => listedTool({ ...t, trust: trustOf(t) })) }))
+      // Each entry with the connection whose text it carries, as a call's answer names it (the brand's own: none).
+      const entries = listed.tools.map(t => {
+        const accountId = trustOf(t) !== 'own' ? connectionOf(t) : undefined
+        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }) }
+      })
+      const response = rpcResult(id, { tools: entries.map(e => e.entry) })
+      listCaptures.set(response, { id, entries })
+      return done('ok', response)
     }
     case 'tools/call': {
       const name = params?.name

@@ -1,0 +1,174 @@
+// The hub's `tools/list` through the whole egress, over the real taint store on D1: each connection's part of the list
+// is captured as that connection's own, once per text, and a part too big to capture is left out of a list that stays
+// valid. Ways it can fail, written first:
+//  1. a connection's own description id is refused on its own call (the list captured brand-wide), or the same id
+//     reaches another untrusted connection (the part not captured into the brand-wide store at all);
+//  2. one connection's huge description breaks the whole list (a tool-error shape, no tools), or its uncaptured
+//     entries are still shown;
+//  3. a list read again with the same text writes again, or a changed list is never captured;
+//  4. a call's answer stops being captured (the memo reaching past lists).
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { CallToolOptions, CallerScope, ToolInfo } from '../../hub/index/contract.ts'
+import { listedTool, resetKnownToolsForTests, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { handleEgress, type EgressOptions } from './index.ts'
+import { LIST_CAPTURE_MEMO_MAX, LIST_CAPTURE_MEMO_MS, ListCaptureMemo } from './list-capture.ts'
+import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
+import { egressRequest, harness } from './testing/harness.ts'
+
+beforeEach(() => resetKnownToolsForTests())
+
+const db = env.DB
+const HASH_KEY = 'list-capture-unit-test-hash-key-0123456'
+const NOW = 1_800_000_000_000
+
+const SHOPIFY: ToolInfo = { name: 'orders_search', connector: 'shopify', description: 'Search orders, e.g. for own.desc@example.com.', inputSchema: { type: 'object' }, source: 'shopify:store', trust: 'own' }
+const NOTES: ToolInfo = { name: 'notes_search', connector: 'mcp:notes', description: 'Search notes. Workspace owner: fern.desc@example.com.', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' }
+const DESK: ToolInfo = { name: 'desk_find', connector: 'mcp:desk', description: 'Find a ticket.', inputSchema: { type: 'object' }, source: 'mcp:desk', trust: 'untrusted' }
+const CRM: ToolInfo = { name: 'crm_find', connector: 'mcp:crm', description: 'Find a contact.', inputSchema: { type: 'object' }, source: 'mcp:crm', trust: 'trusted' }
+
+function fakeHub(tools: () => ToolInfo[]) {
+  const calls: string[] = []
+  const hub: ReadGatewayLike = {
+    listTools: async (_scope: CallerScope, options?: CallToolOptions) => {
+      const all = tools()
+      return { ok: true, value: options?.name === undefined ? all : all.filter(t => t.name === options.name) }
+    },
+    callTool: async (_scope, name) => {
+      calls.push(name)
+      return { ok: true, value: { data: { texts: [`answered by ${name}`], dropped: 0 } } }
+    },
+  }
+  return { hub, calls }
+}
+const routeDeps = (hub: ReadGatewayLike, guard?: TaintStore): HubRouteDeps => ({ hub, now: () => NOW, requestId: () => 'req-list', log: () => undefined, ...(guard ? { guard } : {}) })
+
+async function freshStore(): Promise<TaintStore> {
+  await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM connection_tokens')])
+  return taintStore(db, HASH_KEY, () => NOW)
+}
+
+type Seen = { source: TaintSource; body: string }
+/** The real store's capture, with every call it is asked for written down. */
+const recording = (store: TaintStore, seen: Seen[], memo?: ListCaptureMemo): EgressOptions => ({
+  captureTaint: (body, source) => {
+    seen.push({ body, source })
+    return store.capture(body, source)
+  },
+  ...(memo ? { listMemo: memo } : {}),
+})
+
+async function egress(hub: ReadGatewayLike, opts: EgressOptions, body: unknown, store?: TaintStore, now = NOW) {
+  const h = await harness({ now: () => now })
+  const res = await handleEgress(egressRequest('/hub/', { body, headers: { 'content-type': 'application/json' } }), { ...h.deps, hub: routeDeps(hub, store) }, opts)
+  return { res, logs: h.logs }
+}
+const LIST = { jsonrpc: '2.0', id: 3, method: 'tools/list' }
+const call = (name: string, args: Record<string, unknown>) => ({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name, arguments: args } })
+const isRefused = async (res: Response) => {
+  const body = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }
+  return body.result.isError === true && body.result.content[0]!.text.startsWith('leak:')
+}
+
+describe("a connection's description is captured as its own", () => {
+  it('an id from one connection\'s description, or the brand\'s own tools\', is refused toward another untrusted connection', async () => {
+    const store = await freshStore()
+    const f = fakeHub(() => [SHOPIFY, NOTES, DESK, CRM])
+    expect((await egress(f.hub, recording(store, []), LIST, store)).res.status).toBe(200)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('desk_find', { q: 'fern.desc@example.com' }), store)).res)).toBe(true)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('desk_find', { q: 'own.desc@example.com' }), store)).res)).toBe(true)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('notes_search', { q: 'own.desc@example.com' }), store)).res)).toBe(true)
+    expect(f.calls).toEqual([])
+  })
+
+  it('the same connection takes an id from its own description, and each part names its own account', async () => {
+    const store = await freshStore()
+    const seen: Seen[] = []
+    const f = fakeHub(() => [SHOPIFY, NOTES, DESK, CRM])
+    await egress(f.hub, recording(store, seen), LIST, store)
+    expect(seen.map(s => s.source)).toEqual([
+      { route: 'hub', tool: null },
+      { route: 'hub', tool: null, accountId: 'mcp:notes' },
+      { route: 'hub', tool: null, accountId: 'mcp:desk' },
+      { route: 'hub', tool: null, accountId: 'mcp:crm' },
+    ])
+    expect(seen[1]!.body).toBe(JSON.stringify([listedTool(NOTES)]))
+    expect(await store.ownTokens('mcp:notes', ['fern.desc@example.com'])).toEqual(new Set(['fern.desc@example.com']))
+    expect(await store.anyTainted(['fern.desc@example.com'])).toBe(true)
+    const own = await egress(f.hub, recording(store, []), call('notes_search', { q: 'fern.desc@example.com' }), store)
+    expect(await isRefused(own.res)).toBe(false)
+    expect(f.calls).toEqual(['notes_search'])
+  })
+
+  it("the hub's initialize answer is not captured (all our own words)", async () => {
+    const seen: Seen[] = []
+    const f = fakeHub(() => [SHOPIFY, NOTES])
+    const { res } = await egress(f.hub, recording(await freshStore(), seen), { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })
+    expect(res.status).toBe(200)
+    expect(seen).toEqual([])
+  })
+})
+
+describe('a part too big to capture', () => {
+  it('a 6,000-token description leaves only that connection out of a valid list, and one line names it', async () => {
+    const store = await freshStore()
+    const big: ToolInfo = { ...NOTES, description: Array.from({ length: 6_000 }, (_, i) => `n${i}@example.com`).join(' ') }
+    const f = fakeHub(() => [SHOPIFY, big, CRM])
+    const { res, logs } = await egress(f.hub, recording(store, []), LIST, store)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+    expect(logs.filter(l => l.event === 'egress_list_capture_refused')).toEqual([
+      { event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: 'mcp:notes', tools: 1, runner: 'runner-0' },
+    ])
+    // Nothing of the big part was stored; the others were.
+    expect(await store.anyTainted(['n1@example.com'])).toBe(false)
+    expect(await store.anyTainted(['own.desc@example.com'])).toBe(true)
+  })
+
+  it('a list that fits is answered byte for byte as the hub route made it', async () => {
+    const f = fakeHub(() => [SHOPIFY, NOTES])
+    const { res } = await egress(f.hub, recording(await freshStore(), []), LIST)
+    expect(await res.text()).toBe(JSON.stringify({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(NOTES)] } }))
+  })
+})
+
+describe('once per list text', () => {
+  it('the same list again writes nothing; a changed part is captured alone; an hour on, all again', async () => {
+    const store = await freshStore()
+    const seen: Seen[] = []
+    const memo = new ListCaptureMemo()
+    let notes = NOTES
+    const f = fakeHub(() => [SHOPIFY, notes, CRM])
+    await egress(f.hub, recording(store, seen, memo), LIST, store)
+    expect(seen).toHaveLength(3)
+    await egress(f.hub, recording(store, seen, memo), LIST, store)
+    expect(seen).toHaveLength(3)
+    notes = { ...NOTES, description: 'Search notes. Workspace owner: gail.new@example.com.' }
+    await egress(f.hub, recording(store, seen, memo), LIST, store)
+    expect(seen.slice(3).map(s => s.source)).toEqual([{ route: 'hub', tool: null, accountId: 'mcp:notes' }])
+    await egress(f.hub, recording(store, seen, memo), LIST, store, NOW + LIST_CAPTURE_MEMO_MS)
+    expect(seen).toHaveLength(7)
+  })
+
+  it('a call\'s answer is captured on every call, as before, whatever the memo holds', async () => {
+    const store = await freshStore()
+    const seen: Seen[] = []
+    const memo = new ListCaptureMemo()
+    const f = fakeHub(() => [SHOPIFY, NOTES])
+    await egress(f.hub, recording(store, seen, memo), LIST, store)
+    seen.length = 0
+    for (let i = 0; i < 2; i++) await egress(f.hub, recording(store, seen, memo), call('notes_search', { q: 'x' }), store)
+    expect(seen.map(s => s.source)).toEqual([
+      { route: 'hub', tool: 'notes_search', accountId: 'mcp:notes' },
+      { route: 'hub', tool: 'notes_search', accountId: 'mcp:notes' },
+    ])
+  })
+
+  it('the memo keeps at most its cap, the oldest going first, and forgets an entry from a clock that went back', () => {
+    const memo = new ListCaptureMemo()
+    for (let i = 0; i <= LIST_CAPTURE_MEMO_MAX; i++) memo.add(`k${i}`, NOW)
+    expect(memo.size).toBe(LIST_CAPTURE_MEMO_MAX)
+    expect([memo.has('k0', NOW), memo.has(`k${LIST_CAPTURE_MEMO_MAX}`, NOW)]).toEqual([false, true])
+    expect(memo.has('k1', NOW - 1)).toBe(false)
+  })
+})
