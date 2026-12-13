@@ -42,8 +42,9 @@ export function sniffIcon(b: Uint8Array): IconType | null {
  * under the suffix wears the platform's icon (or another customer's), never the tool's.
  */
 export const SHARED_SUFFIXES: readonly string[] = [
-  'workers.dev', 'pages.dev', 'vercel.app', 'netlify.app', 'herokuapp.com', 'fly.dev', 'onrender.com', 'railway.app', 'azurewebsites.net', 'run.app',
-  'cloudfunctions.net', 'amazonaws.com', 'ngrok.io', 'ngrok-free.app', 'ngrok.app', 'github.io', 'replit.app', 'supabase.co', 'deno.dev', 'glitch.me',
+  'workers.dev', 'pages.dev', 'vercel.app', 'netlify.app', 'herokuapp.com', 'fly.dev', 'onrender.com', 'railway.app', 'azurewebsites.net', 'azurecontainerapps.io', 'run.app',
+  'cloudfunctions.net', 'amazonaws.com', 'on.aws', 'ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudflare.com', 'github.io', 'replit.app', 'supabase.co', 'deno.dev', 'glitch.me',
+  'smithery.ai', 'modal.run', 'firebaseapp.com', 'web.app',
 ]
 
 /** A two-label registry suffix such as `co.uk` or `com.au`: never a tool's own site. */
@@ -58,7 +59,7 @@ const underShared = (name: string) => under(SHARED_SUFFIXES, name)
 export const SHARED_SIGN_INS: readonly string[] = [
   'auth0.com', 'okta.com', 'oktapreview.com', 'stytch.com', 'workos.com', 'authkit.app', 'clerk.dev', 'accounts.dev', 'descope.com', 'kinde.com',
   'frontegg.com', 'logto.app', 'zitadel.cloud', 'onelogin.com', 'b2clogin.com', 'microsoftonline.com', 'live.com', 'amazoncognito.com',
-  'firebaseapp.com', 'web.app', 'google.com', 'googleapis.com', 'apple.com', 'facebook.com', 'cloudflareaccess.com',
+  'google.com', 'googleapis.com', 'apple.com', 'facebook.com', 'cloudflareaccess.com',
 ]
 
 /**

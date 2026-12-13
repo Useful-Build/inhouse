@@ -7,7 +7,7 @@ import { knownLogoForEndpoint } from '../../shared/known-logo'
 import { declaredIcons, inlineIcon } from '../connectors/mcp/server-icons'
 import * as G from './gateway'
 import { objectOps } from './hooks'
-import { refreshConnectionIcon, resetIconLeases } from './icon'
+import { keepServerIcon, refreshConnectionIcon, resetIconLeases } from './icon'
 import { fetchIcon, iconCandidates, ICON_LIMITS, sniffIcon } from './icon-fetch'
 import { guardedSender } from './send'
 import { ICON_RETRY_MS, summaryOf, type ConnectionRecord } from './record'
@@ -79,6 +79,13 @@ describe('where the icon is looked for', () => {
     expect(iconCandidates('https://mcp.acme.vercel.app/mcp', [])).toEqual(['https://mcp.acme.vercel.app/favicon.ico'])
     expect(iconCandidates('https://tool.workers.dev/mcp', [])).toEqual(['https://tool.workers.dev/favicon.ico'])
     expect(iconCandidates('https://a.b.execute-api.us-east-1.amazonaws.com/mcp', [])).toEqual(['https://a.b.execute-api.us-east-1.amazonaws.com/favicon.ico'])
+    expect(iconCandidates('https://server.smithery.ai/mcp', [])).toEqual(['https://server.smithery.ai/favicon.ico'])
+    expect(iconCandidates('https://demo.trycloudflare.com/mcp', [])).toEqual(['https://demo.trycloudflare.com/favicon.ico'])
+    expect(iconCandidates('https://fn.modal.run/mcp', [])).toEqual(['https://fn.modal.run/favicon.ico'])
+    expect(iconCandidates('https://abc.lambda-url.us-east-1.on.aws/mcp', [])).toEqual(['https://abc.lambda-url.us-east-1.on.aws/favicon.ico'])
+    expect(iconCandidates('https://svc.azurecontainerapps.io/mcp', [])).toEqual(['https://svc.azurecontainerapps.io/favicon.ico'])
+    expect(iconCandidates('https://app.firebaseapp.com/mcp', [])).toEqual(['https://app.firebaseapp.com/favicon.ico'])
+    expect(iconCandidates('https://app.web.app/mcp', [])).toEqual(['https://app.web.app/favicon.ico'])
     expect(iconCandidates('https://mcp.shop.co.uk/mcp', [])).toEqual(['https://mcp.shop.co.uk/favicon.ico', 'https://shop.co.uk/favicon.ico'])
   })
 
@@ -301,6 +308,24 @@ describe('an icon the server hands over in its handshake', () => {
     fake.mcp = legacyServer([inline(PNG)])
     expect(await list(w)).toMatchObject({ ok: true })
     expect(record(w).icon).toBeUndefined()
+  })
+
+  it('a background refresh keeps an inline icon from the anonymous handshake without fetching favicons', async () => {
+    const { w, fake } = await world()
+    fake.mcp = legacyServer([inline(PNG)])
+    expect(await refresh(w)).toMatchObject({ ok: true, value: { refreshed: true } })
+    expect(record(w).icon).toMatchObject({ kind: 'icon', type: 'png', data: btoa(String.fromCharCode(...PNG)) })
+    expect(fake.gets()).toEqual([])
+  })
+
+  it('a list from an older generation or endpoint never writes its inline icon onto a replaced record', async () => {
+    const { w } = await world()
+    const r = record(w)
+    let committed = false
+    const host = { read: () => r, now: () => w.clock.ms, commit: () => { committed = true; return r } }
+    await keepServerIcon(host, btoa(String.fromCharCode(...PNG)), { mcp: ENDPOINT, generation: r.generation + 1 })
+    await keepServerIcon(host, btoa(String.fromCharCode(...PNG)), { mcp: 'https://other.example.com/mcp', generation: r.generation })
+    expect(committed).toBe(false)
   })
 })
 

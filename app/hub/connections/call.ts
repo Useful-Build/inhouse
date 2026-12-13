@@ -452,7 +452,9 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const budget = req.budget
     const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }))
     // The icon the server handed over in its handshake, when it did: kept beside the list (icon.ts), never fetched.
-    if (out.kind === 'ok' && out.inlineIcon !== undefined) await keepServerIcon(host, out.inlineIcon)
+    if (out.kind === 'ok' && out.inlineIcon !== undefined && r0.binding.destinations !== null) {
+      await keepServerIcon(host, out.inlineIcon, { mcp: r0.binding.destinations.mcp, generation: fence.generation })
+    }
     if (budget) {
       // A script's refresh: what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0

@@ -107,9 +107,13 @@ const fromServer = (r: Pick<ConnectionRecord, 'icon'>) => r.icon?.kind === 'icon
  * It replaces a fetched icon or "none found" (the server's own word beats a guess at its site); the same image again
  * writes nothing. Never throws, and never fails the list it rides on: a bad image is no icon.
  */
-export async function keepServerIcon(host: { read(): ConnectionRecord | null; now(): number; commit(fence: Pick<ConnectionRecord, 'generation' | 'policyRev' | 'state'>, change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null }, data: string): Promise<void> {
+export async function keepServerIcon(
+  host: { read(): ConnectionRecord | null; now(): number; commit(fence: Pick<ConnectionRecord, 'generation' | 'policyRev' | 'state'>, change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null },
+  data: string,
+  expect: { mcp: string; generation: number },
+): Promise<void> {
   const before = host.read()
-  if (!before || !iconWanted(before)) return
+  if (!before || !iconWanted(before) || before.generation !== expect.generation || before.binding.destinations?.mcp !== expect.mcp) return
   const bytes = fromBase64(data)
   const type = bytes === null || bytes.length === 0 || bytes.length > ICON_LIMITS.maxBytes ? null : sniffIcon(bytes)
   if (bytes === null || type === null) return
@@ -118,7 +122,7 @@ export async function keepServerIcon(host: { read(): ConnectionRecord | null; no
   const icon: ConnectionIcon = { kind: 'icon', type, data: canonical, hash: await hashOf(bytes), atMs: host.now(), from: 'server' }
   // From the read to the write: synchronous. A record that moved on meanwhile keeps what it has; the next list tries again.
   const r = host.read()
-  if (!r || !iconWanted(r) || r.binding.destinations?.mcp !== before.binding.destinations?.mcp) return
+  if (!r || !iconWanted(r) || r.generation !== expect.generation || r.binding.destinations?.mcp !== expect.mcp) return
   host.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, cur => ({ ...cur, icon }))
 }
 
@@ -152,10 +156,15 @@ export async function refreshConnectionIcon(ctx: MethodHookContext, req: { actor
   try {
     const handshakeMs = Math.min(opts.handshakeMs ?? HANDSHAKE_MS, limits.totalMs)
     const listed = await sdkListTools({ upstream: upstreamOver(ctx.deps.send), now, eras: new EraCache(), timeoutMs: handshakeMs }, { endpoint: claim.endpoint, generation: 0, credential: null }, { budget: { bytes: 1024 * 1024, ms: handshakeMs } })
-    const declared = listed.kind === 'ok' ? listed.icons ?? [] : []
-    const left = Math.max(0, limits.totalMs - (now() - started))
-    const icon = await fetchIcon(ctx.deps.send, iconCandidates(claim.mcp, declared, claim.issuer), { ...limits, totalMs: left })
-    if (icon !== null) found = toBase64(icon.bytes)
+    const inlineBytes = listed.kind === 'ok' && listed.inlineIcon !== undefined ? fromBase64(listed.inlineIcon) : null
+    if (inlineBytes !== null && inlineBytes.length > 0 && inlineBytes.length <= limits.maxBytes && sniffIcon(inlineBytes) !== null) {
+      found = toBase64(inlineBytes)
+    } else {
+      const declared = listed.kind === 'ok' ? listed.icons ?? [] : []
+      const left = Math.max(0, limits.totalMs - (now() - started))
+      const icon = await fetchIcon(ctx.deps.send, iconCandidates(claim.mcp, declared, claim.issuer), { ...limits, totalMs: left })
+      if (icon !== null) found = toBase64(icon.bytes)
+    }
   } catch {
     log('hub_internal', { accountId: req.accountId, code: 'icon_fetch_internal' })
   }
