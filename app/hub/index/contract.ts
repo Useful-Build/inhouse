@@ -238,6 +238,17 @@ export interface ConnectGateway {
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
    */
   listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>>
+  /**
+   * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
+   * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the
+   * product listed it for (a personal connection answers its owner only). `icon`: the hash kept now, or null.
+   */
+  refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>>
+  /**
+   * The icon a summary's `icon` named, by its hash; a hash that isn't the current one is `unknown_tool`. `actor`: who asks
+   * (a Member who may see the tool too); a personal connection answers its owner only.
+   */
+  connectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>>
 }
 
 // ---- Connections by address ----
@@ -453,7 +464,14 @@ export type DefaultsApplied = { policyRev: number; read: number; ask: number; of
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
   tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
+  /** The tool's own icon's hash (`connectionIcon`), when one is kept. Absent: none yet, none found, or a hub from before icons. */
+  icon?: string
+  /** Beside `icon` only: it is old enough to fetch afresh (`refreshConnectionIcon`). */
+  iconDue?: true
 }
+
+/** A connection's icon as the product serves it: the type its bytes proved and the bytes as base64. */
+export type ConnectionIconAnswer = { type: 'png' | 'jpeg' | 'webp' | 'gif' | 'ico'; data: string }
 
 /** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why. */
 export type ConnectionListEntry = ConnectionSummary | { accountId: string; unreadable: HubErrorCode }

@@ -8,7 +8,7 @@ import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
   AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
-  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
+  ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
@@ -207,6 +207,13 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
     return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
+  }
+  async refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
+    return answered(this.env, async () => G.refreshConnectionIcon(await connectionDeps(this.env), scope, req))
+  }
+  /** Not `answered`: an icon's bytes don't belong in the test hook's bounded list of answers. */
+  async connectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>> {
+    return guarded(this.env, async () => G.connectionIcon(await connectionDeps(this.env), scope, req))
   }
   /**
    * TEST BUILD ONLY (contract.ts `testFakes`): refused with `not_configured` outside the test bundle whatever the scope,

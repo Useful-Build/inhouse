@@ -117,12 +117,17 @@ export const HubConnectionSchema = z.object({
    * alone (the connection keeps its initials), because the logo is cosmetic and the connection must still list.
    */
   destinations: z.object({ mcp: z.string().nullable() }).nullable().optional().catch(null),
+  /** The tool's own icon's hash and whether it is a month old (route 176). Cosmetic: a shape we can't read is no icon. */
+  icon: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined),
+  iconDue: z.literal(true).optional().catch(undefined),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
-  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored.
-  .transform(({ destinations, ...c }): typeof c & { logo?: LogoKey } => {
+  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored. The
+  // bundled logo wins over a fetched icon, which is then dropped.
+  .transform(({ destinations, icon, iconDue, ...c }): typeof c & { logo?: LogoKey; icon?: string; iconDue?: true } => {
     const logo = knownLogoForEndpoint(destinations?.mcp)
-    return logo === null ? c : { ...c, logo }
+    if (logo !== null) return { ...c, logo }
+    return { ...c, ...(icon === undefined ? {} : { icon }), ...(iconDue === undefined ? {} : { iconDue }) }
   })
 export type HubConnection = z.infer<typeof HubConnectionSchema>
 

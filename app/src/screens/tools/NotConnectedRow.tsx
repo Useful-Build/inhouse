@@ -9,12 +9,14 @@ import type { NotConnectedRow as Row } from './list'
 
 const NAME = 'text-md font-strong wrap-anywhere'
 
-export function NotConnectedRow({ row, desc, logo, personal, onOpen, onAction, onRemove, busy, tap }: {
+export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAction, onRemove, busy, tap }: {
   row: Row
   /** What it's for: the line under a tool only offered to connect. */
   desc: string
   /** A connection's vendor logo (`ToolMark`); a built-in or catalog tool's tile is its key. */
   logo?: string | undefined
+  /** Where a connection's own icon loads from (`iconOf`), shown when it has no logo. */
+  icon?: string | undefined
   personal: boolean
   onOpen: (() => void) | null
   onAction: () => void
@@ -27,7 +29,7 @@ export function NotConnectedRow({ row, desc, logo, personal, onOpen, onAction, o
   const buttons = row.action !== null || row.remove
   const body = (
     <>
-      {row.kind === 'mcp' ? <ToolMark name={row.name} logo={logo} /> : <LogoTile k={row.key} />}
+      {row.kind === 'mcp' ? <ToolMark name={row.name} logo={logo} icon={icon} /> : <LogoTile k={row.key} />}
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className={NAME}>{row.name}</span>

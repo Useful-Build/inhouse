@@ -121,6 +121,24 @@ describe('a known address earns its vendor logo, carried and never stored', () =
     expect(byId.get(`mcp:${a}`)).not.toHaveProperty('logo')
     expect(byId.get(`mcp:${b}`)).not.toHaveProperty('logo')
   })
+
+  it('a fetched icon\'s hash is carried only without a logo (the bundled logo wins); a shape we can\'t read is no icon', async () => {
+    const [a, b, c] = [slug(), slug(), slug()]
+    const dest = (mcp: string) => ({ ...view(a).destinations!, mcp })
+    const icon = { icon: '0123456789abcdef', iconDue: true }
+    const r = await sync({ ok: true, value: [
+      { ...view(a, { destinations: dest('https://mcp.larkdesk.example/mcp') }), tools: [], ...icon },
+      { ...view(b, { destinations: dest('https://mcp.klaviyo.com/mcp') }), tools: [], ...icon },
+      { ...view(c, { destinations: dest('https://mcp.larkdesk.example/mcp') }), tools: [], icon: '<script>', iconDue: 'yes' },
+    ] as unknown as ReturnType<typeof view>[] })
+    if (!r.ok) throw new Error(r.code)
+    const byId = new Map(r.listed.map(l => [l.hub.accountId, l.hub]))
+    expect(byId.get(`mcp:${a}`)).toMatchObject(icon)
+    expect(byId.get(`mcp:${b}`)).toMatchObject({ logo: 'klaviyo' })
+    expect(byId.get(`mcp:${b}`)).not.toHaveProperty('icon')
+    expect(byId.get(`mcp:${c}`)).not.toHaveProperty('icon')
+    expect(byId.get(`mcp:${c}`)).not.toHaveProperty('iconDue')
+  })
 })
 
 describe('a failure between any two writes (failure 2)', () => {

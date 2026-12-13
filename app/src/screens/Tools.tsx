@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
 import { McpRow } from './tools/page/McpRow'
+import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
 import { isReview, whoIs } from './tools/page/view'
@@ -182,7 +183,7 @@ export function Tools() {
           const d = Object.hasOwn(tools.details, r.key) ? tools.details[r.key] : undefined
           const offer = r.kind === 'listed' ? listedCatalog().find(e => e.key === r.key)?.line : tools.catalog.find(c => c.k === r.key)?.desc
           return (
-            <NotConnectedRow key={r.key} row={r} desc={offer ?? d?.desc ?? ''} logo={d?.connection?.logo} personal={d?.connection?.personal === true}
+            <NotConnectedRow key={r.key} row={r} desc={offer ?? d?.desc ?? ''} logo={d?.connection?.logo} icon={iconOf(d?.connection)} personal={d?.connection?.personal === true}
               onOpen={d !== undefined ? () => openTool(r.key) : null} onAction={() => act(r)} onRemove={() => setRemoving(r)}
               busy={busy || connecting !== null} tap={tap} />
           )

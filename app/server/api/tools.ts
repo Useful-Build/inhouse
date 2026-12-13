@@ -34,6 +34,7 @@ import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
 import { actorOf } from './tool-connections/kit.ts'
+import { askIcons } from './tool-connections/icon.ts'
 import { TOOL_CATALOG, catalogByAccount } from './tools-catalog.ts'
 import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
@@ -96,6 +97,9 @@ export interface RuntimeConnection {
   owner: string | null
   /** The vendor logo (a key in public/logos) its exact address earns; absent for an unknown address. */
   logo?: LogoKey
+  /** The tool's own icon's hash (route 176), only without a logo; `iconDue`: it is a month old. Absent: none yet. */
+  icon?: string
+  iconDue?: true
   /** Why the hub's last try failed (`failureReason`); absent: none recorded. */
   lastError?: ToolConnectionDetail['lastError']
   /** The hub remembers scopes a call was refused for: the next sign-in asks them. */
@@ -132,6 +136,8 @@ export interface ToolsConnections {
    * this sync listed. Absent: nothing is retried.
    */
   removeLeft?(c: HandlerContext, listed: readonly RuntimeConnection[]): Promise<void>
+  /** Asks the hub, in the background, for the icons these connections lack (tool-connections/icon.ts). Absent: never asked. */
+  askIcons?(c: HandlerContext, listed: readonly RuntimeConnection[]): void
 }
 
 /** The connections port over the env's `HUB_CONNECT` and the request's copy store (route C's wiring line). */
@@ -151,9 +157,11 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
           ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
           ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
           ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}),
+          ...(hub.icon === undefined ? {} : { icon: hub.icon }), ...(hub.iconDue ? { iconDue: true as const } : {}),
         })),
       }
     },
+    askIcons: (c, listed) => askIcons(c, env.HUB_CONNECT, listed),
   }
 }
 
@@ -260,7 +268,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }),
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
         ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }) },
     }
@@ -334,6 +342,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
     const me = c.principal.kind === 'person' ? c.principal.memberId : null
     const visible = connections?.filter(x => x.owner === null || x.owner === me)
+    if (visible !== undefined) deps.connections.askIcons?.(c, visible)
     return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }
 

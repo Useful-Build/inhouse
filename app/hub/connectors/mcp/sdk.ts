@@ -47,6 +47,7 @@
 // in the URL and the path, but not whether the host resolves to a private address; `connections/destinations.ts`
 // owns that (the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
 
+import { declaredIcons } from './server-icons'
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
@@ -154,9 +155,10 @@ export type McpFail = {
  * `excluded`: the tools left out for an invalid `x-mcp-header` declaration, whole (the snapshot marks each one
  * `hidden: 'rejected'` by name, so a confirmed tool that gains a bad declaration isn't read as `gone`). Only on a modern
  * connection, as the SDK does: on 2025-11-25 the key means nothing and the tool is listed. `ttlMs`: how long the list is
- * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none.
+ * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none. `icons`:
+ * up to three `https:` icon addresses the server declared in its handshake (server-icons.ts), never fetched here.
  */
-export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number }
+export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number; icons?: string[] }
 /**
  * `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these).
  * `isError`: the tool ran and answered `isError: true` with text (a tool execution error, MCP server/tools "Error
@@ -412,6 +414,12 @@ async function negotiate(op: Op, conn: Conn, target: McpTarget, prior: PriorDisc
  * Every tool an endpoint lists, page by page, from the wire. Negotiates afresh (a probe, or the 2025 handshake), and
  * caches the era it found; `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
+/** The icons the server declared in its handshake (server-icons.ts), as a list's optional `icons`: absent when none. */
+function iconsOf(client: Client): { icons?: string[] } {
+  const icons = declaredIcons(client.getServerVersion())
+  return icons.length > 0 ? { icons } : {}
+}
+
 export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
   // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
   const whole = deps.listBudget ?? LIST_BUDGET
@@ -441,7 +449,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
         res = (await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, TOOLS_PAGE, requestOptions(op))) as { tools: Tool[]; nextCursor?: string }
       } catch {
         if (!declared && page === 0 && lastSent(op.record, 'tools/list')?.rpcCode === METHOD_NOT_FOUND) {
-          return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
+          return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record), ...iconsOf(client) }
         }
         return failFrom(op, deps, target, 'tools/list')
       }
@@ -462,7 +470,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       seen.add(res.nextCursor)
       cursor = res.nextCursor
     }
-    return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record, bytes: wireBytes(op.record) }
+    return { kind: 'ok', tools, excluded, ttlMs, era, wire: op.record, bytes: wireBytes(op.record), ...iconsOf(client) }
   } finally {
     await conn.client.close()
   }

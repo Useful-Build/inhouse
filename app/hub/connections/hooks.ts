@@ -13,7 +13,7 @@
 // the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
-import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
 import { z } from 'zod'
 import { err } from '../index/errors'
 import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
@@ -41,6 +41,7 @@ import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './wr
 import { CREDENTIAL_SET, endKeyAfter, keyCredentialFor, setCredentialMethod, setCredentialOp } from './key'
 import type { ConnectorResult } from './connector'
 import { WRITE_CALL, writeCallOp } from './write-call'
+import { connectionIcon, ICON_CLAIM, ICON_READ, ICON_SAVE, iconClaimOp, iconReadOp, iconSaveOp, refreshConnectionIcon } from './icon'
 
 export type CredentialForContext = {
   record: ConnectionRecord
@@ -148,6 +149,8 @@ export type MethodHooks = {
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
   /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
   listWriteTools(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>>
+  refreshConnectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>>
+  connectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>>
 }
 
 export const methodHooks: MethodHooks = {
@@ -164,6 +167,9 @@ export const methodHooks: MethodHooks = {
   confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
   applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
   listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections the acting member may use
+  // icon.ts: the fetch on this side (the sender with no binding), the record's steps inside the connection's object.
+  refreshConnectionIcon: (ctx, req) => refreshConnectionIcon(ctx, req),
+  connectionIcon: (ctx, req) => connectionIcon(ctx, req),
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
@@ -240,6 +246,9 @@ export const objectOps: ObjectOps = {
   [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // write-call.ts: one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // route 165's object half
   [CREDENTIAL_SET]: setCredentialOp, // route 166's object half
+  [ICON_CLAIM]: ctx => iconClaimOp(ctx), // icon.ts: whether an icon is due, and the single-flight lease
+  [ICON_SAVE]: (ctx, req) => iconSaveOp(ctx, req), // icon.ts: what the fetch found, kept on the record
+  [ICON_READ]: (ctx, req) => iconReadOp(ctx, req), // icon.ts: the kept icon by its hash
 }
 
 const StartAnswerSchema = z.strictObject({ authorizeUrl: z.string().max(8192), host: z.string().max(255), expiresAtMs: z.int().nonnegative() })

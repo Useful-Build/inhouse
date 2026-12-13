@@ -231,6 +231,8 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/tools/connections/:id/tools': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
   'DELETE /api/tools/connections/:id': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
+  // Row 176: a connected tool's own icon, read as its tools are (row 168); a connection nobody has has no icon.
+  'GET /api/tools/connections/:id/icon/:hash': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/icon/0123456789abcdef`, passes: 404 },
   // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through
   // sign-in). It needs no caller: every caller, a JWT or none, gets the same 200 document (connect-signin.spec.ts reads it).
   'GET /oauth/client.json': { design: d('webhook', []), path: '/oauth/client.json', passes: 200 },

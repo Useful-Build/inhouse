@@ -323,6 +323,7 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
+export const ConnectionIconRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, hash: z.string().regex(/^[0-9a-f]{16}$/) })
 export const UpdateConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   accountId: ConnectionAccountIdSchema,
@@ -411,6 +412,8 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
     hidden: ConnectionToolHiddenSchema.nullable(),
     added: z.literal(true).optional(),
   })).max(CONNECTION_CAPS.snapshotTools),
+  icon: z.string().regex(/^[0-9a-f]{16}$/).optional(),
+  iconDue: z.literal(true).optional(),
 })
 export const WriteToolInfoSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,
