@@ -56,6 +56,9 @@ export const ErrorReasonSchema = z.enum([
   'over_limit', 'totals_changed',
   // A route landed before the package that fills it (503).
   'not_built',
+  // A connection route's hub refusal, named by the hub's own code when no plain reason below says it (kit.ts `connectionFailure`).
+  'scope_mismatch', 'key_unavailable', 'write_refused', 'state_invalid', 'workspace_mismatch', 'needs_key', 'definition_changed',
+  'needs_input', 'leak', 'client_fault',
   // Why detect, the check or a credential refused, one of the fixed plain reasons (400 `invalid`).
   ...CONNECT_REASON_CODES,
 ])

@@ -134,7 +134,7 @@ const fill = async (id: string, value: string) => {
   })
 }
 /** Pastes an address and checks it. */
-const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Continue') }
+const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Check the address') }
 const notice = () => page().querySelector('[data-connect-notice]')
 const step = (id: string) => page().querySelector(`[data-step="${id}"]`)!
 /** A level menu by its label (a row's "Permission for <title>", a group's "Permission for every … tool"). */
@@ -229,7 +229,7 @@ describe('checking the address', () => {
     fake.detect.mockReturnValue(new Promise<DetectAnswer>(r => { answer = r }))
     await show()
     await fill('connect-address', 'mcp.kestreldesk.com/mcp')
-    await press('Continue')
+    await press('Check the address')
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
     expect(field('connect-address').readOnly).toBe(true)
     expect(text()).toContain('Asking mcp.kestreldesk.com what it needs. No login is sent.')
@@ -554,7 +554,7 @@ describe('a first connect takes the defaults', () => {
     expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Kestreldesk is connected')
     expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
     expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
-    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools make changesAsk each time')
+    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools ask firstAsk each time')
     expect(step('connected').querySelector('[data-row="write"]')).toBeNull()
     expect(fake.setTrusted).not.toHaveBeenCalled()
     await press('Done')
@@ -852,6 +852,26 @@ describe('a connection that is already there', () => {
     expect(text()).toContain('Where the tool expects it')
     expect(button('Edit')).toBeUndefined()
   })
+  test('a tool that lost its login or key says what is asked now, never "Found it": Sign in to it again, Add a new key; a first connect stays Connect', async () => {
+    const title = () => page().querySelector('[role="dialog"] h2')?.textContent
+    fake.read.mockResolvedValueOnce(conn({ state: 'sign_in_again' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(title()).toBe('Sign in to Kestreldesk again')
+    expect(step('signin').textContent).toContain('Kestreldesk signs in with your Kestreldesk account.')
+    expect(step('signin').textContent).not.toContain('Found it')
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockResolvedValueOnce(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
+    useUi.setState({ connectKey: 'ledgerline' })
+    await show()
+    expect(title()).toBe('Add a new key for Ledgerline')
+    expect(step('signin').textContent).not.toContain('Found it')
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockResolvedValueOnce(conn({ state: 'waiting_signin' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(title()).toBe('Connect Kestreldesk')
+  })
   test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
@@ -961,7 +981,7 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
     const rows = [...step('connected').querySelectorAll('[data-row]')].map(r => [r.getAttribute('data-row'), r.textContent])
-    expect(rows).toEqual([['read', 'visibility2 tools readAllowed'], ['ask', 'edit1 tool makes changesAsk each time'], ['write', 'bolt1 tool makes changesAlways allowed'], ['off', 'block1 tool is blockedBlocked']])
+    expect(rows).toEqual([['read', 'visibility2 tools readAllowed'], ['ask', 'edit1 tool asks firstAsk each time'], ['write', 'bolt1 tool makes changes on its ownAlways allowed'], ['off', 'block1 tool is blockedBlocked']])
     expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
     // A kind the connection hasn't got has no row.
     act(() => root.unmount()); root = createRoot(host)
@@ -978,6 +998,7 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
     expect(page().querySelector('[data-step="connected"]')).toBeNull()
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Review changes to Kestreldesk')
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket'])
     // Its text changed (another hash than the one confirmed): the row says so.
     expect([...page().querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This tool's description or inputs changed since you last confirmed it. Read it again."]])
@@ -1317,7 +1338,7 @@ describe('review round 1', () => {
     expect(help.getAttribute('role')).toBe('status')
     expect(help.getAttribute('aria-live') ?? 'polite').toBe('polite')
     await fill('connect-address', 'mcp.kestreldesk.com/mcp')
-    await press('Continue')
+    await press('Check the address')
     expect(page().querySelector('#connect-address-help')).toBe(help)
     expect(help.textContent).toContain('Asking mcp.kestreldesk.com')
     await act(async () => answer(found({}))); await flush()
@@ -1326,7 +1347,7 @@ describe('review round 1', () => {
     expect(page().querySelector('#connect-address-help')).not.toBeNull()
     expect(page().querySelector('#connect-address-help')!.getAttribute('role')).toBe('status')
     await fill('connect-address', 'http://x.example.com')
-    await press('Continue')
+    await press('Check the address')
     const err = page().querySelector('#connect-address-error')!
     expect(err.textContent).toBe(CONNECT_REASON_TEXT.address_not_https)
     expect(field('connect-address').getAttribute('aria-describedby')?.split(' ')).toEqual(expect.arrayContaining(['connect-address-error', 'connect-address-help']))

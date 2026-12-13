@@ -527,6 +527,31 @@ describe('an Admin and the connect dialog', () => {
     await act(async () => { await Promise.resolve() })
     expect(fake.toast).toHaveBeenCalledWith(expect.stringMatching(/^Access paused/), expect.anything())
   })
+  test('Pause access and Disconnect say what is on their way until it settles, and neither can be pressed again meanwhile', async () => {
+    await show({ state: 'live' })
+    let settle!: () => void
+    fake.setToolPaused.mockReturnValueOnce(new Promise<void>(r => { settle = r }))
+    await press('Pause access')
+    expect(button('Pausing')?.disabled).toBe(true)
+    expect(button('Disconnect')?.disabled).toBe(true)
+    await act(async () => { settle() }); await flush()
+    expect(button('Pause access')?.disabled).toBe(false)
+    expect(fake.setToolPaused).toHaveBeenCalledTimes(1)
+    fake.toast.mockReset()
+
+    let fail!: (e: unknown) => void
+    fake.disconnectTool.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    await press('Disconnect')
+    const confirm = [...document.body.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find(b => b.textContent === 'Disconnect') as HTMLButtonElement
+    await act(async () => { confirm.click() }); await flush()
+    expect(button('Disconnecting')?.disabled).toBe(true)
+    expect(button('Pause access')?.disabled).toBe(true)
+    // A refusal is told by the agent's own notice (client.test.ts holds one for every code): the page only comes back.
+    await act(async () => { fail(new AgentError('unavailable', 'x')) }); await flush()
+    expect(button('Disconnect')?.disabled).toBe(false)
+    expect(fake.disconnectTool).toHaveBeenCalledTimes(1)
+    expect(fake.toast).not.toHaveBeenCalled()
+  })
   test('a tool that needs nothing says nothing: connected, no notice', async () => {
     await show({ state: 'live' })
     expect(noticeBox()).toBeNull()

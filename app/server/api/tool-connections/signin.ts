@@ -12,8 +12,7 @@ import type { ConnectGateway } from '../../../hub/index/contract.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { apiError, apiJson } from '../../http.ts'
 import { storesOf, writer } from '../../db/handler-kit.ts'
-import { checkFailure } from './detect.ts'
-import { actorOf, scopeOf } from './kit.ts'
+import { actorOf, connectionFailure, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 type SignInGateway = Pick<ConnectGateway, 'startConnectionSignIn'>
@@ -26,7 +25,7 @@ export async function startConnectionSignIn(c: ConnectionsCtx): Promise<Response
   if (!id.success) return apiError('not_found')
   const hub = c.env.HUB_CONNECT as unknown as SignInGateway
   const r = await settledAnswer(hub.startConnectionSignIn(scopeOf(c, 'tool_connections.signin'), { actor, accountId: id.data }))
-  if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : checkFailure(r.error)
+  if (!r.ok) return connectionFailure(r.error)
   // A malformed hub answer throws (500): nothing is written for it.
   const answer = ConnectionSignInStartSchema.parse(r.value)
   await storesOf(c).connectors.connectStarted(id.data, 'mcp', writer(c))

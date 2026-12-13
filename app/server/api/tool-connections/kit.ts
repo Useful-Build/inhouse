@@ -1,9 +1,11 @@
 // What the connection routes share (routes 160 to 171): the hub's ConnectGateway
 // as the binding `HUB_CONNECT`, the caller as the hub's actor and a hub refusal as this API's error. One file per route
 // group in this folder; each owner fills its own (registry.ts's are 161 to 163 and 171). Every route is built.
-import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubError } from '../../../hub/index/contract.ts'
+import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubError, HubErrorCode } from '../../../hub/index/contract.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
+import { isConnectReasonCode } from '../../../shared/connect-reasons.ts'
 import type { ConnectReasonCode } from '../../../shared/connect-reasons.ts'
+import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { ConnectionDetail } from '../../../shared/contract/connections.ts'
 import { apiError } from '../../http.ts'
 import { storesOf } from '../../db/handler-kit.ts'
@@ -63,11 +65,54 @@ export function readerOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
   return p.kind === 'person' ? { memberId: p.memberId } : null
 }
 
+/** The hub's text for `connect_refused` (hub/index/errors.ts), up to where the reason starts. */
+const REFUSED = 'connect refused by the provider: '
+
+/** The reason after that text when it is a listed one; null for anything else. */
+export function reasonOf(refusal: HubError): string | null {
+  if (!refusal.message.startsWith(REFUSED)) return null
+  const reason = refusal.message.slice(REFUSED.length)
+  return isConnectReasonCode(reason) ? reason : null
+}
+
+type Answer = { code: AgentErrorCode; reason?: ErrorReason }
 /**
- * A hub refusal as this API's answer, by its code (the hub's message is never echoed). `invalid_args` covers every
- * refusal of the request itself: a destination the hub won't take, a slug another connection holds or Inhouse keeps,
- * a key path with no place for the key, the brand's 20 connections. Each of those carries one listed reason, so the
- * screen's notice and Copy details say why.
+ * The answer for each hub code the switch below doesn't read further. The code keeps the one an older browser already
+ * reads (it drops a reason it doesn't know), and the reason tells the codes apart for a newer one, so the screen can say
+ * which went wrong and what to do. A listed reason (shared/connect-reasons.ts) where one already says it. Every hub code
+ * has a row, so one the hub adds fails the type check here until it has its answer.
+ */
+const HUB_ANSWER: Record<Exclude<HubErrorCode, 'invalid_args' | 'rate_limited' | 'connect_refused'>, Answer> = {
+  unknown_tool: { code: 'not_found' },
+  connect_stale: { code: 'conflict' },
+  paused: { code: 'conflict', reason: 'paused' },
+  not_configured: { code: 'conflict', reason: 'not_configured' },
+  definition_changed: { code: 'conflict', reason: 'definition_changed' },
+  not_built: { code: 'unavailable', reason: 'not_built' },
+  upstream_unavailable: { code: 'unavailable', reason: 'unreachable' },
+  upstream_malformed: { code: 'bad_answer' },
+  credentials_rejected: { code: 'unknown', reason: 'credential_rejected' },
+  upstream_rejected: { code: 'unknown', reason: 'server_refused' },
+  upstream_version_mismatch: { code: 'unknown', reason: 'version_unsupported' },
+  result_too_large: { code: 'unknown', reason: 'answer_too_large' },
+  scope_mismatch: { code: 'unknown', reason: 'scope_mismatch' },
+  key_unavailable: { code: 'unknown', reason: 'key_unavailable' },
+  write_refused: { code: 'unknown', reason: 'write_refused' },
+  state_invalid: { code: 'unknown', reason: 'state_invalid' },
+  workspace_mismatch: { code: 'unknown', reason: 'workspace_mismatch' },
+  needs_key: { code: 'unknown', reason: 'needs_key' },
+  needs_input: { code: 'unknown', reason: 'needs_input' },
+  leak: { code: 'unknown', reason: 'leak' },
+  client_fault: { code: 'unknown', reason: 'client_fault' },
+  internal: { code: 'unknown' },
+}
+
+/**
+ * A hub refusal as this API's answer, by its code and a listed reason alone (the hub's message is never echoed).
+ * `invalid_args` covers every refusal of the request itself: a destination the hub won't take, a slug another connection
+ * holds or Inhouse keeps, a key path with no place for the key, the brand's 20 connections. Each of those carries one
+ * listed reason, so the screen's notice and Copy details say why. A `connect_refused` is `invalid` with its listed reason;
+ * one that names none reads as `internal` would, since the hub always names one.
  */
 export function connectionFailure(error: HubError): Response {
   switch (error.code) {
@@ -75,13 +120,15 @@ export function connectionFailure(error: HubError): Response {
       const reason = invalidReason(error.message)
       return reason === undefined ? apiError('invalid') : apiError('invalid', { reason })
     }
-    case 'unknown_tool': return apiError('not_found')
-    case 'connect_stale': return apiError('conflict')
-    case 'not_built': return apiError('unavailable', { reason: 'not_built' })
+    case 'connect_refused': {
+      const reason = reasonOf(error)
+      return reason === null ? apiError('unknown') : apiError('invalid', { reason })
+    }
     case 'rate_limited': return apiError('rate_limited', error.retryAfterMs === undefined ? {} : { headers: { 'Retry-After': String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))) } })
-    case 'upstream_unavailable': return apiError('unavailable')
-    case 'upstream_malformed': return apiError('bad_answer')
-    default: return apiError('unknown')
+    default: {
+      const a = HUB_ANSWER[error.code]
+      return apiError(a.code, a.reason === undefined ? {} : { reason: a.reason })
+    }
   }
 }
 

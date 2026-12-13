@@ -28,13 +28,15 @@ import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
   DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  personalSlugOf, slugOfName, stepOfState,
+  personalSlugOf, slugOfName, stepOfState, firstConnect,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
 import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason } from './words'
+import { returnNoticeOf } from './return-words'
+import { lostOf } from '../page/states'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -298,6 +300,9 @@ export function ConnectTool() {
       // The demo skips the sign-in: nothing is asked of the tool and no page opens. The connection moves on to its tools, as it does on a return.
       if (demo !== null) {
         await agent.connections.startSignIn(c.id)
+        // The demo's one refused sign-in comes back as a real refused return would: said beside the "Sign in" step.
+        const refused = takeReturnRefusal(c.slug)
+        if (refused !== null) { if (alive.current) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name) }); return false }
         const next = await agent.connections.read(c.id)
         if (alive.current) enter(next)
         return true
@@ -607,7 +612,13 @@ export function ConnectTool() {
         </ConnectWindow>
       )
     }
-    const sub = kind === 'key' ? `Found it. ${nm} connects with an API key.`
+    // A connection that worked and lost its login or its key is renewed here, not found: it says what is asked of the Admin now.
+    const lost = conn !== null ? lostOf(conn.state) : null
+    const renew = lost === 'login' ? 'signin' : lost === 'key' ? 'key' : null
+    const title = renew === 'signin' ? `Sign in to ${nm} again` : renew === 'key' ? `Add a new key for ${nm}` : `Connect ${nm}`
+    const sub = renew === 'signin' ? `${nm} signs in with your ${nm} account.`
+      : renew === 'key' ? `${nm} connects with an API key.`
+      : kind === 'key' ? `Found it. ${nm} connects with an API key.`
       : kind === 'app' ? `Found it. ${nm} needs an app registered at its login server.`
       : kind === 'open' ? `Found it. ${nm} needs no sign-in.`
       : kind === 'connector' ? null
@@ -615,9 +626,9 @@ export function ConnectTool() {
     // The address line shows for a pasted address (a catalog tool is named by its row), with Change while nothing is prepared.
     const changeable = conn === null && checked !== null
     return (
-      <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+      <ConnectWindow label={title} onClose={close}>
         <View step="signin">
-          <Head heading={heading} mark={mark} title={`Connect ${nm}`} sub={sub} />
+          <Head heading={heading} mark={mark} title={title} sub={sub} />
           {fromChatLine}
           {mcp !== null && (entry === null || fromChat !== null) && !builtKey && <AddressLine address={mcp} busy={working} onChange={changeable ? () => { setChecked(null); setNotice(null) } : undefined} />}
           {conn === null && moved !== null && (
@@ -680,10 +691,12 @@ export function ConnectTool() {
   }
 
   if (step === 'review') {
+    // Tools confirmed before (a change since, or a sign-in again): their changes are reviewed, nothing new is connected.
+    const reviewTitle = rereview || (snap !== null && !firstConnect(snap.tools)) ? `Review changes to ${nm}` : `Connect ${nm}`
     return (
-      <ConnectWindow label={`Connect ${nm}`} wide onClose={close}>
+      <ConnectWindow label={reviewTitle} wide onClose={close}>
         <View step="review">
-          <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
+          <Head heading={heading} mark={mark} title={reviewTitle} />
           {snap !== null && snap.tools.length > 0
             ? <ToolReview name={nm} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
                 takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />

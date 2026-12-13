@@ -66,7 +66,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 }
 async function paste(page: Page, address: string) {
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
 }
 /** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {

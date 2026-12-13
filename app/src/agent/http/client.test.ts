@@ -1536,4 +1536,20 @@ describe('tools (routes C to E and the connect start)', () => {
     expect(await errorOf(agent.disconnectTool('slack'))).toMatchObject({ code: 'conflict' })
     expect(heard.filter(n => n.type === 'error')).toHaveLength(1)
   })
+
+  // The Tools pages leave a refused pause, disconnect or remove to this notice, so every code must tell one, in words.
+  test('a pause, disconnect or remove refused with any code, or lost on the way, tells once in that code\'s words', async () => {
+    const STATUS: Record<string, number> = { invalid: 400, unauthorized: 401, cap_reached: 402, forbidden: 403, not_found: 404, conflict: 409, rate_limited: 429, unknown: 500, bad_answer: 502, unavailable: 503 }
+    const network = (): Answer => { throw new TypeError('network down') }
+    const cases = [...Object.entries(STATUS).map(([code, status]) => [code, refusal(status, code)] as const), ['offline', network] as const]
+    expect(cases.map(([code]) => code).sort()).toEqual(Object.keys(MESSAGE).sort())
+    for (const [code, answer] of cases) {
+      const routes = { ...reads(), 'GET /api/tools': { body: WITH_DESK }, [`PUT /api/tools/${SLACK}/paused`]: answer, [`POST /api/tools/${SLACK}/disconnect`]: answer, [`DELETE /api/tools/connections/${DESK}`]: answer }
+      for (const call of [(a: AgentClient) => a.setToolPaused('slack', true), (a: AgentClient) => a.disconnectTool('slack'), (a: AgentClient) => a.connections.remove(DESK)]) {
+        const { agent, heard } = await loaded(routes)
+        expect(await errorOf(call(agent)), code).toMatchObject({ code })
+        expect(heard.filter(n => n.type === 'error').map(n => n.text), code).toEqual([MESSAGE[code as keyof typeof MESSAGE]])
+      }
+    }
+  })
 })

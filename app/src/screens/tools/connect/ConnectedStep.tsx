@@ -13,8 +13,8 @@ export function ConnectedStep({ heading, name, counts, personal, onReview, onTry
   // A row only for a kind of tool the connection has.
   const rows = [
     { key: 'read', n: counts.read, icon: 'visibility', text: plural(counts.read, 'tool reads', 'tools read'), end: 'Allowed' },
-    { key: 'ask', n: counts.ask, icon: 'edit', text: plural(counts.ask, 'tool makes changes', 'tools make changes'), end: 'Ask each time' },
-    { key: 'write', n: counts.write, icon: 'bolt', text: plural(counts.write, 'tool makes changes', 'tools make changes'), end: 'Always allowed' },
+    { key: 'ask', n: counts.ask, icon: 'edit', text: plural(counts.ask, 'tool asks first', 'tools ask first'), end: 'Ask each time' },
+    { key: 'write', n: counts.write, icon: 'bolt', text: plural(counts.write, 'tool makes changes on its own', 'tools make changes on their own'), end: 'Always allowed' },
     { key: 'off', n: counts.off, icon: 'block', text: plural(counts.off, 'tool is blocked', 'tools are blocked'), end: 'Blocked' },
   ].filter(r => r.n > 0).map(({ key, icon, text, end }) => ({ key, icon, end, text: <span className="font-strong text-foreground">{text}</span> }))
   return (
