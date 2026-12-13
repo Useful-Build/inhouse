@@ -38,7 +38,7 @@ import { settledAnswer } from '../../shared/rpc-answer'
 import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, REFUSED_ARG, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
-import { callable, callFresh } from './snapshot'
+import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
@@ -104,10 +104,25 @@ export function slugOfName(name: string): string | null {
   return slug
 }
 
-/** Inside the object: the record's listable read tools (no upstream request). */
+/**
+ * A stored list old enough to be read again is refreshed in the background: the same refresh a call makes first
+ * (snapshot.ts `refreshIfStale`, through connectionCall, so pause, the fence and the destination rule hold), started
+ * when a run's tools are listed rather than in front of its first call. Not waited on: the listing answers the stored
+ * snapshot as before, and a call that comes while it runs joins it. A failure is recorded on the record as any
+ * refresh's is, and holds the next one off for the usual 30 s.
+ */
+export function warmList(ctx: ObjectOpContext): void {
+  const r = ctx.read()
+  if (!r || !shouldRefreshForRead(r, ctx.now())) return
+  refreshIfStale(ctx, { forRead: true }).catch(() => log('hub_internal', { accountId: ctx.accountId, code: 'warm_list_failed' }))
+}
+
+/** Inside the object: the record's listable read tools, as stored (no upstream request is waited on: `warmList`). */
 export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
   const r = await shownNow(ctx)
-  return r ? ok(readToolsOf(r)) : err('unknown_tool')
+  if (!r) return err('unknown_tool')
+  warmList(ctx)
+  return ok(readToolsOf(r))
 }
 
 const ReadCallSchema = z.strictObject({

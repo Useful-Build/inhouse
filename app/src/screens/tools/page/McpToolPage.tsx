@@ -27,7 +27,7 @@ import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -69,12 +69,16 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)
+  // Bumped to read only the connection again: after a level saved, the tab has already read the tools.
+  const [rereadConn, setRereadConn] = useState(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   // The connection's addresses (to name the login page's host and where a key goes): an Admin's read (route 162). What
   // the agent can do with each tool, once it has worked: everyone's read (route 168), for the Permissions tab. Read again
-  // whenever the hub's word changes.
+  // whenever the hub's word changes. The tools are read as stored and without input schemas, so they show at once
+  // however slow the server is; when that list is old the page asks again in the background and shows the newer one
+  // when it comes (never over a later read: a save's own read moves the revision on).
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
   // Signed in (or the key saved) from the review on: the state, not the tool list, says so, as the setup card does.
@@ -85,9 +89,22 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setReadDoneFor(connection.id) } },
       () => { if (current && alive.current) { setConn(null); setReadDoneFor(connection.id) } },
     )
+    return () => { current = false }
+  }, [reads, connection.id, connection.state, connection.changed, reread, rereadConn])
+  useEffect(() => {
+    let current = true
     // In review too: whether any tool was ever confirmed decides the setup card's words.
     if (listed || (reads && isReview(connection.state))) {
-      agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(null) } }, (e: unknown) => { if (current && alive.current) { setSnap(null); setToolsFailed(e instanceof AgentError ? { code: e.code } : {}) } })
+      const id = connection.id
+      agent.connections.tools(id, { stored: true, brief: true }).then(t => {
+        if (!current || !alive.current) return
+        setSnap({ id, snap: t }); setToolsFailed(null)
+        if (t.stale !== true) return
+        agent.connections.tools(id, { brief: true }).then(
+          fresh => { if (current && alive.current) setSnap(now => (now !== null && now.id === id && laterThan(now.snap, fresh) ? now : { id, snap: fresh })) },
+          (e: unknown) => { console.warn("Inhouse: the tools couldn't be checked again, so the stored list stays.", e) },
+        )
+      }, (e: unknown) => { if (current && alive.current) { setSnap(null); setToolsFailed(e instanceof AgentError ? { code: e.code } : {}) } })
     }
     return () => { current = false }
   }, [reads, listed, connection.id, connection.state, connection.changed, reread])
@@ -141,7 +158,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const goConnect = () => go('connect', { connectKey: slug })
   // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
   // revision too, so the connection is read again (the trust switch then saves at the new one).
-  const onRead = (id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setReread(n => n + 1) } }
+  const onRead = (id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setRereadConn(n => n + 1) } }
 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null

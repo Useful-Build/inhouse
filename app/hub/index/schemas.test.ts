@@ -39,6 +39,7 @@ import {
   ConnectionKeyPlaceSchema,
   ConnectionListFreshnessSchema,
   ConnectionRefRequestSchema,
+  ListToolsRequestSchema,
   ConnectionStateSchema,
   ConnectionSummarySchema,
   ConnectionToolSchema,
@@ -109,7 +110,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'startConnectionSignIn'>>()
     expectTypeOf<z.infer<typeof SetCredentialRequestSchema>>().toEqualTypeOf<Req<'setConnectionCredential'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'checkConnection'>>()
-    expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'listConnectionTools'>>()
+    expectTypeOf<z.infer<typeof ListToolsRequestSchema>>().toEqualTypeOf<Req<'listConnectionTools'>>()
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<Req<'confirmConnectionTools'>>()
     expectTypeOf<z.infer<typeof ApplyDefaultsRequestSchema>>().toEqualTypeOf<Req<'applyConnectionDefaults'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'removeConnection'>>()
