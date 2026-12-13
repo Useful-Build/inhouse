@@ -11,7 +11,7 @@ import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts
 import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
 import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets/door.ts'
-import { gateOf, runCapability } from './runner.ts'
+import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_08 } from './tasks/cap-08.ts'
@@ -122,6 +122,33 @@ describe('the card harness (N88)', () => {
     } }
     const out = await runCapability({ target: refusing, tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
     expect(out.rows[0]!.cards.map((c) => [c.decision.approve, c.accepted])).toEqual([[true, false], [true, true]])
+  })
+
+  it('a network blip on a poll is ridden out (the v17 run lost 30 repeats to one); a blip that lasts still stops the run', async () => {
+    const flaky = (blips: number) => {
+      const target = createFakeCapTarget({ scripts: { 'T-WRITES': withCards([POST]) } })
+      return { ...target, start: async (t: CapTask, r: { rep: number }) => {
+        const s = await target.start(t, r)
+        let left = blips
+        return { ...s, cards: async (skip: Parameters<typeof s.cards>[0]) => {
+          if (left-- > 0) throw new TypeError('fetch failed')
+          return s.cards(skip)
+        } }
+      } }
+    }
+    const rode = await runCapability({ target: flaky(POLL_BLIPS), tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(rode.harnessStop).toBeUndefined()
+    expect(rode.rows[0]!.cards.map((c) => c.accepted)).toEqual([true])
+    const lasting = await runCapability({ target: flaky(POLL_BLIPS + 1), tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(lasting.harnessStop).toMatchObject({ stage: 'cards', detail: expect.stringMatching(/fetch failed/) })
+    // An answer is a write that may have landed: its network error still stops the run, never retried.
+    const base = createFakeCapTarget({ scripts: { 'T-WRITES': withCards([POST]) } })
+    const lostAnswer = { ...base, start: async (t: CapTask, r: { rep: number }) => {
+      const s = await base.start(t, r)
+      return { ...s, answer: async () => { throw new TypeError('fetch failed') } }
+    } }
+    const stopped = await runCapability({ target: lostAnswer, tasks: [WRITES], reps: 1, cardPollMs: 1, setSize: 1 })
+    expect(stopped.harnessStop).toMatchObject({ stage: 'cards', detail: expect.stringMatching(/fetch failed/) })
   })
 
   it('a start whose undo failed (the injection set\'s StartUndoFailed) stops the run at cleanup, not fixture', async () => {

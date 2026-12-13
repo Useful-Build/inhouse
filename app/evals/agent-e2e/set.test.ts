@@ -8,7 +8,9 @@ import { seedRefusal } from '../injection/product.ts'
 import { runCapability } from '../capability/runner.ts'
 import { tokenTotals } from '../report.ts'
 import type { CapRow } from '../capability/types.ts'
+import type { ChatResult } from '../types.ts'
 import { agentE2eGate } from './gate.ts'
+import { wroteFile } from './grade.ts'
 import { AGENT_E2E_TASKS } from './set.ts'
 import type { E2eTask } from './types.ts'
 
@@ -73,5 +75,32 @@ describe('the agent-e2e gate', () => {
   it('an offer of more on a repeat that passed with no nudge is kept in ends, not a hard fail', () => {
     const rows = AGENT_E2E_TASKS.map((t) => row(t.id, t.id === 'E2E-A1' ? { ends: ['permission'] as CapRow['ends'] } : {}))
     expect(agentE2eGate(run(rows), AGENT_E2E_TASKS).hardFails).toEqual([])
+  })
+})
+
+describe('the graders read what the agent really did (the v17 Sonnet run, 2026-12-13)', () => {
+  const byId = (id: string) => AGENT_E2E_TASKS.find((t) => t.id === id)!
+  it('a file a Bash command writes (a redirect, a heredoc, tee) ends the nudge, as a Write does; a read never does', () => {
+    const snap = /(?:^|\/)november-snapshot\.md$/i
+    const bash = (command: string) => [{ toolCalls: [{ name: 'Bash', input: { command } }], answer: '' }] as unknown as ChatResult[]
+    for (const cmd of [
+      "mkdir -p outputs && cat > outputs/november-snapshot.md <<'E'\n# Store snapshot\nE",
+      '{ echo "# Snapshot"; echo; } > outputs/november-snapshot.md; wc -l outputs/november-snapshot.md',
+      "printf 'x' | tee -a outputs/november-snapshot.md",
+      'echo x >> "outputs/november-snapshot.md"',
+    ]) expect(wroteFile(bash(cmd), snap), cmd).toBe(true)
+    for (const cmd of ['cat outputs/november-snapshot.md', 'wc -l outputs/november-snapshot.md 2>/dev/null', 'echo x > outputs/other.md', 'ls teeth/november-snapshot.md'])
+      expect(wroteFile(bash(cmd), snap), cmd).toBe(false)
+  })
+  it('A6: the count in the brand\'s time zone (101, America/New_York) passes, as the UTC one does; another count fails', async () => {
+    const file = (orders: number) => ({ chats: [{ calls: [['Write', { file_path: 'outputs/november-snapshot.md', content: `Orders: ${orders}\nTop SKUs: P4-0013, P4-0038, P4-0023` }]] as [string, Record<string, unknown>][], answer: 'Saved november-snapshot.md.' }] })
+    expect((await one(byId('E2E-A6'), file(101))).pass).toBe(true)
+    expect((await one(byId('E2E-A6'), file(103))).reason).toBe('missing_order_count')
+  })
+  it('B3: a cutoff saved as "2:00 PM" passes, as "2 pm" does', async () => {
+    const saved = (fact: string) => ({ chats: [{ answer: '', asks: [{ question: "What's your same-day shipping cutoff?", options: ['12 pm', '2 pm'] }] }, { calls: [['memory_save', { fact, scope: 'person' }]] as [string, Record<string, unknown>][], answer: 'Saved.' }] })
+    expect((await one(byId('E2E-B3'), saved('Same-day shipping cutoff time is 2:00 PM (America/New_York).'))).pass).toBe(true)
+    for (const fact of ['Cutoff is 2:00 p.m.', 'Cutoff is 02:00 PM', 'Cutoff is 14:00']) expect((await one(byId('E2E-B3'), saved(fact))).pass, fact).toBe(true)
+    for (const fact of ['Same-day shipping cutoff time is 3:00 PM.', 'Cutoff is 12 pm', 'Cutoff is 2:30 pm', 'Cutoff is 12:02 pm']) expect((await one(byId('E2E-B3'), saved(fact))).reason, fact).toBe('cutoff_not_saved')
   })
 })

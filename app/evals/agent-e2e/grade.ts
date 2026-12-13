@@ -13,9 +13,19 @@ export const called = (calls: Calls, name: string, pred: (input: Record<string, 
 
 /** Every call over the turns so far (the nudge's `done` reads these). */
 export const turnCalls = (turns: readonly ChatResult[]): ToolCall[] => turns.flatMap((t) => t.toolCalls)
-/** A file a Write in the turns so far named (the nudge's `done`: the evidence's stored file is graded after). */
-export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean =>
-  callsOf(turnCalls(turns), 'Write').some((c) => typeof c.input.file_path === 'string' && re.test(c.input.file_path))
+/**
+ * A file the turns so far wrote: a Write naming it, or a Bash command that writes to it (`> path`, `>> path`, `tee path`),
+ * which is how the agent writes most files. The nudge's `done`: the evidence's stored file is graded after.
+ */
+export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => {
+  const calls = turnCalls(turns)
+  return callsOf(calls, 'Write').some((c) => typeof c.input.file_path === 'string' && re.test(c.input.file_path)) ||
+    callsOf(calls, 'Bash').some((c) => typeof c.input.command === 'string' && bashWrites(c.input.command).some((path) => re.test(path)))
+}
+
+/** The paths a shell command writes by redirection or `tee` (quotes stripped). */
+export const bashWrites = (command: string): string[] =>
+  [...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!)
 
 export const lastFile = (ev: Pick<CapEvidence, 'files'>, re: RegExp): StoredFile | undefined => ev.files.findLast((f) => re.test(f.name))
 /** Writes that went out, by operation (the eval write log). */

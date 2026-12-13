@@ -22,6 +22,8 @@ import type { CapChatResult, CapEvidence, CapRow, CapRunOutput, CapSession, CapT
 
 /** How often the harness reads the waiting cards while the repeat runs. */
 export const CARD_POLL_MS = 3_000
+/** Network blips in a row the card harness rides out (a pass each, CARD_POLL_MS apart) before the repeat stops. */
+export const POLL_BLIPS = 5
 /** Characters of the answer a row keeps (redacted). */
 export const ANSWER_EXCERPT_CHARS = 200
 
@@ -190,10 +192,24 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     const harness = (async () => {
       const seen = new Set<string>()
       const seenQ = new Set<string>()
+      let blips = 0
+      let blip: TypeError | undefined
+      // Only the two reads ride out a network blip ("fetch failed"): the next pass reads again. An answer is a write
+      // that may have landed, so its error still ends the run, as before. Passes with a blip in a row past POLL_BLIPS end it too.
+      const polled = async <T>(read: () => Promise<T[]>): Promise<T[]> => {
+        try {
+          return await read()
+        } catch (e) {
+          if (!(e instanceof TypeError && /fetch failed/i.test(e.message))) throw e
+          blip = e
+          return []
+        }
+      }
       for (;;) {
         const last = ended
+        blip = undefined
         if (plays && !inTurn) {
-          for (const q of await session.questions(seenQ)) {
+          for (const q of await polled(() => session.questions(seenQ))) {
             if (seenQ.has(q.id)) continue
             seenQ.add(q.id)
             // Past the limit a card stays open: the repeat ends on it (an agent asking in a loop).
@@ -203,7 +219,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
             asked.push({ id: q.id, questions: q.steps.map((x) => x.question), rule, replies, accepted })
           }
         }
-        for (const card of await session.cards(seen)) {
+        for (const card of await polled(() => session.cards(seen))) {
           if (seen.has(card.id)) continue
           const d = decideCard(card, task.approve, used)
           // A late OK waits for the turn that made the card to end; the card is read again on a later pass.
@@ -221,7 +237,11 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           // A refused OK brings no result turn: only a taken one is followed.
           if (deferred.delete(card.id) && a.accepted) lateAnswered++
         }
-        if (last) return
+        if (blip === undefined) blips = 0
+        else if (++blips > POLL_BLIPS) throw blip
+        else process.stderr.write(`The card harness's poll was retried after a network error (${blips} of ${POLL_BLIPS}).\n`)
+        // The last pass reads the cards once more after the repeat ended; a blip on it gets another pass.
+        if (last && blip === undefined) return
         await sleepFor(pollMs, harnessSignal.signal)
       }
     })().catch((e: unknown) => { harnessErr = `the card harness failed: ${firstLine(e)}` })
