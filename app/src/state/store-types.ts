@@ -113,7 +113,7 @@ export interface QueuedMsg { id: string; text: string; quote?: string; atts?: At
 export interface EditingMsg { chatId: string; id: string; hide: string[]; saved: { text: string; atts: Attachment[]; replyTo: string | null } }
 /** What the person added to a chat in this session: messages, and seeded or earlier messages they deleted. */
 export interface ChatAdds { extras: ChatMessage[]; hidden: Record<string, true> }
-export type LibraryView = 'masonry' | 'grid' | 'list'
+export type LibraryView = 'gallery' | 'list'
 
 /** The agent's newest chat, the one a plain `#/chats` opens before any chat was picked. Null when it has none (day one). */
 export const defaultChatId = (data: AgentData): string | null => data.chat.chats.at(0)?.id ?? null

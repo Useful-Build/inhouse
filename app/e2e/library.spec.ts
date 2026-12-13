@@ -1,4 +1,5 @@
-// Library: sidebar slot, tabs and counts, places, search, views, the viewer and its link back, Select, Delete and Undo.
+// Library: sidebar slot, tabs and counts, places, search, the gallery and list views, each card's preview, the viewer
+// and its link back, Select, Delete and Undo.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
@@ -103,26 +104,29 @@ test('Search filters by name across the current tab and place, and has an empty 
   await expect(cards(page).first()).toBeVisible()
 })
 
-test('Masonry, grid and list show the same files; list has name, type, place, size and date', async ({ page }) => {
+test('Gallery and list show the same files; the gallery is three even tiles to a row; list has name, type, place, size and date', async ({ page }) => {
   await start(page)
-  await expect(view(page, 'Masonry')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('radiogroup', { name: 'View' }).getByRole('radio')).toHaveCount(2)
+  await expect(view(page, 'Gallery')).toHaveAttribute('aria-checked', 'true')
   const n = await cards(page).count()
-  await shot(page, 'library-masonry')
-  await view(page, 'Grid').click()
-  await expect(view(page, 'Grid')).toHaveAttribute('aria-checked', 'true')
+  // Three to a row at 1440, every tile the same size.
+  const tiles = await cards(page).evaluateAll(els => els.slice(0, 9).map(e => {
+    const r = e.querySelector('[data-tile]')!.getBoundingClientRect()
+    return { top: Math.round(r.top), size: `${Math.round(r.width)}x${Math.round(r.height)}` }
+  }))
+  expect(tiles.slice(0, 3).every(t => t.top === tiles[0].top), 'three in the first row').toBe(true)
+  expect(tiles[3].top, 'the fourth starts the next row').toBeGreaterThan(tiles[0].top)
+  expect(new Set(tiles.map(t => t.size)).size, `tiles differ: ${tiles.map(t => t.size)}`).toBe(1)
+  await shot(page, 'library-gallery')
+  await view(page, 'List').click()
+  await expect(view(page, 'List')).toHaveAttribute('aria-checked', 'true')
   // The picked look keys off data-state; a tooltip on the option once overwrote it while aria-checked stayed right.
   // Hover so the tooltip is really open when the state is read (a click closes it until the pointer leaves and comes back).
   await page.mouse.move(0, 0)
-  await view(page, 'Grid').hover()
-  await expect(page.getByRole('tooltip', { name: 'Grid' })).toBeVisible()
-  await expect(view(page, 'Grid')).toHaveAttribute('data-state', 'on')
-  await expect(view(page, 'Masonry')).toHaveAttribute('data-state', 'off')
-  await expect(cards(page)).toHaveCount(n)
-  // Grid tiles are even: every preview frame has the same height.
-  const heights = await page.getByRole('list', { name: 'Files' }).getByRole('listitem').evaluateAll(els => els.slice(0, 12).map(e => Math.round(e.getBoundingClientRect().height)))
-  expect(new Set(heights).size, `grid tiles differ: ${heights}`).toBe(1)
-  await shot(page, 'library-grid')
-  await view(page, 'List').click()
+  await view(page, 'List').hover()
+  await expect(page.getByRole('tooltip', { name: 'List' })).toBeVisible()
+  await expect(view(page, 'List')).toHaveAttribute('data-state', 'on')
+  await expect(view(page, 'Gallery')).toHaveAttribute('data-state', 'off')
   await expect(cards(page)).toHaveCount(n)
   for (const h of ['Name', 'Type', 'Place', 'Size', 'Date']) await expect(page.getByText(h, { exact: true }).first()).toBeVisible()
   const row = cards(page).filter({ hasText: 'amazon-fee-reimbursement-case.pdf' })
@@ -131,6 +135,61 @@ test('Masonry, grid and list show the same files; list has name, type, place, si
   await expect(row).toContainText('102 KB')
   await expect(row).toContainText('6:06 AM')
   await shot(page, 'library-list')
+})
+
+test('Each gallery card previews its file: Markdown typeset, a table, coloured JSON, a picture, a live page, the fallback sheet', async ({ page }) => {
+  await start(page)
+  const card = (name: string) => cards(page).filter({ hasText: name }).first()
+  // Every card carries its type's tag, then the name and when and where it came from.
+  await expect(card('friday-email-draft.md').locator('[data-tile]')).toContainText('MD')
+  await expect(card('stuck-orders-over-3-days.csv')).toContainText('Today · Task: Stuck orders over 3 days')
+
+  // Markdown: the heading as plain words, on the app's own sheet.
+  const md = card('friday-email-draft.md').locator('[data-sheet="drawn"]')
+  await expect(md).toContainText('Friday email')
+  await expect(md).not.toContainText('#')
+  // CSV and Excel: a table, header first.
+  const csv = card('stuck-orders-over-3-days.csv').locator('[data-sheet="drawn"] table')
+  await expect(csv.locator('th').first()).toHaveText('Order')
+  await expect(csv.locator('td').first()).toHaveText('#4821')
+  await expect(card('monday-reorder-list.xlsx').locator('[data-sheet="drawn"] th').first()).toHaveText('Product')
+  // JSON: keys, strings and numbers coloured.
+  const json = card('reorder-rule.json').locator('[data-sheet="drawn"]')
+  await expect(json.locator('[data-tok="function"]').first()).toHaveText('"reorderBelowDays"')
+  await expect(json.locator('[data-tok="string"]').first()).toHaveText('"Kestrel Supply"')
+  // A picture fills its tile; a document the app drew keeps its own white page.
+  await expect(card('summit-fleece-rust.png').locator('[data-tile] img')).toHaveCount(1)
+  await expect(card('PO-1187-kestrel-summit-fleece.pdf').locator('[data-sheet="own"]')).toContainText('PO-1187')
+  // A type with no preview of its own: its icon on the fallback sheet, no picture or text.
+  const zip = card('supplier-invoices-oct.zip').locator('[data-tile]')
+  await expect(zip).toContainText('ZIP')
+  await expect(zip.locator('img, table, iframe')).toHaveCount(0)
+
+  // HTML: the page itself in miniature once its card is near the view, in the same sandbox as the viewer, out of reach
+  // of the pointer, the keyboard and screen readers. Its own script still draws its numbers.
+  const html = card('weekly-numbers-dashboard.html')
+  await html.scrollIntoViewIfNeeded()
+  const frame = html.locator('iframe')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
+  const mini = html.locator('[inert]')
+  await expect(mini).toHaveAttribute('aria-hidden', 'true')
+  expect(await mini.evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none')
+  await expect(html.frameLocator('iframe').locator('#tiles')).toContainText('$61,840')
+  // A click on the miniature opens the file, as anywhere on the card.
+  await html.locator('[data-tile]').click()
+  await expect(page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // A line cut short shows whole in a tooltip on hover; the card's menu shows in the tile's corner.
+  const approval = card('amazon-fee-reimbursement-case.pdf')
+  await approval.scrollIntoViewIfNeeded()
+  await approval.locator('[data-tile]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('Today: Amazon paid out $1,240 less than expected')
+  const menu = (await approval.getByRole('button', { name: 'Actions for amazon-fee-reimbursement-case.pdf' }).boundingBox())!
+  const tile = (await approval.locator('[data-tile]').boundingBox())!
+  expect(menu.x + menu.width, 'the menu sits in the tile\'s top right corner').toBeGreaterThan(tile.x + tile.width - 48)
+  expect(menu.y, 'the menu sits in the tile\'s top right corner').toBeLessThan(tile.y + 16)
+  await shot(page, 'library-gallery-hover')
 })
 
 test('Opening a file shows the viewer, and its link goes back to the chat, routine or approval', async ({ page }) => {
@@ -197,6 +256,9 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await expect(bar).toContainText('3 selected')
   // The list item holds the file's button; in Select mode that button says whether it's picked.
   await expect(cards(page).filter({ hasText: 'restock-returns.py' }).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+  // A picked tile is ringed; one not picked isn't.
+  await expect(cards(page).filter({ hasText: 'restock-returns.py' }).locator('[data-tile]')).toHaveCSS('outline-style', 'solid')
+  await expect(cards(page).filter({ hasText: 'reorder-rule.json' }).locator('[data-tile]')).toHaveCSS('outline-style', 'none')
   await shot(page, 'library-select')
   // A click in Select mode picks, it doesn't open.
   await expect(page.getByRole('dialog')).toHaveCount(0)

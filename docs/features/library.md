@@ -4,11 +4,42 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Library: browse and filter
   Path:     Library (`#/library`)
-  Selector: tabs, places panel, search, view switch
-  Expected: tabs and places filter with matching counts; search has an empty state with Clear; masonry, grid and list
-            show the same files; a Markdown note's card preview shows its headings as plain words ("Friday email", not
-            "# Friday email"), while the viewer shows the file as written
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts
+  Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
+  Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
+            show the same files; the view picked is kept across a reload, and a view saved before the gallery
+            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
+            src/state/session.property.test.ts
+
+Library: gallery cards
+  Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
+  Selector: `[role=listitem]` cards in the "Files" list; the tile `[data-tile]`; the app's own sheet
+            `[data-sheet="drawn"]`, a page of its own `[data-sheet="own"]`; the file's button `[data-file]`
+  Expected: three tiles to a row at 1440 beside the places (`grid-cols-cards-sm`, 240px narrowest), every tile 16:11;
+            under each tile the name on one line and "Today · Task: ..." (Today, Yesterday, else the date, then where
+            it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
+            a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
+            preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
+            "# Friday email"; the viewer shows the file as written), CSV a table (header and first rows) with
+            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
+            (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
+            or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
+            first page, an HTML page its own miniature (the viewer's sandboxed frame at 1280px wide, scaled down,
+            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
+            a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
+            with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
+            time across the page and kept for the visit; Word, ZIP and any other type, and a PDF, deck or workbook
+            that can't be read (over 8 MB for a PDF, past the workbook caps, a password, no deck preview, the demo's
+            files with no bytes), the fallback sheet with the type's icon; dark: the tile dark, every sheet the app
+            draws dark with light text, a page, PDF, slide or picture its own colours a step dimmer (`preview-dim`);
+            hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
+            the tile and shows a check; a keyboard focus ring on the tile
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+            src/screens/library/in-turn.test.ts
+  Gaps:     the PDF, deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
+            sheets are drawn from their `doc` and `table` data), so no spec draws one yet; the keyboard focus ring on a
+            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); an HTML miniature that can't load
+            shows the viewer's "Couldn't load" words drawn tiny; Word text isn't extracted (the fallback sheet)
 
 Library: viewer
   Path:     Library -> open a file

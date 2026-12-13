@@ -218,6 +218,11 @@
   --app-picked-muted: var(--muted-foreground);         /* muted text on a picked segment (Segmented sets it) */
   --app-draft-sheet: #f5f7fb;                          /* the agent's drafted fix: a quiet slate-sapphire tint (Today's draft sheet, Approvals' draft text) */
   --app-draft-kind: #ffffff;                           /* the small kind-icon tile on the draft sheet */
+  --app-tile: #f1f1f3;                                 /* a Library gallery tile, under its preview */
+  --app-tile-hover: #ebebee;                           /* a hovered tile: a step darker */
+  --app-paper: #ffffff;                                /* a sheet the Library draws a file's text on (Markdown, CSV, JSON, text, Excel) */
+  --app-paper-head: #f6f6f8;                           /* that sheet's table head */
+  --app-paper-rule: #ececef;                           /* that sheet's table rules */
   --app-success: #1e6b45;                              /* healthy deltas and live status accents */
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
@@ -230,13 +235,12 @@
   --app-cove-shadow: rgba(17, 17, 22, .058);
 
   /* card grids (CardGrid sizes): the narrowest a card gets before the row wraps */
-  --app-grid-cards-sm: repeat(auto-fill, minmax(min(216px, 100%), 1fr));   /* Library: 216px keeps main's column count now the page padding is 32px, so names and tiles stay even */
+  --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
   --app-grid-library-list: minmax(0, 2.6fr) 52px minmax(0, 1fr) 72px 136px;
   --app-grid-usage-totals: repeat(auto-fit, minmax(130px, 1fr));
   --app-grid-trace-stats: repeat(auto-fit, minmax(110px, 1fr));
-  --app-library-masonry: 214px;   /* the masonry view's column width */
 
   /* one-off placements */
   --app-toast-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
@@ -253,9 +257,6 @@
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
-  --app-card-name: 2.6em;         /* two lines of a file card's name */
-  /* PR 6: Library */
-  --app-card-meta: 2lh;           /* two lines of a file card's "from" line (read off the line's own height) */
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
   --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
@@ -288,6 +289,8 @@
   --app-shadow-page-xl: 0 0 18px 14px var(--background);
   --app-shadow-composer-focus: var(--elevation-float), var(--focus-halo);
   --app-shadow-selected: 0 0 0 2px var(--foreground);
+  --app-shadow-sheet: 0 1px 2px rgba(15, 15, 20, .05), 0 6px 18px -6px rgba(15, 15, 20, .10);       /* a gallery tile's sheet */
+  --app-shadow-sheet-lift: 0 2px 4px rgba(15, 15, 20, .06), 0 14px 30px -10px rgba(15, 15, 20, .18); /* that sheet, lifted on hover */
   --app-topbar-fade: linear-gradient(var(--background) 60%, transparent);
   --app-hatch-wait: repeating-linear-gradient(135deg, var(--fill-strong) 0 2px, var(--card) 2px 5px);
   --app-hatch-approval: repeating-linear-gradient(135deg, var(--app-hatch-approval-stripe) 0 2px, transparent 2px 5px);
@@ -328,6 +331,13 @@
   --app-preview-dim: 0.82;            /* PR 6: a white page or poster no longer glares on the dark card */
   --app-picked-muted: var(--foreground-3); /* muted text on a picked segment: 5.1:1 on #34343b */
   --app-draft-sheet: #181b24;
+  --app-tile: #1d1d21;                /* a step off the page (#111113) and the card (#19191c) */
+  --app-tile-hover: #212126;
+  --app-paper: #232328;               /* the sheets the app draws go dark, with light text */
+  --app-paper-head: #2a2a30;
+  --app-paper-rule: #303037;
+  --app-shadow-sheet: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -8px rgba(0, 0, 0, .55);
+  --app-shadow-sheet-lift: 0 2px 4px rgba(0, 0, 0, .45), 0 16px 32px -10px rgba(0, 0, 0, .65);
   --app-draft-kind: #242834;
   --app-success: #55b886;
   --app-success-tint: #15281f;
@@ -385,6 +395,8 @@
   --shadow-page-xl: var(--app-shadow-page-xl);
   --shadow-composer-focus: var(--app-shadow-composer-focus);
   --shadow-selected: var(--app-shadow-selected);
+  --shadow-sheet: var(--app-shadow-sheet);
+  --shadow-sheet-lift: var(--app-shadow-sheet-lift);
 
   /* app role tokens (the :root block above) */
   --container-sidebar: var(--app-sidebar);
@@ -447,6 +459,11 @@
   --color-count: var(--app-count);
   --color-draft-sheet: var(--app-draft-sheet);
   --color-draft-kind: var(--app-draft-kind);
+  --color-tile: var(--app-tile);
+  --color-tile-hover: var(--app-tile-hover);
+  --color-paper: var(--app-paper);
+  --color-paper-head: var(--app-paper-head);
+  --color-paper-rule: var(--app-paper-rule);
   --color-success: var(--app-success);
   --color-success-tint: var(--app-success-tint);
   --color-success-text: var(--app-success-text);
@@ -462,8 +479,6 @@
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-image-window: var(--app-image-window);
-  --spacing-card-name: var(--app-card-name);
-  --spacing-card-meta: var(--app-card-meta);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
   --spacing-list-cap: var(--app-list-cap);
@@ -476,7 +491,6 @@
   --grid-template-columns-usage-totals: var(--app-grid-usage-totals);
   --grid-template-columns-trace-stats: var(--app-grid-trace-stats);
   --grid-template-columns-trace: var(--app-trace-label) 1fr;
-  --columns-library: var(--app-library-masonry);
   --tracking-card: var(--app-tracking-card);
   --tracking-section: var(--app-tracking-section);
   --tracking-stat: var(--app-tracking-stat);

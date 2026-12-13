@@ -1,5 +1,5 @@
 // Library: every file Inhouse agent made or the team shared, in one place. Left panel for where files come from,
-// filter tabs, three views (masonry, grid, list), Select for Download and Delete, and a viewer window.
+// filter tabs, two views (a gallery of previews, and a list), Select for Download and Delete, and a viewer window.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent, demo } from '../agent'
@@ -15,34 +15,27 @@ import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
-import { CodeBlock, DocPage, MediaFace, TypeBadge, TypeChip } from './library/Previews'
-import { cardText } from './library/card-text'
+import { TypeBadge } from './library/Previews'
+import { GalleryCard } from './library/GalleryCard'
 import { FilterSheet } from './library/FilterSheet'
 import { closeFile, leaveFile, pushFile, replaceFile, useOpenFileId, useWide } from './library/route'
 import { OPEN, openSource } from './library/source'
 import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
+import { sizeBytes } from '../lib/file-meta'
 import { display, nowOf } from '../state/display'
 
 type Tab = 'all' | LibraryKind
 const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
-const VIEWS: [LibraryView, string, string][] = [['masonry', 'Masonry', 'view_quilt'], ['grid', 'Grid', 'grid_view'], ['list', 'List', 'view_list']]
+const VIEWS: [LibraryView, string, string][] = [['gallery', 'Gallery', 'grid_view'], ['list', 'List', 'view_list']]
 type Sort = 'Newest' | 'Oldest' | 'Name' | 'Size'
 const SORTS: Sort[] = ['Newest', 'Oldest', 'Name', 'Size']
-const UNIT: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
-/** "2.4 KB" in bytes. */
-const bytes = (size: string) => {
-  const [n, unit] = size.split(' ')
-  const b = Number(n) * (UNIT[unit] ?? NaN)
-  if (!Number.isFinite(b)) throw new Error(`Library: unreadable size "${size}".`)
-  return b
-}
 const SORT_BY: Record<Sort, (a: LibraryFile, b: LibraryFile) => number> = {
   Newest: (a, b) => b.at.ms - a.at.ms,
   Oldest: (a, b) => a.at.ms - b.at.ms,
   Name: (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }),
-  Size: (a, b) => bytes(b.size) - bytes(a.size),
+  Size: (a, b) => sizeBytes(b.size) - sizeBytes(a.size),
 }
 /** The key of the delete toast: a second delete replaces it, joined. */
 const FILE_DELETE = 'library-delete'
@@ -265,7 +258,7 @@ export function Library() {
             options={TABS.map(([k, t]) => [k, <>{t}{!loading && <> <span className="font-book text-muted-foreground tabular-nums">{count(k)}</span></>}</>] as [Tab, ReactNode])} />
         )}
 
-        <div className={phone ? undefined : '-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-24'}>
+        <div data-files-scroll className={phone ? undefined : '-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-24'}>
         {loading ? (
           <div role="status" aria-busy="true" className="mt-4">
             <span className="sr-only">Loading files</span>
@@ -283,14 +276,13 @@ export function Library() {
                 ))}
               </div>
             ) : (
-              <CardGrid size="sm">
+              // The gallery's tiles, names and lines, so nothing moves when the files arrive.
+              <CardGrid size="sm" className={cn('p-1', GALLERY_GAPS)}>
                 {SKELETON_WIDTHS.map((w, i) => (
-                  <div key={i} className="box-border flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-                    <Skeleton className="aspect-4/3 animate-none rounded-none" />
-                    <div className="flex flex-col gap-2 px-3 pt-2.5 pb-3">
-                      <Skeleton className={`h-3.5 animate-none rounded-sm bg-fill-hover ${w}`} />
-                      <Skeleton className="h-2.5 w-1/2 animate-none rounded-sm" />
-                    </div>
+                  <div key={i} className="flex flex-col">
+                    <Skeleton className="aspect-16/11 animate-none rounded-2xl" />
+                    <div className="mx-0.5 mt-2.5 flex h-4.5 items-center"><Skeleton className={`h-3.5 animate-none rounded-sm bg-fill-hover ${w}`} /></div>
+                    <div className="mx-0.5 mt-0.5 flex h-4 items-center"><Skeleton className="h-2.5 w-1/2 animate-none rounded-sm" /></div>
                   </div>
                 ))}
               </CardGrid>
@@ -322,14 +314,11 @@ export function Library() {
             </div>
             {shown.map(f => <Row key={f.id} file={f} phone={phone} selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
           </div>
-        ) : shownView === 'grid' ? (
-          <CardGrid ref={list} tabIndex={-1} role="list" aria-label="Files" size="sm" className="mt-4">
-            {shown.map(f => <Card key={f.id} file={f} grid selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
-          </CardGrid>
         ) : (
-          <div ref={list} tabIndex={-1} role="list" aria-label="Files" className="mt-4 columns-library gap-3.5">
-            {shown.map(f => <Card key={f.id} file={f} grid={false} selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
-          </div>
+          // Room around each tile for the Select and focus rings it draws outside itself.
+          <CardGrid ref={list} tabIndex={-1} role="list" aria-label="Files" size="sm" className={cn('mt-4 p-1', GALLERY_GAPS)}>
+            {shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
+          </CardGrid>
         )}
         </div>
       </section>
@@ -357,69 +346,11 @@ export function Library() {
   )
 }
 
+/** The gallery's spacing: the rows further apart than the tiles, so each name reads with its own tile. */
+const GALLERY_GAPS = 'gap-x-4.5 gap-y-6.5'
 const LIST_COLS = 'grid-cols-library-list'
 /** The same columns, from a list 42rem wide. */
 const LIST_COLS_AT = '@2xl:grid-cols-library-list'
-
-function Check({ on }: { on: boolean }) {
-  return (
-    <span aria-hidden="true" className={`absolute top-2 right-2 box-border flex size-6 items-center justify-center rounded-full text-primary-foreground shadow-xs ${on ? 'border-2 border-card bg-primary' : 'border-hairline border-border-strong bg-card/90'}`}>
-      {on && <Icon name="check" size={15} weight={500} />}
-    </span>
-  )
-}
-
-function Card({ file: f, grid, selecting, on, onClick, menu }: { file: LibraryFile; grid: boolean; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
-  const place = useAgentData().library.places.find(p => p.id === f.place)
-  const phone = useUi(s => s.phone)
-  // A picture, page or poster steps down in dark (preview-dim); code and badges follow the theme already.
-  const frame = (child: React.ReactNode, bg = 'bg-muted', dim = true) => (
-    <div className={`relative overflow-hidden ${bg} ${dim ? 'preview-dim' : ''} ${grid ? 'aspect-4/3' : ''}`}>{child}</div>
-  )
-  // The picture part of the card. Plain files (no preview of their own) get a badge instead.
-  let visual: React.ReactNode = null
-  if (f.src) visual = frame(<img src={f.src} alt="" loading="lazy" className={`block w-full ${grid ? 'h-full' : ''} ${grid && f.ratio === '8/5' ? 'object-contain' : 'object-cover'}`} style={{ aspectRatio: grid ? undefined : f.ratio }} />)
-  else if (f.doc) visual = frame(<DocPage doc={f.doc} />, 'bg-card')
-  else if (f.media) visual = frame(<MediaFace file={f} ratio={grid ? '4 / 3' : '16 / 9'} />)
-  else if (grid) {
-    visual = frame(f.text
-      ? <CodeBlock text={cardText(f.type, f.text)} lines={9} className="box-border h-full rounded-none" />
-      : <div className="absolute inset-0 flex items-center justify-center"><TypeBadge type={f.type} size={64} /></div>, 'bg-muted', false)
-  }
-  const head = !visual && (
-    // On a phone the badge sits above the name, so the name gets the full card width for its two lines.
-    <div className={`flex pt-3.5 pl-3.5 ${selecting ? 'pr-11' : 'pr-3.5'} ${phone ? 'flex-col items-start gap-2' : 'flex-row items-center gap-3'}`}>
-      <TypeBadge type={f.type} size={40} />
-      <span className="min-w-0 max-w-full flex-1 text-sm leading-card font-strong wrap-anywhere">{f.name}</span>
-    </div>
-  )
-  return (
-    // The card is the list item; the button inside opens (or, in Select mode, picks) the file, and the menu sits beside it.
-    // The card draws the button's focus ring, since its rounded clip would cut the button's own.
-    <div role="listitem"
-      className={`group relative box-border w-full break-inside-avoid overflow-hidden rounded-xl border border-border bg-card transition has-[[data-file]:focus-visible]:outline-2 has-[[data-file]:focus-visible]:outline-offset-2 has-[[data-file]:focus-visible]:outline-ring ${grid ? 'm-0' : 'mx-0 mt-0 mb-3.5'} ${on ? 'shadow-selected' : 'shadow-card hover:-translate-y-px hover:shadow-float'}`}>
-    <button type="button" data-file data-file-id={f.id} aria-pressed={selecting ? on : undefined} onClick={onClick} className="block h-full w-full text-left focus-visible:outline-none">
-      {visual}
-      {head}
-      {!visual && f.text && !grid && <div className="px-3.5 pt-3"><CodeBlock text={cardText(f.type, f.text)} lines={6} /></div>}
-      <div className={cn(visual ? 'px-3 pt-2.5 pb-3' : 'px-3.5 pt-2 pb-3.25')}>
-        {visual && (
-          <div className="flex items-center gap-2">
-            <span className={`min-w-0 flex-1 text-sm leading-card font-strong wrap-anywhere ${grid ? 'min-h-card-name' : ''}`}>{f.name}</span>
-            {!f.src && <TypeChip type={f.type} />}
-          </div>
-        )}
-        {/* Two lines, so a chat's name isn't cut. A grid tile keeps both lines' room, so its tiles stay even. */}
-        <div className={`flex items-start gap-1.25 text-xs text-muted-foreground ${visual ? 'mt-0.5' : ''} ${grid ? 'min-h-card-meta' : ''}`}>
-          {place && <span className="mt-px flex flex-none"><Icon name={place.icon} size={13} /></span>}<span className="min-w-0 text-pretty">{f.from}{/* Room for the menu on the last line only, so the lines above use the full width. */}{menu && <span aria-hidden="true" className="inline-block w-8" />}</span>
-        </div>
-      </div>
-      {selecting && <Check on={on} />}
-    </button>
-    {menu && <div className="absolute right-2 bottom-2">{menu}</div>}
-    </div>
-  )
-}
 
 function Row({ file: f, phone, selecting, on, onClick, menu }: { file: LibraryFile; phone: boolean; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
   // No previews in a phone's rows: the type badge only.

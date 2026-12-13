@@ -217,7 +217,7 @@ test('Library: sort by name, delete from a row menu with Undo, step the viewer w
   await page.getByRole('option', { name: 'Name' }).click()
 
   // The viewer steps through the Code tab, in name order, and stops at either end.
-  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Masonry' }).click()
+  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Gallery' }).click()
   await page.getByRole('radiogroup', { name: 'File type' }).getByRole('radio', { name: /^Code \d+$/ }).click()
   const code = await names(page)
   expect(code.length).toBeGreaterThanOrEqual(3)

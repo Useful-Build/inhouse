@@ -1,30 +1,18 @@
 // A PDF in the side panel: its pages, drawn by PDF.js (react-pdf) at the panel's width, with their text selectable. Its
 // own chunk, with PDF.js's worker beside it, so neither touches the chat. Locked down: the file's bytes are handed over
-// (no address for PDF.js to fetch), no WebAssembly (the app's CSP allows none; PDF.js 6 has no eval path), no links or
-// form fields (the annotation layer is off), and the character maps and standard fonts come from the app's own origin
-// (shared/files/pdfjs-data.ts). A page is drawn when it comes near the view; past PDF_PAGES_SHOWN the panel stops.
+// (no address for PDF.js to fetch), no links or form fields (the annotation layer is off), and PDF.js set up as pdfjs.ts
+// says (no WebAssembly, fonts and character maps from the app's own origin). A page is drawn when it comes near the view; past PDF_PAGES_SHOWN the panel stops.
 // A deck (`preview`) shows the PDF the runner made of it (route 174), in this same view.
 import { useEffect, useRef, useState } from 'react'
-import { Document, Page, pdfjs } from 'react-pdf'
-import type { DocumentProps } from 'react-pdf'
+import { Document, Page } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { agent } from '../../../agent'
-import { PDFJS_DATA_DIRS } from '../../../../shared/files/pdfjs-data'
+import { PDF_OPTIONS } from './pdfjs'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
 import { PDF_PAGES_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerSrc
-
-const OPTIONS: NonNullable<DocumentProps['options']> = {
-  cMapUrl: PDFJS_DATA_DIRS.cmaps,
-  standardFontDataUrl: PDFJS_DATA_DIRS.standard_fonts,
-  useWasm: false,
-  enableXfa: false,
-}
 
 /** Pages are drawn at the panel's width in steps, so a drag of the panel's edge redraws them a few times, not every frame. */
 const WIDTH_STEP = 40
@@ -90,7 +78,7 @@ export default function PdfView({ fileId, name, preview = false }: { fileId: str
         {file.state === 'loading' || width === 0 ? <PreviewLoading /> : (
           // Not through Suspense (react-pdf's default): a PDF that won't open would be thrown to the chat's error boundary
           // and take the whole chat down, where it should only say so here (`error`). Its pages take the same setting.
-          <Document file={file.value} options={OPTIONS} suspense={false} className="flex flex-col gap-4"
+          <Document file={file.value} options={PDF_OPTIONS} suspense={false} className="flex flex-col gap-4"
             loading={<PreviewLoading />}
             error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
