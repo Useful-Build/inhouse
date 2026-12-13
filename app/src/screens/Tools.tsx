@@ -19,7 +19,7 @@ import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, Pa
 import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
-import { isReview, whoIs } from './tools/page/view'
+import { isReview, pausedText, whoIs } from './tools/page/view'
 import { CHANNEL_LINE, connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
@@ -130,7 +130,7 @@ export function Tools() {
 
   return (
     <Page>
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with. Every tool you use is included, and we connect them one at a time." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
@@ -258,7 +258,7 @@ export function ToolPage() {
 function ToolsLoading() {
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
     </Page>
   )
@@ -269,7 +269,7 @@ function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
     </Page>
@@ -338,7 +338,7 @@ function ToolDetailPage() {
     // The agent has already sent the person a notice if the save failed; this only keeps the rejection from going unhandled.
     // The toast once the switch is saved.
     agent.setToolPaused(key, !off).then(() => {
-      if (off) { showToast(`Your Inhouse agent can read ${A.name} again`); return }
+      if (off) { showToast(`Your Inhouse agent can read ${A.name} again.`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })
     }, () => {})
   }
@@ -381,7 +381,7 @@ function ToolDetailPage() {
           ))}
         </div>
       </div>}
-      {view.state === 'paused' && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {A.name} again.</EmptyState>}
+      {view.state === 'paused' && <EmptyState className="mt-6">{pausedText(manage ? 'admin' : 'member', A.name)}</EmptyState>}
 
       <SectionHeader title={`What your Inhouse agent can do with ${A.name}`} className={LABEL} />
       {key === 'shopify' ? <ShopifyAbilities readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /> : (

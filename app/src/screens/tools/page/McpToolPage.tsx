@@ -26,7 +26,7 @@ import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -97,7 +97,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const onPause = () => {
     // The toast once the switch is saved; a refusal has the agent's own notice instead.
     agent.setToolPaused(toolKey, !paused).then(() => {
-      if (paused) { showToast(`Your Inhouse agent can read ${name} again`); return }
+      if (paused) { showToast(`Your Inhouse agent can read ${name} again.`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
     }, () => {})
   }
@@ -216,7 +216,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </section>
       )}
 
-      {paused && listed && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {name} again.</EmptyState>}
+      {paused && listed && <EmptyState className="mt-6">{pausedText(who, name)}</EmptyState>}
 
       {listed ? (
         <PageTabs value={tab} onChange={setTab} tabs={TABS} label={name} className="mt-7">
