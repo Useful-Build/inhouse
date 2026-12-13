@@ -55,7 +55,8 @@ export function HelperRows({ helpers, id, className }: { helpers: readonly Helpe
               </div>
               <TraceLine status={h.state === 'working' ? 'running' : undefined} className="gap-1.5 text-sm leading-4.5 text-muted-foreground">
                 <TraceTitle data-helper-step className={cn(h.state === 'failed' && 'text-destructive-text')}>{line.text}</TraceTitle>
-                {line.secs !== null && <span className="flex-none tabular-nums">· {line.secs}</span>}
+                {/* A real space before the dot, so the row reads "Done · 7s", not "Done· 7s" (the gap is the line's own). */}
+                {line.secs !== null && <span className="flex-none tabular-nums">{' · '}{line.secs}</span>}
               </TraceLine>
             </div>
           </li>
