@@ -32,7 +32,6 @@ for (const theme of THEMES) {
   for (const s of STATES.filter(x => x.a11y)) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
-      if (s.holdsClock) await page.clock.resume()
       // Radix pop-ups fade and zoom in; axe reads colors mid-animation as low contrast, so wait for finite animations to end.
       await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
       const { violations } = await new AxeBuilder({ page })
