@@ -190,6 +190,8 @@ export function leftOutNote(leftOut: string[]): string {
 export const SDK_MESSAGE_MAX_DEPTH = LOCAL_MAX_DEPTH - 4
 
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 2000)
+/** Per-turn limit results: the SDK (0.3.328) yields one, then throws; the result is the end (max_turns, turn_budget). */
+const LIMIT_ENDS: ReadonlySet<string> = new Set(['error_max_turns', 'error_max_budget_usd'])
 type Result = Extract<SDKMessage, { type: 'result' }>
 
 /** Resolves with `p`'s outcome, or with null once `signal` aborts (whichever comes first). Never rejects. */
@@ -670,9 +672,10 @@ export async function runSession(deps: {
     } else if (result !== null && result.subtype === 'error_max_structured_output_retries') {
       // The SDK ran out of attempts at output matching the schema (it throws after this result; that's this, not a crash).
       terminal = { type: 'failed', reason: 'structured_output', message: 'the agent could not produce output matching the schema' }
-    } else if (result !== null && (!threw || stopping || interrupted || abort.signal.aborted)) {
+    } else if (result !== null && (!threw || LIMIT_ENDS.has(result.subtype) || stopping || interrupted || abort.signal.aborted)) {
       // A result was seen: the run finished, even when a stop or interrupt raced its end (cost and usage are kept). After
-      // an interrupt the SDK throws once it has sent the turn's `error_during_execution` result: still this run's end.
+      // an interrupt the SDK throws once it has sent the turn's `error_during_execution` result: still this run's end. So
+      // does a per-turn limit's result (`LIMIT_ENDS`): the throw after it is the SDK reporting that result, not a crash.
       terminal = finishedEvent(result, costBefore)
       const deferred = result.subtype === 'success' ? result.deferred_tool_use : undefined
       // Asked for structured output: any end that would be a clean `finished` (is_error false, whatever the subtype) carries
