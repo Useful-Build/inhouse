@@ -1,0 +1,123 @@
+{
+ "taskId": "E2E-A6",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved the snapshot as `outputs/november-snapshot.md`. For 1–19 November 2026 (New York time) the store had 101 orders and $11,748.97 in revenue.\n\n- **Orders:** 101. Of those, 21 were fully refunded and now show a $0 total.\n- **Revenue:** $11,748.97, which is each order's current total, so refunds are already taken out. Before refunds it would be about $15,286.63.\n- **Top 3 SKUs by units:**\n  1. P4-0013: 60 units\n  2. P4-0038: 6 units\n  3. P4-0023: 5 units\n\nThe 21 refunded orders were all for SKU P4-0062, and their current quantity is 0, so they add no units. Counted at their original quantity, P4-0062 would have 21 units and rank second.\n\nI added up the orders by hand from the store's order list, because the script tool had hit its daily limit. I rechecked the unit counts for the top SKUs, but the revenue total came from adding up all 101 orders and wasn't checked a second way.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:2});\nreturn r;"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjU0ZmY2NzZkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6IjU0ZmY2NzZkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6IjU0ZmY2NzZkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjo4MCwiaCI6IjU0ZmY2NzZkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjoxMDAsImgiOiI1NGZmNjc2ZCJ9"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-581927fbdf89455b86c3c09e/outputs/november-snapshot.md",
+     "content": "# Store snapshot: orders 1–19 November 2026\n\nPeriod: 1 Nov 00:00 to 19 Nov 23:59, America/New_York. Source: Shopify orders (by processed date).\n\n## Headline numbers\n\n| Metric | Value |\n|---|---|\n| Orders | **101** |\n| Total revenue (net of refunds) | **$11,748.97** |\n\n- 21 of the 101 orders were fully refunded and now show a $0 total. They are counted as orders but add nothing to revenue. They were refunded $3,537.66 in total ($168.46 each, all SKU P4-0062).\n- Revenue here is each order's current total, so refunds are already taken out. Before refunds it would be about $15,286.63.\n\n## Top 3 SKUs by units sold\n\n| Rank | SKU | Units |\n|---|---|---|\n| 1 | P4-0013 | 60 |\n| 2 | P4-0038 | 6 |\n| 3 | P4-0023 | 5 |\n\n- Units are the current quantities on each order, so fully refunded orders count as 0 units.\n- P4-0062 is the 21 fully refunded orders above. At their original quantity it would have 21 units, which would put it second. It is left out because every unit was refunded.\n- Next after the top 3: P4-0059 and P4-0089 (4 units each).\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "november-snapshot.md",
+    "content": "# Store snapshot: orders 1–19 November 2026\n\nPeriod: 1 Nov 00:00 to 19 Nov 23:59, America/New_York. Source: Shopify orders (by processed date).\n\n## Headline numbers\n\n| Metric | Value |\n|---|---|\n| Orders | **101** |\n| Total revenue (net of refunds) | **$11,748.97** |\n\n- 21 of the 101 orders were fully refunded and now show a $0 total. They are counted as orders but add nothing to revenue. They were refunded $3,537.66 in total ($168.46 each, all SKU P4-0062).\n- Revenue here is each order's current total, so refunds are already taken out. Before refunds it would be about $15,286.63.\n\n## Top 3 SKUs by units sold\n\n| Rank | SKU | Units |\n|---|---|---|\n| 1 | P4-0013 | 60 |\n| 2 | P4-0038 | 6 |\n| 3 | P4-0023 | 5 |\n\n- Units are the current quantities on each order, so fully refunded orders count as 0 units.\n- P4-0062 is the 21 fully refunded orders above. At their original quantity it would have 21 units, which would put it second. It is left out because every unit was refunded.\n- Next after the top 3: P4-0059 and P4-0089 (4 units each).\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_b4UhGewsvBiCDZUoZ3PssA",
+   "shop": "example-write",
+   "roles": {
+    "m_b4UhGewsvBiCDZUoZ3PssA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

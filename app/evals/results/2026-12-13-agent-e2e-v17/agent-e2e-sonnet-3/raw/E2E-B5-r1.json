@@ -1,0 +1,70 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 1,
+ "evidence": {
+  "answer": "Fall back to products_search with stockBelow.\n\nI saved `outputs/low-stock.csv`. Only one product has fewer than 10 units in stock:\n\n| sku | title | units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nThe negative number means the jacket is oversold. More orders have been placed than there is stock.\n\nI got the list from the store's product search, filtered to stock below 10, and it came back as a single page with nothing further. The bulk script tool hit its daily limit, so I couldn't run a second check across every variant. If a product has several variants, the search only shows the first 3 per product, but the stock total it filters on covers all of them. The one product listed has a single variant.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__products_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let out=[],after=null,pages=0;\nwhile(pages<40){pages++;\nconst r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{sku inventoryQuantity inventoryItem{tracked} product{title status} title}}}`,{after});\nconst d=r.data?r.data.productVariants:r.productVariants;\nfor(const v of d.nodes){out.push(v)}\nif(!d.pageInfo.hasNextPage)break;after=d.pageInfo.endCursor;}\nconst low=out.filter(v=>v.inventoryQuantity<10);\nreturn {total:out.length,low:low.map(v=>[v.sku,v.product.title,v.title,v.inventoryQuantity,v.inventoryItem.tracked,v.product.status])};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 10,
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_A-_943--SYhNqdOayuGPgQ",
+   "shop": "example-write",
+   "roles": {
+    "m_A-_943--SYhNqdOayuGPgQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

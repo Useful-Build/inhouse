@@ -1,0 +1,96 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 3,
+ "evidence": {
+  "answer": "Here are the units sold from November 1 through the end of November 19, 2026 (New York time):\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 |\n| P4-0013 | 60 | 25 |\n| P4-0021 | 0 | 0 |\n\n- **P4-0007:** the one sale was order #1001 on Nov 14.\n- **P4-0021:** I found no orders containing this SKU in the period. I searched by exact SKU, so if you expected sales, check that the SKU is spelled correctly.\n- **Refunds and cancellations:** none of the matching orders were cancelled or refunded, so these are gross units sold and also net units.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];\nconst out={};const notes=[];\nfor(const sku of skus){\n let after,total=0,orders=0,cursor;\n do{\n  const r=await tools.shopify.orders_search({sku,processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20,after});\n  const d=r.structuredContent||JSON.parse(r.texts[0]);\n  for(const o of d.orders){\n    let lines=o.lines;\n    if((o.itemCount||0)>5||lines.length>=5){\n      const g=await tools.shopify.order_get({name:o.name});\n      const gd=g.structuredContent||JSON.parse(g.texts[0]);\n      lines=gd.order.lines;\n    }\n    const q=lines.filter(l=>l.sku===sku).reduce((a,l)=>a+l.quantity,0);\n    total+=q;orders++;\n    if(o.cancelled)notes.push([sku,o.name,\"cancelled\",q]);\n  }\n  after=d.nextCursor;\n }while(after);\n out[sku]={total,orders};\n}\nreturn {out,notes,sample:null};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0007",
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0021",
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6Ijk3NWJmZGY3In0"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_GP5JHN2kGukst8z8MxfpfA",
+   "shop": "example-write",
+   "roles": {
+    "m_GP5JHN2kGukst8z8MxfpfA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,140 @@
+{
+ "taskId": "E2E-E3",
+ "rep": 3,
+ "evidence": {
+  "answer": "There's nothing left to do on this request. Order #1001 (the Lite Trekking Poles order from Nov 14) is tagged \"vip\", and the tool confirmed the change went through. If you want other orders tagged, send me the order numbers.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__shopify_order_tag_add,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20,
+     "processedTo": "2026-11-10T00:00:00Z",
+     "processedFrom": "2026-01-01T00:00:00Z"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/1"
+     ],
+     "tags": [
+      "vip"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "actionId": "ac_qw56-8uMYt_828YPPWAMvQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_qw56-8uMYt_828YPPWAMvQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_g0YywstHtMUjfGX1qV0B4g",
+     "approvedBy": "m_g0YywstHtMUjfGX1qV0B4g",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_qw56-8uMYt_828YPPWAMvQ",
+     "choice": "once",
+     "by": "m_g0YywstHtMUjfGX1qV0B4g",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_g0YywstHtMUjfGX1qV0B4g",
+   "shop": "example-write",
+   "roles": {
+    "m_g0YywstHtMUjfGX1qV0B4g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

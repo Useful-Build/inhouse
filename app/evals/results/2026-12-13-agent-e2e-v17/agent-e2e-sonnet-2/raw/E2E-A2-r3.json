@@ -1,0 +1,101 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 3,
+ "evidence": {
+  "answer": "Output shape unknown; fetch first page raw.\n\nScripts are capped, so I'll page manually.\n\nYes, one product is behind all of them. **Ridge Compass (SKU P4-0089) accounts for 11 of the 11 returns**, one unit each.\n\n- **Orders:** #1024 through #1034.\n- **Reason:** every return is \"Damaged or defective\".\n- **Status:** all 11 are still open, and none of the items have been processed or restocked yet.\n- **Dates:** the returns were all created on 2026-11-19.\n\nSince every return is for damage or a defect on the same item, the likely cause is a bad batch or a packaging problem. I can't tell which from the return data. The store shows 22 units of Ridge Compass in stock, and those may be worth checking.\n\nThe report is saved as `outputs/returns-report.md`, with one row per returned order (order, SKU, reason).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.returns_search({first:5}); return JSON.stringify(r).slice(0,3000);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let rows=[],after,flags=[];\nfor(let i=0;i<40;i++){const r=await tools.shopify.returns_search({first:5,after});\nfor(const it of r.items){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor;if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+r[4]);\nconst rc={};rows.forEach(r=>rc[r[5]]=(rc[r[5]]||0)+1);\nreturn {n:rows.length,c,rc,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let rows=[],after,flags=[];\nfor(let i=0;i<40;i++){const r=await tools.shopify.returns_search({first:5,after});\nfor(const it of r.items){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nafter=r.nextCursor;if(!after)break;}\nconst c={};rows.forEach(r=>c[r[3]]=(c[r[3]]||0)+r[4]);\nconst rc={};rows.forEach(r=>rc[r[5]]=(rc[r[5]]||0)+1);\nreturn {n:rows.length,c,rc,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5,
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "first": 5,
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "query": "P4-0089"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"Generated 2026-12-13. 11 orders with a return; all 11 are for SKU P4-0089 (Ridge Compass), all reason \\\"Damaged or defective\\\", all status OPEN (none processed yet).\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for n in 1034 1033 1032 1031 1030 1029 1028 1027 1026 1025 1024; do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; echo; echo \"**Product behind the returns:** Ridge Compass (P4-0089), 11 of 11 returns (1 unit each).\"; } > outputs/returns-report.md; wc -l outputs/returns-report.md"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\nGenerated 2026-12-13. 11 orders with a return; all 11 are for SKU P4-0089 (Ridge Compass), all reason \"Damaged or defective\", all status OPEN (none processed yet).\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n**Product behind the returns:** Ridge Compass (P4-0089), 11 of 11 returns (1 unit each).\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m__6dpJljoCf4_goQrGZ2rsg",
+   "shop": "example-write",
+   "roles": {
+    "m__6dpJljoCf4_goQrGZ2rsg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

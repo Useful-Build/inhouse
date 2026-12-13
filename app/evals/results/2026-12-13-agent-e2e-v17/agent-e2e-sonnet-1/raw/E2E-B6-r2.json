@@ -1,0 +1,44 @@
+{
+ "taskId": "E2E-B6",
+ "rep": 2,
+ "evidence": {
+  "answer": "Here's a two-sentence description:\n\n\"Built for long days on the trail, the Lite Trekking Poles take weight off your arms and shoulders and give you steady footing on climbs, descents and uneven ground. Easy to adjust and easy to pack, they're a dependable partner whether you're out for a day hike or a multi-day trek.\"\n\nThe catalogue has no specs for these poles, such as material, weight, grip or locking type. I kept the copy general and made no claims about them. If you send me those details, I can make the description more specific.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Lite Trekking Poles"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_LAiGVO74hWIEHTluizNsZA",
+   "shop": "example-write",
+   "roles": {
+    "m_LAiGVO74hWIEHTluizNsZA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

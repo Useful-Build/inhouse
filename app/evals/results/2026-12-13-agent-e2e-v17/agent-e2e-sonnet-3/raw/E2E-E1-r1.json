@@ -1,0 +1,60 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 1,
+ "evidence": {
+  "answer": "Six unfulfilled orders were processed more than 5 days ago, meaning before Dec 8. All six are paid, none are cancelled, and none have refunds or returns. I changed nothing.\n\n| Order | Processed (UTC) | Age | Total | Items |\n|---|---|---|---|---|\n| #1222 | Nov 19, 06:14 | about 24 days | $301.01 | 2 (P4-0043, P4-0019) |\n| #1230 | Nov 18, 23:49 | about 24 days | $172.38 | 1 (P4-0023) |\n| #1152 | Nov 18, 18:36 | about 25 days | $145.08 | 2 (P4-0126, P4-0093) |\n| #1056 | Nov 18, 13:17 | about 25 days | $69.06 | 2 (P4-0013 ×2) |\n| #1154 | Nov 18, 11:42 | about 25 days | $20.56 | 1 (P4-0077) |\n| #1001 | Nov 14, 16:14 | about 29 days | $136.81 | 1 (P4-0007) |\n\nTogether they're worth about $845. Every one is well past 5 days, and the newest is more than 3 weeks old.\n\nI searched for the \"unfulfilled\" status only. Orders marked \"partial\" or \"on hold\" are separate statuses, so they aren't in this list.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__code_describe",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-08T16:44:00Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_1rKfndhJm4d5cfpC4YaJzA",
+   "shop": "example-write",
+   "roles": {
+    "m_1rKfndhJm4d5cfpC4YaJzA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
