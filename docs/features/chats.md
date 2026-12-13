@@ -157,6 +157,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
+            a turn with no words has no answer card around a question it asked (it stands on its own, as it did live:
+            the composer asks it, so a card of it alone was an empty bubble),
             which says how long the turn worked ("Worked for 1m 28s"; a stored turn's row from the steps summary its
             page carries (route 24's `steps`: how many steps, how long), final in the chat's first frame with no trace
             read, its trace read ahead when the pointer rests on the row or the Sources, they take focus or are pressed,
@@ -182,7 +184,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
   Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
-            "Worked for" words; property: every part once and in order, no card in the answer card; `mayBeAnswer`: the
+            "Worked for" words; property: every part once and in order, no card in the answer card, no answer card
+            around a question with no words; `mayBeAnswer`: the
             newest text is a note once Thinking, words or a step follow it, property over what follows),
             runner/test/run/live.test.ts (Thinking when a tool call starts after words in a call, once, never a helper's), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,

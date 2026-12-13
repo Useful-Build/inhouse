@@ -84,6 +84,8 @@ describe('turnLayout (option B)', () => {
       const live = new Map(turnSlots(ms, null, folds).map(x => [x.key, x.kind]))
       const done = new Map(turnSlots(ms, l, folds).map(x => [x.key, x.kind]))
       for (const m of stays.filter(ownCard)) expect([live.get(m.id), done.get(m.id)], m.id).toEqual(['part', 'part'])
+      // With no words, no answer card holds a question (alone it would be an empty card), and it keeps its element too.
+      if (texts.length === 0) for (const m of stays.filter(x => x.part.type === 'question')) expect([live.get(m.id), done.get(m.id)], m.id).toEqual(['part', 'part'])
     }))
   })
 
@@ -97,6 +99,15 @@ describe('turnLayout (option B)', () => {
     expect(turnSlots(ms, l).map(x => [x.kind, x.key])).toEqual([['answer', 't1.1'], ['part', 't1.2']])
     // No text at all: the action card stands alone, there is no answer card.
     expect(turnSlots([ask(0)], turnLayout([ask(0)])).map(x => [x.kind, x.key])).toEqual([['part', 't1.0']])
+  })
+
+  test('a waiting question with no words before it stands on its own at turn end: no answer card around it', () => {
+    // The composer asks it, so the thread draws nothing for it: an answer card of it alone was an empty bubble.
+    expect(turnSlots([question(0)], turnLayout([question(0)])).map(x => [x.kind, x.key])).toEqual([['part', 't1.0']])
+    const e = turnLayout([msg(0, { type: 'error', text: 'x', retryQuestion: '' }), question(1)])
+    expect([e.answer.map(m => m.id), e.drafts.map(m => m.id)]).toEqual([['t1.0'], ['t1.1']])
+    // After the answer's words it is still the card's last part, as before.
+    expect(turnLayout([text(0), question(1)]).answer.map(m => m.id)).toEqual(['t1.0', 't1.1'])
   })
 
   test('a settled approval or an answered question leaves the thread for the steps row, after the notes before it', () => {

@@ -236,6 +236,11 @@ export interface UiState {
   // ---------- conversation ----------
   /** Thumbs up or down on an answer, by the id of the turn's first answer message (stable while it streams). Kept for the session, cleared by Reset demo. */
   feedback: Record<string, 'up' | 'down'>
+  /**
+   * A card of several questions answered part way, by question id: the answers given so far, so a reload asks the next
+   * one, not the first again. Saved like a draft; gone once the card is sent or no longer waits.
+   */
+  questionSteps: Record<string, SavedStep[]>
   /** Phone: Settings shows its menu alone, not the selected page. Desktop shows both and ignores it. */
   setMenu: boolean
 
@@ -350,6 +355,8 @@ export interface UiActions {
   regenerate(hideIds: string[], question: { text: string; quote?: string; atts?: Attachment[] }): void
   /** Thumbs up or down on an answer; the same rating again clears it. */
   rateAnswer(id: string, rating: 'up' | 'down'): void
+  /** Question `id`'s answers given so far (`questionSteps`); none forgets them. */
+  keepQuestionSteps(id: string, steps: SavedStep[]): void
 }
 export type SetUi = StoreApi<UiState & UiActions>['setState']
 export type GetUi = StoreApi<UiState & UiActions>['getState']
@@ -363,6 +370,11 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // A new chat isn't kept, like its messages (see stashed()).
 
 export interface ComposerDraft { text: string; atts: Attachment[] }
+/**
+ * A question of a card of several, answered before the last one is (ComposerQuestion.tsx): its option by index (the
+ * agent's words aren't saved), or the person's own words.
+ */
+export type SavedStep = number | { text: string }
 
 // Declaration merging adds these to UiState and UiActions above.
 export interface UiState {

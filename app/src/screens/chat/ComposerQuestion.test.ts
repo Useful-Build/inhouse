@@ -12,7 +12,8 @@
 //  - an answer the chat couldn't take can't be sent again; a refused one doesn't say how the question ended;
 //  - Skip leaves it in the composer, or answers it;
 //  - a card of several questions sends before its last question, loses an answer on Back, or sends them out of
-//    order; the keyboard is lost between its questions.
+//    order; the keyboard is lost between its questions; a reload part way asks its first question again, or keeps the
+//    agent's words with the session.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
 import { act } from 'react'
@@ -24,7 +25,9 @@ import type { QuestionControl } from './ComposerQuestion'
 
 const fake = vi.hoisted(() => ({
   questions: vi.fn(), answerQuestion: vi.fn(), followed: 0, toasts: [] as string[], patches: [] as unknown[],
-  updated: new Set<() => void>(), approvals: new Set<() => void>(),
+  updated: new Set<() => void>(), approvals: new Set<() => void>(), saved: new Set<() => void>(),
+  // The store's `questionSteps`, which the session keeps across a reload.
+  steps: {} as Record<string, unknown[]>,
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -36,13 +39,21 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('../../state/store', () => {
+vi.mock('../../state/store', async () => {
+  const { useSyncExternalStore } = await import('react')
   const ui = {
     showToast: (t: string) => { fake.toasts.push(t); return 1 },
     followActiveRuns: () => { fake.followed++ },
     patch: (p: unknown) => { fake.patches.push(p) },
+    get questionSteps() { return fake.steps },
+    keepQuestionSteps: (id: string, steps: unknown[]) => {
+      const rest = Object.fromEntries(Object.entries(fake.steps).filter(([k]) => k !== id))
+      fake.steps = steps.length === 0 ? rest : { ...rest, [id]: steps }
+      fake.saved.forEach(l => l())
+    },
   }
-  return { useUi: Object.assign((pick: (s: typeof ui) => unknown) => pick(ui), { getState: () => ui }) }
+  const subscribe = (l: () => void) => { fake.saved.add(l); return () => { fake.saved.delete(l) } }
+  return { useUi: Object.assign((pick: (s: typeof ui) => unknown) => useSyncExternalStore(subscribe, () => pick(ui)), { getState: () => ui }) }
 })
 const { ComposerQuestion } = await import('./ComposerQuestion')
 
@@ -64,7 +75,7 @@ let root: ReturnType<typeof createRoot>
 let asking: (string | null)[]
 let typed: (string | undefined)[]
 beforeEach(() => {
-  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []
+  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []; fake.steps = {}
   asking = []; typed = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -396,6 +407,38 @@ describe('ComposerQuestion', () => {
       expect(header()).toBe(' · Question 1 of 3')
       expect(fake.patches).toEqual([{ chatDraft: 'Only the outlet' }])
       expect(document.activeElement).toBe(rows()[0])
+    })
+
+    test('a reload part way asks the question it was on, with the answers before it kept (an option by its index)', async () => {
+      const q = card()
+      fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered' })
+      await show([q], { draft: 'Only the outlet' })
+      await click(host.querySelector('[data-send]')!)
+      await click(rows()[1]!)
+      expect(header()).toBe(' · Question 3 of 3')
+      // The session keeps the person's own words and the option's place, never the option's words.
+      expect(fake.steps[q.id]).toEqual([{ text: 'Only the outlet' }, 1])
+      // The reload: the composer mounts again from the kept session.
+      act(() => root.unmount())
+      root = createRoot(host)
+      await show([q])
+      expect(header()).toBe(' · Question 3 of 3')
+      await click(button('Back'))
+      expect(header()).toBe(' · Question 2 of 3')
+      expect(fake.steps[q.id]).toEqual([{ text: 'Only the outlet' }])
+      await click(rows()[0]!)
+      await click(rows()[1]!)
+      expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: [{ text: 'Only the outlet' }, '2 weeks', 'A post'] })
+      // Sent: nothing of it is kept.
+      expect(fake.steps).toEqual({})
+    })
+
+    test('answers kept that no longer fit the card are let go: it asks its first question', async () => {
+      const q = card()
+      fake.steps = { [q.id]: [0, 7] }
+      await show([q])
+      expect(header()).toBe(' · Question 1 of 3')
+      expect(fake.steps).toEqual({})
     })
 
     test("a single question shows no step and no Back", async () => {

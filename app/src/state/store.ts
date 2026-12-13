@@ -721,6 +721,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (feedback[id] === rating) delete feedback[id]; else feedback[id] = rating
       set({ feedback })
     },
+    keepQuestionSteps: (id, steps) => {
+      const { [id]: _, ...rest } = get().questionSteps
+      set({ questionSteps: steps.length === 0 ? rest : { ...rest, [id]: steps } })
+    },
   }
 })
 
