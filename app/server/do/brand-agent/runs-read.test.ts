@@ -88,7 +88,7 @@ describe("route 24: the steps summaries beside the chat's runs", () => {
     const span = (id: string) => h.sql.exec<{ n: number }>('SELECT pos_to - pos_from + 1 AS n FROM turns WHERE turn_id = ?', id).one().n
     expect(Object.keys(h.core.chatSteps('c-sum', scope, null, span(turns[2])))).toEqual([turns[2]])
     // A cursor inside the newest turn: only its first row is on this page, so it holds one position and the oldest turn
-    // is still reached (the page's rows: that one, the middle turn's, then the oldest's first).
+    // is still reached (the page's rows, newest first: that one, the middle turn's, then the oldest's last).
     const reach = 1 + span(turns[1]) + 1
     expect(Object.keys(h.core.chatSteps('c-sum', scope, from(turns[2]) + 1, reach)).sort()).toEqual([...turns].sort())
     h.sql.exec("UPDATE turns SET source = 'question' WHERE turn_id = ?", turns[2])
