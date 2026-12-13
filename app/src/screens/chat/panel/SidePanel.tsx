@@ -18,6 +18,7 @@ import { Icon, IconButton } from '../../../ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageFrame, PreviewLoading } from '../../library/Previews'
 import { downloadSaved, pdfName } from '../FileChip'
+import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
@@ -95,6 +96,24 @@ export function PanelView({ file }: { file: PanelFile }) {
   }
 }
 
+/** Escape leaves full screen: the label says so. */
+const EXIT_KEY = { label: 'Esc', aria: 'Escape' }
+
+/** A deck's download choice: the format's tile, its name and when to pick it. */
+function DownloadKind({ ext, name, hint }: { ext: string; name: string; hint: string }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span aria-hidden="true" className={cn('flex size-7 flex-none items-center justify-center rounded-md', typeTone(ext))}>
+        <Icon name={ext === 'PDF' ? 'picture_as_pdf' : 'description'} size={16} />
+      </span>
+      <span className="flex flex-col">
+        <span>{name}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </span>
+  )
+}
+
 export function SidePanel({ file }: { file: PanelFile }) {
   const [busy, setBusy] = useState<'file' | 'preview' | null>(null)
   // At full screen by choice, or because the window has no room for the split (`forced`: no way back but Close).
@@ -122,29 +141,41 @@ export function SidePanel({ file }: { file: PanelFile }) {
   return (
     <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
       className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
-      <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
-        <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
-        {!forced && (
-          <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
-            onClick={() => setPanelFull(!full)} />
-        )}
-        {/* One download glyph in the row, as the other actions: a deck's two formats (the deck and its PDF) sit in its menu. */}
-        {deck ? (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              {/* Never disabled: a menu closing after a pick gives focus back to its button, and a disabled one can't take
-                  it, so focus would fall to the page. The items wait instead. */}
-              <IconButton icon="download" label="Download" aria-busy={busy !== null || undefined} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="border-input">
-              <DropdownMenuItem disabled={busy !== null} onSelect={() => { void download('file') }}>Download PowerPoint</DropdownMenuItem>
-              <DropdownMenuItem disabled={busy !== null} onSelect={() => { void download('preview') }}>Download PDF</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <IconButton icon="download" label={`Download ${file.name}`} disabled={busy !== null} aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
-        )}
-        <IconButton icon="close" label="Close" onClick={closeSidePanel} />
+      {/* The file as its card in the chat shows it (the type's tile, the name, its kind and size), then its actions as
+          soft keys. Close stands a hairline apart from the two that act on the file. */}
+      <div data-panel-header className="flex h-14.5 flex-none items-center gap-2.5 border-b border-divider pr-3 pl-4">
+        <span aria-hidden="true" className={cn('flex size-8 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>
+          <Icon name={fileIcon(file.name)} size={18} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-sm leading-tight font-semibold">{file.name}</span>
+          <span data-panel-file-line className="truncate text-xs leading-tight text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, deck ? { previewPages: file.previewPages, live: false } : undefined)}</span>
+        </div>
+        <div className="flex flex-none items-center gap-1.5">
+          {!forced && (
+            <IconButton icon={full ? 'corners_in' : 'corners_out'} label={full ? 'Exit full screen' : 'Full screen'} variant="key" size={18}
+              shortcut={full ? EXIT_KEY : undefined} onClick={() => setPanelFull(!full)} />
+          )}
+          {/* One download key in the row: a deck's two formats (the deck and its PDF) sit in its menu. */}
+          {deck ? (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                {/* Never disabled: a menu closing after a pick gives focus back to its button, and a disabled one can't take
+                    it, so focus would fall to the page. The items wait instead. */}
+                <IconButton icon="download_tray" label="Download" variant="key" size={18} aria-busy={busy !== null || undefined} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="min-w-60 border-input">
+                <DropdownMenuItem aria-label="Download PowerPoint" disabled={busy !== null} onSelect={() => { void download('file') }}><DownloadKind ext="PPTX" name="PowerPoint" hint="Edit in PowerPoint or Keynote" /></DropdownMenuItem>
+                <DropdownMenuItem aria-label="Download PDF" disabled={busy !== null} onSelect={() => { void download('preview') }}><DownloadKind ext="PDF" name="PDF" hint="Read or print anywhere" /></DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <IconButton icon="download_tray" label={`Download ${file.name}`} tip="Download" variant="key" size={18} disabled={busy !== null}
+              aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
+          )}
+          <span aria-hidden="true" className="mx-0.5 h-4.5 w-px bg-divider" />
+          <IconButton icon="close_x" label="Close" variant="key" size={18} onClick={closeSidePanel} />
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <Suspense fallback={<PreviewLoading />}><PanelView file={file} /></Suspense>

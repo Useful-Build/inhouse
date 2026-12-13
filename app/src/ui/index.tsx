@@ -75,6 +75,9 @@ const CHROME = 'flex-none text-foreground-3 hover:bg-foreground/5 hover:text-for
 const ACTION = 'rounded-md hover:bg-fill-hover aria-expanded:bg-fill-hover'
 // A card's own menu button: a circular resting border and fill so it reads as a button, a stronger fill on hover and while open.
 const CARD = 'rounded-full border border-border bg-card shadow-xs hover:bg-fill-hover aria-expanded:bg-fill-hover'
+// A window's or the side panel's own actions: a soft key with a hairline edge and a faint lift, so a header's few
+// actions read as buttons beside a title, not loose glyphs.
+const KEY = 'rounded-lg border border-input bg-card text-foreground-2 shadow-xs hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground'
 // On the dark toast: light glyph, a faint light fill on hover (the inverse Button's fill).
 const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
 
@@ -84,8 +87,8 @@ const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover
  */
 export function IconButton({ icon, label, tip = label, tipSide, size = 20, box = 'icon', variant = 'ghost', filled, shortcut, className, onFocus, ...rest }: ComponentProps<'button'> & {
   icon: string; label: string; /** The tooltip's text when it says more than the name (the action a toggle will do). */ tip?: string; size?: number; box?: 'icon' | 'icon-sm' | 'icon-lg'; shortcut?: { label: string; aria: string }
-  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `inverse` on the dark toast. */
-  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'inverse'
+  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `key` for a header's own actions (the side panel). `inverse` on the dark toast. */
+  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'key' | 'inverse'
   /** The filled glyph (a picked rating). */
   filled?: boolean
   /** Where the tooltip opens (`right` in the collapsed sidebar). */
@@ -98,7 +101,7 @@ export function IconButton({ icon, label, tip = label, tipSide, size = 20, box =
     <Tooltip>
       <TooltipTrigger asChild>
         <UiButton type="button" variant={variant === 'chrome' || variant === 'inverse' ? null : 'ghost'} size={box} aria-label={label} aria-keyshortcuts={shortcut?.aria}
-          className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}
+          className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'key' && KEY, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}
           // The tooltip shows for keyboard focus only, not when a window opens and puts focus here after a click.
           onFocus={e => { onFocus?.(e); if (!e.currentTarget.matches(':focus-visible')) e.preventDefault() }}>
           <Icon name={icon} size={size} fill={filled} />

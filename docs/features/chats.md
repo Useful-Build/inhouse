@@ -295,9 +295,15 @@ Chat: side panel (desktop)
             `role=note` (the outside-load note), the radio group "Sheet" (a workbook's sheets), `[data-pdf-view]` and
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
-            separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
-            button "Open <name>"; `[data-preview-loading]` while a file loads
-  Expected: while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
+            separator "Resize panel", `[data-panel-header]` with `[data-panel-file-line]`, buttons "Full screen" /
+            "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
+            while a file loads
+  Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
+            line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
+            (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
+            Download's tooltip says "Download", Exit full screen's names Esc; a deck's Download opens a menu of
+            PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
+            while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
             loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
             text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
             event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person

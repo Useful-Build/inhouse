@@ -200,11 +200,14 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(last).toContainText('Next week')
 
   // Both downloads, from the panel and from the card: the deck itself, and its PDF. The panel's header keeps one Download
-  // glyph beside Full screen and Close, and its menu holds the two formats; the card has a button for each.
+  // key beside Full screen and Close, and its menu holds the two formats, each named for what it downloads and shown as
+  // its format with a line on when to pick it; the card has a button for each.
   await expect(panel.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
   const downloadMenu = page.getByRole('menu', { name: 'Download' })
   await panel.getByRole('button', { name: 'Download', exact: true }).click()
-  await expect(downloadMenu.getByRole('menuitem')).toHaveText(['Download PowerPoint', 'Download PDF'])
+  await expect(downloadMenu.getByRole('menuitem')).toHaveCount(2)
+  await expect(downloadMenu.getByRole('menuitem', { name: 'Download PowerPoint', exact: true })).toContainText('Edit in PowerPoint or Keynote')
+  await expect(downloadMenu.getByRole('menuitem', { name: 'Download PDF', exact: true })).toContainText('Read or print anywhere')
   await page.screenshot({ path: test.info().outputPath('side-panel-download-menu.png') })
   await page.keyboard.press('Escape')
   await expect(downloadMenu).toHaveCount(0)
