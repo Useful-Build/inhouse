@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
 import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
-import { useAsksCount, useWaiting } from './asks-count'
+import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
+import { useUnread } from '../state/unread'
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
@@ -104,6 +105,8 @@ export function Sidebar() {
   // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
   const { count } = useWaiting(ctx)
+  const waitingChats = useWaitingChats()
+  const unread = useUnread()
 
   // The account row is selected on Settings and on Usage, which its menu opens.
   const meActive = page === 'settings' || page === 'usage'
@@ -137,7 +140,7 @@ export function Sidebar() {
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
-      running={chatAnswering({ runs, views }, c.id)} onClick={openChat} />
+      running={chatAnswering({ runs, views }, c.id)} needsYou={waitingChats.has(c.id)} unread={unread.has(c.id)} onClick={openChat} />
   )
   // Settings is the account menu's: its chunk loads on the account row's intent.
   const settingsAhead = intent(() => preloadPage('settings'))

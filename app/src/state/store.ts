@@ -11,6 +11,7 @@ import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
 import { begin, reached } from '../lib/marks'
 import { watchNavigation } from './store-marks'
+import { watchUnread } from './unread'
 import { clearRevealed } from '../screens/chat/reveal'
 import { liveWords } from './live-words'
 import { rememberTrigger } from '../ui/dialogs'
@@ -766,6 +767,7 @@ useUi.subscribe((s, prev) => {
 useUi.subscribe((s, prev) => { if (s.page !== prev.page && s.page !== 'settings' && s.setMenu) useUi.setState({ setMenu: false }) })
 
 watchNavigation(useUi.subscribe)
+watchUnread(useUi.subscribe, useUi.getState)
 
 /** History state of a phone Settings page whose previous entry is the Settings menu. */
 export const FROM_SETTINGS_MENU = { fromSettingsMenu: true }

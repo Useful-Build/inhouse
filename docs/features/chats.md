@@ -1107,13 +1107,24 @@ Chat: queue and edit
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back
-  Selector: a working row's `[data-edge-light]` (hidden description "Working now")
+  Selector: a working row's `[data-edge-light]` (hidden description "Working now"); a finished row's `[data-unread]`
+            ("Finished, not read yet"); a waiting row's `[data-needs-you]` pill ("Needs you")
   Expected: a task working in the background has a 1px light running round its row's rounded edge (sidebar and See
             all) at one even speed (it travels the row's border box with `offset-path`, so a wide row's long sides and
             ends get the same pace), its lap's start taken from the task id so working rows don't move in step; with
             reduced motion, or a browser without a box `offset-path`, it's a still 1px `--border-strong` outline; it
-            goes when the turn ends; the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
-  Covered:  e2e/run-lifecycle.spec.ts
+            goes when the turn ends; a turn that ends while its task isn't open leaves a 6px sapphire dot at the row's
+            end (it fades in over 220ms, at once with reduced motion) and the title in ink, until the task is opened;
+            the open task never gets one; which tasks wait to be read is kept in this browser per person (task ids and
+            the member id, no titles), since the server keeps no "last opened"; a task where a card or question waits
+            on the person (the Approvals badge's own lists, matched by the card's or question's `chatId`) shows a
+            "Needs you" pill instead, title in ink; one mark per row: Needs you, then working, then not read; on hover
+            the "···" button keeps the row's end and the dot or pill moves left of it, the title's start never moves;
+            the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
+  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules), src/state/unread.test.ts
+            (kept per person, cleared on open), src/shell/asks-count.test.ts (the tasks that show Needs you)
+  Gaps:     a turn that ends while no tab of the app is open isn't marked, and reading a task on another device
+            doesn't clear its dot here (no server record of when a person last opened a task)
 
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)
