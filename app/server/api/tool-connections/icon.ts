@@ -38,7 +38,8 @@ export async function getConnectionIcon(c: ConnectionsCtx): Promise<Response> {
   if (!id.success || hash === undefined || !HASH.test(hash)) return apiError('not_found')
   const gateway = c.env.HUB_CONNECT as unknown as IconGateway
   const r = await settledAnswer(gateway.connectionIcon(scopeOf(c, 'tool_connections.icon'), { actor, accountId: id.data, hash }))
-  if (!r.ok) return connectionFailure(r.error)
+  // A connection with no icon to give (not set up yet, or none kept) is one answer to an image's address: not found.
+  if (!r.ok) return r.error.code === 'not_configured' ? apiError('not_found') : connectionFailure(r.error)
   const type = Object.hasOwn(MIME, r.value.type) ? MIME[r.value.type] : undefined
   const bytes = typeof r.value.data === 'string' ? bytesOf(r.value.data) : null
   // The hub proved the type from the bytes; an answer outside its own shape is a broken hub, never served.
@@ -50,12 +51,12 @@ export async function getConnectionIcon(c: ConnectionsCtx): Promise<Response> {
 export type IconListed = { id: string; logo?: string; icon?: string; iconDue?: true }
 
 /**
- * Asks the hub for each listed connection's icon that is wanted (no bundled logo, and no icon or a month-old one), after
+ * Asks the hub for each listed connection's icon that is due (no bundled logo, and the hub's summary says `iconDue`), after
  * the answer (`ctx.waitUntil`), acting for the person the list is for. Never throws and never holds the answer up.
  */
 export function askIcons(c: Pick<HandlerContext, 'ctx' | 'requestId' | 'principal'>, hub: unknown, listed: readonly IconListed[]): void {
   const actor = readerOf(c)
-  const wanted = listed.filter(x => x.logo === undefined && (x.icon === undefined || x.iconDue === true))
+  const wanted = listed.filter(x => x.logo === undefined && x.iconDue === true)
   if (actor === null || wanted.length === 0 || hub === undefined) return
   const gateway = hub as IconGateway
   const scope = scopeOf(c, 'tool_connections.icon_refresh')

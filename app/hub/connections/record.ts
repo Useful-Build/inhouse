@@ -71,10 +71,11 @@ export type ConnectionBinding = {
 
 /**
  * The tool's own icon (`data`: its bytes as base64, `hash`: a short hash of them, the product's address for it), or
- * that none was found; `atMs`: when it was fetched or tried.
+ * that none was found; `atMs`: when it was fetched or tried. `from: 'server'`: the server handed it over in its own
+ * handshake (icon.ts `keepServerIcon`), so its list keeps it current and it is never fetched for.
  */
 export type ConnectionIcon =
-  | { kind: 'icon'; type: IconType; data: string; hash: string; atMs: number }
+  | { kind: 'icon'; type: IconType; data: string; hash: string; atMs: number; from?: 'server' }
   | { kind: 'none'; atMs: number }
 
 /** One tool of the snapshot. `confirmedGen`: the generation the mode was confirmed in. */
@@ -207,7 +208,7 @@ export const ICON_HASH = /^[0-9a-f]{16}$/
 /** The largest icon kept (icon-fetch.ts ICON_LIMITS.maxBytes), as base64. */
 const ICON_DATA_MAX = Math.ceil((64 * 1024) / 3) * 4
 const IconSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('icon'), type: z.enum(ICON_TYPES), data: z.string().min(4).max(ICON_DATA_MAX).regex(/^[A-Za-z0-9+/]+={0,2}$/), hash: z.string().regex(ICON_HASH), atMs: z.int().nonnegative() }),
+  z.strictObject({ kind: z.literal('icon'), type: z.enum(ICON_TYPES), data: z.string().min(4).max(ICON_DATA_MAX).regex(/^[A-Za-z0-9+/]+={0,2}$/), hash: z.string().regex(ICON_HASH), atMs: z.int().nonnegative(), from: z.literal('server').optional() }),
   z.strictObject({ kind: z.literal('none'), atMs: z.int().nonnegative() }),
 ])
 
@@ -615,22 +616,29 @@ export const confirmHolds = (t: Pick<ConnectionToolRecord, 'confirmedHash'>): bo
 /** How long "none found" stands before the icon is tried again, and how long a kept icon stands before it is fetched afresh. */
 export const ICON_RETRY_MS = { none: 7 * 86_400_000, icon: 30 * 86_400_000 } as const
 
-/**
- * Whether the connection's icon should be fetched now: an address connection with no bundled logo (the bundled one always
- * wins) that was never tried, whose "none found" is a week old, or whose icon is a month old.
- */
-export function iconDue(r: Pick<ConnectionRecord, 'binding' | 'icon'>, nowMs: number): boolean {
+/** Whether the connection wears an icon of its own at all: connected by address, with no bundled logo (which always wins). */
+export function iconWanted(r: Pick<ConnectionRecord, 'binding'>): boolean {
   const mcp = r.binding.transport === 'https' ? r.binding.destinations?.mcp : undefined
-  if (mcp === undefined || knownLogoForEndpoint(mcp) !== null) return false
+  return mcp !== undefined && knownLogoForEndpoint(mcp) === null
+}
+
+/**
+ * Whether the connection's icon should be fetched now: one that wears its own (`iconWanted`) and isn't paused (a paused
+ * connection contacts nothing), that was never tried, whose "none found" is a week old, or whose fetched icon is a month
+ * old. One its server handed over is never due: the list keeps it.
+ */
+export function iconDue(r: Pick<ConnectionRecord, 'binding' | 'icon' | 'paused'>, nowMs: number): boolean {
+  if (r.paused || !iconWanted(r)) return false
   if (r.icon === undefined) return true
+  if (r.icon.kind === 'icon' && r.icon.from === 'server') return false
   return nowMs - r.icon.atMs >= ICON_RETRY_MS[r.icon.kind]
 }
 
 /**
- * The sync's read: the view, and each tool by name and hash only. `icon`: the kept icon's hash, and `iconDue` beside it
- * once it is a month old; a connection with no icon carries neither, and the product asks for one (icon.ts decides).
+ * The sync's read: the view, and each tool by name and hash only. `icon`: the kept icon's hash; `iconDue`: an icon should
+ * be fetched now (none tried yet, or the last try or the kept icon is old enough), which is all the product asks on.
  */
 export function summaryOf(r: ConnectionRecord, nowMs: number = Date.now()): ConnectionSummary {
-  const icon = r.icon?.kind === 'icon' ? { icon: r.icon.hash, ...(iconDue(r, nowMs) ? { iconDue: true as const } : {}) } : {}
+  const icon = { ...(r.icon?.kind === 'icon' ? { icon: r.icon.hash } : {}), ...(iconDue(r, nowMs) ? { iconDue: true as const } : {}) }
   return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })), ...icon }
 }

@@ -3,9 +3,12 @@
 // the binding's), and only the record's own steps run inside the connection's object:
 // - `iconClaim` decides whether an icon is due (record.ts `iconDue`: never tried, "none found" a week old, an icon a
 //   month old; never for a bundled logo's address) and takes the connection's single-flight lease, so a second ask while
-//   one runs does nothing; it hands back the MCP endpoint, the one address the record holds that the fetch starts from;
+//   one runs does nothing; it hands back the MCP endpoint the fetch starts from, and the sign-in's address when there is
+//   one (icon-fetch.ts looks on its host last);
 // - `iconSave` keeps what was found (or "none found") when the record still names that endpoint, and frees the lease;
 // - `iconRead` answers the kept icon's bytes by its hash.
+// One more source needs no fetch at all: an icon the server hands over inside its handshake (a `data:` image, as GitHub's
+// server does, and only to a signed-in caller). The connection's own list keeps it (`keepServerIcon`), and it then wins.
 // No person waits on any of it: the product asks `refreshConnectionIcon` in the background (`ctx.waitUntil`), never in
 // a list or a call. Nothing here logs an address.
 import type { ConnectionIconAnswer, HubResult } from '../index/contract'
@@ -16,7 +19,7 @@ import { EraCache, sdkListTools } from '../connectors/mcp/sdk'
 import { upstreamOver } from './check'
 import { fetchIcon, ICON_LIMITS, iconCandidates, sniffIcon, type IconLimits } from './icon-fetch'
 import type { MethodHookContext, ObjectOpContext } from './hooks'
-import { ICON_HASH, iconDue, type ConnectionIcon } from './record'
+import { ICON_HASH, iconDue, iconWanted, type ConnectionIcon, type ConnectionRecord } from './record'
 import { endpointWithSettings } from './settings'
 
 export const ICON_CLAIM = 'iconClaim'
@@ -37,7 +40,7 @@ const leases = new Map<string, number>()
 /** The test kits' seam: a fresh world starts with no lease held. */
 export const resetIconLeases = () => leases.clear()
 
-type Claim = { due: false } | { due: true; mcp: string; endpoint: string }
+type Claim = { due: false } | { due: true; mcp: string; endpoint: string; issuer?: string }
 
 /** `iconClaim`: whether an icon is due, and if so the lease and the endpoint to start from. */
 export async function iconClaimOp(ctx: ObjectOpContext): Promise<HubResult<Claim>> {
@@ -45,10 +48,13 @@ export async function iconClaimOp(ctx: ObjectOpContext): Promise<HubResult<Claim
   if (!r) return err('unknown_tool')
   const now = ctx.now()
   const mcp = r.binding.destinations?.mcp
+  // `iconDue` is false for a paused connection: nothing is contacted for it, an icon included.
   if (mcp === undefined || !iconDue(r, now)) return ok({ due: false })
   if ((leases.get(ctx.accountId) ?? 0) > now) return ok({ due: false })
   leases.set(ctx.accountId, now + ICON_LEASE_MS)
-  return ok({ due: true, mcp, endpoint: endpointWithSettings(mcp, r.binding.settings) ?? mcp })
+  // Where it signs in: the issuer, or the page a registered app's sign-in opens when no issuer is named.
+  const issuer = r.binding.destinations?.issuer ?? r.binding.destinations?.authorize
+  return ok({ due: true, mcp, endpoint: endpointWithSettings(mcp, r.binding.settings) ?? mcp, ...(typeof issuer === 'string' ? { issuer } : {}) })
 }
 
 const toBase64 = (b: Uint8Array) => {
@@ -86,10 +92,34 @@ export async function iconSaveOp(ctx: ObjectOpContext, raw: unknown): Promise<Hu
   const r = ctx.read()
   if (!r) return err('unknown_tool')
   // Rebound to another address while the fetch ran: what was found is another site's.
-  if (r.binding.destinations?.mcp !== req.mcp) return ok({ icon: r.icon?.kind === 'icon' ? r.icon.hash : null, saved: false })
+  // Or its own list kept the icon the server handed over while the fetch ran: that one stands.
+  if (r.binding.destinations?.mcp !== req.mcp || fromServer(r)) return ok({ icon: r.icon?.kind === 'icon' ? r.icon.hash : null, saved: false })
   const saved = ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, cur => ({ ...cur, icon }))
   if (!saved) return err('internal', 'icon_save')
   return ok({ icon: icon.kind === 'icon' ? icon.hash : null, saved: true })
+}
+
+const fromServer = (r: Pick<ConnectionRecord, 'icon'>) => r.icon?.kind === 'icon' && r.icon.from === 'server'
+
+/**
+ * Keeps the icon a server handed over inside its handshake (`data`: its base64 text, sdk.ts `inlineIcon`), seen on the
+ * connection's own list. The same checks as a fetched one (the cap, the type from the bytes), and nothing is fetched.
+ * It replaces a fetched icon or "none found" (the server's own word beats a guess at its site); the same image again
+ * writes nothing. Never throws, and never fails the list it rides on: a bad image is no icon.
+ */
+export async function keepServerIcon(host: { read(): ConnectionRecord | null; now(): number; commit(fence: Pick<ConnectionRecord, 'generation' | 'policyRev' | 'state'>, change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null }, data: string): Promise<void> {
+  const before = host.read()
+  if (!before || !iconWanted(before)) return
+  const bytes = fromBase64(data)
+  const type = bytes === null || bytes.length === 0 || bytes.length > ICON_LIMITS.maxBytes ? null : sniffIcon(bytes)
+  if (bytes === null || type === null) return
+  const canonical = toBase64(bytes)
+  if (fromServer(before) && before.icon?.kind === 'icon' && before.icon.data === canonical) return
+  const icon: ConnectionIcon = { kind: 'icon', type, data: canonical, hash: await hashOf(bytes), atMs: host.now(), from: 'server' }
+  // From the read to the write: synchronous. A record that moved on meanwhile keeps what it has; the next list tries again.
+  const r = host.read()
+  if (!r || !iconWanted(r) || r.binding.destinations?.mcp !== before.binding.destinations?.mcp) return
+  host.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, cur => ({ ...cur, icon }))
 }
 
 /** `iconRead`: the kept icon by its hash; any other hash (an older icon's, a made-up one) is `unknown_tool`. */
@@ -124,7 +154,7 @@ export async function refreshConnectionIcon(ctx: MethodHookContext, req: { actor
     const listed = await sdkListTools({ upstream: upstreamOver(ctx.deps.send), now, eras: new EraCache(), timeoutMs: handshakeMs }, { endpoint: claim.endpoint, generation: 0, credential: null }, { budget: { bytes: 1024 * 1024, ms: handshakeMs } })
     const declared = listed.kind === 'ok' ? listed.icons ?? [] : []
     const left = Math.max(0, limits.totalMs - (now() - started))
-    const icon = await fetchIcon(ctx.deps.send, iconCandidates(claim.mcp, declared), { ...limits, totalMs: left })
+    const icon = await fetchIcon(ctx.deps.send, iconCandidates(claim.mcp, declared, claim.issuer), { ...limits, totalMs: left })
     if (icon !== null) found = toBase64(icon.bytes)
   } catch {
     log('hub_internal', { accountId: req.accountId, code: 'icon_fetch_internal' })

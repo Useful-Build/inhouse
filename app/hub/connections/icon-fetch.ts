@@ -1,5 +1,6 @@
 // A connected tool's icon, fetched from addresses its server chose: the icons its handshake declares, then
-// `/favicon.ico` on the MCP endpoint's host and on its parent names. That makes each request a trust boundary, so:
+// `/favicon.ico` on the MCP endpoint's host and on its parent names, then on its sign-in's host (GitHub's endpoint host
+// has no site of its own; its sign-in is on github.com). That makes each request a trust boundary, so:
 // - every hop goes through the sender with no binding (send.ts): https only, a public address (the static check, then
 //   DNS) on every hop, never a credential, a cookie or a forwarding header (none is ever given to it here), and
 //   `redirect: 'manual'`; a redirect is followed here, at most MAX_REDIRECTS times, each hop checked the same way;
@@ -47,14 +48,27 @@ export const SHARED_SUFFIXES: readonly string[] = [
 
 /** A two-label registry suffix such as `co.uk` or `com.au`: never a tool's own site. */
 const registrySuffix = (name: string) => /^(?:co|com|net|org|gov|edu|ac)\.[a-z]{2}$/.test(name)
-const underShared = (name: string) => SHARED_SUFFIXES.some(s => name === s || name.endsWith(`.${s}`))
+const under = (list: readonly string[], name: string) => list.some(s => name === s || name.endsWith(`.${s}`))
+const underShared = (name: string) => under(SHARED_SUFFIXES, name)
+
+/**
+ * Sign-in services many tools share: a sign-in hosted on one of these (or on a shared hosting suffix) wears that
+ * service's icon, never the tool's, so a sign-in's host under one is never looked at.
+ */
+export const SHARED_SIGN_INS: readonly string[] = [
+  'auth0.com', 'okta.com', 'oktapreview.com', 'stytch.com', 'workos.com', 'authkit.app', 'clerk.dev', 'accounts.dev', 'descope.com', 'kinde.com',
+  'frontegg.com', 'logto.app', 'zitadel.cloud', 'onelogin.com', 'b2clogin.com', 'microsoftonline.com', 'live.com', 'amazoncognito.com',
+  'firebaseapp.com', 'web.app', 'google.com', 'googleapis.com', 'apple.com', 'facebook.com', 'cloudflareaccess.com',
+]
 
 /**
  * Where to look, in order: the declared icons, `/favicon.ico` on the endpoint's host, then on each parent name (the first
  * label dropped while two or more remain), stopping before a parent that is or sits under a shared hosting suffix, or is
- * a registry suffix. An address literal has no parents. Empty when the endpoint doesn't parse.
+ * a registry suffix. An address literal has no parents. Last, when the connection signs in (`issuer`): the same on the
+ * sign-in's host, unless that host is a shared one (SHARED_SIGN_INS, a shared hosting suffix). Empty when the endpoint
+ * doesn't parse.
  */
-export function iconCandidates(endpoint: string, declared: readonly string[]): string[] {
+export function iconCandidates(endpoint: string, declared: readonly string[], issuer?: string): string[] {
   let host: string
   try {
     host = hostOf(new URL(endpoint))
@@ -66,15 +80,26 @@ export function iconCandidates(endpoint: string, declared: readonly string[]): s
     const url = `https://${h.includes(':') ? `[${h}]` : h}/favicon.ico`
     if (!out.includes(url)) out.push(url)
   }
-  add(host)
-  if (addressVerdict(host) !== null) return out
-  const labels = host.split('.')
-  while (labels.length > 2) {
-    labels.shift()
-    const parent = labels.join('.')
-    if (underShared(parent) || registrySuffix(parent)) break
-    add(parent)
+  /** The host, then each parent name that could be the tool's own site. */
+  const climb = (from: string) => {
+    add(from)
+    if (addressVerdict(from) !== null) return
+    const labels = from.split('.')
+    while (labels.length > 2) {
+      labels.shift()
+      const parent = labels.join('.')
+      if (underShared(parent) || registrySuffix(parent)) break
+      add(parent)
+    }
   }
+  climb(host)
+  let signIn: string | null = null
+  try {
+    signIn = issuer === undefined ? null : hostOf(new URL(issuer))
+  } catch {
+    signIn = null
+  }
+  if (signIn !== null && addressVerdict(signIn) === null && !underShared(signIn) && !under(SHARED_SIGN_INS, signIn) && !registrySuffix(signIn)) climb(signIn)
   return out
 }
 

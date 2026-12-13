@@ -697,8 +697,11 @@ only)
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
             still being set up has no tabs: its page is the Overview
   Expected: a known address (Slack or an exact catalog endpoint) wears its vendor logo on the row and the page; any
-            other address wears the tool's own icon once the hub has fetched one (its server's declared icon, else its
-            site's favicon; `connection.icon`, a hash served from our origin by route 176, never the tool's site), else
+            other address wears the tool's own icon once the hub has one (an icon its server hands over inside its
+            handshake, kept from the connection's own list with no fetch, as GitHub's does; else its server's declared
+            icon, its site's favicon, or its sign-in's host's favicon unless that host is a shared sign-in service;
+            `connection.icon`, a hash served from our origin by route 176, never the tool's site; a paused connection is
+            never contacted for one), else
             the initials, which also show while it loads and stay when it fails (never a broken image); the Tools list
             asks the hub for a missing icon in the background, so a tool already connected gets one without reconnecting;
             a look-alike or prefix address never earns the vendor logo; the address never reaches the browser, only the
@@ -802,8 +805,8 @@ only)
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts
   Gaps:     the tab isn't in the address (a reload opens Overview); the groups don't fold; no e2e or visual baseline
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials; Ledgerline wears
-            the demo's one fetched icon); a server's declared icons are read from a handshake with no credential, so a
-            server that answers nothing before sign-in gets its favicon only; the chat's step rows keep the neutral tile
+            the demo's one fetched icon); a server's declared icon addresses are read from a handshake with no credential, so a
+            server that answers nothing before sign-in gets a favicon, or the icon it hands over inline, only; the chat's step rows keep the neutral tile
             for a fetched icon (they draw logos by key); "Signed in as"
             (no route carries the login's account name); the key's "Replace key" on a live connection (the connect dialog takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what

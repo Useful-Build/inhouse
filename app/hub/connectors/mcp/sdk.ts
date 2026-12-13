@@ -52,7 +52,7 @@
 // in the URL and the path, but not whether the host resolves to a private address; `connections/destinations.ts`
 // owns that (the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
 
-import { declaredIcons } from './server-icons'
+import { declaredIcons, inlineIcon } from './server-icons'
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
@@ -185,9 +185,10 @@ export type McpFail = {
  * `hidden: 'rejected'` by name, so a confirmed tool that gains a bad declaration isn't read as `gone`). Only on a modern
  * connection, as the SDK does: on 2025-11-25 the key means nothing and the tool is listed. `ttlMs`: how long the list is
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none. `icons`:
- * up to three `https:` icon addresses the server declared in its handshake (server-icons.ts), never fetched here.
+ * up to three `https:` icon addresses the server declared in its handshake (server-icons.ts), never fetched here;
+ * `inlineIcon`: one it handed over whole there (a `data:` image's base64 text). A reused session has no handshake, so neither.
  */
-export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number; icons?: string[] }
+export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number; icons?: string[]; inlineIcon?: string }
 /**
  * `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these).
  * `isError`: the tool ran and answered `isError: true` with text (a tool execution error, MCP server/tools "Error
@@ -446,17 +447,19 @@ async function negotiate(op: Op, conn: Conn, target: McpTarget, prior: PriorDisc
   }
 }
 
+/** What the server's handshake says of its icon (server-icons.ts): `icons`, the addresses it declared, and `inlineIcon`, one it handed over whole; each absent when none. */
+function iconsOf(client: Client): { icons?: string[]; inlineIcon?: string } {
+  const info = client.getServerVersion()
+  const icons = declaredIcons(info)
+  const inline = inlineIcon(info)
+  return { ...(icons.length > 0 ? { icons } : {}), ...(inline !== null ? { inlineIcon: inline } : {}) }
+}
+
 /**
  * Every tool an endpoint lists, page by page, from the wire. Uses the era verdict in the cache, as a call does; with
  * none it probes and caches what it found. A cached verdict is never renewed from itself, so it runs out and the next
  * operation probes. `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
-/** The icons the server declared in its handshake (server-icons.ts), as a list's optional `icons`: absent when none. */
-function iconsOf(client: Client): { icons?: string[] } {
-  const icons = declaredIcons(client.getServerVersion())
-  return icons.length > 0 ? { icons } : {}
-}
-
 export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
   // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
   const whole = deps.listBudget ?? LIST_BUDGET

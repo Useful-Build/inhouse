@@ -1,6 +1,8 @@
 // The icons a server names for itself in its handshake (MCP 2025-11-25 `Implementation.icons`: `{ src, mimeType?, sizes? }`),
 // read as addresses only. Nothing here fetches: connections/icon-fetch.ts does, under its own rules, and decides the type
 // from the bytes, never from what the server says here. The server's word only orders the candidates.
+// An icon handed over inline (a `data:` image, as GitHub's server does) is read here as its base64 text only: the
+// connection's own list keeps it (connections/icon.ts `keepServerIcon`), after the same byte checks, with no fetch at all.
 
 /** How many of a server's declared icons are kept: the fetch tries them in order, so a long list can't eat its deadline. */
 export const MAX_DECLARED_ICONS = 3
@@ -50,4 +52,28 @@ export function declaredIcons(serverInfo: unknown): string[] {
     kept.push({ src: url.href, rank: rank(largestEdge(sizes)), at })
   })
   return kept.sort((a, b) => a.rank - b.rank || a.at - b.at).slice(0, MAX_DECLARED_ICONS).map(k => k.src)
+}
+
+/** The largest inline icon read: 64 KB of image (icon-fetch.ts ICON_LIMITS.maxBytes) as base64. */
+const INLINE_MAX_CHARS = Math.ceil((64 * 1024) / 3) * 4
+const INLINE = /^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/
+
+/**
+ * The base64 text of the first raster icon a server's `serverInfo` carries inline, or null. One the server made for a
+ * dark background is passed over while another is there: the tile an icon sits on is light in both themes. Never throws.
+ */
+export function inlineIcon(serverInfo: unknown): string | null {
+  const icons = typeof serverInfo === 'object' && serverInfo !== null ? (serverInfo as { icons?: unknown }).icons : undefined
+  if (!Array.isArray(icons)) return null
+  let dark: string | null = null
+  for (const icon of icons.slice(0, 20) as unknown[]) {
+    if (typeof icon !== 'object' || icon === null) continue
+    const { src, theme } = icon as { src?: unknown; theme?: unknown }
+    if (typeof src !== 'string' || src.length > INLINE_MAX_CHARS + 32) continue
+    const data = INLINE.exec(src)?.[1]
+    if (data === undefined || data.length > INLINE_MAX_CHARS) continue
+    if (theme !== 'dark') return data
+    dark ??= data
+  }
+  return dark
 }

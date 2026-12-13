@@ -97,7 +97,7 @@ export interface RuntimeConnection {
   owner: string | null
   /** The vendor logo (a key in public/logos) its exact address earns; absent for an unknown address. */
   logo?: LogoKey
-  /** The tool's own icon's hash (route 176), only without a logo; `iconDue`: it is a month old. Absent: none yet. */
+  /** The tool's own icon's hash (route 176), only without a logo. Absent: none. `iconDue`: the hub should fetch one now. */
   icon?: string
   iconDue?: true
   /** Why the hub's last try failed (`failureReason`); absent: none recorded. */

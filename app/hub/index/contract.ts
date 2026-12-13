@@ -478,7 +478,7 @@ export type ConnectionSummary = ConnectionView & {
   tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
   /** The tool's own icon's hash (`connectionIcon`), when one is kept. Absent: none yet, none found, or a hub from before icons. */
   icon?: string
-  /** Beside `icon` only: it is old enough to fetch afresh (`refreshConnectionIcon`). */
+  /** An icon should be fetched now (`refreshConnectionIcon`): none tried yet, or the last try or the kept icon is old enough. */
   iconDue?: true
 }
 

@@ -87,6 +87,12 @@ describe('who may load a connected tool\'s icon (failure 1)', () => {
     expect(bodies).toEqual([[404, '{"error":{"code":"not_found"}}'], [404, '{"error":{"code":"not_found"}}'], [404, '{"error":{"code":"not_found"}}']])
   })
 
+  it('a connection not set up yet (`not_configured`) is the same 404, never a 409 for an image', async () => {
+    const hub: Gateway = { ...fakeHub().hub, connectionIcon: async () => ({ ok: false, error: { code: 'not_configured', message: 'not configured' } }) }
+    const res = await load(hub, member)
+    expect([res.status, await res.text()]).toEqual([404, '{"error":{"code":"not_found"}}'])
+  })
+
   it('a malformed id or hash is 404 and asks nothing', async () => {
     const f = fakeHub()
     for (const params of [{ id: 'desk' }, { hash: 'ABCDEF0123456789' }, { hash: '0123' }, { hash: `${HASH}0` }]) expect((await load(f.hub, admin, params)).status).toBe(404)
@@ -121,9 +127,9 @@ describe('the Tools list asks for missing icons in the background (failure 3)', 
     return Promise.all(waited)
   }
 
-  it('asks for each connection with no logo and no icon, or a month-old icon; never one a bundled logo covers', async () => {
+  it('asks for each connection the hub says is due (none yet, or an old one); never one a bundled logo covers, one not due, or a paused one (the hub never says due)', async () => {
     const f = fakeHub()
-    await run(f.hub, member, [{ id: 'mcp:a' }, { id: 'mcp:b', logo: 'notion' }, { id: 'mcp:c', icon: HASH }, { id: 'mcp:d', icon: HASH, iconDue: true }])
+    await run(f.hub, member, [{ id: 'mcp:a', iconDue: true }, { id: 'mcp:b', logo: 'notion', iconDue: true }, { id: 'mcp:c', icon: HASH }, { id: 'mcp:d', icon: HASH, iconDue: true }, { id: 'mcp:e' }])
     expect(f.calls).toEqual([
       { method: 'refreshConnectionIcon', req: { actor: { memberId: idOf(member) }, accountId: 'mcp:a' } },
       { method: 'refreshConnectionIcon', req: { actor: { memberId: idOf(member) }, accountId: 'mcp:d' } },
@@ -138,14 +144,14 @@ describe('the Tools list asks for missing icons in the background (failure 3)', 
       'mcp:throws': async () => { throw new Error('rpc gone') },
     }
     const f = fakeHub({ refresh: id => answers[id]!() })
-    await run(f.hub, admin, [{ id: 'mcp:old' }, { id: 'mcp:down' }, { id: 'mcp:throws' }])
+    await run(f.hub, admin, [{ id: 'mcp:old', iconDue: true }, { id: 'mcp:down', iconDue: true }, { id: 'mcp:throws', iconDue: true }])
     expect(logged.mock.calls.map(([e]) => (e as { event: string; code?: string }).code ?? (e as { event: string }).event)).toEqual(['upstream_unavailable', 'tool_icon_refresh_failed'])
   })
 
   it('nothing is asked with no hub bound or nothing wanted', async () => {
     const f = fakeHub()
-    await run(undefined, admin, [{ id: 'mcp:a' }])
-    await run(f.hub, admin, [{ id: 'mcp:b', logo: 'notion' }])
+    await run(undefined, admin, [{ id: 'mcp:a', iconDue: true }])
+    await run(f.hub, admin, [{ id: 'mcp:b', logo: 'notion' }, { id: 'mcp:c' }])
     expect(f.calls).toEqual([])
   })
 })
