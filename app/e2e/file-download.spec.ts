@@ -51,7 +51,7 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(panel).toBeVisible()
   // The Library's frame: the page's script runs, with no origin of its own.
-  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals')
+  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
   await expect(panel.getByRole('note')).toHaveCount(0)
   // The answer ends with the page still beside it; the sheet saved with it didn't take its place.
@@ -531,13 +531,13 @@ plainTest('Side panel: a link in a page with no target opens a new tab and leave
 plainTest('Side panel: a page works as a page: its CDN chart draws, its sort and Export CSV work; a picture from elsewhere is blocked, says so, and never leaves', async ({ page }) => {
   // The listed CDN the page names, answered here with a stand-in chart library that marks the canvas it draws on.
   const cdn: { url: string; referer: string | undefined }[] = []
-  await page.route('https://cdn.jsdelivr.net/**', r => {
+  await page.route('https://cdnjs.cloudflare.com/**', r => {
     cdn.push({ url: r.request().url(), referer: r.request().headers()['referer'] })
     return r.fulfill({ contentType: 'text/javascript', body: 'window.Chart = function (el) { el.dataset.drawn = "yes" }' })
   })
   // The store's own site, which the policy doesn't list: a request the browser let leave would reach this route.
   const left: string[] = []
-  await page.route('https://cdn.kestrel-supply-example.net/**', r => { left.push(r.request().url()); return r.abort() })
+  await page.route('https://cdn.kestrel-supply.example/**', r => { left.push(r.request().url()); return r.abort() })
   await ask(page, 'Make a refunds page that uses a CDN library')
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
@@ -551,7 +551,7 @@ plainTest('Side panel: a page works as a page: its CDN chart draws, its sort and
   await expect(frame.getByRole('heading', { name: 'Refund requests by day' })).toBeVisible()
   // The chart library came from the CDN, with no referrer (the CDN never learns the app's address), and drew.
   await expect(frame.locator('#chart')).toHaveAttribute('data-drawn', 'yes')
-  expect(cdn).toEqual([{ url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', referer: undefined }])
+  expect(cdn).toEqual([{ url: 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js', referer: undefined }])
   // The page keeps its sort in localStorage, which the sandbox gives it in memory: the table re-sorts and the button flips.
   await expect(frame.getByRole('row').nth(1)).toHaveText('Sat3')
   await frame.getByRole('button', { name: 'Busiest first' }).click()

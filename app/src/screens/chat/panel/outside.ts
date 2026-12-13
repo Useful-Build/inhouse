@@ -9,8 +9,8 @@ import { PAGE_SOURCES } from '../../../../shared/files/safe-markup'
 /** An address on another host: `http://`, `https://` or protocol-relative (browsers read `\` as `/` in these). */
 const OUTSIDE = /^\s*(?:https?:)?[\\/]{2}/i
 
-/** The listed sources, parsed once: a host and the path an address must start with (`/` for the whole host). */
-const LISTED = PAGE_SOURCES.map(s => new URL(s))
+/** The listed sources' hosts: each source is a whole host. */
+const LISTED = new Set(PAGE_SOURCES.map(s => new URL(s).host))
 
 /**
  * An outside address the preview's policy doesn't let load: not one of LISTED's (`https:` only, as the policy's sources
@@ -21,7 +21,7 @@ function blocked(address: string): boolean {
   const text = address.trim()
   if (!URL.canParse(text, 'https://page.invalid/')) return true
   const url = new URL(text, 'https://page.invalid/')
-  return url.protocol !== 'https:' || !LISTED.some(s => url.host === s.host && url.pathname.startsWith(s.pathname))
+  return url.protocol !== 'https:' || !LISTED.has(url.host)
 }
 
 /** Attributes whose address the browser fetches as the element loads. */

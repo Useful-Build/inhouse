@@ -46,7 +46,6 @@ tracker's.
 | [0034](0034-staff-traces-carry-content.md) | Staff traces carry full content; credentials never (clarifies 0032 item 4) | Wasim, 2026-12-08 |
 | [0035](0035-session-kept-between-messages.md) | A chat's session process is kept between its messages (the SDK's budget on a kept query covers 5 turns; the ledger holds each turn) | Speed P11, Wasim's Y5, 2026-12-10 |
 | [0036](0036-session-started-ahead.md) | A new chat's session process is started ahead of its first message (a spare with no token; the chat id held 60 s for its person) | Speed P12, standing yes of 2026-12-10 |
-| [0037](0037-interactive-previewed-pages.md) | A previewed page works as a page: listed CDNs, storage in memory, downloads and dialogs (the saved file keeps the no-network stamp) | Wasim, 2026-12-13, #1772 |
 
 `PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)

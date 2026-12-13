@@ -17,7 +17,7 @@
 # don't touch. The demo build alone has these files.
 /library/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads
   Cross-Origin-Resource-Policy: same-origin
   X-DNS-Prefetch-Control: off
 

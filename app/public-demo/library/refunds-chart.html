@@ -1,4 +1,4 @@
-<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script><script>for(const k of['localStorage','sessionStorage'])try{globalThis[k]}catch{const m=new Map;Object.defineProperty(globalThis,k,{configurable:true,enumerable:true,value:{get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:x=>m.has(x=String(x))?m.get(x):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:x=>{m.delete(String(x))},clear:()=>{m.clear()}}})}</script><script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!a.hasAttribute('download')&&!/^\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>
+<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script><script>for(const k of['localStorage','sessionStorage'])try{globalThis[k]}catch{const m=new Map;Object.defineProperty(globalThis,k,{configurable:true,enumerable:true,value:{get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:x=>m.has(x=String(x))?m.get(x):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:x=>{m.delete(String(x))},clear:()=>{m.clear()}}})}</script><script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!a.hasAttribute('download')&&!/^\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6,7 +6,7 @@
 <!-- A sample page as an agent sometimes writes one: its chart library from a public CDN the preview lists (so the chart
      draws), the store's logo from the store's own site (the preview blocks it: its alt text shows and the panel says
      why), a sort it keeps in localStorage and an Export CSV button. All numbers are invented. -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   body { margin: 0; padding: 24px; background: #fff; color: #1d1d1f; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   h1 { margin: 8px 0 16px; font-size: 20px; }
@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<img src="https://cdn.kestrel-supply-example.net/logo.png" alt="Kestrel Supply" height="24">
+<img src="https://cdn.kestrel-supply.example/logo.png" alt="Kestrel Supply" height="24">
 <h1>Refund requests by day</h1>
 <canvas id="chart" width="560" height="200"></canvas>
 <div><button id="sort" type="button">Busiest first</button><button id="export" type="button">Export CSV</button></div>

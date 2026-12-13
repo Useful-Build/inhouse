@@ -20,12 +20,12 @@
 export const HTML_FILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 
 /**
- * The public CDNs a previewed page may load a library, a style sheet, a font or a picture from: static files of open
- * source projects, which is what a generated page asks them for (Chart.js, D3, Tailwind's Play CDN, an icon font).
- * jsDelivr only under `/npm/`, its npm mirror (unpkg is that mirror alone). Never a host that answers what a page sends
- * it (`connect-src` stays `'none'`), and never a host for frames or media.
+ * The public CDNs a previewed page may load a library, a style sheet, a font or a picture from: they serve reviewed,
+ * versioned library files (cdnjs: Chart.js, D3, an icon font; Tailwind's Play CDN), which is what a generated page asks
+ * them for. Any other CDN is outside, like every other host. Never a host that answers what a page sends it
+ * (`connect-src` stays `'none'`), and never a host for frames or media.
  */
-export const PAGE_CDNS: readonly string[] = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com', 'https://cdnjs.cloudflare.com', 'https://cdn.tailwindcss.com']
+export const PAGE_CDNS: readonly string[] = ['https://cdnjs.cloudflare.com', 'https://cdn.tailwindcss.com']
 /** Google Fonts: its style sheets (style only) and the font files they name (fonts only). */
 const FONT_CSS = 'https://fonts.googleapis.com'
 const FONT_FILES = 'https://fonts.gstatic.com'
@@ -35,7 +35,7 @@ export const PAGE_SOURCES: readonly string[] = [...PAGE_CDNS, FONT_CSS, FONT_FIL
 /**
  * The policy a page is previewed under (route 172's header with `frame-ancestors 'self'` and `sandbox` added, and the
  * preview's own stamp): the file's policy, plus what a generated page needs to work in the app's frame and that sends
- * nothing anyone can read back. Decision 0037 holds each item's risk argument.
+ * nothing anyone can read back.
  * - Scripts, style sheets, fonts and pictures from PAGE_CDNS, and Google Fonts. A request names only the file it asks
  *   for and goes to the CDN alone (the app sends no referrer).
  * - `'unsafe-eval'`: libraries that compile templates (Alpine, Vue) run. The page's own inline script can already do all
@@ -58,9 +58,10 @@ export const PAGE_CSP = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-
  *   the site it names. The preview route answers no top-level load, so a new tab can never show a page unsandboxed.
  * - `allow-downloads`: an Export button saves what the page made (a CSV of its table); the page can't fetch, so it can
  *   only save what it holds.
- * - `allow-modals`: `alert`, `confirm`, `prompt` and `print` work; the browser marks them as an embedded page's.
+ * No `allow-modals`: dialogs are left out so a page can't put up a prompt that looks like the app's. `alert`, `confirm`,
+ * `prompt` and `print` do nothing (`confirm` answers false).
  */
-export const PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals'
+export const PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'
 
 /** The CSP tag, the first of the stamp. */
 export const HTML_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_FILE_CSP}">`

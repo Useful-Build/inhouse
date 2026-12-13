@@ -348,10 +348,11 @@ Chat: side panel (desktop)
             the panel shows at full screen with no Full screen button, Close the only way back, until the window has
             room again. A page shows in the Library's `PageFrame` from route 172, edge to edge, and the person can use
             it as any page: its sandbox (`PAGE_SANDBOX`, the frame's attribute and the route's CSP alike) is
-            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals`, never
-            `allow-same-origin` or `allow-top-navigation`, under the preview's policy (`PAGE_CSP`, decision 0037: the
-            listed CDNs and Google Fonts load, storage lives in the page's memory, an Export button saves its file,
-            dialogs and print work; `connect-src 'none'` and `form-action 'none'` still stop every fetch and post; a link
+            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`, never
+            `allow-same-origin`, `allow-top-navigation` or `allow-modals`, under the preview's policy (`PAGE_CSP`: the
+            listed CDNs, cdnjs and Tailwind's, and Google Fonts load, storage lives in the page's memory, an Export
+            button saves its file; dialogs and print do nothing; `connect-src 'none'` and `form-action 'none'` still
+            stop every fetch and post; a link
             meant for a new tab opens there as an ordinary tab); no new route, Bypass or `srcdoc`; a sheet is the app's
             own table (quoted commas, line ends and doubled quotes kept in their cells, the first 500 rows with "Showing
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is

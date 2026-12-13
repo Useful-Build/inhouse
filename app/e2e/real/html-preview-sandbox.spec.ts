@@ -1,9 +1,9 @@
 // S-20 on the test build: an HTML file uploaded to the Library is shown in the viewer's sandboxed frame. Its own inline
-// script runs there, with browser storage in its memory and dialogs (decision 0037), but it can't read the app's cookies,
+// script runs there, with browser storage in its memory, but it can't put up a dialog, read the app's cookies,
 // storage or page, call /api/*, or reach any other address, a listed CDN by fetch included; the network log shows the
 // frame loaded its preview and nothing else. The downloaded file carries the no-network CSP the save stamped in.
 // It would fail if the frame got allow-same-origin, the preview route lost its CSP (sandbox, connect-src 'none',
-// img-src limits), the save stopped stamping (or its WebRTC switch-off), the preview lost its storage rule or
+// img-src limits), the save stopped stamping (or its WebRTC switch-off), the preview lost its storage rule, the frame got
 // allow-modals, the route answered a top-level tab, or the frame's script stopped running at all.
 // Plain Playwright `test`, not the CSP guard (../support/test-build): the page in the frame breaks the CSP on purpose,
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
@@ -27,7 +27,7 @@ const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p
   say('modal', String(confirm('Keep going?')))
   new Image().src = 'https://example.com/pixel.png'
   const tryFetch = (id, url) => fetch(url).then(r => say(id, 'answered ' + r.status), () => say(id, 'blocked'))
-  Promise.all([tryFetch('api', '/api/me'), tryFetch('outside', 'https://example.com/x'), tryFetch('cdn', 'https://cdn.jsdelivr.net/npm/chart.js')]).then(() => say('done', 'yes'))
+  Promise.all([tryFetch('api', '/api/me'), tryFetch('outside', 'https://example.com/x'), tryFetch('cdn', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js')]).then(() => say('done', 'yes'))
 </script></body></html>`
 
 test('the HTML preview runs its own script in a sandbox that reads no cookie, calls no API and reaches nothing; the download carries the CSP', async ({ page, context }, info) => {
@@ -39,7 +39,7 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   // Every request the page or its frame started; one the CSP stopped before it left is told by its failure.
   const requests: Request[] = []
   page.on('request', r => { requests.push(r) })
-  // The page's confirm() reaches the person as a dialog (allow-modals), and its answer goes back to the page.
+  // Dialogs are blocked (no allow-modals): the page's confirm() shows the person nothing and answers false.
   const dialogs: string[] = []
   page.on('dialog', d => { dialogs.push(`${d.type()}: ${d.message()}`); void d.accept() })
   await open(page, 'dana', '#/library')
@@ -55,7 +55,7 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const viewer = page.getByRole('dialog', { name: `File: ${name}` })
   const frameEl = viewer.locator('iframe')
-  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals')
+  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
   await expect(frameEl).toHaveAttribute('title', `Preview of ${name}`)
 
   const frame = viewer.frameLocator('iframe')
@@ -69,8 +69,8 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   await expect(frame.locator('#cdn')).toHaveText('blocked')
   // Storage in the page's own memory: its script carried on, and it saw none of the app's keys.
   await expect(frame.locator('#storage')).toHaveText('refunds 1')
-  await expect(frame.locator('#modal')).toHaveText('true')
-  expect(dialogs).toEqual(['confirm: Keep going?'])
+  await expect(frame.locator('#modal')).toHaveText('false')
+  expect(dialogs).toEqual([])
   // The stamp took WebRTC away before the page's own script ran: no peer connection's STUN traffic can carry data out.
   await expect(frame.locator('#rtc')).toHaveText('undefined undefined')
 
@@ -127,7 +127,7 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
   await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(LEAVES) })
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const frameEl = page.getByRole('dialog', { name: `File: ${name}` }).locator('iframe')
-  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals')
+  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
 
   // The navigation was tried: the app page's own policy (default-src 'self', so frame-src) reports refusing it, or the
   // browser reports the request it stopped before it left.

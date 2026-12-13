@@ -62,8 +62,8 @@ export const FILE_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src '
 /**
  * An HTML file's preview (route 172): the preview's policy (PAGE_CSP, the one its preview stamp carries: the file's own
  * plus a few public CDNs), shown only in a frame of the app itself, as a sandbox (PAGE_SANDBOX) that may run script, use
- * its own forms, open a new tab, save a download and show a dialog, but never shares the app's origin: no cookie, no
- * storage, no call to the app with its sign-in, no fetch, no form post, no top-level navigation.
+ * its own forms, open a new tab and save a download, but never shares the app's origin: no cookie, no storage, no call
+ * to the app with its sign-in, no fetch, no form post, no dialog, no top-level navigation.
  */
 export const HTML_PREVIEW_HEADERS = {
   'Content-Security-Policy': `${PAGE_CSP}; frame-ancestors 'self'; sandbox ${PAGE_SANDBOX}`,

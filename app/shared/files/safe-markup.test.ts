@@ -127,10 +127,10 @@ describe('the preview (previewHtml, PAGE_CSP, PAGE_SANDBOX)', () => {
     expect(HTML_PREVIEW_STAMP).toBe(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><meta name="referrer" content="no-referrer">${HTML_STAMP.slice(HTML_CSP_META.length)}${HTML_PREVIEW_STORAGE}${HTML_PREVIEW_LINKS}`)
   })
 
-  // The preview's policy, written out from decision 0037: what a generated page needs, and still no fetch, frame,
-  // object, worker address, form post or base, and no host but the listed CDNs and Google Fonts.
+  // The preview's policy, written out: what a generated page needs, and still no fetch, frame, object, worker address,
+  // form post or base, and no host but the listed CDNs (cdnjs and Tailwind's) and Google Fonts.
   it('adds only the listed CDNs, Google Fonts, eval and blob: pictures to the file\'s policy', () => {
-    const CDNS = 'https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
+    const CDNS = 'https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
     expect(PAGE_CSP).toBe(`default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${CDNS}; style-src 'unsafe-inline' ${CDNS} https://fonts.googleapis.com; img-src data: blob: ${CDNS}; font-src data: ${CDNS} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`)
     expect(PAGE_CSP).not.toMatch(/frame-src|child-src|worker-src|object-src|\*|'self'|https?:(?!\/\/)/)
     const sources = PAGE_CSP.split(';').flatMap(d => d.trim().split(' ').slice(1)).filter(t => t.startsWith('https://'))
@@ -156,8 +156,9 @@ describe('the preview (previewHtml, PAGE_CSP, PAGE_SANDBOX)', () => {
   })
 
   it('runs in a sandbox that never shares the app\'s origin or takes its tab', () => {
-    expect(PAGE_SANDBOX).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals')
-    expect(PAGE_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation/)
+    expect(PAGE_SANDBOX).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
+    // No dialogs either: a page can't put up a prompt that looks like the app's.
+    expect(PAGE_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation|allow-modals/)
   })
 
   /** The storage rule's script, run on a stand-in for the frame's window. */

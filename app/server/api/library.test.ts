@@ -614,9 +614,9 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     for (const who of [personPrincipal(A, 'member'), personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const res = await preview(who, file.id)
       expect(res.status).toBe(200)
-      // The preview's policy (decision 0037): the listed CDNs and Google Fonts, still no fetch, frame or post.
-      const cdns = 'https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
-      const csp = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${cdns}; style-src 'unsafe-inline' ${cdns} https://fonts.googleapis.com; img-src data: blob: ${cdns}; font-src data: ${cdns} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals`
+      // The preview's policy: the listed CDNs (cdnjs and Tailwind's) and Google Fonts, still no fetch, frame or post.
+      const cdns = 'https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
+      const csp = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${cdns}; style-src 'unsafe-inline' ${cdns} https://fonts.googleapis.com; img-src data: blob: ${cdns}; font-src data: ${cdns} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`
       expect(Object.fromEntries(res.headers)).toEqual({
         'content-type': 'text/html; charset=utf-8',
         'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),
