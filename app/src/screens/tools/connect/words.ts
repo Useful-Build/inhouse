@@ -52,6 +52,9 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
 
 /** The steps a list is read at once the person has signed in: the sign-in's return reads `ADVICE_SIGNED_IN` too. */
 const SIGNED_IN: ReadonlySet<Where> = new Set<Where>(['tools', 'confirm', 'load'])
+/** The steps that only read: a timeout or a 5xx there saved nothing, so the client's "We couldn't save that" would be wrong. */
+const READS: ReadonlySet<Where> = new Set<Where>(['detect', 'tools', 'load'])
+const NOT_REACHED = "We couldn't reach Inhouse. Try again in a moment."
 const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
   (signedIn ? ADVICE_SIGNED_IN[reason] : undefined) ?? ADVICE[reason] ?? null
 
@@ -78,6 +81,7 @@ function byCode(e: AgentError, at: Where): string {
       : at === 'prepare'
         ? "We couldn't set that up. Check the name and the address, then try again."
         : "That isn't allowed. Check it and try again."
+    case 'unavailable': return READS.has(at) ? NOT_REACHED : e.message
     default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
   }
 }
