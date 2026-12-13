@@ -38,7 +38,7 @@
 // (one connect reads the hub's list once, and any later list reads it now), apart from the rest and capped small, as
 // each is a whole list and one whose `tools/list` never comes here is never taken.
 import { z } from 'zod'
-import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
+import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
@@ -190,6 +190,23 @@ export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unkno
  * through the `actions` server and a person's OK (server/egress/actions.ts), never through `apps`.
  */
 export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Tools (it may be paused or need a reconnect)."
+/**
+ * What the model reads when the hub said why a connection's read tool isn't listed now (contract.ts `ToolNotListed`):
+ * our words for each fixed reason, naming the connection by its slug only. A reason this Worker doesn't know, or no
+ * reason (a hub without it, or a name it can't speak of), is NOT_LISTED_TEXT.
+ */
+export const NOT_LISTED_WHY_TEXT: Record<ToolNotListedWhy, (app: string) => string> = {
+  sign_in_again: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs someone to sign in to it again. Don't retry: tell the person, so an Admin can sign in to ${app} again on the Tools page (or they can, if it's their own connection).`,
+  needs_key: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs its key given again. Don't retry: tell the person, so an Admin can give ${app} its key again on the Tools page (or they can, if it's their own connection).`,
+  paused: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} is paused. Don't retry: tell the person, so an Admin can resume ${app} on the Tools page (or they can, if it's their own connection).`,
+  tool_gone: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} no longer offers this tool: its server dropped or renamed it. Don't retry it: look for another tool that does the job, or tell the person this tool is gone from ${app}.`,
+}
+/** The model's text for a tool the per-call check didn't find: the hub's reason in our words when it gave one we know. */
+export function notListedText(notListed: { why: string; source: string } | undefined): string {
+  const words = notListed !== undefined && Object.hasOwn(NOT_LISTED_WHY_TEXT, notListed.why) ? NOT_LISTED_WHY_TEXT[notListed.why as ToolNotListedWhy] : undefined
+  const id = notListed !== undefined ? connectionOf(notListed) : undefined
+  return words !== undefined && id !== undefined ? words(`"${id.slice(4)}"`) : NOT_LISTED_TEXT
+}
 /** The model's text when the hub's read list couldn't be read (fail closed). */
 const LIST_FAILED_TEXT = 'internal: the tool list could not be read, so the call did not run'
 
@@ -230,6 +247,14 @@ const ToolInfoMirror = z.object({
 })
 type ListedInfo = z.infer<typeof ToolInfoMirror>
 const listMirror = resultMirror(z.array(ToolInfoMirror))
+/**
+ * The per-call check's answer: the list, and why the hub left the name out when it knows (contract.ts `ListToolsResult`).
+ * A reason in a shape this Worker doesn't read is no reason: the list still stands.
+ */
+const nameListMirror = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), value: z.array(ToolInfoMirror), notListed: z.object({ why: z.string(), source: z.string() }).optional().catch(undefined) }),
+  z.object({ ok: z.literal(false), error: HubErrorMirror }),
+])
 const callMirror = resultMirror(z.object({ data: z.unknown() }))
 /** A proposing call's answer: `proposals` in their own field (hub contract.ts `CallToolValue`). */
 const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.array(z.object({ tool: z.string().min(1).max(200), args: z.unknown() })).max(50).optional() }))
@@ -535,11 +560,11 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         } catch (err) {
           return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
         }
-        const reads = listMirror.safeParse(listed)
+        const reads = nameListMirror.safeParse(listed)
         if (!reads.success || !reads.data.ok) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
         entry = reads.data.value.find(t => t.name === name)
         if (!entry) {
-          return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+          return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: notListedText(reads.data.notListed) }], isError: true }))
         }
         cache?.set(entryKey, entry, deps.now())
       }

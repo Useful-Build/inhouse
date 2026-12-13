@@ -143,9 +143,24 @@ export type ScriptProposal = { tool: string; args: unknown }
  */
 export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
+/**
+ * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
+ * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
+ * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ */
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListed = { why: ToolNotListedWhy; source: string }
+
+/**
+ * `listTools`'s answer. `notListed`: only with `options.name`, an empty list and a reason the hub knows. A field a reader
+ * may ignore: a Worker deployed before it reads the empty list alone, and one reading it from a hub without it falls back
+ * to its own words.
+ */
+export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed } | { ok: false; error: HubError }
+
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
-  listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>>
+  listTools(scope: CallerScope, options?: CallToolOptions): Promise<ListToolsResult>
   callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>>
 }
 
