@@ -165,7 +165,10 @@ Chat: the agent's question and the routine it made (product build)
             them one at a time: "Question 2 of 3" beside the header, Back to the one before, own words or an option for
             each, and every answer goes together after the last (route 141 `{ answers }`, one per question in order;
             the agent reads them numbered, each with its question); answered, it says "You answered: 1. … · 2. …"; the
-            demo asks one when a message says "ask me a few questions". One question shows no step and no Back. A
+            demo asks one when a message says "ask me a few questions". One question shows no step and no Back. The
+            answers given so far are kept with the saved session (`questionSteps`: an option by its place, never the
+            agent's words, and own words, like a draft), so a reload part way asks the question it was on, Back still
+            reaching the earlier ones; they go once the card is sent or no longer waits. A
             question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
@@ -191,7 +194,10 @@ Chat: the agent's question and the routine it made (product build)
             id"), src/agent/mock.chat-question.test.ts ("a reload keeps the questions asked in chats"),
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
-            src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry),
+            src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
+            card answered part way asks the question it was on after a reload, answers that don't fit are let go),
+            src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
+            another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),
             server/questions/questions.property.test.ts and server/mcp/tools/questions/questions.test.ts (own words

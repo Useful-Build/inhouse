@@ -74,7 +74,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'masonry',
   actFilter: 'all', usageTab: 'person', usageMonth: 0, skillTab: 'all',
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
-  feedback: {},
+  feedback: {}, questionSteps: {},
   setMenu: false,
   sidePanel: closedPanel(), panelFull: false,
 })

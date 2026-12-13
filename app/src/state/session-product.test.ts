@@ -96,17 +96,21 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
 const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
 
 /** What a product session may hold: these keys, chats with no messages, started chats with id, title and time only,
- *  queued messages with the person's words and model only, no run. */
+ *  queued messages with the person's words and model only, a card's answers so far as option places and own words, no run. */
 function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(s).not.toBeNull()
   // A view choice another tab's save left out merges as missing (read back as its default).
-  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'started', 'todayDraft'])
+  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'questionSteps', 'started', 'todayDraft'])
   expect(Object.keys(s!).filter(k => !allowed.has(k))).toEqual([])
   expect(s!.member).toBe(member)
   for (const c of s!.started as object[]) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'title'])
   for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) expect(Object.keys(q).sort()).toEqual(['id', 'model', 'text'])
   for (const d of Object.values(s!.drafts as Record<string, { atts: unknown[] }>)) expect(d.atts).toEqual([])
   expect(s!.answering).toEqual([])
+  // An option by its place, never the agent's words.
+  for (const list of Object.values((s!.questionSteps ?? {}) as Record<string, unknown[]>)) for (const a of list) {
+    if (typeof a !== 'number') expect(Object.keys(a as object)).toEqual(['text'])
+  }
   for (const c of Object.values(s!.chats as Record<string, { extras: unknown[]; hidden: unknown }>)) {
     expect(c.extras).toEqual([])
     expect(Object.keys(c).sort()).toEqual(['extras', 'hidden'])
@@ -137,7 +141,7 @@ const at = fc.constant({ iso: new Date(1000).toISOString(), ms: 1000 })
 const files = fc.array(fc.record({ name: marked, meta: marked, icon: fc.constant('description'), fileId: marked }), { maxLength: 2 })
 /** A queued message: the person's words, with a quoted answer and files. */
 const queuedMsg = (text: fc.Arbitrary<string>) => fc.record({ id, text, model: fc.constant(null), quote: marked, atts: files })
-const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId' | 'runs' | 'drafts' | 'queued' | 'todayDraft'>> = fc.record({
+const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId' | 'runs' | 'drafts' | 'queued' | 'todayDraft' | 'questionSteps'>> = fc.record({
   // A chat the server confirmed is never saved (its title carries MARK); one whose create is unconfirmed stays, its
   // title a cut of the person's own question.
   started: fc.uniqueArray(fc.oneof(
@@ -152,6 +156,8 @@ const state: fc.Arbitrary<Pick<UiState, 'started' | 'stash' | 'extras' | 'chatId
   drafts: fc.dictionary(fc.oneof(chatId, fc.constant('today')), fc.record({ text: fc.string(), atts: files }), { maxKeys: 2 }),
   queued: fc.dictionary(chatId, fc.array(queuedMsg(fc.string()), { minLength: 1, maxLength: 2 }), { maxKeys: 2 }),
   todayDraft: fc.string(),
+  // A card answered part way: the person's own words, an option by its place.
+  questionSteps: fc.dictionary(id, fc.array(fc.oneof(fc.nat(3), fc.record({ text: fc.string() })), { minLength: 1, maxLength: 3 }), { maxKeys: 2 }),
 })
 /** What another tab, or a build from before this rule, may have left in storage: content and all. */
 const storedBefore = fc.record({
@@ -244,18 +250,19 @@ describe('a chat started before a reload', () => {
 })
 
 describe('a reload keeps what is the person\'s own', () => {
-  test('drafts of a stored chat and of Today, the model pick, the Library view, thumbs and deleted messages survive a reload', async () => {
+  test('drafts of a stored chat and of Today, the model pick, the Library view, thumbs, deleted messages and a card answered part way survive a reload', async () => {
     const page = await load()
     // The stored chat is open, with a message deleted in it; Today's draft and the chat's are filed under their keys.
     page.store.useUi.setState({
       page: 'chats', chatId: CHAT, hidden: { 't_x.1': true },
       todayDraft: 'a Today draft', drafts: { [CHAT]: { text: 'a draft in a stored chat', atts: [] } }, modelSel: 'sonnet', libraryView: 'list',
-      feedback: { 't_x.0': 'up' },
+      feedback: { 't_x.0': 'up' }, questionSteps: { q_x: [{ text: 'Only the outlet' }, 1] },
     })
     const again = await load()
     expect(again.ui()).toMatchObject({
       todayDraft: 'a Today draft', drafts: { [CHAT]: { text: 'a draft in a stored chat', atts: [] } }, modelSel: 'sonnet', libraryView: 'list',
       feedback: { 't_x.0': 'up' }, stash: { [CHAT]: { extras: [], hidden: { 't_x.1': true } } }, started: [],
+      questionSteps: { q_x: [{ text: 'Only the outlet' }, 1] },
     })
   })
 })
@@ -263,9 +270,9 @@ describe('a reload keeps what is the person\'s own', () => {
 describe('the saved session is the signed-in member\'s', () => {
   test('another member signing in on this browser: the session is removed and its drafts never reach the store', async () => {
     const page = await load('m_Before')
-    page.store.useUi.setState({ todayDraft: 'the first member\'s words', drafts: { [CHAT]: { text: 'theirs', atts: [] } }, modelSel: 'haiku' })
+    page.store.useUi.setState({ todayDraft: 'the first member\'s words', drafts: { [CHAT]: { text: 'theirs', atts: [] } }, modelSel: 'haiku', questionSteps: { q_x: [{ text: 'theirs' }] } })
     const next = await load('m_After')
-    expect(next.ui()).toMatchObject({ todayDraft: '', drafts: {}, modelSel: null })
+    expect(next.ui()).toMatchObject({ todayDraft: '', drafts: {}, modelSel: null, questionSteps: {} })
     expect(storage.has(KEY), 'removed at once, before any save').toBe(false)
     next.store.useUi.setState({ todayDraft: 'the second member\'s' })
     next.leave()
