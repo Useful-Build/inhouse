@@ -412,12 +412,14 @@ const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', confirm:
  * the file viewer too); `className` only places or sizes its insides. It opens with focus on the window itself, so Close
  * shows no focus ring or tooltip until someone tabs to it.
  */
-export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus }: {
+export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus, keepTrigger }: {
   onClose: () => void; label: string; className?: string; children: ReactNode
   /** CSS selector, inside the window, of what gets focus first. Default: the window itself. */
   initialFocus?: string
   /** On close, focus this instead of what opened the window (return null to use the opener). */
   closeFocus?: () => HTMLElement | null
+  /** A placeholder frame (Suspense fallback) leaves the saved opener for the real window that replaces it. */
+  keepTrigger?: boolean
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
   const before = useRef<HTMLElement | null>(null)
@@ -431,12 +433,12 @@ export function Window({ onClose, label, size, layer, className, children, initi
         // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn).
         overlayProps={{ className: cn(NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
-          before.current = claimTrigger()
+          if (!keepTrigger) before.current = claimTrigger()
           e.preventDefault()
           const first = initialFocus ? content.current?.querySelector<HTMLElement>(initialFocus) : null
           ;(first ?? content.current)?.focus()
         }}
-        onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(closeFocus?.() ?? before.current) }}
+        onCloseAutoFocus={e => { e.preventDefault(); if (!keepTrigger) restoreFocus(closeFocus?.() ?? before.current) }}
         // Escape stays with the screens (App closes overlays, the Library steps back one layer at a time), as before Radix.
         // Closing here too would close two layers on one press.
         onEscapeKeyDown={e => e.preventDefault()}
