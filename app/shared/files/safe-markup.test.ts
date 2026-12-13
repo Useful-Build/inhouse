@@ -1,9 +1,11 @@
 // The HTML stamp and the SVG clean-up, case by case: each known way an SVG runs script or reaches out, and where
 // the CSP tag goes in an HTML file. The generated cases are in safe-markup.property.test.ts.
 import { describe, expect, it } from 'vitest'
-import { HTML_CSP_META, HTML_FILE_CSP, HTML_STAMP, cleanCss, cleanSvg, safeMarkup, stampHtml } from './safe-markup.ts'
+import { HTML_CSP_META, HTML_FILE_CSP, HTML_PREVIEW_LINKS, HTML_PREVIEW_STAMP, HTML_PREVIEW_STORAGE, HTML_STAMP, PAGE_CSP, PAGE_SANDBOX, PAGE_SOURCES, cleanCss, cleanSvg, previewHtml, safeMarkup, stampHtml } from './safe-markup.ts'
 import { sniffType } from './sniff.ts'
-import demo from '../../public-demo/library/weekly-numbers-dashboard.html?raw'
+import demoDashboard from '../../public-demo/library/weekly-numbers-dashboard.html?raw'
+import demoRefunds from '../../public-demo/library/refunds-chart.html?raw'
+import headersFile from '../../public/_headers?raw'
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"'
 
@@ -76,10 +78,6 @@ describe('stampHtml', () => {
     expect(stampHtml(loose).startsWith(HTML_CSP_META)).toBe(true)
   })
 
-  it('the demo Library\'s sample dashboard is saved as a stamp would leave it', () => {
-    expect(demo.startsWith(`<!DOCTYPE html>${HTML_STAMP}`)).toBe(true)
-    expect(stampHtml(demo)).toBe(demo)
-  })
 
   // A CSP doesn't cover WebRTC, so a page could still send data through a peer connection's
   // ICE and STUN traffic. The stamp turns DNS prefetch off and takes the constructors away before any script of the page.
@@ -105,6 +103,103 @@ describe('stampHtml', () => {
 
   it('names no outside source and allows no fetch, form post or base address', () => {
     expect(HTML_FILE_CSP).toBe("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'")
+  })
+})
+
+describe('the preview (previewHtml, PAGE_CSP, PAGE_SANDBOX)', () => {
+  const BODY = '<html><body><script>document.body.textContent = "ran"</script></body></html>'
+
+  it('swaps the stamp the save put first for the preview\'s, after a doctype or a byte order mark, and changes nothing else', () => {
+    expect(previewHtml(`<!DOCTYPE html>${HTML_STAMP}${BODY}`)).toBe(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}${BODY}`)
+    expect(previewHtml(`\ufeff${HTML_STAMP}<p>hi</p>`)).toBe(`\ufeff${HTML_PREVIEW_STAMP}<p>hi</p>`)
+    // A copy of the stamp in a comment before the doctype isn't the one in force: only the real one is swapped.
+    const commented = `<!-- ${HTML_STAMP} --><!doctype html>${HTML_STAMP}<p>`
+    expect(previewHtml(commented)).toBe(`<!-- ${HTML_STAMP} --><!doctype html>${HTML_PREVIEW_STAMP}<p>`)
+  })
+
+  it('leaves a page with no stamp first (none, or an older one) under its own stricter policy', () => {
+    for (const page of ['<p>hi</p>', `${HTML_CSP_META}<p>hi</p>`, `<p>${HTML_STAMP}</p>`, `<!-- open ${HTML_STAMP}`]) {
+      expect(previewHtml(page), page).toBe(page)
+    }
+  })
+
+  it('puts its policy first, then no referrer, the WebRTC switch-off, the storage and the links rules', () => {
+    expect(HTML_PREVIEW_STAMP).toBe(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><meta name="referrer" content="no-referrer">${HTML_STAMP.slice(HTML_CSP_META.length)}${HTML_PREVIEW_STORAGE}${HTML_PREVIEW_LINKS}`)
+  })
+
+  // The preview's policy, written out: what a generated page needs, and still no fetch, frame, object, worker address,
+  // form post or base, and no host but the listed CDNs (cdnjs and Tailwind's) and Google Fonts.
+  it('adds only the listed CDNs, Google Fonts, eval and blob: pictures to the file\'s policy', () => {
+    const CDNS = 'https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
+    expect(PAGE_CSP).toBe(`default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${CDNS}; style-src 'unsafe-inline' ${CDNS} https://fonts.googleapis.com; img-src data: blob: ${CDNS}; font-src data: ${CDNS} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`)
+    expect(PAGE_CSP).not.toMatch(/frame-src|child-src|worker-src|object-src|\*|'self'|https?:(?!\/\/)/)
+    const sources = PAGE_CSP.split(';').flatMap(d => d.trim().split(' ').slice(1)).filter(t => t.startsWith('https://'))
+    expect(new Set(sources)).toEqual(new Set(PAGE_SOURCES))
+  })
+
+  // The demo build has no preview route: its sample pages are static files, served as route 172 serves a saved page.
+  it('the demo Library\'s sample pages are kept as the preview shows a saved page, under its policy and sandbox', () => {
+    for (const page of [demoDashboard, demoRefunds]) {
+      expect(page.startsWith(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}`)).toBe(true)
+      const stored = page.replace(HTML_PREVIEW_STAMP, HTML_STAMP)
+      expect(stampHtml(stored)).toBe(stored)
+      expect(previewHtml(stored)).toBe(page)
+    }
+    const lines = headersFile.split('\n')
+    const at = lines.indexOf('/library/*')
+    expect(lines.slice(at + 1, at + 5).map(l => l.trim())).toEqual([
+      '! Content-Security-Policy',
+      `Content-Security-Policy: ${PAGE_CSP}; frame-ancestors 'self'; sandbox ${PAGE_SANDBOX}`,
+      'Cross-Origin-Resource-Policy: same-origin',
+      'X-DNS-Prefetch-Control: off',
+    ])
+  })
+
+  it('runs in a sandbox that never shares the app\'s origin or takes its tab', () => {
+    expect(PAGE_SANDBOX).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
+    // No dialogs either: a page can't put up a prompt that looks like the app's.
+    expect(PAGE_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation|allow-modals/)
+  })
+
+  /** The storage rule's script, run on a stand-in for the frame's window. */
+  const runStorage = (win: object) => {
+    const open = HTML_PREVIEW_STORAGE.indexOf('>') + 1
+    new Function('globalThis', HTML_PREVIEW_STORAGE.slice(open, HTML_PREVIEW_STORAGE.length - '</script>'.length))(win)
+  }
+  const sandboxed = () => {
+    const win = {}
+    for (const k of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(win, k, { configurable: true, enumerable: true, get: () => { throw new DOMException('The document is sandboxed', 'SecurityError') } })
+    }
+    return win as { localStorage: Storage; sessionStorage: Storage }
+  }
+
+  it('gives a sandboxed page a Storage in its memory in place of each one that throws', () => {
+    const win = sandboxed()
+    runStorage(win)
+    const store = win.localStorage
+    expect(store.getItem('tab')).toBeNull()
+    store.setItem('tab', 'refunds')
+    store.setItem('n', 3 as unknown as string)
+    expect(store.getItem('tab')).toBe('refunds')
+    expect(store.getItem('n')).toBe('3')
+    expect(store.length).toBe(2)
+    expect([store.key(0), store.key(1), store.key(2), store.key(-1)]).toEqual(['tab', 'n', null, null])
+    store.removeItem('tab')
+    expect(store.getItem('tab')).toBeNull()
+    store.clear()
+    expect(store.length).toBe(0)
+    // Two stores, never one: what a page keeps for this tab stays out of the other.
+    win.sessionStorage.setItem('tab', 'orders')
+    expect(win.localStorage.getItem('tab')).toBeNull()
+  })
+
+  it('leaves a storage the page can read as it is', () => {
+    const real = { getItem: () => 'kept' }
+    const win = { localStorage: real, sessionStorage: real }
+    runStorage(win)
+    expect(win.localStorage).toBe(real)
+    expect(win.sessionStorage).toBe(real)
   })
 })
 

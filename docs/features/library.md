@@ -60,12 +60,19 @@ Library: HTML and SVG files (S-20)
   Expected: an HTML file is kept with the stamp as its first tags (after a doctype when only ASCII whitespace, closed
             comments and `<?` leads come before it, so the page keeps standards mode; anything else, `<!-->` or other
             whitespace included, and it goes at the very start): the no-network CSP, DNS prefetch off, and a script that
-            takes WebRTC away (`RTCPeerConnection` undefined); it's shown in an
-            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox">` (`PAGE_SANDBOX`;
-            never allow-same-origin or allow-top-navigation) from `GET /api/library/:id/preview` (route 172), whose own
-            CSP adds `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms
-            run (`form-action 'none'` still stops every post) and a link meant for a new tab opens there, but it reads
-            no cookie or app page, calls no /api/* and its own requests reach no other address; the app's loading look
+            takes WebRTC away (`RTCPeerConnection` undefined), and that's what it downloads with; it's shown in an
+            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads">`
+            (`PAGE_SANDBOX`; never allow-same-origin, allow-top-navigation or allow-modals) from
+            `GET /api/library/:id/preview` (route 172), which shows it with the preview's stamp in place of the saved
+            one (`previewHtml`; a page with no stamp first keeps its own) and sends the preview's policy (`PAGE_CSP`)
+            with `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms run (`form-action 'none'` still stops every post), scripts, styles, fonts and pictures load from
+            cdnjs and Tailwind's CDN, and Google Fonts, with no referrer (the listed CDNs serve reviewed, versioned
+            library files; any other CDN is blocked like any other host), `eval` and `blob:` pictures work,
+            `localStorage` and `sessionStorage` work in the page's memory, an Export button saves its file, `alert`,
+            `confirm`, `prompt` and `print` do nothing (dialogs are left out so a page can't put up a prompt that looks
+            like the app's), and a link meant for a new tab opens there (a
+            `download` link saves), but it reads no cookie, storage or app page, calls no /api/*, fetches nothing from
+            any host (a listed CDN included) and loads nothing from any other address; the app's loading look
             (`[data-preview-loading]`: the mark and "Loading…", as on first open) shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
             instead." with Download still there; on a phone the frame is a square so the viewer scrolls past it; an SVG
             is kept cleaned (no script, foreignObject, on* handler, outside href or url(), animation of an href, handler
@@ -75,9 +82,11 @@ Library: HTML and SVG files (S-20)
             and carry the same bytes; an SVG whose first element isn't svg, and an HTML or SVG over 5 MiB as sent or
             once made safe, are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
-            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way
+            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way (the demo's sample
+            pages are kept in the preview's form, under the same headers)
   Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
-            e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
+            e2e/real/html-preview-sandbox.spec.ts (storage in memory, a confirm() that shows no dialog, a fetch to a listed CDN blocked;
+            and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
             it), e2e/library.spec.ts, e2e/state.spec.ts (the demo's 36 files), e2e/api/library.spec.ts,
             e2e/api/attachments.spec.ts, shared/files/safe-markup.test.ts, shared/files/safe-markup.property.test.ts,
