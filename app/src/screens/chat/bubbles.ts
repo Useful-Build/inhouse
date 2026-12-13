@@ -85,7 +85,7 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
 /**
  * Whether a live turn's newest stored text part draws as the answer card (it may be the answer): only while it is still
  * the newest thing the run said. A step after it, a block of live words after it, or a live state since (a tool call the
- * model has started to write, #1767, or its next model call) makes it a note.
+ * model has started to write, or its next model call) makes it a note.
  */
 export function mayBeAnswer(v: Pick<ChatView, 'writing'> | undefined, live: LiveKind): boolean {
   return v?.writing === true && live === null

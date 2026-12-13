@@ -192,7 +192,7 @@ describe('row keys', () => {
   })
 })
 
-// #1767: a note the model wrote before a tool call drew as the answer card while the call's input was written (its step
+// A note the model wrote before a tool call drew as the answer card while the call's input was written (its step
 // comes only once the input is whole). Ways it could fail: the newest text stays the answer after a live state that came
 // since (the runner's Thinking at the tool call's start), after live words of a later block, or after a step; or the
 // turn's last words never get the answer's look.

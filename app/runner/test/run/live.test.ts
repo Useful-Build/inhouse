@@ -3,7 +3,7 @@
 // - a delta split anywhere gives other text than the whole, or an offset that isn't the end of what came before;
 // - a piece cut between the two halves of a surrogate pair (an emoji) or longer than the wire's cap;
 // - a model call that opens after one that wrote nothing says nothing, so a step's label stays as the state;
-// - words followed by a tool call in the same call stay the newest thing said, so they draw as the answer (#1767).
+// - words followed by a tool call in the same call stay the newest thing said, so they draw as the answer.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -56,7 +56,7 @@ describe('LiveWords', () => {
     ])
   })
 
-  // #1767: a note's words, then a tool call whose input takes seconds to write (its step is stored only once it is whole).
+  // A note's words, then a tool call whose input takes seconds to write (its step is stored only once it is whole).
   it('says thinking when a tool call starts after words in the same call, once per run of words, never before any', () => {
     const w = new LiveWords()
     const tool = (index: number) => stream({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_${index}`, name: 'Bash', input: {} } })
