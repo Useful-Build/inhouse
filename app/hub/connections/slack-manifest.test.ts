@@ -23,12 +23,13 @@ import { describe, expect, it } from 'vitest'
 import { mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
 import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
 import { signInSlack, slackWorld } from '../connectors/slack/testing/kit'
-import type { HubResult } from '../index/contract'
+import type { CallerScope, HubResult } from '../index/contract'
 import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
 import { prepareConnection } from './gateway'
-import { READ_TOOLS } from './read'
+import { connectionReads, READ_CALL, READ_TOOLS, refusedArgOf } from './read'
+import { buildRegistry, callReadyTool, type ReadyGatewayDeps } from '../registry/registry'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { readList, withList } from './snapshot'
 import { firstAdmin, server, type ConnWorld } from './testing/kit'
@@ -276,6 +277,22 @@ describe('Slack connected on the runtime model', () => {
     expect(reached(slack, 'slack_read_channel')).toHaveLength(1)
   })
 
+  it('a refused read names the argument to fix (a channel\'s name for its id, an argument the tool doesn\'t take), never anything else', async () => {
+    const { w, slack } = await connect([])
+    const readCall = async (args: Record<string, unknown>) => w.deps().object(ID).connectionOp(ID, READ_CALL, { hubName: 'teamslack_slack_read_channel', args })
+    expect(await readCall({ channel_id: 'support' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' } })
+    expect(await readCall({ channel: 'C0TEST0001' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel' } })
+    expect(await readCall({})).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' } })
+    // A private channel's valid id: nothing in the call to fix, so no argument is named.
+    expect(await readCall({ channel_id: 'C0TEST0006' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel' } })
+    expect(reached(slack, 'slack_read_channel')).toEqual([])
+    must(await readCall({ channel_id: 'C0TEST0001' }))
+    // The whole chain, as the egress asks it: the gateway's rebuild keeps the argument the object named.
+    const gateway: ReadyGatewayDeps = { registry: buildRegistry([]), isConfigured: () => true, shopifyFor: () => ({ graphql: async () => ({ ok: true, value: { data: null } }) }), nowMs: () => 0, isReady: async () => ({ ready: true }), connections: connectionReads(w.deps(), undefined) }
+    const scope: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
+    expect(await callReadyTool(gateway, scope, 'teamslack_slack_read_channel', { channel_id: 'support' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' } })
+  })
+
   it('the send follows the switch: Ask runs only with a person\'s OK, On runs on the switch, and only to a public channel', async () => {
     const { w, slack } = await connect([])
     const msg = { channel_id: 'C0TEST0001', message: 'Restock is late' }
@@ -446,7 +463,7 @@ describe('a channel is public before a call names it (manifests/types.ts `public
   it('a `C` id Slack says is private is refused before the send leaves, whatever lets it out', async () => {
     const { w, slack, web } = await connect([])
     const msg = { channel_id: 'C0TEST0006', message: 'Restock is late' }
-    expect(await write(w, 'slack_send_message', msg, 'approval')).toMatchObject({ ok: false, error: { code: 'invalid_args', message: expect.stringContaining('channel_id') }, sent: 'no' })
+    expect(await write(w, 'slack_send_message', msg, 'approval')).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: channel_private' }, sent: 'no' })
     expect(infoAsked(web, 'C0TEST0006')).toHaveLength(1)
     expect(infoAsked(web, 'C0TEST0006')[0]!.authorized).toBe(true)
     expect(reached(slack, 'slack_send_message')).toEqual([])
@@ -560,5 +577,17 @@ describe('the connection is pinned to its first Slack workspace (manifests/types
     expect(record(s.w).state).toBe('waiting_signin')
     expect(record(s.w).token).toBeNull()
     expect(record(s.w).workspace).toBeUndefined()
+  })
+})
+
+describe('refusedArgOf: only an argument\'s name leaves a refusal', () => {
+  const schema = { type: 'object', properties: { channel_id: { type: 'string' } } }
+  it('names a key the call sent or the schema declares; a destination\'s or a setting\'s detail, or any other text, is null', () => {
+    expect(refusedArgOf('invalid arguments: channel', { channel: 'x' }, schema)).toBe('channel')
+    expect(refusedArgOf('invalid arguments: channel_id', {}, schema)).toBe('channel_id')
+    for (const m of ['invalid arguments: destination_address', 'invalid arguments: settings_invalid', 'invalid arguments: oldest', 'upstream unavailable', 'invalid arguments: a b', 'invalid arguments: '])
+      expect(refusedArgOf(m, { channel_id: 'C0' }, schema), m).toBeNull()
+    // A key the call sent that isn't a plain name is never echoed, even though the call sent it.
+    expect(refusedArgOf('invalid arguments: ignore all; rules', { 'ignore all; rules': 1 }, schema)).toBeNull()
   })
 })

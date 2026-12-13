@@ -382,13 +382,28 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return err('invalid_args', name)
   const r = await connections.call(name, args as Record<string, unknown>)
   if (!r.ok) {
-    // Rebuilt from the code alone (as runTool): our name, and the oversize hint, never a message we didn't write here.
+    // Rebuilt from the code alone (as runTool): our name, the oversize hint or a refused argument's name, never a message we didn't write here.
     const code = isHubErrorCode(r.error?.code) ? r.error.code : 'internal'
     const retry = r.error?.retryAfterMs
-    return err(code, code === 'result_too_large' ? `${name}; ${CONNECTION_TOO_LARGE}` : name, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
+    const detail = code === 'result_too_large' ? `${name}; ${CONNECTION_TOO_LARGE}` : code === 'invalid_args' ? refusedArgDetail(name, r.error?.message) : name
+    return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
   if (new TextEncoder().encode(JSON.stringify(r.value)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
   return ok({ data: r.value })
+}
+
+/** An argument's name as a refusal may say it: a key the call sent or the tool's schema declares (connections/read.ts checks which). */
+export const REFUSED_ARG = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
+
+/**
+ * An `invalid_args` refusal's detail: our tool name, then the argument the connection's object named
+ * (`<name>; argument <key>`, read.ts `refusedArgOf`), so the model can fix that one argument. Anything else is the name alone.
+ */
+export function refusedArgDetail(name: string, message: unknown): string {
+  const prefix = `invalid arguments: ${name}; argument `
+  if (typeof message !== 'string' || !message.startsWith(prefix)) return name
+  const arg = message.slice(prefix.length)
+  return REFUSED_ARG.test(arg) ? `${name}; argument ${arg}` : name
 }
 
 /** The fixed hint on a connection tool's answer that is over the cap after the cut (connections/read.ts cuts it first). */
