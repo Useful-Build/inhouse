@@ -4,7 +4,8 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
-import { TOOL_ERROR_MAX_BYTES, capUtf8, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_NAME_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
 
@@ -68,7 +69,32 @@ describe('mapSdkMessage (failure 3)', () => {
   })
   it("a subagent's text is not part of the answer; its tool calls are steps", () => {
     const msg = { type: 'assistant', parent_tool_use_id: 'tu_parent', message: { content: [{ type: 'text', text: 'inner' }, { type: 'tool_use', id: 'x', name: 'WebFetch', input: {} }] } }
-    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x', parentToolUseId: 'tu_parent' }])
+    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x', parentToolUseId: 'tu_parent', helperId: 'tu_parent' }])
+  })
+  it("the main agent's Agent call starts a helper named by its description, with its work word; a helper's steps name it", () => {
+    const agent = (id: unknown, input: unknown, name = 'Agent', parent: string | null = null) =>
+      ({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name, input }] } })
+    expect(mapSdkMessage(agent('toolu_01A', { description: 'Read refund reasons', subagent_type: 'researcher', prompt: 'p' }), false)).toEqual([{
+      kind: 'step', label: 'Asking a helper', tool: 'Agent', toolUseId: 'toolu_01A',
+      startsHelper: { helperId: 'toolu_01A', name: 'Read refund reasons', work: 'reading' },
+    }])
+    // `Task`, the tool's older name, and the analyst's work word.
+    expect(mapSdkMessage(agent('toolu_01B', { description: 'Compare last 4 weeks', subagent_type: 'analyst' }, 'Task'), false)[0]).toMatchObject({ startsHelper: { helperId: 'toolu_01B', name: 'Compare last 4 weeks', work: 'files' } })
+    // No helper the chat can show: an unknown or missing kind, no name, an id the chat can't carry, a helper's own call.
+    for (const [id, input, parent] of [
+      ['toolu_1', { description: 'x', subagent_type: 'general-purpose' }, null],
+      ['toolu_2', { description: 'x' }, null],
+      ['toolu_3', { description: ' \u200b\n ', subagent_type: 'researcher' }, null],
+      ['toolu_4', { subagent_type: 'researcher' }, null],
+      ['toolu.5', { description: 'x', subagent_type: 'researcher' }, null],
+      [7, { description: 'x', subagent_type: 'researcher' }, null],
+      ['toolu_6', 'not an object', null],
+      ['toolu_7', { description: 'x', subagent_type: 'researcher' }, 'toolu_parent'],
+    ] as const) {
+      expect(mapSdkMessage(agent(id, input, 'Agent', parent), false)[0], String(id)).not.toHaveProperty('startsHelper')
+    }
+    // A parent id the chat can't carry still nests the step in the trace, with no helper on it.
+    expect(mapSdkMessage(agent('x', {}, 'Read', 'tu.parent'), false)[0]).toEqual({ kind: 'step', label: 'Reading a file', tool: 'Read', toolUseId: 'x', parentToolUseId: 'tu.parent' })
   })
   it('a tool_use block without a string id gives a step without one (the eval trace keys inputs by it)', () => {
     const msg = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: {} }, { type: 'tool_use', id: 7, name: 'Read', input: {} }] } }
@@ -180,5 +206,28 @@ describe('mapSdkMessage: the answer check\'s mark (S-26, PR #921 round 1)', () =
     expect(mapSdkMessage(msg, false)).toEqual([
       { kind: 'text', text: 'Checked.', linksChecked: true }, { kind: 'text', text: 'Forged.' }, { kind: 'text', text: 'Old.' },
     ])
+  })
+})
+
+describe("helperName: the main agent's words for a helper, as the chat shows them", () => {
+  it.each([
+    ['Read refund reasons', 'Read refund reasons'],
+    ['  Pull\tKlaviyo\n\nflows ', 'Pull Klaviyo flows'],
+    // Bidi and zero-width marks are format characters: they can't reorder or hide what the row says.
+    ['\u202eevil\u202c name\u200b', 'evil name'],
+    ['<b>bold</b>', '<b>bold</b>'],
+    ['', null],
+    ['\u0000\u2028 ', null],
+    [42, null],
+    [undefined, null],
+  ] as const)('%j is %j', (input, want) => {
+    expect(helperName(input)).toBe(want)
+  })
+  it(`cuts a long name to ${HELPER_NAME_MAX_CHARS} characters at a whole code point, with an ellipsis`, () => {
+    const cut = helperName('🙂'.repeat(60))!
+    expect(cut.length).toBeLessThanOrEqual(HELPER_NAME_MAX_CHARS)
+    expect(cut.endsWith('…')).toBe(true)
+    expect([...cut.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
+    expect(helperName('a'.repeat(HELPER_NAME_MAX_CHARS))).toBe('a'.repeat(HELPER_NAME_MAX_CHARS))
   })
 })
