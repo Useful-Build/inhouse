@@ -3,7 +3,7 @@
 // Ways it can fail (each turns a test here red): the listing waiting on the server; the first call listing again; a
 // fresh or paused connection listed anyway; two listings listing twice; a failed warm tried again at once, or breaking
 // the listing.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
@@ -33,8 +33,10 @@ const count = (rpc: string) => fx.log.for(HOSTS.legacy, '/mcp').filter(e => e.rp
 const reads = () => connectionReads(w.deps(), undefined)
 const listed = async () => (await reads().list()).map(t => t.name)
 const read = () => reads().call('helpdesk_notes_read', { id: 'n1' })
-/** Lets the background refresh run to its end. */
+/** Room for a background refresh that shouldn't exist to show itself: only ever before a "nothing more happened" check. */
 const settled = async () => { for (let i = 0; i < 200; i++) await new Promise<void>(r => setImmediate(r)) }
+/** Waits for what the background refresh must do (it runs on its own, so its end is seen, never timed). */
+const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 5 })
 
 /** Connected with `notes_read` confirmed a read, its list just stored. */
 async function live(): Promise<void> {
@@ -53,9 +55,8 @@ describe("a run's tool listing warms a stale list", () => {
     // The server's list is held: the listing still answers.
     expect(await listed()).toEqual(['helpdesk_notes_read'])
     held.resolve()
-    await settled()
+    await until(() => expect(record().list!.fetchedAtMs).toBe(w.clock.ms))
     const lists = count('tools/list')
-    expect(record().list!.fetchedAtMs).toBe(w.clock.ms)
     expect(await read()).toMatchObject({ ok: true })
     expect(count('tools/list')).toBe(lists)
   })
@@ -91,16 +92,14 @@ describe("a run's tool listing warms a stale list", () => {
     let refused = 0
     through = async (req, next) => ((await req.clone().text()).includes('"tools/list"') ? (refused++, new Response('', { status: 500 })) : next(req))
     expect(await listed()).toEqual(['helpdesk_notes_read'])
-    await settled()
+    await until(() => expect(record().lastError).not.toBeNull())
     const once = refused
     expect(once).toBeGreaterThan(0)
-    expect(record().lastError).not.toBeNull()
     await listed()
     await settled()
     expect(refused).toBe(once)
     w.clock.ms += LIST_TTL.retryAfterFailureMs
     await listed()
-    await settled()
-    expect(refused).toBeGreaterThan(once)
+    await until(() => expect(refused).toBeGreaterThan(once))
   })
 })
