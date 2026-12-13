@@ -153,7 +153,7 @@ export function UserTurn({ max, selected, actions, children }: { max: string; se
   return (
     <Message align="end">
       <Bubble align="end" className={cn('relative items-end gap-0 *:data-[slot=bubble-content]:bg-bubble', max)}>
-        <BubbleContent className={cn('max-w-prose-measure rounded-3xl border-0 px-4.5 py-3 text-md leading-prose text-pretty whitespace-pre-wrap wrap-anywhere', selected && 'shadow-selected')}>
+        <BubbleContent className={cn('max-w-bubble-measure rounded-3xl border-0 px-4.5 py-3 text-md leading-prose text-pretty whitespace-pre-wrap wrap-anywhere', selected && 'shadow-selected')}>
           {children}
         </BubbleContent>
         {actions}
