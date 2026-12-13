@@ -170,7 +170,7 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
   const html = card('weekly-numbers-dashboard.html')
   await html.scrollIntoViewIfNeeded()
   const frame = html.locator('iframe')
-  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
   const mini = html.locator('[inert]')
   await expect(mini).toHaveAttribute('aria-hidden', 'true')
   expect(await mini.evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none')

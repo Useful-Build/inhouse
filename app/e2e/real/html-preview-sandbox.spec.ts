@@ -9,8 +9,24 @@
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import type { Request } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { open, originFor, signInAs } from '../support/clients/real.js'
+
+/**
+ * The files a test here uploaded, deleted after it: the Library's gallery runs each HTML file's page in its card, so a
+ * hostile page left behind would break the CSP on a later spec's visit to the Library (the CSP guard fails that spec).
+ */
+const uploaded: { id: string; rev: number }[] = []
+/** Waits for the upload's answer, so its file can be deleted after the test. */
+const keepUpload = (page: Page) => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/library/uploads')
+  .then(async r => { const { id, rev } = await r.json() as { id: string; rev: number }; uploaded.push({ id, rev }) })
+test.afterEach(async ({ page }) => {
+  const items = uploaded.splice(0).map(u => ({ id: u.id, ifRev: u.rev }))
+  if (items.length === 0) return
+  const origin = originFor('dana')
+  const r = await page.request.post(`${origin}/api/library/delete`, { headers: { Origin: origin }, data: { items } })
+  expect(r.status(), await r.text()).toBe(200)
+})
 
 const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 
@@ -51,7 +67,9 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
     document.addEventListener('securitypolicyviolation', e => { w.appViolations.push(`${e.violatedDirective} ${e.blockedURI}`) })
   })
   const name = `E2E sandbox ${randomBytes(4).toString('hex')}.html`
+  const kept = keepUpload(page)
   await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(PAGE) })
+  await kept
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const viewer = page.getByRole('dialog', { name: `File: ${name}` })
   const frameEl = viewer.locator('iframe')
@@ -74,12 +92,15 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   // The stamp took WebRTC away before the page's own script ran: no peer connection's STUN traffic can carry data out.
   await expect(frame.locator('#rtc')).toHaveText('undefined undefined')
 
-  // The frame's only request is its preview: no /api call, no picture and no fetch to any address left it.
+  // The frames' only request is the preview: no /api call, no picture and no fetch to any address left them. The
+  // gallery card's miniature loads the same preview as the viewer, so it may be asked for twice.
   const src = await frameEl.getAttribute('src')
   expect(src).toMatch(/^\/api\/library\/f_[A-Za-z0-9_-]+\/preview$/)
   const blocked = (r: Request) => r.failure()?.errorText === 'csp'
   const left = requests.filter(r => !blocked(r))
-  expect(left.filter(r => r.frame() !== page.mainFrame()).map(r => r.url())).toEqual([`${origin}${src}`])
+  const fromFrames = left.filter(r => r.frame() !== page.mainFrame()).map(r => r.url())
+  expect(fromFrames.length).toBeGreaterThan(0)
+  expect([...new Set(fromFrames)]).toEqual([`${origin}${src}`])
   expect(left.filter(r => !r.url().startsWith(`${origin}/`)).map(r => r.url())).toEqual([])
   // The picture was tried and the CSP stopped it in the browser (img-src lists no such host): it never reached the network.
   expect(requests.filter(blocked).map(r => r.url())).toContain('https://example.com/pixel.png')
@@ -124,7 +145,9 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
     document.addEventListener('securitypolicyviolation', e => { w.appViolations.push(e.violatedDirective) })
   })
   const name = `E2E leaves ${randomBytes(4).toString('hex')}.html`
+  const kept = keepUpload(page)
   await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(LEAVES) })
+  await kept
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const frameEl = page.getByRole('dialog', { name: `File: ${name}` }).locator('iframe')
   await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
