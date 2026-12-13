@@ -335,6 +335,10 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     // The question's card reads itself again (ChatQuestion, through the client's `onQuestionUpdated`); the thread is unchanged.
     case 'question.updated':
       return v
+    // The helper rows read these (the next change); the thread is unchanged.
+    case 'helper.started':
+    case 'helper.ended':
+      return v
   }
 }
 
