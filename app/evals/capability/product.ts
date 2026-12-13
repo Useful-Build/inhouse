@@ -277,10 +277,15 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
        * answer) route 33 doesn't show, so it counts as a partial zero, never as a complete total.
        */
       const routineUsages = async (): Promise<Usage[]> => {
-        const chats = `(SELECT chat_id FROM routine_slots WHERE claimed_at_ms >= ${startMs})`
+        // Only this repeat's routines: a routine that was there before it (another task's, or the brand's own on its
+        // schedule) can run meanwhile, and its cost isn't the task's (2026-12-13: one stopped the run at E2E-B4, a
+        // control that makes no routine).
+        const before = [...routinesBefore]
+        const slots = `claimed_at_ms >= ${startMs}${before.length ? ` AND routine_id NOT IN (${before.map(sqlString).join(', ')})` : ''}`
+        const chats = `(SELECT chat_id FROM routine_slots WHERE ${slots})`
         const turns = (await d.sql(`SELECT turn_id FROM usage_turns WHERE chat_id IN ${chats}`)).map((r) => String(r.turn_id))
         if (turns.length === 0) return []
-        const runs = new Set((await d.sql(`SELECT turn_id FROM routine_slots WHERE claimed_at_ms >= ${startMs} AND turn_id IS NOT NULL`)).map((r) => String(r.turn_id)))
+        const runs = new Set((await d.sql(`SELECT turn_id FROM routine_slots WHERE ${slots} AND turn_id IS NOT NULL`)).map((r) => String(r.turn_id)))
         const out: Usage[] = []
         for (const t of turns) {
           if (!runs.has(t)) {
