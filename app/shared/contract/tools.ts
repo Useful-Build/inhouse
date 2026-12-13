@@ -27,6 +27,12 @@ export const ToolConnectionDetailSchema = z.object({
    */
   logo: z.enum(LOGO_KEYS).optional().catch(undefined),
   /**
+   * The tool's own icon, fetched by the hub (its icon's hash, the address `GET /api/tools/connections/:id/icon/:hash`
+   * serves it at). Only when there's no `logo`: the bundled logo wins. Absent: none yet or none found, and the page shows
+   * initials. Cosmetic like the logo: a shape this build can't read is absent.
+   */
+  icon: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined),
+  /**
    * Why its last try failed, from the hub's recorded failure: a reason from the fixed list where one fits, `other` where none
    * does. Absent: no failure recorded. Cosmetic like the logo: a code a newer server adds reads as absent here.
    */

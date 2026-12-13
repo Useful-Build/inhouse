@@ -153,8 +153,9 @@ Today: composer logo row
             own personal ones (route 70 lists no one else's); the counts are the Tools page's (every connection that has
             worked is connected; the demo's Normal day reads 7 with Larkdesk). A connection's tile is the Tools page's
             mark (`ToolMark`): the vendor logo its exact address earned (`connection.logo`), in the menu and the stack,
-            else its initials in the menu and its first letter in the round stack (the next tile covers a second);
-            never an image by its key, which has no file.
+            else the tool's own icon the hub fetched (`connection.icon`, served by route 176), else its initials in the
+            menu and its first letter in the round stack (the next tile covers a second); never an image by its key,
+            which has no file, and never a broken one (a failed icon keeps the letters).
             The switches are each chat's own: a new chat starts with every tool on, and Today's (or a new chat's)
             switches go with the chat its first question starts. A tool switched off in the menu is sent with the
             message by its hub account id (`connectionsOff` on route 29: a connection's `mcp:<slug>`, a built-in tool's

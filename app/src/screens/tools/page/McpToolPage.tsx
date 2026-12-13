@@ -26,6 +26,7 @@ import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
+import { iconOf } from './icon-src'
 import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
@@ -200,7 +201,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         <Icon name="arrow_back" size={17} />Tools
       </Button>
       <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
-        leading={<ToolMark name={name} logo={connection.logo} size="xl" className="shadow-card" />}
+        leading={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
         tag={tag}
         actions={live && !paused ? (
           <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>

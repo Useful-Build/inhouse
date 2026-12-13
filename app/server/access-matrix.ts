@@ -177,6 +177,9 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['member', 'admin'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
+  // Row 176: a connected tool's own icon, read only, to whoever may read its tools (row 168): a Member and an Admin; the
+  // hub answers a personal connection's to its owner only, and the address is never in it.
+  /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M4-O1b (N40): Inhouse's public Client ID Metadata Document, outside sign-in like the webhook rows (routes.ts
   // `publicRoutes`, served by server/public/serve.ts before api.ts). A `webhook`-class row: refused to every principal,
   // so it can never reach a handler through sign-in; the page needs no caller, and is static config only.

@@ -12,4 +12,5 @@ export default {
   demo,
   now: demoClockFor(demo),
   timeZone: () => undefined,
+  connectionIconSrc: (_id, hash) => `/tool-icons/${hash}.png`,
 } satisfies ClientEntry

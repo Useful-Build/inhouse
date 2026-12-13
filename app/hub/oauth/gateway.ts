@@ -24,8 +24,8 @@ import { isConnectionAccount } from '../signin/core'
 import { findBrandSlack, settledValue } from '../connectors/slack/connection'
 
 export {
-  applyConnectionDefaults, checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
-  reencryptConnections, removeConnection, setConnectionCredential, setTrusted, startConnectionSignIn, teardownConnections, updateConnection,
+  applyConnectionDefaults, checkConnection, confirmConnectionTools, connectionIcon, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
+  reencryptConnections, refreshConnectionIcon, removeConnection, setConnectionCredential, setTrusted, startConnectionSignIn, teardownConnections, updateConnection,
 } from '../connections/gateway'
 
 /** The SignIn stub methods the gateway calls. */

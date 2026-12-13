@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import type { ToolDetail } from '../../../agent/types'
 import { Dot, Icon } from '../../../ui'
 import { ToolMark } from './ToolMark'
+import { iconOf } from './icon-src'
 import { needsAttention, statusOf } from './view'
 import type { Who } from './view'
 
@@ -15,7 +16,7 @@ export function McpRow({ detail, connection, who, onOpen }: { detail: ToolDetail
   const attention = needsAttention(connection)
   return (
     <button type="button" data-tool-row data-mcp-row={connection.id} onClick={onOpen} className={ROW}>
-      <ToolMark name={detail.name} logo={connection.logo} />
+      <ToolMark name={detail.name} logo={connection.logo} icon={iconOf(connection)} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="text-md font-strong wrap-anywhere">{detail.name}</span>
