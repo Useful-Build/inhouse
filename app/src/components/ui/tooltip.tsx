@@ -18,10 +18,32 @@ function TooltipProvider({
   )
 }
 
+/** How long a tooltip stays up. Long enough to read a label; past it, it only covers the page. */
+export const TOOLTIP_SHOWN_MS = 3000
+
+// Radix keeps a tooltip open for as long as the pointer rests on its trigger or the trigger has focus. Here it closes
+// itself after TOOLTIP_SHOWN_MS, controlled or not (a controlled owner gets onOpenChange(false)). It shows again only on a
+// new hover or focus: Radix opens on the pointer's first move over the trigger, and a resting pointer doesn't count.
 function Tooltip({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const [own, setOwn] = React.useState(defaultOpen)
+  const open = openProp ?? own
+  const change = (next: boolean) => {
+    if (openProp === undefined) setOwn(next)
+    onOpenChange?.(next)
+  }
+  const latest = React.useRef(change)
+  latest.current = change
+  React.useEffect(() => {
+    if (!open) return
+    const timer = window.setTimeout(() => latest.current(false), TOOLTIP_SHOWN_MS)
+    return () => window.clearTimeout(timer)
+  }, [open])
+  return <TooltipPrimitive.Root data-slot="tooltip" open={open} onOpenChange={change} {...props} />
 }
 
 function TooltipTrigger({
