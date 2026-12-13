@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { CONNECTION_NAME } from '../catalog.ts'
-import { CONNECTION_TOOLS_MAX } from './connection-limits.ts'
+import { CONNECTION_TOOLS_MAX, DETECT_SCOPES_MAX, SCOPE_TOKEN } from './connection-limits.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -76,9 +76,16 @@ export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema
 
 // ---- Route 160: `POST /api/tools/connections/detect` ----
 export const DetectInputSchema = z.object({ url: McpAddressSchema }).strict()
+/** The most scopes detect names, and one scope's longest spelling (the hub's `MAX_SCOPES` and `SCOPE_TOKEN`). */
+export { DETECT_SCOPES_MAX }
+/** A scope as the login server spells it (connection-limits.ts, which the connect page reads without zod). */
+export const ScopeTokenSchema = z.string().regex(SCOPE_TOKEN)
 /**
  * `reason`: one of the fixed codes (`app/shared/connect-reasons.ts` says each in words) when it refuses.
  * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host: the id route 161 takes, never made from a name.
+ * Only on `signin_needs_app` (absent from an older hub): `redirectUri`, the return address the team's app is registered
+ * with, and `scopes`, what the sign-in will ask for. The scopes are the server's own words: shown as plain text, never
+ * as markup or a link.
  */
 export const DetectAnswerSchema = z.object({
   outcome: DetectOutcomeSchema,
@@ -86,6 +93,8 @@ export const DetectAnswerSchema = z.object({
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
+  redirectUri: AddressSchema.optional(),
+  scopes: z.array(ScopeTokenSchema).max(DETECT_SCOPES_MAX).optional(),
 })
 export type DetectAnswer = z.infer<typeof DetectAnswerSchema>
 

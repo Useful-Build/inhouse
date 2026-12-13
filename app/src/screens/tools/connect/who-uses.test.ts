@@ -33,6 +33,7 @@ vi.mock('../../../state/store', async () => {
 })
 
 const { ConnectTool } = await import('./index')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { useUi } = await import('../../../state/store')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -69,7 +70,7 @@ const press = async (name: string) => {
   await act(async () => { b.click() })
   await flush()
 }
-const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
+const show = async () => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(ConnectTool)))); await flush() }
 const check = async (url = 'https://mcp.kestreldesk.com/mcp') => {
   const el = page().querySelector<HTMLInputElement>('#connect-address')!
   await act(async () => {

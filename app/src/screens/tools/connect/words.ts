@@ -21,7 +21,7 @@ export interface Notice {
   said?: string
 }
 
-const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for their MCP details."
+const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for its connection address."
 const LATER = 'Try again in a moment.'
 
 /**
@@ -30,7 +30,7 @@ const LATER = 'Try again in a moment.'
  */
 const ADVICE_SIGNED_IN: Partial<Record<ConnectReasonCode, string>> = {
   list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
-  server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+  server_refused: 'Check that your account at the tool may connect to Inhouse (some tools need an admin to turn it on), then try again.',
   version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
 }
 

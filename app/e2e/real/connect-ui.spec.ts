@@ -191,7 +191,8 @@ test.describe('the address step', () => {
     release()
     // A firewall page is told as the answer's reason; a redirect too; a private address and a hostile metadata address as refusals.
     await expect(page.locator('[data-connect-notice]')).toContainText(CONNECT_REASON_TEXT.firewall_page)
-    await expect(page.locator('[data-connect-notice]')).toContainText('firewall_page')
+    // The reason code is for the team: it goes only into Copy details, never on the screen.
+    await expect(page.locator('[data-connect-notice]')).not.toContainText('firewall_page')
     await checkBothThemes(page, 'connect-refused')
     const cases: [string, keyof typeof CONNECT_REASON_TEXT][] = [
       [`https://${HOSTS.redirect}/mcp`, 'redirected'],
@@ -202,7 +203,7 @@ test.describe('the address step', () => {
       await paste(page, address)
       const notice = page.locator('[data-connect-notice]')
       await expect(notice, address).toContainText(CONNECT_REASON_TEXT[reason])
-      await expect(notice, address).toContainText(reason)
+      await expect(notice, address).not.toContainText(reason)
       await expect(page.getByRole('textbox', { name: 'Address', exact: true }), 'the address stays to fix').toHaveValue(address)
       await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
     }
@@ -212,7 +213,7 @@ test.describe('the address step', () => {
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `https://${HOSTS.rest}/api/v1`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
-    await expect(page.getByText(/has no MCP server\./)).toBeVisible()
+    await expect(page.getByText(/has no connection address Inhouse can use\./)).toBeVisible()
     await expect(page.getByText('Your coding agent writes it from the connector kit.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start a built connector' })).toBeVisible()
     await checkBothThemes(page, 'connect-no-mcp')
@@ -248,7 +249,7 @@ test.describe('a key', () => {
     // Connect: the key goes to the credential route once, and nowhere else. A first connect needs no review: the dialog
     // sets the hub's defaults by itself and lands on Connected.
     await key.fill(HELPDESK_KEY)
-    await dialog(page).getByRole('button', { name: 'Connect', exact: true }).click()
+    await dialog(page).getByRole('button', { name: 'Save key and connect', exact: true }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     const slug = slugOf(name)
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
@@ -356,6 +357,12 @@ test.describe('a sign-in', () => {
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `${MODERN}/as/noreg/mcp`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
+    // Step 1: the hub's own callback address to register the app with, and what the sign-in asks for.
+    await expect(page.locator('[data-redirect-address]')).toHaveText(/^https:\/\/[^/]+\/api\/connect\/callback$/)
+    await expect(page.locator('[data-scopes]')).toContainText('Signing in asks for')
+    await expect(page.getByRole('button', { name: 'Use an API key instead' })).toBeVisible()
+    await checkBothThemes(page, 'connect-needs-app-register')
+    await page.getByRole('button', { name: 'Add ID and secret' }).click()
     await expect(page.getByLabel('Client secret', { exact: true })).toHaveAttribute('type', 'password')
     await expect(page.getByRole('button', { name: /^Save app and sign in/ })).toBeDisabled()
     await checkBothThemes(page, 'connect-needs-app')

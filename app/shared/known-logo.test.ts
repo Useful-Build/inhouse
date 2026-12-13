@@ -13,8 +13,9 @@ const pngs = import.meta.glob<string>('../public/logos/*.png', { query: '?inline
 test('Slack and each catalog address wear their logo; an unknown, look-alike or missing address wears none', () => {
   expect(knownLogoForEndpoint('https://mcp.slack.com/mcp')).toBe('slack')
   expect(knownLogoForEndpoint('https://mcp.klaviyo.com/mcp')).toBe('klaviyo')
+  expect(knownLogoForEndpoint('https://api.githubcopilot.com/mcp/')).toBe('github')
   for (const e of CATALOG) expect(knownLogoForEndpoint(e.endpoint), e.key).toBe(e.key)
-  for (const a of ['https://mcp.larkdesk.example/mcp', 'https://mcp.slack.com/', 'https://mcp.slack.com/mcp/x', 'https://evil.example/https://mcp.slack.com/mcp', 'not a url', '', null, undefined]) {
+  for (const a of ['https://mcp.larkdesk.example/mcp', 'https://mcp.slack.com/', 'https://api.githubcopilot.com/', 'https://api.githubcopilot.com/mcp/x', 'https://github.com/mcp/', 'https://mcp.slack.com/mcp/x', 'https://evil.example/https://mcp.slack.com/mcp', 'not a url', '', null, undefined]) {
     expect(knownLogoForEndpoint(a), String(a)).toBeNull()
   }
 })

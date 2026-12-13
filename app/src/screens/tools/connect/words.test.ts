@@ -43,10 +43,10 @@ describe('a reason on the fixed list', () => {
     }
   })
   test("a list that fails once signed in says what to try there, never to check the address; before a sign-in it still points at the address", () => {
-    const CHECK = "Check the address against the tool's docs, or ask its team for their MCP details."
+    const CHECK = "Check the address against the tool's docs, or ask its team for its connection address."
     const signedIn = {
       list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
-      server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+      server_refused: 'Check that your account at the tool may connect to Inhouse (some tools need an admin to turn it on), then try again.',
       version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
     } as const
     for (const [reason, advice] of Object.entries(signedIn) as [keyof typeof signedIn, string][]) {
@@ -188,5 +188,24 @@ describe('a tool the hub left out', () => {
   test('the tools past what a connection holds are counted, one or many', () => {
     expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
     expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+  })
+})
+
+describe('plain words', () => {
+  // The words a person reads never lean on protocol names: "MCP" appears only as the gloss after a plain phrase, and
+  // scopes, token or sign-out addresses, registration and login servers are said as what they mean to the person.
+  const JARGON = [/\bMCP\b(?! server\))(?!\))/, /\bscopes?\b/i, /\btoken address/i, /\bregistration\b/i, /\bsign-out address/i, /\bOAuth\b/, /\bclient_/, /\b[a-z]+_[a-z_]+\b/]
+  const plain = (s: string | null | undefined, why: string) => { for (const j of JARGON) expect(s ?? '', `${why}: ${j}`).not.toMatch(j) }
+
+  test('every fixed sentence, title and piece of advice at every step, and every sign-in return, is in plain words', () => {
+    for (const reason of REASONS) plain(CONNECT_REASON_TEXT[reason], reason)
+    for (const at of WHERE) for (const reason of REASONS) {
+      const n = noticeOf(new AgentError('invalid', 'x', { reason }), at)
+      plain(n.title, `${at} ${reason} title`); plain(n.text, `${at} ${reason} text`); plain(n.advice, `${at} ${reason} advice`)
+    }
+    for (const [code, line] of Object.entries(RETURN_WORDS)) { const l = line('Kestreldesk'); plain(l.text, code); plain(l.advice, code) }
+    // The control: the check catches the words it is there for.
+    expect(() => plain('Paste the MCP token address and its scopes.', 'control')).toThrow()
+    expect(CONNECT_REASON_TEXT.not_mcp).toContain('(an MCP server)')
   })
 })

@@ -58,7 +58,10 @@ export function movedTo(asked: string, mcp: string): string | null {
 }
 
 type SignInAddresses = Pick<DetectAnswer['destinations'], 'metadata' | 'issuer' | 'authorize' | 'token' | 'registration' | 'revoke'>
-const SIGNIN_PARTS: [keyof SignInAddresses, string][] = [['issuer', 'Login server'], ['authorize', 'Sign-in page'], ['token', 'Token address'], ['registration', 'Registration'], ['revoke', 'Sign-out address'], ['metadata', 'Details read from']]
+const SIGNIN_PARTS: [keyof SignInAddresses, string][] = [
+  ['issuer', 'Who you sign in with'], ['authorize', 'Sign-in page'], ['token', 'Where Inhouse picks up the sign-in'], ['registration', 'Where Inhouse registers itself'],
+  ['revoke', 'Where Inhouse signs out'], ['metadata', 'Details read from'],
+]
 
 /**
  * What changed in a sign-in's addresses, part by part, as a person reads them ("None" for one that's gone or new).
@@ -81,6 +84,8 @@ export function nameOfHost(host: string): string {
   const labels = host.replace(/:\d+$/, '').toLowerCase().split('.').filter(l => l !== '')
   // Slack's own server is named so its slug isn't the reserved `slack` ("Slack workspace" gives `slackworkspace`).
   if (labels.length >= 2 && labels[labels.length - 2] === 'slack' && labels[labels.length - 1] === 'com') return 'Slack workspace'
+  // GitHub's own server lives under githubcopilot.com: it is GitHub's, so it's named that.
+  if (labels.length >= 2 && labels[labels.length - 2] === 'githubcopilot' && labels[labels.length - 1] === 'com') return 'GitHub'
   const body = labels.length > 2 ? labels.slice(0, -1) : labels.length === 2 ? [labels[0]!] : labels
   const label = body.find(l => !SKIP_LABELS.has(l)) ?? body[body.length - 1] ?? ''
   const words = label.replace(/[^a-z0-9]+/g, ' ').trim()
@@ -123,6 +128,32 @@ const FOUND: Record<DetectAnswer['outcome'], Found> = { open: 'open', signin: 's
 export function foundOf(d: Pick<DetectAnswer, 'outcome' | 'connector'>): Found {
   const kind = FOUND[d.outcome]
   return kind === 'connector' && d.connector === null ? 'refused' : kind
+}
+
+/**
+ * The steps window's one line under its title, for a sign-in, the team's own app or a key: what was found, what a renewal
+ * asks, or where the browser is going. `line`: a catalog tool's own line, for a plain sign-in.
+ */
+export function foundSub(o: { name: string; kind: Found | null; renew: 'signin' | 'key' | null; keyInstead: boolean; leaving: boolean; loginHost: string | null; line: string | null }): string {
+  const { name } = o
+  if (o.keyInstead) return `Use your ${name} API key instead of signing in.`
+  if (o.leaving) return `Opening ${o.loginHost ?? name}.`
+  if (o.renew === 'signin') return `${name} signs in with your ${name} account.`
+  if (o.renew === 'key') return `${name} connects with an API key.`
+  if (o.kind === 'key') return `Found it. ${name} connects with an API key.`
+  if (o.kind === 'app') return `Found it. ${name} needs your team's own app.`
+  return o.line ?? `Found it. Sign in with your ${name} account.`
+}
+
+/** Where a login server's app ID and secret are. GitHub's own words for GitHub; anywhere else, the usual place. */
+export function appWhere(host: string | null, name: string): string {
+  if (host === 'github.com') return 'On github.com, open Settings, Developer settings, OAuth Apps, then your app. The ID is at the top. Make a new secret below it.'
+  return `In ${host ?? name}'s developer settings, open the app you registered. Its client ID is on its page. Make a new client secret there and paste it once.`
+}
+/** Where an API key is made. GitHub's own words for GitHub; anywhere else, the usual place. */
+export function keyWhere(host: string | null, name: string): string {
+  if (host === 'api.githubcopilot.com') return 'On github.com, open Settings, Developer settings, Personal access tokens, then Fine-grained tokens. Make one for Inhouse with only the access it needs.'
+  return `In ${name}'s settings, usually under API, Developers or Integrations. Make a key there for Inhouse, then paste it here.`
 }
 
 /** The key's place before anyone edits it: `Authorization: Bearer <key>`, the common one. */

@@ -271,6 +271,8 @@ export const DetectResultSchema = z.strictObject({
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
+  redirectUri: address.optional(),
+  scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/)).max(40).optional(),
 })
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 

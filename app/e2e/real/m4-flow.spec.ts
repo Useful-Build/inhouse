@@ -187,7 +187,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByLabel('Header name', { exact: true }).fill('X-Api-Key')
   await page.getByLabel('Before the key', { exact: true }).fill('')
   await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
-  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save key and connect', exact: true }).click()
   // A first connect takes the defaults by itself: no review between the key and Connected.
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   const slug = slugOf(name)

@@ -7,3 +7,8 @@
  * them equal): a lower cap here would refuse a whole hub answer.
  */
 export const CONNECTION_TOOLS_MAX = 500
+
+/** The most scopes a detect answer names (the steps window lists them; a session-kept app keeps them). */
+export const DETECT_SCOPES_MAX = 40
+/** A scope as the login server spells it: printable characters, no space, quote or backslash (RFC 6749 section 3.3). */
+export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/

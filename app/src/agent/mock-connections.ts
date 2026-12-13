@@ -1,10 +1,11 @@
 // The demo's tools connected by address: what the Admin's page reads for them (routes 162 and 168) on the
 // invented data in sample-data/connections.json, and the connect flow an Admin walks in the demo (routes 160, 161, 164, 165 and 169).
 // The flow is the product's, with the one step a demo can't make: nothing is asked of the address and no sign-in page opens. Detect
-// finds a sign-in for any address, a catalog tool's own sign-in details when it is one; the sign-in step is skipped (starting it
-// finishes it); the tools that come back are the sample list (`newConnectionTools`); a first connect takes the safe defaults as the
+// finds a sign-in for any address, a catalog tool's own sign-in details when it is one, and GitHub's needs the team's own app (the
+// first app given is turned away, so the demo shows that state too); the sign-in step is skipped (starting it finishes it), and a
+// key given instead is taken unread; the tools that come back are the sample list (`newConnectionTools`); a first connect takes the safe defaults as the
 // product's hub does. A connection made here shows in the Tools list across a reload, until Reset demo (the host keeps its row and saves every connection made here). The demo shows only what a
-// brand's people see for the sample ones, so the Admin's own step (a sign-in, a key) is still a refusing stub for those, and for a key.
+// brand's people see for the sample ones, so the Admin's own step (a sign-in, a key) is still a refusing stub for those.
 // From the tool's page an Admin can check a tool's list, edit its name and what it's for, and replace its registered app (the demo
 // keeps the app's ID, never a secret, and the login it replaces ends: Sign in again, which the dialog's demo sign-in finishes). A sample
 // connection changed that way is kept as one made here from then on, as Ledgerline is after its sign-in.
@@ -12,7 +13,7 @@
 // person sees (tools.json details) says the same state; mock.connections.test.ts holds the two equal.
 import raw from '@sample/connections.json'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionToolsView, DetectAnswer, Instant, PrepareConnectionInput, ToolDetail,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionToolsView, DetectAnswer, Instant, PrepareConnectionInput, ToolDetail,
   UpdateConnectionInput,
 } from './types'
 import type { ConnectionTrustedInput, ConnectionTrustedResult } from '../../shared/contract/connections'
@@ -32,8 +33,11 @@ const LIST_TTL_MS = 3_600_000
 /** The one address whose sign-in the demo turns away, and the code its return carries (the dialog says why, as for a real one). */
 const REFUSED = raw.refusedSignIn
 // The states a connection made here goes through. Named by their keys: check-icons reads a quoted word with an underscore as an icon.
-const STATE_KEYS = { waiting_signin: 0, needs_review: 0, live: 0, sign_in_again: 0 }
+const STATE_KEYS = { waiting_signin: 0, waiting_key: 0, needs_review: 0, live: 0, sign_in_again: 0 }
 const STATE = Object.fromEntries(Object.keys(STATE_KEYS).map(k => [k, k])) as { [K in keyof typeof STATE_KEYS]: K }
+// Detect's answer for GitHub, and the sign-in return's code for an app the login server turned away.
+const OUTCOME_KEYS = { signin_needs_app: 0, client_fault: 0 }
+const OUTCOME = Object.fromEntries(Object.keys(OUTCOME_KEYS).map(k => [k, k])) as { [K in keyof typeof OUTCOME_KEYS]: K }
 
 export interface MockConnectionsHost {
   /** Whether the brand's list holds this connection now (the scenario hides them where nothing is connected, or the hub couldn't answer). */
@@ -51,8 +55,25 @@ export interface MockConnectionsHost {
 /** A connection made in the demo: what route 162 and 168 answer for it. */
 export interface Made { detail: ConnectionDetail; tools: RawTool[] }
 
-/** What detect says of an address in the demo: a sign-in. A catalog tool's own addresses, any other from its origin (nothing is asked of it). */
+/**
+ * GitHub's own MCP server, whose login server takes only the team's own app: the demo shows the two app steps for it. The
+ * return address is an example one (the product's is the brand's own), and the scopes are the ones its sign-in asks.
+ */
+const NEEDS_APP_HOST = 'api.githubcopilot.com'
+const NEEDS_APP = {
+  signIn: { issuer: 'https://github.com/login/oauth', authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token', registration: null, revoke: null, metadata: [] as string[] },
+  redirectUri: 'https://brand.inhouse.example/api/connect/callback',
+  scopes: ['repo', 'workflow', 'read:org', 'project', 'gist', 'notifications', 'read:discussion', 'read:packages', 'read:user', 'user:email'],
+}
+
+/**
+ * What detect says of an address in the demo: a sign-in. A catalog tool's own addresses, any other from its origin (nothing is
+ * asked of it); GitHub's needs the team's own app.
+ */
 function detected(url: string): DetectAnswer {
+  if (new URL(url).host === NEEDS_APP_HOST) {
+    return { outcome: OUTCOME.signin_needs_app, reason: null, era: 'modern', destinations: { mcp: url, ...NEEDS_APP.signIn }, connector: null, redirectUri: NEEDS_APP.redirectUri, scopes: [...NEEDS_APP.scopes] }
+  }
   const entry = catalogEntryFor(url)
   const { origin } = new URL(url)
   const signIn = entry !== null
@@ -64,6 +85,8 @@ function detected(url: string): DetectAnswer {
 export class MockConnections {
   private h: MockConnectionsHost
   private made: Map<string, Made>
+  /** The connections whose app was given here, and how many times: the login server turns the first one away, so the demo shows that state. */
+  private apps = new Map<string, number>()
   constructor(h: MockConnectionsHost) { this.h = h; this.made = new Map(Object.entries(h.restored())) }
 
   private find(id: string): Made {
@@ -127,16 +150,35 @@ export class MockConnections {
   prepare(input: PrepareConnectionInput): ConnectionDetail {
     const id = `mcp:${input.slug}`
     const earlier = this.made.get(id)
+    if (input.rebind !== undefined) return this.rebind(id, input)
     if (earlier !== undefined && earlier.detail.state !== STATE.live) return this.read(id)
     if (earlier !== undefined || Object.hasOwn(connections, id)) throw new AgentError('invalid', 'That name is taken.')
-    if (input.binding.transport !== 'https' || input.binding.path !== 'signin') throw new AgentError('unavailable', "Only a tool with a sign-in can be connected in this demo.")
+    if (input.binding.transport !== 'https' || input.binding.path === 'none') throw new AgentError('unavailable', "Only a tool with a sign-in or a key can be connected in this demo.")
+    const { path } = input.binding
     const detail: ConnectionDetail = {
-      id, slug: input.slug, name: input.name, about: input.about, generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
-      destinations: input.binding.destinations, era: 'modern', settings: input.binding.settings, trusted: false, paused: false, state: STATE.waiting_signin, list: null,
+      id, slug: input.slug, name: input.name, about: input.about, generation: 1, rev: 1, transport: 'https', path, connector: null,
+      destinations: input.binding.destinations, era: 'modern', settings: input.binding.settings, trusted: false, paused: false, state: path === 'key' ? STATE.waiting_key : STATE.waiting_signin, list: null,
       ...(input.personal === true ? { personal: true as const } : {}),
     }
     const m: Made = { detail, tools: [] }
     this.made.set(id, m)
+    this.publish(m)
+    return this.read(id)
+  }
+
+  /**
+   * Route 161's rebind, as the hub takes it for one made here: a sign-in waiting for its login moves to an API key at the
+   * same address (Use an API key instead), at the generation read; anything else is refused.
+   */
+  private rebind(id: string, input: PrepareConnectionInput): ConnectionDetail {
+    const m = this.madeFor(id)
+    if (input.rebind?.generation !== m.detail.generation) throw new AgentError('conflict', 'Someone changed this first.')
+    const b = input.binding
+    if (b.transport !== 'https' || b.path !== 'key' || m.detail.path !== 'signin' || m.detail.state !== STATE.waiting_signin || b.destinations.mcp !== m.detail.destinations?.mcp) {
+      throw new AgentError('invalid', "That isn't allowed. Check it and try again.")
+    }
+    this.apps.delete(id)
+    m.detail = { ...m.detail, path: 'key', generation: m.detail.generation + 1, rev: m.detail.rev + 1, state: STATE.waiting_key }
     this.publish(m)
     return this.read(id)
   }
@@ -156,21 +198,30 @@ export class MockConnections {
     }
     if (m.detail.state === STATE.waiting_signin && m.detail.destinations?.mcp === REFUSED.address) {
       rememberReturnRefusal({ slug: m.detail.slug, code: REFUSED.code, reason: null })
+    } else if (m.detail.state === STATE.waiting_signin && this.apps.get(id) === 1) {
+      // The first app given here is turned away at its sign-in, as a login server turns away a wrong ID or secret.
+      rememberReturnRefusal({ slug: m.detail.slug, code: OUTCOME.client_fault, reason: null })
     } else if (m.detail.state === STATE.sign_in_again) {
       // A sign-in again (after its app was replaced): a new login, its tools and levels as they were.
       const at = this.h.now()
       m.detail = { ...m.detail, generation: m.detail.generation + 1, state: STATE.live, signedInAt: at, list: { fetchedAt: at, ttlMs: LIST_TTL_MS, complete: true } }
       this.publish(m)
-    } else if (m.detail.state === STATE.waiting_signin) {
-      const at = this.h.now()
-      m.tools = NEW_TOOLS.map(t => ({
-        ...t, hubName: `${m.detail.slug}_${t.name}`, mode: 'new', confirmedHash: null, hidden: null,
-        start: t.class === 'read' ? 'read' : 'ask',
-      }))
-      m.detail = { ...m.detail, rev: m.detail.rev + 1, state: STATE.needs_review, signedInAt: at, list: { fetchedAt: at, ttlMs: LIST_TTL_MS, complete: true } }
-      this.publish(m)
-    }
+    } else if (m.detail.state === STATE.waiting_signin) this.signedIn(m)
     return { authorizeUrl: '', host: new URL(m.detail.destinations?.mcp ?? 'https://demo.invalid').host, expiresAt: this.h.now() }
+  }
+
+  /** Signed in, or a key saved: the sample tools are read, for their review. */
+  private signedIn(m: Made): void {
+    const at = this.h.now()
+    m.tools = NEW_TOOLS.map(t => ({
+      ...t, hubName: `${m.detail.slug}_${t.name}`, mode: 'new', confirmedHash: null, hidden: null,
+      start: t.class === 'read' ? 'read' : 'ask',
+    }))
+    m.detail = {
+      ...m.detail, rev: m.detail.rev + 1, state: STATE.needs_review, list: { fetchedAt: at, ttlMs: LIST_TTL_MS, complete: true },
+      ...(m.detail.path === 'signin' ? { signedInAt: at } : {}),
+    }
+    this.publish(m)
   }
 
   /** Route 163: its name and what it's for, at the revision read. */
@@ -192,16 +243,26 @@ export class MockConnections {
   }
 
   /**
-   * Route 166's registered app, on a sign-in connection: the demo keeps its ID (never a secret). A login it held was the old
-   * app's, so it ends: Sign in again once a tool was confirmed, its tools and levels kept, else its first sign-in.
+   * Route 166: a key or the team's app. For a registered app on a sign-in connection, the demo keeps its ID (never a secret);
+   * a first app while waiting counts toward the demo's turned-away refusal, and replacing a live login moves it to Sign in again
+   * (or back to waiting_signin if no tool was confirmed yet) while keeping its tools and levels. A key on a key connection made
+   * here is taken unread as if the tool accepted it.
    */
-  giveApp(id: string, clientId: string): void {
-    const m = this.adopted(id)
-    if (m.detail.path !== 'signin') throw new AgentError('invalid', 'Only a tool with a sign-in has an app.')
-    const held = m.detail.state !== STATE.waiting_signin && m.detail.state !== STATE.sign_in_again
-    const state = !held ? m.detail.state : m.tools.some(t => t.confirmedHash !== null) ? STATE.sign_in_again : STATE.waiting_signin
-    m.detail = { ...m.detail, generation: m.detail.generation + 1, state, clientId }
-    this.publish(m)
+  giveCredential(id: string, input: ConnectionCredentialInput): void {
+    if (input.kind === 'client') {
+      const m = this.adopted(id)
+      if (m.detail.path !== 'signin') throw new AgentError('invalid', 'Only a tool with a sign-in has an app.')
+      if (m.detail.state === STATE.waiting_signin) this.apps.set(id, (this.apps.get(id) ?? 0) + 1)
+      const held = m.detail.state !== STATE.waiting_signin && m.detail.state !== STATE.sign_in_again
+      const state = !held ? m.detail.state : m.tools.some(t => t.confirmedHash !== null) ? STATE.sign_in_again : STATE.waiting_signin
+      m.detail = { ...m.detail, generation: m.detail.generation + 1, state, clientId: input.clientId }
+      this.publish(m)
+      return
+    }
+    if (!this.made.has(id) && Object.hasOwn(connections, id)) throw new AgentError('unavailable', "Saving a key isn't available in this demo.")
+    const m = this.madeFor(id)
+    if (input.kind === 'key' && m.detail.path === 'key') { this.signedIn(m); return }
+    throw new AgentError('invalid', "That isn't allowed. Check it and try again.")
   }
 
   /** Route 164: the trust is the connection's, at the revision read. */

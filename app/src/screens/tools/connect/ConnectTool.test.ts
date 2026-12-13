@@ -65,6 +65,7 @@ vi.mock('../../../state/store', async () => {
 })
 
 const { ConnectTool } = await import('./index')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { useUi } = await import('../../../state/store')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -114,7 +115,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 // The dialog portals to the page's body, outside the host.
 const page = () => document.body
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
+const show = async () => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(ConnectTool)))); await flush() }
 const text = () => page().textContent ?? ''
 const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const button = (name: string | RegExp): HTMLButtonElement | undefined =>
@@ -266,7 +267,8 @@ describe('checking the address', () => {
       await check()
       const n = notice()
       expect(n?.textContent, reason).toContain(CONNECT_REASON_TEXT[reason])
-      expect(n?.textContent, reason).toContain(reason)
+      // The short name is for the team: in Copy details only, never printed on the notice.
+      expect(n?.textContent, reason).not.toContain(reason)
       expect(n?.textContent, reason).not.toContain('leak')
       expect(field('connect-address').value, 'the address stays to fix').toBe('https://mcp.kestreldesk.com/mcp')
     }
@@ -306,12 +308,13 @@ describe('a sign-in', () => {
     expect(page().querySelector('[data-address-moved]')).toBeNull()
     const body = step('signin')
     expect(body.getAttribute('data-state')).toBe('now')
-    expect(body.querySelector('[data-address-line]')?.textContent).toContain('mcp.kestreldesk.com/mcp')
+    expect(body.querySelector('[data-fact="address"]')?.textContent).toContain('mcp.kestreldesk.com/mcp')
     expect(body.querySelector('[data-signin-host]')?.textContent).toBe('You sign in at auth.kestreldesk.com. Your password stays with Kestreldesk.')
     expect(body.textContent).toContain('Reads freely')
     expect(body.textContent).toContain('Asks before it changes anything')
-    // The host line follows the button directly.
-    expect(label(body.querySelector('[data-signin-host]')!.previousElementSibling!)).toBe('Continue to Kestreldesk')
+    // The steps window: the step in hand in the rail, and the one main button in the foot, which names the tool.
+    expect(body.querySelector('[data-rail-step][aria-current="step"]')?.textContent).toContain('Sign in at Kestreldesk')
+    expect([...body.querySelectorAll('[data-steps-foot] button')].map(label).at(-1)).toBe('Continue to Kestreldesk')
     expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['signin'])
     expect(fake.prepare).not.toHaveBeenCalled()
   })
@@ -423,6 +426,8 @@ describe('a sign-in', () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show()
     await check()
+    // Step 1 shows where to register the app; its ID and secret are pasted at step 2.
+    await press('Add ID and secret')
     expect(field('connect-client-secret').type).toBe('password')
     expect(button('Save app and sign in at auth.kestreldesk.com')?.disabled).toBe(true)
     await fill('connect-client-id', 'app-123')
@@ -450,8 +455,8 @@ describe('an API key', () => {
     expect(text()).toContain('Authorization: Bearer <key>')
     expect(text()).toContain('Only sent to')
     expect(text()).toContain('mcp.ledgerline.io')
-    expect(text()).toContain('Paste it once. We check it with Ledgerline before saving, and no one can view it after that.')
-    expect(button('Connect')?.disabled).toBe(true)
+    expect(text()).toContain('Checked with Ledgerline before saving. No one can view it after.')
+    expect(button('Save key and connect')?.disabled).toBe(true)
   })
   test('Check and save key prepares the connection with the key\'s place, sends the key to the credential route alone, and the key is nowhere on the page after', async () => {
     await keyed()
@@ -460,7 +465,7 @@ describe('an API key', () => {
     fake.read.mockResolvedValue(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     await fill('connect-key', KEY)
-    await press('Connect')
+    await press('Save key and connect')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'ledgerline', binding: { transport: 'https', path: 'key', key: { header: 'Authorization', prefix: 'Bearer ' } } })
     expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:ledgerline', { kind: 'key', key: KEY })
@@ -477,17 +482,17 @@ describe('an API key', () => {
     await fill('connect-key-prefix', '')
     expect(text()).toContain('X-Api-Key: <key>')
     await fill('connect-key', KEY)
-    expect(button('Connect')?.disabled).toBe(false)
+    expect(button('Save key and connect')?.disabled).toBe(false)
     await fill('connect-key-header', 'Host')
     expect(text()).toContain("That header can't carry a key.")
-    expect(button('Connect')?.disabled).toBe(true)
+    expect(button('Save key and connect')?.disabled).toBe(true)
   })
   test('a key the tool refuses says so in one sentence and the page stays on the key step, still without the key shown', async () => {
     await keyed()
     fake.prepare.mockResolvedValue(conn({ path: 'key', state: 'waiting_key' }))
     fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
     await fill('connect-key', KEY)
-    await press('Connect')
+    await press('Save key and connect')
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'key', key: KEY })
     expect(field('connect-key').value, 'the field empties as it is sent, even when refused').toBe('')
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.credential_rejected)
@@ -930,7 +935,7 @@ describe('a connection that is already there', () => {
     expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
     const change = page().querySelector('[data-signin-change]')!
     expect(change.textContent).toContain('Sign-in pageWas auth.kestreldesk.com/authorizeNow login.kestreldesk.com/authorize')
-    expect(change.textContent).not.toContain('Login server')
+    expect(change.textContent).not.toContain('Who you sign in with')
     expect(fake.prepare).not.toHaveBeenCalled()
     fake.prepare.mockResolvedValueOnce(conn({ state: 'waiting_signin', generation: 5, destinations: NEW }))
     await press('Confirm the new details')
@@ -1138,7 +1143,7 @@ describe('no MCP server: the built connector choice', () => {
   }
   test('it says there is no MCP server and how the connector is made, and offers Start and Not now', async () => {
     await choose()
-    expect(text()).toContain('Parcelwise has no MCP server.')
+    expect(text()).toContain('Parcelwise has no connection address Inhouse can use.')
     expect(text()).toContain('Your coding agent writes it from the connector kit.')
     expect(text()).toContain('Anything unmarked counts as a write.')
     expect(text()).toContain('Kept by Inhouse. The connector never holds it.')
@@ -1166,7 +1171,7 @@ describe('no MCP server: the built connector choice', () => {
     expect(field('connect-key').type).toBe('password')
     expect(text()).not.toContain('The job is filed.')
     expect(text()).not.toContain('Only sent to')
-    expect(text()).toContain('Paste it once. We check it with Parcelwise before saving, and no one can view it after that.')
+    expect(text()).toContain('Checked with Parcelwise before saving. No one can view it after.')
   })
   test('the key goes to the credential route alone, then the tools are read for the review, and the key is nowhere on the page', async () => {
     const KEY = 'CANARY-built-key-1c2d'
@@ -1177,7 +1182,7 @@ describe('no MCP server: the built connector choice', () => {
     fake.read.mockResolvedValue({ ...PREPARED, state: 'needs_review' })
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     await fill('connect-key', KEY)
-    await press('Connect')
+    await press('Save key and connect')
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:parcelwise', { kind: 'key', key: KEY })
     expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
     expect(fake.tools).toHaveBeenCalledWith('mcp:parcelwise')
@@ -1190,7 +1195,7 @@ describe('no MCP server: the built connector choice', () => {
     await show()
     expect(step('signin').getAttribute('data-state')).toBe('now')
     expect(field('connect-key').type).toBe('password')
-    expect(button('Connect')).toBeDefined()
+    expect(button('Save key and connect')).toBeDefined()
     expect(text()).not.toContain('The job is filed.')
     await act(async () => root.unmount()); root = createRoot(host)
     fake.read.mockResolvedValueOnce({ ...PREPARED, state: 'needs_key' })
@@ -1295,6 +1300,8 @@ describe('review round 1', () => {
     fake.prepare.mockResolvedValue(conn())
     fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
     await show(); await check()
+    // Step 1 shows where to register the app; its ID and secret are pasted at step 2.
+    await press('Add ID and secret')
     await fill('connect-client-id', 'app-123')
     await fill('connect-client-secret', 'CANARY-secret-9')
     await press('Save app and sign in at auth.kestreldesk.com')
@@ -1381,13 +1388,13 @@ describe('review round 1', () => {
     await fill('connect-key-prefix', '')
     expect(text()).toContain('Use a word and a space, such as "Bearer ".')
     await fill('connect-key', 'k-123')
-    expect(button('Connect')?.disabled).toBe(true)
+    expect(button('Save key and connect')?.disabled).toBe(true)
     await fill('connect-key', '')
     await fill('connect-key-prefix', 'Bearer ')
     expect(text()).not.toContain('Use a word and a space')
     await fill('connect-key', 'k-123')
     fake.prepare.mockRejectedValueOnce(new AgentError('invalid', 'x'))
-    await press('Connect')
+    await press('Save key and connect')
     expect(notice()?.textContent).toContain("We couldn't set that up. Check the name and the address, then try again.")
     expect(notice()?.textContent).not.toContain('already used')
   })
@@ -1398,11 +1405,13 @@ describe('review round 1', () => {
     await fill('connect-key', 'two words')
     expect(text()).toContain("That has a space or a character we can't send. Paste it again.")
     expect(text()).not.toContain('two words')
-    expect(button('Connect')?.disabled).toBe(true)
+    expect(button('Save key and connect')?.disabled).toBe(true)
     expect(fake.prepare).not.toHaveBeenCalled()
     await act(async () => root.unmount()); root = createRoot(host)
     fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
     await show(); await check()
+    // Step 1 shows where to register the app; its ID and secret are pasted at step 2.
+    await press('Add ID and secret')
     await fill('connect-client-id', 'app-1')
     await fill('connect-client-secret', 'a b')
     expect(text()).toContain("That has a space or a character we can't send. Paste it again.")
@@ -1486,6 +1495,8 @@ describe('review round 1', () => {
     await act(async () => root.unmount()); root = createRoot(host)
     fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
     await show(); await check()
+    // Step 1 shows where to register the app; its ID and secret are pasted at step 2.
+    await press('Add ID and secret')
     const s = field('connect-client-secret')
     expect(s.getAttribute('autocomplete')).toBe('new-password')
     expect(s.hasAttribute('data-1p-ignore')).toBe(true)
@@ -1791,5 +1802,185 @@ describe("a chat card's address", () => {
     await show()
     expect(fake.detect).not.toHaveBeenCalled()
     expect(page().querySelector('[data-from-chat]')).toBeNull()
+  })
+})
+
+// The team's own app (a login server with no registration, as GitHub's is) and an API key in place of a sign-in, in the
+// steps window. Ways it could break, written first:
+//  - step 1 shows no callback address, another one than detect gave, or one Copy doesn't put on the clipboard exactly;
+//  - the permissions are lost, counted wrong, or a scope the server sent is drawn as markup;
+//  - a login server that turned the app away reads as a plain failure, loses the ID, keeps the secret, or leaves the
+//    person at a Sign in that is turned away the same way again;
+//  - an Admin can't replace the app while the connection waits for its sign-in;
+//  - Use an API key instead is offered on a live login or a built connector, or moves the connection without the
+//    generation read, or sends the key anywhere but the credential route;
+//  - a reason code is printed on a notice instead of being kept for Copy details.
+describe("the team's own app and an API key instead", () => {
+  const REDIRECT = 'https://brand.example.com/api/connect/callback'
+  const GITHUB = destinations({ mcp: 'https://api.githubcopilot.com/mcp/', issuer: 'https://github.com/login/oauth', authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token' })
+  const SCOPES = ['repo', 'workflow', 'read:org', 'project', 'gist', 'notifications', 'read:discussion', 'read:packages', 'read:user', 'user:email', '<b>x</b>']
+  const needsApp = () => found({ outcome: 'signin_needs_app', destinations: GITHUB, redirectUri: REDIRECT, scopes: SCOPES })
+  const github = (o: Partial<ConnectionDetail> = {}) => conn({ id: 'mcp:github', slug: 'github', name: 'GitHub', destinations: GITHUB, ...o })
+
+  test('step 1: the callback address to copy exactly, and what the sign-in asks for, in words, with See all; then step 2', async () => {
+    fake.detect.mockResolvedValue(needsApp())
+    await show()
+    await check('https://api.githubcopilot.com/mcp/')
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect GitHub')
+    expect(page().querySelector('[data-rail-step][aria-current="step"]')?.textContent).toContain('Register an app at GitHub')
+    expect(page().querySelector('[data-redirect-address]')?.textContent).toBe(REDIRECT)
+    await press('Copy')
+    expect(fake.clipboard).toHaveBeenCalledWith(REDIRECT)
+    expect(button('Copied')).toBeDefined()
+    const scopes = page().querySelector('[data-scopes]')!
+    expect(scopes.textContent).toContain('Signing in lets Inhouse read and change your repositories, private ones too, and 10 more.')
+    await press(/^See all 11/)
+    const list = await vi.waitFor(() => { const l = page().querySelector('[data-scope-list]'); if (!l) throw new Error('no list'); return l })
+    expect([...list.querySelectorAll('li')].map(l => l.textContent)).toContain('Private repositories')
+    // A scope the table doesn't know shows as the server spelled it, as text: never markup.
+    expect([...list.querySelectorAll('li')].map(l => l.textContent)).toContain('<b>x</b>')
+    expect(list.querySelector('b')).toBeNull()
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await press('Add ID and secret')
+    expect(page().querySelector('[data-rail-step="register"]')?.getAttribute('data-state')).toBe('done')
+    expect(field('connect-client-secret').type).toBe('password')
+    await press('Back')
+    expect(page().querySelector('[data-redirect-address]')).not.toBeNull()
+  })
+
+  test('a login server that turned the app away: step 2 again, the ID kept, the secret empty and focused, why in words and the code in Copy details only', async () => {
+    fake.detect.mockResolvedValue(needsApp())
+    fake.prepare.mockResolvedValue(github())
+    fake.giveCredential.mockResolvedValue(undefined)
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://github.com/login/oauth/authorize?x=1', host: 'github.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await check('https://api.githubcopilot.com/mcp/')
+    await press('Add ID and secret')
+    await fill('connect-client-id', 'Iv23liQ8nR2xKp7vT4mZ')
+    await fill('connect-client-secret', 'CANARY-secret-a1')
+    await press('Save app and sign in at github.com')
+    expect(fake.leave).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?x=1')
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('CANARY-secret-a1')
+    // Back from github.com, turned away at the code exchange: the dialog opens again where it stands.
+    await act(async () => root.unmount()); root = createRoot(host)
+    const { rememberReturnRefusal } = await import('./pending')
+    rememberReturnRefusal({ slug: 'github', code: 'client_fault', reason: null, vendor: { error: 'invalid_client', description: null } })
+    fake.read.mockResolvedValue(github())
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(notice()?.textContent).toContain("github.com didn't accept that app")
+    expect(notice()?.textContent).toContain("The client ID or secret doesn't match an app there.")
+    expect(notice()?.textContent).not.toMatch(/credential_rejected|client_fault|invalid_client/)
+    expect(field('connect-client-id').value).toBe('Iv23liQ8nR2xKp7vT4mZ')
+    expect(field('connect-client-secret').value).toBe('')
+    expect(document.activeElement).toBe(field('connect-client-secret'))
+    expect(page().querySelector('[data-where]')?.textContent).toContain('OAuth Apps')
+    await press('Copy details')
+    expect(String(fake.clipboard.mock.calls.at(-1)![0])).toContain('Reason: credential_rejected')
+    expect(String(fake.clipboard.mock.calls.at(-1)![0])).toContain('github.com said: invalid_client')
+    // A new secret replaces the app, and the sign-in starts again.
+    fake.leave.mockClear()
+    await fill('connect-client-secret', 'CANARY-secret-b2')
+    await press('Save app and sign in at github.com')
+    expect(fake.giveCredential).toHaveBeenLastCalledWith('mcp:github', { kind: 'client', clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSecret: 'CANARY-secret-b2' })
+    expect(fake.leave).toHaveBeenCalled()
+    expect(document.body.innerHTML).not.toContain('CANARY-secret')
+  })
+
+  test('a client the login server turned away at a server that registers Inhouse itself is a plain refusal, not the app form', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'client_fault', reason: null })
+    fake.read.mockResolvedValue(conn({ destinations: { ...SIGNIN, registration: 'https://auth.kestreldesk.com/register' } }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("Kestreldesk's login server turned Inhouse away.")
+    expect(page().querySelector('#connect-client-id')).toBeNull()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
+  })
+
+  test('while the sign-in waits, an Admin can change the app this tab saved: step 2, with the ID as it was', async () => {
+    sessionStorage.setItem('inhouse.connect-app', JSON.stringify({ slug: 'github', id: 'Iv23-old', info: { redirectUri: REDIRECT, scopes: ['repo'] } }))
+    fake.read.mockResolvedValue(github())
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(page().querySelector('[data-scopes]')?.textContent).toContain('read and change your repositories')
+    await press('Change the app')
+    expect(field('connect-client-id').value).toBe('Iv23-old')
+    expect(field('connect-client-secret').value).toBe('')
+    fake.giveCredential.mockResolvedValue(undefined)
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://github.com/login/oauth/authorize', host: 'github.com', expiresAt: { iso: '', ms: 0 } })
+    await fill('connect-client-id', 'Iv23-new')
+    await fill('connect-client-secret', 'CANARY-secret-c3')
+    await press('Save app and sign in at github.com')
+    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:github', { kind: 'client', clientId: 'Iv23-new', clientSecret: 'CANARY-secret-c3' })
+    // A connection this tab saved no app for offers no change.
+    await act(async () => root.unmount()); root = createRoot(host)
+    sessionStorage.clear()
+    await show()
+    expect(button('Change the app')).toBeUndefined()
+  })
+
+  test('Use an API key instead, on a new connect: the key form with Sign in instead; the key is prepared on the key path at the sign-in\'s address', async () => {
+    fake.detect.mockResolvedValue(needsApp())
+    await show()
+    await check('https://api.githubcopilot.com/mcp/')
+    await press('Use an API key instead')
+    expect(page().querySelector('[role="dialog"] p')?.textContent).toBe('Use your GitHub API key instead of signing in.')
+    expect(text()).toContain('Only sent to')
+    expect(text()).toContain('api.githubcopilot.com')
+    await press('Sign in instead')
+    expect(page().querySelector('[data-redirect-address]')).not.toBeNull()
+    await press('Use an API key instead')
+    fake.prepare.mockResolvedValue(github({ path: 'key', state: 'waiting_key' }))
+    fake.giveCredential.mockResolvedValue(undefined)
+    fake.read.mockResolvedValue(github({ path: 'key', state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    await fill('connect-key', 'CANARY-pat-1')
+    await press('Save key and connect')
+    expect(fake.prepare).toHaveBeenCalledWith({ slug: 'github', name: 'GitHub', about: '', binding: { transport: 'https', path: 'key', destinations: GITHUB, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} } })
+    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:github', { kind: 'key', key: 'CANARY-pat-1' })
+    expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain('CANARY-pat-1')
+    expect(document.body.innerHTML).not.toContain('CANARY-pat-1')
+  })
+
+  test('Use an API key instead, on a sign-in that waits or lost its login: the same connection moves to the key path at the generation read', async () => {
+    for (const state of ['waiting_signin', 'sign_in_again'] as const) {
+      fake.prepare.mockReset(); fake.giveCredential.mockReset()
+      fake.read.mockResolvedValue(github({ state, generation: 3 }))
+      useUi.setState({ connectKey: 'github' })
+      await show()
+      await press('Use an API key instead')
+      fake.prepare.mockResolvedValue(github({ path: 'key', state: 'waiting_key', generation: 4 }))
+      fake.giveCredential.mockResolvedValue(undefined)
+      await fill('connect-key', 'CANARY-pat-2')
+      fake.read.mockResolvedValue(github({ path: 'key', state: 'needs_review', generation: 5 }))
+      fake.tools.mockResolvedValue(snapshot(TICKETS))
+      await press('Save key and connect')
+      expect(fake.prepare, state).toHaveBeenCalledWith({
+        slug: 'github', name: 'GitHub', about: '', rebind: { generation: 3 },
+        binding: { transport: 'https', path: 'key', destinations: GITHUB, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} },
+      })
+      expect(fake.giveCredential, state).toHaveBeenCalledWith('mcp:github', { kind: 'key', key: 'CANARY-pat-2' })
+      await act(async () => root.unmount()); root = createRoot(host)
+    }
+  })
+
+  test('Use an API key instead is never offered for a key connection or a built connector, and a refused move keeps the sign-in', async () => {
+    fake.read.mockResolvedValue(github({ path: 'key', state: 'needs_key' }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(button('Use an API key instead')).toBeUndefined()
+    expect(button('Sign in instead')).toBeUndefined()
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockResolvedValue(github({ state: 'waiting_signin', generation: 2 }))
+    await show()
+    await press('Use an API key instead')
+    fake.prepare.mockRejectedValueOnce(new AgentError('invalid', 'x'))
+    await fill('connect-key', 'CANARY-pat-3')
+    await press('Save key and connect')
+    expect(fake.giveCredential).not.toHaveBeenCalled()
+    expect(notice()).not.toBeNull()
+    await press('Sign in instead')
+    expect(button('Continue to GitHub')).toBeDefined()
   })
 })

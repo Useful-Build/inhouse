@@ -1,12 +1,11 @@
 // The connect dialog's frame and the parts every view shares: the window over the Tools page, its head (the tool's mark, a
-// title, one line), the promise box (what the agent does on its own and what it asks first), the found address with its
-// Change, and the wait while the browser leaves for the tool's sign-in page. Each view (index.tsx) is one of these heads
-// over its own body.
+// title, one line), the promise box (what the agent does on its own and what it asks first) and the found address with its
+// Change. Each view (index.tsx) is one of these heads over its own body. A sign-in, the team's own app and a key show in
+// the steps window instead (`StepsFrame`): the trace's frame, with the steps in a rail beside the step in hand.
 import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
-import { Spinner } from '@/components/ui/spinner'
-import { Button, Icon, Window } from '../../../ui'
+import { Button, Icon, IconButton, Window } from '../../../ui'
 import { ToolMark } from '../page/ToolMark'
 import { shortAddress } from './flow'
 import type { StepId } from './flow'
@@ -15,7 +14,11 @@ import type { StepId } from './flow'
  * The window. Escape and the scrim close it (the window leaves Escape to the screens, so it listens here, once for its
  * life); a question opened over it (a write turned on in the review) takes Escape for itself. `wide`: the review's lists.
  */
-export function ConnectWindow({ label, wide, onClose, children }: { label: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+export function ConnectWindow({ label, wide, steps, onClose, children }: {
+  label: string; wide?: boolean; onClose: () => void; children: ReactNode
+  /** The steps window (`StepsFrame`): its own head, rail, pane and foot, at one size for every step. */
+  steps?: boolean
+}) {
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => {
@@ -27,11 +30,13 @@ export function ConnectWindow({ label, wide, onClose, children }: { label: strin
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <Window onClose={onClose} label={label} size={wide ? 'lg' : 'connect'}>
-      <div data-connect-dialog className="relative min-h-0 overflow-y-auto px-7 pt-7 pb-6">
-        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={onClose}><Icon name="close" size={18} /></Button>
-        {children}
-      </div>
+    <Window onClose={onClose} label={label} size={steps ? 'steps' : wide ? 'lg' : 'connect'}>
+      {steps ? children : (
+        <div data-connect-dialog className="relative min-h-0 overflow-y-auto px-7 pt-7 pb-6">
+          <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={onClose}><Icon name="close" size={18} /></Button>
+          {children}
+        </div>
+      )}
     </Window>
   )
 }
@@ -41,8 +46,8 @@ export function ConnectWindow({ label, wide, onClose, children }: { label: strin
  * screen reader reads one place. Its heading takes focus when the view changes after the dialog is open, so a keyboard
  * follows the flow; on first open the window keeps it.
  */
-export function View({ step, children }: { step: StepId; children: ReactNode }) {
-  return <section data-step={step} data-state="now" aria-label={STEP_LABEL[step]}>{children}</section>
+export function View({ step, fill, children }: { step: StepId; /** Fills the steps window (its frame lays out the rest). */ fill?: boolean; children: ReactNode }) {
+  return <section data-step={step} data-state="now" aria-label={STEP_LABEL[step]} className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>{children}</section>
 }
 const STEP_LABEL: Record<StepId, string> = { address: 'Address', signin: 'Sign in', review: 'Review the tools', connected: 'Connected' }
 
@@ -117,15 +122,70 @@ export function AddressLine({ address, onChange, busy }: { address: string; onCh
   )
 }
 
-/** The note under the main button. */
-export const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-center text-sm text-pretty text-foreground-3">{children}</p>
-
-/** The browser is on its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands. */
-export function Waiting({ name, host }: { name: string; host: string | null }) {
+/**
+ * The steps window: the trace's frame. A head (the tool's mark, the title, one line, Close), a rail on the left (the
+ * steps, then what was found), the pane on the right (only the step in hand) and a foot bar (quiet links on the left, the
+ * one main button on the right). The pane scrolls on its own, so the window keeps its size from step to step.
+ */
+export function StepsFrame({ mark, title, sub, heading, onClose, rail, foot, children }: {
+  mark: ReactNode; title: string; sub: ReactNode; heading: RefObject<HTMLHeadingElement | null>; onClose: () => void
+  rail: ReactNode; foot: ReactNode; children: ReactNode
+}) {
   return (
-    <div data-waiting>
-      <SoftBox rows={[{ key: 'signing-in', icon: 'hourglass_empty', text: <span role="status" className="flex items-center gap-2"><Spinner aria-hidden="true" />{host !== null ? <>Opening <span className="font-mono text-foreground">{host}</span></> : `Opening ${name}`}</span> }]} />
-      <Note>You come back here once you've signed in.</Note>
+    <div data-connect-dialog data-connect-steps className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-none items-center gap-3.5 border-b border-divider py-3.5 pr-3.5 pl-6">
+        {mark}
+        <div className="min-w-0 flex-1">
+          <h2 ref={heading} tabIndex={-1} className="ellipsis text-lg font-semibold outline-none">{title}</h2>
+          <p className="ellipsis text-sm text-muted-foreground">{sub}</p>
+        </div>
+        <IconButton icon="close" label="Close" size={21} box="icon-lg" onClick={onClose} className="self-start text-foreground-2" />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div data-steps-rail className="flex w-80 flex-none flex-col overflow-y-auto border-r border-divider pt-3 pb-5">{rail}</div>
+        <div data-steps-pane className="min-w-0 flex-1 overflow-y-auto px-10 py-8">{children}</div>
+      </div>
+      <div data-steps-foot className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2 border-t border-divider py-3 pr-5 pl-6">{foot}</div>
+    </div>
+  )
+}
+
+/** One step in the rail. `now` is the step in hand; `done` shows a check; `next` and `todo` are quiet. */
+export type RailStep = { key: string; title: string; detail: ReactNode; state: 'done' | 'now' | 'next' | 'todo' }
+
+/** The rail's steps, numbered, the one in hand on a soft fill. */
+export function StepList({ steps }: { steps: RailStep[] }) {
+  return (
+    <ol aria-label="Steps" className="m-0 list-none p-0">
+      {steps.map((st, i) => (
+        <li key={st.key} data-rail-step={st.key} data-state={st.state} aria-current={st.state === 'now' ? 'step' : undefined}
+          className={cn('flex items-start gap-3 px-6 py-3', st.state === 'now' && 'bg-fill')}>
+          <span aria-hidden="true" className={cn('flex size-7 flex-none items-center justify-center rounded-full text-sm font-strong',
+            st.state === 'now' ? 'bg-primary text-primary-foreground' : st.state === 'done' ? 'bg-brand-tint text-brand-text' : 'border border-border text-foreground-3')}>
+            {st.state === 'done' ? <Icon name="check" size={17} /> : i + 1}
+          </span>
+          <div className="min-w-0 flex-1 pt-1">
+            <p className={cn('text-base', st.state === 'next' ? 'font-medium text-foreground-3' : 'font-strong')}>
+              {st.state === 'done' && <span className="sr-only">Done: </span>}{st.title}
+            </p>
+            <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{st.detail}</div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** What was found, at the rail's foot: one line each, an icon, the words and an optional action. */
+export function Facts({ children }: { children: ReactNode }) {
+  return <div data-facts className="mt-auto border-t border-divider px-6 pt-4">{children}</div>
+}
+export function Fact({ icon, children, action, k }: { icon: string; children: ReactNode; action?: ReactNode; k: string }) {
+  return (
+    <div data-fact={k} className="flex min-h-8.5 items-center gap-2.5 text-sm text-foreground-2">
+      <Icon name={icon} size={17} className="flex-none text-foreground-3" />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {action}
     </div>
   )
 }
