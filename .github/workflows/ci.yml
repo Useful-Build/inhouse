@@ -306,13 +306,19 @@ jobs:
   # project ci.yml runs (`playwright test --list`, which loads the spec files too). What it can't see: a test that only
   # exists under an env no job here sets (PHONE, a real origin), and a title's fast-check seed or UUID (read as one id).
   # The base, by event: a PR's merge commit's first parent (main as GitHub merged it); a merge-queue group's base_sha (the
-  # entry ahead, or main); a push or dispatch, the merge base with main. The base is listed with the head's scripts, and
-  # with the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but
-  # a docs-only one, the fast set included.
+  # entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed merge-queue
+  # run that put the base on main (its test-ids artifact; app/scripts/inventory-base.mjs says when and why not), which
+  # saves the base half of the job. Otherwise, and the log says which path ran and why, the base is listed here with the
+  # head's scripts, and with the head's install of each package (app, hub, runner) whose lockfile matches, else with its
+  # own. Every run but a docs-only one, the fast set included.
   inventory:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Finding and downloading the base's test-ids artifact from the merge-queue run that landed it.
+      actions: read
     # Measured on this job's first full run (PR #971, 2026-12-06): the test ids step took 15 m 46 s (app's Vitest
     # collect 6 m 0 s at the head and 7 m 46 s at the base, the rest under a minute each), the job 16 m 58 s, beside the
     # unit job's 17 min. 40, as the test-build legs, leaves room for a slow runner (main's unit jobs that day ran
@@ -355,12 +361,28 @@ jobs:
           git cat-file -e "$base^{commit}" || { echo "::error::The base $base isn't in this checkout"; exit 1; }
           echo "Base $base, head $(git rev-parse HEAD)"
           echo "sha=$base" >> "$GITHUB_OUTPUT"
-          git worktree add --detach "$RUNNER_TEMP/base" "$base"
-      - name: The base's install
+      - name: Where the base's ids come from
+        id: reuse
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/inventory-base.mjs "$BASE"
+      # Relative to the workspace: in a container job, runner.temp names the host's path, not the container's.
+      - name: The base's ids, from the run that landed it
+        if: steps.reuse.outputs.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-ids
+          run-id: ${{ steps.reuse.outputs.run }}
+          github-token: ${{ github.token }}
+          path: inventory-base
+      - name: The base's checkout and install
+        if: steps.reuse.outputs.run == ''
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
           for pkg in . hub runner; do
             if git diff --quiet "$BASE" HEAD -- "$pkg/package-lock.json"; then
               ln -s "$PWD/$pkg/node_modules" "$RUNNER_TEMP/base/app/$pkg/node_modules"
@@ -370,10 +392,22 @@ jobs:
             fi
           done
       - name: Test ids, head and base
+        env:
+          REUSED_FROM: ${{ steps.reuse.outputs.run }}
         run: |
           set -euo pipefail
           node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head"
-          node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
+          if [[ -n "$REUSED_FROM" ]]; then
+            for s in vitest playwright hub runner; do
+              [[ -s "$GITHUB_WORKSPACE/inventory-base/head/$s.json" ]] || { echo "::error::Run $REUSED_FROM's test-ids artifact has no head/$s.json"; exit 1; }
+            done
+            mkdir -p "$RUNNER_TEMP/ids"
+            cp -R "$GITHUB_WORKSPACE/inventory-base/head" "$RUNNER_TEMP/ids/base"
+            echo "Base ids: reused from run $REUSED_FROM" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
+            echo "Base ids: collected in this run" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: No test removed without a declaration
         env:
           BASE: ${{ steps.base.outputs.sha }}
