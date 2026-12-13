@@ -55,10 +55,14 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines); the store check and other pack routines keep their
             own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
-            the demo's sample runs each carry the report they wrote
+            the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
+            for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
+            Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
+            can read neither the open question nor how it ended)
   Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/state/routine-run-lines.test.ts,
+            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/chat/ChatQuestion.test.ts (the
+            question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/api/cases.ts (row 175)
   Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
