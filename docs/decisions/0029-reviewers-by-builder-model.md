@@ -33,7 +33,7 @@ the first reviewer missed. Sonnet alone is not strong enough to check Opus's wor
 
 ## Consequences
 
-- Fable's usage goes to the calls where it changes the result: a stuck finding, a plan, a milestone's final PR.
+- Fable's usage goes to the calls where it changes the result: a stuck finding, a plan, a milestone's final PR (its fleet diff, not the milestone, since 0038).
 - Lane 3 and 4 PRs keep two strong reviewers from different viewpoints whenever another provider is available.
 - When Neon is down, a Sonnet-built Lane 3 PR merges on one Opus review. That's a deliberate trade: Opus is the
   stronger checker, and the gate, the golden-file tests and CI still apply.
