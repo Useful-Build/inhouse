@@ -250,7 +250,8 @@ describe('a chat started before a reload', () => {
 })
 
 describe('a reload keeps what is the person\'s own', () => {
-  test('drafts of a stored chat and of Today, the model pick, the Library view, thumbs, deleted messages and a card answered part way survive a reload', async () => {
+  // A card of several questions answered part way survives too (`questionSteps`).
+  test('drafts of a stored chat and of Today, the model pick, the Library view, thumbs and deleted messages survive a reload', async () => {
     const page = await load()
     // The stored chat is open, with a message deleted in it; Today's draft and the chat's are filed under their keys.
     page.store.useUi.setState({
