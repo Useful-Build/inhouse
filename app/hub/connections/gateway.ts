@@ -69,6 +69,8 @@ export type ConnectionGatewayDeps = {
   send: GuardedSend
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
+  /** The hub's `CONNECT_REDIRECT_URI`, raw (oauth/flow.ts `returnAddress` validates it), for detect's answer. Absent: none. */
+  connectReturn?: () => unknown
 }
 
 const serverScope = (scope: unknown): boolean => {

@@ -166,8 +166,8 @@ export class SignInCoreConnections extends SignInCoreRecord {
   }
 
   /**
-   * New sign-in details for a sign-in connection whose metadata changed: the same endpoint, settings and owner, at the
-   * generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
+   * New sign-in details for a sign-in connection whose metadata changed, or an API key in place of a sign-in that holds no
+   * working login: the same endpoint, settings and owner, at the generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
    * `rebound`), so a sign-in started or a write approved under the old details never goes; the tools keep their modes. Its index
    * entry stays (the record stays listed, as after a disconnect). What it held is revoked at the old details where it
    * can be, as a disconnect does (best effort: a failure is logged, the move stands). The same details answer the record
@@ -177,7 +177,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     if (stored === null) return err('unknown_tool')
     if (stored.generation !== generation) return err('connect_stale', 'generation')
     const from = stored.binding
-    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin' || asked.path !== 'signin') return err('invalid_args', 'rebind')
+    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin') return err('invalid_args', 'rebind')
+    // A sign-in that holds no working login may move to an API key at the same endpoint (Use an API key instead): a
+    // login that works is never dropped this way, and a key never moves back to a sign-in here.
+    if (asked.path !== 'signin' && !(asked.path === 'key' && (stored.state === 'waiting_signin' || stored.state === 'sign_in_again'))) return err('invalid_args', 'rebind')
     if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
     const next = rebound(stored, asked)
     if (next === stored) return ok({ view: viewOf(next), fresh: false })

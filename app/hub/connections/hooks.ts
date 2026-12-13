@@ -28,12 +28,12 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { Random } from '../oauth/protocol'
-import { endLoginAfter, revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
+import { endLoginAfter, returnAddress, revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
 import type { ProviderProfile } from '../oauth/providers'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
 import { checkConnectorOp } from './connector-check'
-import { detectConnection } from './detect'
+import { detectConnection, withReturnAddress } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
 import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp, WHY_NOT_LISTED, whyNotListedOp } from './read'
@@ -151,7 +151,8 @@ export type MethodHooks = {
 }
 
 export const methodHooks: MethodHooks = {
-  detectConnection: (ctx, req) => detectConnection(ctx, req),
+  // An answer that needs the team's own app carries the return address the app is registered with (the hub's config).
+  detectConnection: async (ctx, req) => withReturnAddress(await detectConnection(ctx, req), returnAddress(ctx.deps.connectReturn?.())),
   setTrusted: setTrustedMethod,
   // oauth/flow.ts: inside the connection's own object, so the Admin's right is checked in the same turn.
   startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }, req.actor.memberId))),

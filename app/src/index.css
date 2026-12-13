@@ -182,6 +182,7 @@
   --app-window-max: 88vh;
   --app-window-max-lg: 90vh;
   --app-window-max-wide: 80vh;  /* under top-window-wide, so a long one still ends above the screen's foot */
+  --app-window-steps-h: min(620px, 90vh);  /* the connect window's steps (rail and pane), as tall at every step */
 
   /* stacking layers, lowest first. A window's scrim sits one below its window. Windows, sheets, menus and the toast
    * stack portal to body, so z-toast floats over all of them. The demo switches render inside the app root (an isolated
@@ -425,6 +426,7 @@
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
   --spacing-window-max-wide: var(--app-window-max-wide);
+  --spacing-window-steps: var(--app-window-steps-h);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
   --z-index-composer: var(--app-z-composer);

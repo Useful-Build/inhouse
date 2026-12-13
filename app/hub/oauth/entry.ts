@@ -103,6 +103,7 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
     hooks: methodHooks,
     send: guardedSender({ destinations: () => null, upstream: () => upstreamFor(env), resolvePublic, bound: false }),
     resolvePublic,
+    connectReturn: () => (env as Env & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
   }
 }
 

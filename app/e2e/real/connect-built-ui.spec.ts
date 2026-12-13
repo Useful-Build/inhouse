@@ -75,7 +75,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   // A wrong key is refused by the connector's own check, and nothing moves on (the control is the right key below).
   await key.fill(WRONG)
-  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save key and connect', exact: true }).click()
   await expect(page.locator('[data-connect-notice]')).toBeVisible()
   await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'review')).toHaveCount(0)
@@ -83,7 +83,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   // The key: to the credential route once, nowhere else. A first connect needs no review: on to Connected.
   await key.fill(REST_KEY)
-  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save key and connect', exact: true }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   const carrying = sent.filter(s => s.url.includes(REST_KEY) || (s.body ?? '').includes(REST_KEY))
   expect(carrying.map(s => `${s.method} ${new URL(s.url).pathname}`), 'the key left in the credential call alone').toEqual([`PUT /api/tools/connections/mcp%3A${slug}/credential`])

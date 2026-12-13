@@ -38,9 +38,9 @@ import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
-import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, takeEvents } from '../oauth/http'
+import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, takeEvents, withOfflineAccess } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
-import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { hostOf, hrefOf, resourceCovers, secretQuery, staticRefusal } from './destinations'
 import type { MethodHookContext } from './hooks'
@@ -403,7 +403,21 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   const takesOurPage = doc.client_id_metadata_document_supported === true
   // With no resource metadata the binding's metadata is the login server's document alone (`boundResourceMetadata`).
   const metadata = resourceAddress !== null ? [resourceAddress, docAddress] : [docAddress]
-  return answer(takesOurPage || registration !== null ? 'signin' : 'signin_needs_app', null, era, destinationsOf(target.href, { metadata, issuer: issuerRaw, authorize, token, registration, revoke }))
+  const destinations = destinationsOf(target.href, { metadata, issuer: issuerRaw, authorize, token, registration, revoke })
+  if (takesOurPage || registration !== null) return answer('signin', null, era, destinations)
+  // The team registers its own app here, and sets its permissions there: the scopes the sign-in will ask, chosen as the
+  // sign-in chooses them (oauth/flow.ts) before any login, so the Admin sees them first. Scope tokens only, at most 40.
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  const scopes = scopesOf(manifest, []) ?? withOfflineAccess(scopesFrom(challengeScope(refusal.challenge ?? '').join(' '), strings(resource?.scopes_supported)), doc.scopes_supported)
+  return ok({ outcome: 'signin_needs_app', reason: null, era, destinations, connector: null, scopes: scopeTokens(scopes) })
+}
+
+/**
+ * The return address the sign-in sends (the hub's own config, oauth/flow.ts `returnAddress`) on an answer that needs the
+ * team's own app: the app is registered with it. Any other answer, or none configured, is left as it is.
+ */
+export function withReturnAddress(r: HubResult<DetectResult>, redirectUri: string | null): HubResult<DetectResult> {
+  return r.ok && r.value.outcome === 'signin_needs_app' && redirectUri !== null ? ok({ ...r.value, redirectUri }) : r
 }
 
 /** The RFC 8414 address of a login server at the endpoint's origin, for a server with no resource metadata. */
