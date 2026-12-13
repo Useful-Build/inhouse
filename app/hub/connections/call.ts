@@ -27,7 +27,7 @@ import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
-import type { RenewalTracker } from '../oauth/flow'
+import { endRenewedLogin, type RenewalTracker } from '../oauth/flow'
 import { renewalBackoffMs, renewalKey } from '../oauth/exceptions'
 import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
@@ -380,9 +380,11 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
    * renewal in flight, and a token renewed since is used as it is). A renewal that fails for now (the token server down
    * or busy) answers that, not "sign in again": the login is kept.
    *
-   * A server that refuses the renewed token too backs off: no renewal for this login until the wait is over, growing
-   * with each refusal in a row, and "sign in again" from the second. A refusal at a `tools/call` counts as one, since its
-   * renewed token can't be tried there; a call the server takes clears the count. A refusal of a token another call has
+   * A server that refuses the renewed token too, sent again here, ends the login (`sign_in_again`, oauth/flow.ts
+   * `endRenewedLogin`): the grant renews but the server won't take it, so only a person signing in again helps. A
+   * refusal at a `tools/call`, whose renewed token can't be tried there, backs off instead: no renewal for this login
+   * until the wait is over, growing with each refusal in a row, and "sign in again" from the second; a call the server
+   * takes clears the count. A refusal of a token another call has
    * renewed since is no new one: not counted, and answered with a retry.
    */
   const renewingOn401 = async <O extends { kind: string }>(run: (t: typeof target) => Promise<O | McpFail>): Promise<O | McpFail> => {
@@ -415,8 +417,15 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       refusedAgain()
       return refusedBefore === 0 ? { ...out, reason: 'unavailable' } : out
     }
+    const resent = host.read()?.token ?? null
+    // Only a token that really was renewed: one a key rotation re-sealed meanwhile is the refused token again, and its
+    // refresh token was never tried.
+    const renewed = c.value.credential.value !== credential?.value
     const again = await run({ ...target, credential: c.value.credential })
-    if (failed(again) && again.reason === 'unauthorized') refusedAgain()
+    if (failed(again) && again.reason === 'unauthorized') {
+      refusedAgain()
+      if (resent !== null && renewed) endRenewedLogin(change => host.commit(fence, change), resent)
+    }
     return again
   }
   /** An SDK answer, read through the fence: a stop that landed during the send wins over the answer. */

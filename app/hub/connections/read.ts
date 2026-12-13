@@ -44,7 +44,7 @@ import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
-import { withinListRoom } from './list-budget'
+import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
 import type { ConnectionState } from '../index/contract'
 
@@ -163,13 +163,18 @@ const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
 
 /**
  * One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it), or
- * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly).
+ * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly). In the whole list
+ * (`deadline`), an object that hasn't answered by LIST_DEADLINE_MS is skipped the same way; the per-call check for one
+ * name waits, since that call can't go on without its answer.
  */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined): Promise<ReadSet | null> {
-  let code: HubErrorCode | 'shape' = 'internal'
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null> {
+  let code: HubErrorCode | 'shape' | 'timeout' = 'internal'
   try {
-    const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
-    if (r.ok) {
+    const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
+    const r = deadline ? await beforeListDeadline(answer) : await answer
+    if (r === LIST_TIMED_OUT) {
+      code = 'timeout'
+    } else if (r.ok) {
       const set = ReadSetSchema.safeParse(r.value)
       if (set.success && set.data.accountId === accountId) return set.data
       code = 'shape'
@@ -212,7 +217,7 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
         return []
       }
-      const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as)))
+      const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as, true)))
       // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
       return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
     },

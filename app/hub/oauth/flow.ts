@@ -1030,7 +1030,8 @@ function endedHere(ctx: Pick<CredentialForContext, 'update'>, r: ConnectionRecor
 /**
  * `afterCall`, first: the server answered 401 to a login that holds no refresh token (revoked, or expired before it
  * said), so nothing renews it and the login ends, as a refused key does (key.ts `endKeyAfter`). A login with a refresh
- * token is left as it is: the call renewed it once already and sent again (call.ts `connectionCall`). One synchronous commit under the call's fence; broken fence, nothing written.
+ * token is left as it is here: the call renewed it once already and sent again, and a refusal of that renewed token
+ * ended the login there (`endRenewedLogin`). One synchronous commit under the call's fence; broken fence, nothing written.
  */
 export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'commit'>): void {
   const r = ctx.record
@@ -1038,6 +1039,24 @@ export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 
   if (ctx.result.ok || ctx.result.error.code !== 'credentials_rejected') return
   if (ctx.commit(x => (x.token === null || x.refresh !== null ? x : loginEnded(x))) === null) return
   log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
+}
+
+/**
+ * The server refused the token renewed for this very call too (call.ts `renewingOn401`, sending a list or handshake
+ * again): the grant renews but the server no longer takes it (it ended the session at its end), so no renewal brings
+ * the login back and it ends (`sign_in_again`), rather than each list failing and the tool reading as a server that
+ * isn't answering. Only while the record still holds that token: another renewal or a new sign-in meanwhile is left
+ * alone. Under the call's fence, synchronously; broken fence, nothing written.
+ */
+export function endRenewedLogin(commit: (change: (r: ConnectionRecord) => ConnectionRecord) => ConnectionRecord | null, refused: Envelope): void {
+  let ended = false
+  const saved = commit(x => {
+    if (x.binding.path !== 'signin' || x.token === null || !sameEnvelope(x.token, refused)) return x
+    ended = true
+    return loginEnded(x)
+  })
+  if (saved === null || !ended) return
+  log('signin_grant', { accountId: saved.accountId, code: 'credentials_rejected', generation: saved.generation, state: 'sign_in_again' })
 }
 
 /** The access token for a call, renewed first when it is expired or about to be, or the server just refused it. Never logged or answered. */
