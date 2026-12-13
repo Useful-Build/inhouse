@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts, on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, jobLogArgs, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -194,4 +194,12 @@ describe('shadow selection misses (CH-42)', () => {
     expect(md).toContain('With a shadow line: 2. Selected everything the failures needed: 1. With a miss: 1.')
     expect(md).toContain('| [1](u) | pull_request | evals | `[node] evals/x.test.ts › t` |')
   })
+})
+
+test('a job log is read with --allow-escape-sequences only where gh has the flag', () => {
+  const base = ['api', 'repos/o/r/actions/jobs/7/logs']
+  const newer = 'FLAGS\n      --allow-escape-sequences   Print terminal escape sequences in the response\n  -X, --method string'
+  const older = 'FLAGS\n  -X, --method string         The HTTP method for the request'
+  expect(jobLogArgs('o/r', 7, newer)).toEqual([...base, '--allow-escape-sequences'])
+  expect(jobLogArgs('o/r', 7, older)).toEqual(base)
 })
