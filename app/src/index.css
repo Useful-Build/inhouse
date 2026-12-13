@@ -547,6 +547,7 @@
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
   --animate-mark-breathe: ih-breathe 1.4s var(--ease-in-out) infinite;  /* Starting: the dots wait in a row */
   --animate-mark-pen: ih-pen 1.3s var(--ease-in-out) infinite;  /* Writing: a short stroke draws itself */
+  --animate-edge-light: ih-edge 4.4s linear infinite;  /* a working task's row: one lap of its edge light (EDGE_LAP_MS) */
 }
 
 /* App font sizes. After the block above, whose --text-*: initial would clear them. */
@@ -645,6 +646,29 @@
     mask-image: linear-gradient(transparent, black 96px, black calc(100% - 96px), transparent);
   }
 }
+/* A working task's row: a short light runs round the row's own rounded edge. The light (::before) travels the row's
+ * border box (offset-path) at one even speed, and the mask cuts it to the outer 1px, so it bends round the corners. A
+ * conic sweep from the row's centre doesn't: on a 228 x 32px row it crawls along the middle of the long sides and whips
+ * round the ends. The row sets the lap's start as an inline animation-delay, which the light inherits. Its own box clips
+ * the light, so the part past the edge never makes the sidebar scroll. Reduced motion, or a browser without a box
+ * offset-path: a still 1px outline. */
+@utility edge-light {
+  position: absolute; inset: 0; border-radius: inherit; padding: 1px; overflow: hidden; pointer-events: none;
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  &::before {
+    content: ""; position: absolute; top: 0; left: 0; width: 56px; height: 20px;
+    background: linear-gradient(to right, transparent, var(--foreground-3) 85%, transparent);
+    offset-path: border-box; offset-rotate: auto;
+    animation: var(--animate-edge-light);
+    animation-delay: inherit;
+  }
+  @media (prefers-reduced-motion: reduce) { background: var(--border-strong); &::before { content: none; } }
+  @supports not (offset-path: border-box) { background: var(--border-strong); &::before { content: none; } }
+}
+@keyframes ih-edge { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 /* Code (src/lib/highlight.ts): Shiki's token kinds on the tag palette, so code follows light and dark with one theme.
  * The text's own colour is the block's. */
 [data-tok="keyword"] { color: var(--tag-violet-text); }

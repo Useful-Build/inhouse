@@ -1,5 +1,5 @@
 // Managing chats: the "···" menu on a chat (sidebar rows, See all rows, the top bar), the inline rename field and
-// the chat row itself, with its running marker and a tooltip for a title that is cut off.
+// the chat row itself, with its working light and a tooltip for a title that is cut off.
 import { Fragment, memo, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent, ReactElement } from 'react'
 import { cva } from 'class-variance-authority'
@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
+import { edgeLightDelay } from './chat-row-state'
 import type { SampleQuestion } from '../state/sample-questions'
 
 /** Set by Pin and Delete for the menu's close, which may come after the row (and its menu) was replaced. One menu is open at a time. */
@@ -201,7 +202,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
 
 /**
  * One chat in the sidebar or in See all: a button that opens it, and its "···" menu as a separate button next to it
- * (shown on hover and focus, always on a phone or touch screen). `running` marks a chat whose answer is streaming.
+ * (shown on hover and focus, always on a phone or touch screen). `running` lights the row's edge while its turn runs.
  * In See all's Select mode (`picked` set) a click picks the row instead, and the menu is hidden.
  */
 export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = false, running = false, picked, onClick }: ChatRowProps) {
@@ -295,7 +296,6 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
               {chat.naming
                 ? <span data-naming className={cn('h-3.5 w-28 animate-pulse rounded-md bg-fill', place === 'list' ? 'flex-1' : 'flex-none')}><span className="sr-only">{chat.title}</span></span>
                 : <span ref={titleEl} className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
-              {running && <span aria-hidden="true" className="size-2 flex-none animate-pulse rounded-full bg-brand" />}
               {/* On the selected fill muted text falls under 4.5:1, so a picked or open row's time steps up a level. */}
               {/* Where the "···" trigger shows over it (hover, focus, an open menu; not on a phone or touch screen), the time fades. */}
               {place === 'list' && <ChatTime at={chat.at} className={cn('flex-none text-sm tabular-nums transition-opacity duration-120', open || picked ? 'text-foreground-3' : 'text-muted-foreground',
@@ -305,7 +305,9 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
           <TooltipContent side={place === 'sidebar' ? 'right' : 'top'} className="max-w-72">{chat.title}</TooltipContent>
         </Tooltip>
       )}
-      {running && <span id={runningId} hidden>Answering now</span>}
+      {/* Working: a light runs round the row's edge, its lap's start taken from the task, so working rows don't move in step. */}
+      {running && <span aria-hidden="true" data-edge-light className="edge-light" style={{ animationDelay: edgeLightDelay(chat.id) }} />}
+      {running && <span id={runningId} hidden>Working now</span>}
       {!selecting && (
         <ChatMenu chat={chat} onRename={() => setEditing(true)} focusAfter={focusAfter} box={place === 'sidebar' ? 'icon-sm' : 'icon'}
           className={cn(editing ? 'invisible' : reveal, 'absolute top-1/2 -translate-y-1/2', place === 'sidebar' ? 'right-0.5' : 'right-1.5', place === 'sidebar' && !phone && trigger)} />
