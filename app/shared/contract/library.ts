@@ -51,8 +51,8 @@ export const LibraryFileSchema = z.object({
   doc: DocPreviewSchema.optional(),
   table: z.object({ head: z.array(z.string()), rows: z.array(z.array(z.string())), total: z.string() }).optional(),
   /**
-   * HTML pages: the address of the page to show in a sandboxed frame (`sandbox="allow-scripts"`, never
-   * `allow-same-origin`): it runs its own script but reaches nothing else.
+   * HTML pages: the address of the page to show in a sandboxed frame (PAGE_SANDBOX in shared/files/safe-markup.ts, never
+   * `allow-same-origin`), under the preview's policy (PAGE_CSP): it runs its own script and makes no network calls.
    */
   frame: z.string().optional(),
   /** Code and text files: the contents. */
