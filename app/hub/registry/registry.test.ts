@@ -12,6 +12,7 @@ import {
   callReadTool,
   listReadTools,
   MAX_RESULT_BYTES,
+  refusedArgDetail,
   toolNameForLog,
   type ConnectorModule,
   type GatewayDeps,
@@ -195,5 +196,13 @@ describe('the read gateway logic (property 9)', () => {
     const [info] = listReadTools(deps(buildRegistry([mod()])))
     expect(info).toMatchObject({ name: 'orders_list', connector: 'shopify', description: 'Lists orders.' })
     expect(info!.inputSchema).toMatchObject({ type: 'object' })
+  })
+})
+
+describe('refusedArgDetail: a connection read\'s refusal keeps our name and an argument\'s name only', () => {
+  it('keeps `<name>; argument <key>` for the same name; anything else is the name alone', () => {
+    expect(refusedArgDetail('team_slack_read', 'invalid arguments: team_slack_read; argument channel_id')).toBe('team_slack_read; argument channel_id')
+    for (const m of ['invalid arguments: other_slack_read; argument channel_id', 'invalid arguments: team_slack_read; argument a b', 'invalid arguments: team_slack_read', 'invalid arguments: destination_address', undefined, 42])
+      expect(refusedArgDetail('team_slack_read', m), String(m)).toBe('team_slack_read')
   })
 })
