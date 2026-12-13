@@ -15,6 +15,7 @@ export type LogEvent =
   | 'mcp_call'
   | 'hub_codemode'
   | 'hub_delivery'
+  | 'hub_connection_list'
 
 export type LogFields = {
   accountId?: string
@@ -35,6 +36,10 @@ export type LogFields = {
   calls?: number
   bytes?: number
   outcome?: string
+  /** Whether this code_run had its isolate loaded for it (true) or reused a warm one (false). */
+  cold?: boolean
+  /** How many connections one list asked. */
+  connections?: number
   // The first 12 hex of SHA-256 of a channel id, never the id or the text.
   channelHash?: string
   // A call to a connected server: time in address checks, requests that left, the protocol era, whether a kept session
@@ -64,6 +69,8 @@ const ALLOWED: readonly (keyof LogFields)[] = [
   'calls',
   'bytes',
   'outcome',
+  'cold',
+  'connections',
   'channelHash',
   'dnsMs',
   'hops',
@@ -76,7 +83,7 @@ export function log(event: LogEvent, fields: LogFields = {}): void {
   const line: Record<string, unknown> = { event }
   for (const key of ALLOWED) {
     const value = fields[key]
-    if (typeof value === 'string' || typeof value === 'number') line[key] = value
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') line[key] = value
   }
   const text = JSON.stringify(line)
   // The hub's TEST bundle only (wrangler.hub.jsonc defines the switch "false", so esbuild drops this): every line also
