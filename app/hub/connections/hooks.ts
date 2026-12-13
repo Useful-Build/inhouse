@@ -36,7 +36,7 @@ import { checkConnectorOp } from './connector-check'
 import { detectConnection } from './detect'
 import type { ConnectionBinding, ConnectionRecord } from './record'
 import { setTrustedMethod, setTrustedOp } from './trust'
-import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp } from './read'
+import { READ_CALL, READ_TOOLS, readCallOp, readToolsOp, WHY_NOT_LISTED, whyNotListedOp } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS, writeTool, writeToolsOp } from './write'
 import { CREDENTIAL_SET, endKeyAfter, keyCredentialFor, setCredentialMethod, setCredentialOp } from './key'
 import type { ConnectorResult } from './connector'
@@ -236,6 +236,7 @@ export const objectOps: ObjectOps = {
   [APPLY_DEFAULTS]: (ctx, req) => applyDefaultsOp(ctx, req), // route 169's defaults on connect (defaults.ts)
   [READ_TOOLS]: ctx => readToolsOp(ctx), // read.ts: the ReadGateway's list, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // read.ts: one read by our name, through callFresh
+  [WHY_NOT_LISTED]: (ctx, req) => whyNotListedOp(ctx, req), // read.ts: why the per-call check found nothing
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // confirmed write tools from the stored snapshot
   [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // write-call.ts: one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // route 165's object half

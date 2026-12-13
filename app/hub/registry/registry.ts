@@ -2,7 +2,7 @@
 // fixture connector) and throws at startup on any malformed module: loud, never half open. listTools and callTool are
 // the ReadGateway's logic, kept here as plain functions so the Node project tests them without workerd.
 import { z } from 'zod'
-import type { CallerScope, CallToolValue, HubError, HubResult, ScriptProposal, ToolInfo, WriteToolInfo } from '../index/contract'
+import type { CallerScope, CallToolValue, HubError, HubResult, ScriptProposal, ToolInfo, ToolNotListed, WriteToolInfo } from '../index/contract'
 import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
 import { err, hubError, isHubErrorCode, ok } from '../index/errors'
 import type { CodeMode } from '../codemode/types'
@@ -48,6 +48,11 @@ export type ConnectionReads = {
    * Left out (a test stand-in), no connection write is ever proposed.
    */
   writeTool?(name: string): Promise<WriteToolInfo | null>
+  /**
+   * Why `list(name)` found nothing for a read tool its connection holds (read.ts `whyNotListedOf`), or null. Left out
+   * (a test stand-in), the per-call check gives no reason.
+   */
+  whyNotListed?(name: string): Promise<ToolNotListed | null>
 }
 
 /**

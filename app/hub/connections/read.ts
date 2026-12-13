@@ -46,11 +46,12 @@ import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
-import type { ConnectionState } from '../index/contract'
+import type { ConnectionState, ToolNotListedWhy } from '../index/contract'
 
 /** The two operations inside a connection's object (hooks.ts `objectOps`). */
 export const READ_TOOLS = 'readTools'
 export const READ_CALL = 'readCall'
+export const WHY_NOT_LISTED = 'whyNotListed'
 
 /** The states whose confirmed read tools are listed (see the module header). */
 const LISTED_STATES: ReadonlySet<ConnectionState> = new Set(['live', 'unavailable'])
@@ -68,6 +69,29 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
     ? r.tools.filter(t => callable(t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
     : []
   return { accountId: r.accountId, trusted: r.trusted, tools }
+}
+
+/**
+ * Why a read tool the record holds by this name isn't listed now, or null: listed, or never one of its read tools (a
+ * made-up name gets no reason). The connection's own state comes first,
+ * since nothing of it runs until that is fixed; then a tool the server no longer lists, on a connection that lists the rest.
+ */
+export function whyNotListedOf(r: ConnectionRecord, hubName: string): ToolNotListedWhy | null {
+  const tool = r.tools.find(t => t.hubName === hubName)
+  if (!tool || tool.mode !== 'read' || readToolsOf(r).tools.some(t => t.hubName === hubName)) return null
+  if (r.paused) return 'paused'
+  if (r.state === 'sign_in_again' || r.state === 'needs_key') return r.state
+  return tool.hidden === 'gone' && LISTED_STATES.has(r.state) ? 'tool_gone' : null
+}
+
+const WhyNotListedSchema = z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME) })
+
+/** Inside the object (past its owner check, so someone else's personal connection never gets here): `whyNotListedOf`. */
+export async function whyNotListedOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<ToolNotListedWhy | null>> {
+  const parsed = WhyNotListedSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
+  const r = await shownNow(ctx)
+  return ok(r ? whyNotListedOf(r, parsed.data.hubName) : null)
 }
 
 /** The slug a name of ours starts with, or null when the name can't be one of a connection's tools. */
@@ -157,6 +181,7 @@ const ReadSetSchema = z.strictObject({
 })
 const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
+const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
@@ -196,7 +221,7 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
  * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
  * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): ConnectionReads {
+export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): Required<ConnectionReads> {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -240,6 +265,27 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
       }
       const answer = ReadAnswerSchema.safeParse(r.value)
       return answer.success ? ok(answer.data) : err('internal', 'read_answer')
+    },
+    // The per-call check found nothing: why, from the one object the name's slug names. Null for anything it can't
+    // say (no such read tool, a connection switched off for the message, someone else's, or an object that can't answer).
+    async whyNotListed(name) {
+      const slug = slugOfName(name)
+      if (slug === null || off.has(`mcp:${slug}`)) return null
+      const accountId = `mcp:${slug}`
+      let r: HubResult<unknown>
+      try {
+        r = await settledAnswer(deps.object(accountId).connectionOp(accountId, WHY_NOT_LISTED, { hubName: name }, as))
+      } catch {
+        log('hub_internal', { accountId, code: 'why_not_listed_unreadable' })
+        return null
+      }
+      if (!r.ok) return null
+      const why = WhyAnswerSchema.safeParse(r.value)
+      if (!why.success) {
+        log('hub_internal', { accountId, code: 'why_not_listed_answer' })
+        return null
+      }
+      return why.data === null ? null : { why: why.data, source: accountId }
     },
     // a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
