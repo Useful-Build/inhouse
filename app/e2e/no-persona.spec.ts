@@ -26,7 +26,7 @@ const SETTINGS: [string, string][] = [
 const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/today', p => p.getByRole('heading', { level: 1 }).filter({ hasText: /Good morning|Welcome/ })],
   // With no chats yet (day one, loading) the link opens a blank new chat.
-  ['#/chats/stuck', p => p.getByRole('main').getByText(/^(Which orders are stuck over 3 days\?|What should we look into\?)$/).first()],
+  ['#/chats/stuck', p => p.getByRole('main').getByText(/^(Which orders are stuck over 3 days\?|What should we work on today\?)$/).first()],
   // The top bar names the chat; on the first day and while loading there are no chats, so the link opens a new chat.
   ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New task)$/)],
   ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All tasks' })],
@@ -304,7 +304,7 @@ for (const size of SIZES) {
         } else {
           // No chats yet: a new chat and its composer menus.
           await go(page, '#/chats/new')
-          await expect(main.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+          await expect(main.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
           await check(page, `${label} new chat`)
           await composerMenus(page, `${label} new chat`, phone)
         }
@@ -313,7 +313,7 @@ for (const size of SIZES) {
         if (!dayOne(scenario)) {
           // While loading there are no chats yet: the routine is asked in a new chat.
           await go(page, noData ? '#/chats/new' : '#/chats/stuck')
-          await expect(noData ? main.getByRole('heading', { name: 'What should we look into?' }) : main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
+          await expect(noData ? main.getByRole('heading', { name: 'What should we work on today?' }) : main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
           const before = await main.getByRole('button', { name: /^Worked\b/ }).count()
           await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Every Monday at 7, check which products have under 3 weeks of stock')
           // Send by button: on a phone width Enter adds a line instead of sending.

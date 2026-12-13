@@ -149,7 +149,9 @@ export function settleDescriptorSizes(bytes: Uint8Array): void {
  * panel's caps, or its zip headers disagree in a way that would let the parser unzip more than that. It fails when the file isn't a zip, the reader fails, or the reader runs past the deadline; the reader
  * is ended either way.
  */
-export async function readWorkbookBlob(blob: Blob, start: () => WorkerLike, signal: AbortSignal): Promise<WorkbookSheet[] | 'too-large'> {
+export async function readWorkbookBlob(blob: Blob, start: () => WorkerLike, signal: AbortSignal,
+  /** How much of each sheet to keep: the panel's rows and columns unless asked for less (a gallery card's first rows). */
+  shown: { keep: number; columns: number } = { keep: SHEET_ROWS_SHOWN, columns: SHEET_COLUMNS_SHOWN }): Promise<WorkbookSheet[] | 'too-large'> {
   if (blob.size > WORKBOOK_BYTES_READ) return 'too-large'
   const data = await blob.arrayBuffer()
   const zip = new Uint8Array(data)
@@ -165,10 +167,13 @@ export async function readWorkbookBlob(blob: Blob, start: () => WorkerLike, sign
       timer = setTimeout(() => reject(new Error(`The workbook reader ran past ${WORKBOOK_DEADLINE_MS / 1000} s`)), WORKBOOK_DEADLINE_MS)
       worker.onerror = e => reject(new Error(`The workbook reader stopped: ${e.message}`))
       worker.onmessage = e => (e.data.ok ? resolve(e.data.sheets) : reject(new Error(e.data.error)))
-      worker.postMessage({ data, keep: SHEET_ROWS_SHOWN, columns: SHEET_COLUMNS_SHOWN }, [data])
+      worker.postMessage({ data, keep: shown.keep, columns: shown.columns }, [data])
     })
   } finally {
     clearTimeout(timer)
     worker.terminate()
   }
 }
+
+/** A new workbook reader: SheetJS in its own worker file, loaded only when one starts. */
+export const startXlsxReader = (): WorkerLike => new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })

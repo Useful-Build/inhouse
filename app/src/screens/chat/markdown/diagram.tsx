@@ -1,11 +1,12 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
 // States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line in a box the size
-// of the figure when this tab has drawn it before (its size is kept by source and theme, figure-cache.ts), else
-// DRAWING_BOX_PX tall, so the rows under it hardly move when it lands; once drawn, a
+// of the figure when this browser has drawn it before (its size is kept by source and theme, figure-cache.ts), else the
+// size its source gives a flowchart (figure-estimate.ts), else DRAWING_BOX_PX tall, so the rows under it don't move
+// when it lands; once drawn, a
 // bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
 // sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
 // error is logged.
-import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
 import { diagramFileName, pngBlob, svgBlob } from './diagram-export'
@@ -16,12 +17,13 @@ import { DiagramError } from './diagram-error'
 import type { DiagramWhy } from './diagram-error'
 import { figureCache, figureSizeOf, figureSizes } from './figure-cache'
 import type { FigureSize } from './figure-cache'
+import { estimateFigureSize } from './figure-estimate'
 import { readTheme } from './diagram-theme'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { DiagramScopeContext } from './diagram-scope'
 
 /** `why` (U-20): what kept it from being drawn, as the engine's DiagramError says it (diagram-error.ts), never read from an error's words. */
-/** `size` (drawing): the figure's size when this tab drew it before, so its box is held while it draws again. */
+/** `size` (drawing): the figure's size when this browser drew it before, or as its source gives it, so its box is held while it draws. */
 export type DiagramView = { kind: 'drawing'; size?: FigureSize } | { kind: 'ready'; svg: string } | { kind: 'failed'; why?: DiagramWhy }
 // The reasons with plain words of their own. The others (`draw`, `long`, `sandbox`) get the plain line: no diagram is
 // refused for what it could load any more (S-02b draws it in a frame with no network), so that line is gone.
@@ -67,6 +69,7 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
   const key = drawnKey(n, dark, source)
   const cached = drawn.get(key)
   const [view, setView] = useState<DiagramView>(() => (cached ? { kind: 'ready', svg: cached } : { kind: 'drawing' }))
+  const estimate = useMemo(() => estimateFigureSize(source), [source])
   useEffect(() => {
     if (open) return
     const hit = drawn.get(key)
@@ -85,8 +88,8 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
     return () => { stale = true }
   }, [source, n, open, dark, key, scope])
   // A figure drawn before for this source and theme shows at once, from the first render; one drawn before this reload
-  // holds its box while it draws.
-  const shown: DiagramView = open ? { kind: 'drawing' } : cached ? { kind: 'ready', svg: cached } : view.kind === 'drawing' ? { kind: 'drawing', size: sizes.get(key) } : view
+  // holds its box while it draws, and one never drawn here the box its source gives.
+  const shown: DiagramView = open ? { kind: 'drawing' } : cached ? { kind: 'ready', svg: cached } : view.kind === 'drawing' ? { kind: 'drawing', size: sizes.get(key) ?? estimate } : view
   return <DiagramCard n={n} source={source} view={shown} />
 }
 
@@ -96,8 +99,9 @@ const SOURCE_COPIED = 'Diagram source copied'
 export const MIN_FIGURE_SCALE = 0.7
 
 /**
- * The box a never-drawn figure is given while it draws (px), border to border: about a usual drawn card's height, so its
- * arrival moves little. On the house, cards grew 47 to 110 px from the 47 px line, so 94 to 157 px drawn.
+ * The box a figure is given while it draws when neither this browser nor its source says its size (px), border to
+ * border: about a usual drawn card's height, so its arrival moves little. On the house, cards grew 47 to 110 px from the
+ * 47 px line, so 94 to 157 px drawn.
  */
 export const DRAWING_BOX_PX = 150
 
@@ -112,7 +116,7 @@ const boxOfWidth = (width: number) => ({ width: `min(100%, ${width}px)`, minWidt
 
 /**
  * The figure's box while it draws: the card as it will be (its header's height, and the figure's box at its aspect ratio,
- * sized as the drawn figure will be) for a figure of known size, else DRAWING_BOX_PX tall.
+ * sized as the drawn figure will be) for a figure of known or estimated size, else DRAWING_BOX_PX tall.
  */
 function DrawingCard({ size }: { size?: FigureSize }) {
   const label = <span className="text-sm text-foreground-3">Drawing diagram…</span>
@@ -124,7 +128,11 @@ function DrawingCard({ size }: { size?: FigureSize }) {
       {/* The drawn card's header: its padding, and a spacer as tall as its buttons. */}
       <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">{label}<span aria-hidden="true" className="size-7" /></div>
       <div className="min-w-0 overflow-x-auto px-4 pb-4">
-        <div data-diagram-reserved className="mx-auto" style={{ ...boxOfWidth(size.w), aspectRatio: `${size.w} / ${size.h}` }} />
+        {/* An empty figure of its size, laid out as the drawn one is: its width is what widens an answer's column to the
+            card's, so a box of only CSS widths would leave the column at its narrowest and the box short. */}
+        <div data-diagram-reserved className="mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:w-full" style={{ ...boxOfWidth(size.w), aspectRatio: `${size.w} / ${size.h}` }}>
+          <svg aria-hidden="true" width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} />
+        </div>
       </div>
     </div>
   )
@@ -151,11 +159,11 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
         <span className="text-xs text-foreground-3">Diagram {n}</span>
         <span className="flex gap-0.5">
-          <IconButton icon="code" label={showSource ? `Hide diagram ${n} source` : `Show diagram ${n} source`} size={16} box="icon-sm" aria-pressed={showSource} onClick={() => setShowSource(v => !v)} />
-          <IconButton icon="content_copy" label={`Copy diagram ${n} source`} size={16} box="icon-sm" onClick={() => copyText(source, SOURCE_COPIED)} />
+          <IconButton icon="code" label={showSource ? `Hide diagram ${n} source` : `Show diagram ${n} source`} tip={showSource ? 'Hide source' : 'Show source'} size={16} box="icon-sm" aria-pressed={showSource} onClick={() => setShowSource(v => !v)} />
+          <IconButton icon="content_copy" label={`Copy diagram ${n} source`} tip="Copy source" size={16} box="icon-sm" onClick={() => copyText(source, SOURCE_COPIED)} />
           <IconButton icon="download" label={`Download diagram ${n} as SVG`} tip="Download SVG" size={16} box="icon-sm" onClick={() => saveBlob(diagramFileName(n, 'svg'), svgBlob(view.svg))} />
           <IconButton icon="image" label={`Download diagram ${n} as PNG`} tip="Download PNG" size={16} box="icon-sm" onClick={() => { void savePng(n, view.svg).then(ok => setPngFailed(!ok)) }} />
-          <IconButton icon="open_in_full" label={`Expand diagram ${n}`} size={16} box="icon-sm" onClick={() => setExpanded(true)} />
+          <IconButton icon="open_in_full" label={`Expand diagram ${n}`} tip="Expand" size={16} box="icon-sm" onClick={() => setExpanded(true)} />
         </span>
       </div>
       {/* Focusable so a keyboard can scroll a diagram sideways when it is too wide to shrink to fit. The figure inside is the image (role="img", its label). */}

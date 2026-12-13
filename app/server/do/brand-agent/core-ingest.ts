@@ -1,12 +1,12 @@
 // AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
-import type { TurnFailure } from '../../../shared/contract/runs.ts'
+import { HelperIdSchema, type TurnFailure } from '../../../shared/contract/runs.ts'
 import type { LiveAck, LiveBatch, LiveWireFrame, PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
 import type { LiveFrame } from '../../../shared/contract/runs.ts'
 import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_TOOLS, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
@@ -310,7 +310,12 @@ export class AgentCoreIngest extends AgentCoreStart {
         this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
         parts++
       } else {
-        this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
+        this.emit(t.run_id, t.turn_id, {
+          type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool,
+          ...(b.app !== undefined ? { app: b.app } : {}), ...(b.helperId !== undefined ? { helper: b.helperId } : {}),
+        })
+        // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
+        if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
         this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }) })
         steps++
       }
@@ -330,11 +335,15 @@ export class AgentCoreIngest extends AgentCoreStart {
       const parked = this.turn(parkedTurnIdOf(resume.questionId))
       if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
     }
-    const row = this.sql.exec<{ tool: string | null }>(
-      "SELECT json_extract(json, '$.tool') AS tool FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+    const row = this.sql.exec<{ tool: string | null; parent: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
+    // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
+    if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
+      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome: result.isError ? 'failed' : 'done' })
+    }
     const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return
     this.sql.exec(

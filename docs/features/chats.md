@@ -16,7 +16,9 @@ Chat: its title in the top bar
   Path:     Today or New task -> ask a question -> the chat's top bar
   Selector: `[data-topbar-title]`, the chat's row in Recent tasks
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
-            whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
+            whole question; a first question of at most 8 words in one sentence is its own title. A title made from the
+            question or by the side model starts with a capital (`capitalFirst`: "what sold best?" reads "What sold
+            best?"), unless its first word mixes cases (iPhone, eBay); a name the person types is never changed. While the first answer
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
             words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. A
             chat opened by its link before the chat list names it shows the same bar in the top bar, never an empty
@@ -37,7 +39,8 @@ Chat: its title in the top bar
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
-            refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
+            refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
+            mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
             chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
@@ -64,8 +67,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
-            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
-            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
+            to the card's heading on that frame; a read already out at the press, answering at the same revision, never
+            brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
+            "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
             answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
@@ -100,17 +105,19 @@ Chat: status line while it works (U-01, U-13, U-18)
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
-            says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
+            says Send and the sidebar row's edge light goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
-            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
+            a same-revision read never undoes it; a refusal puts the card back),
             src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
             answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
             (every frame: the clock on every frame of the line from its first second and never back, through a
-            question's wait and the resumed turn; the line from the click on an answer to the reply, never blank), src/screens/chat/live-render-counts.test.ts (count
+            question's wait and the resumed turn; from the click on an answer to the whole reply, on every frame the
+            line or the start of the reply, live or stored, no blank frame allowed), src/screens/chat/live-render-counts.test.ts (count
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
@@ -147,11 +154,15 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             `[data-pending-turn]`
   Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
             written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
-            when it steps up at the turn's end), and each card sits where it came,
+            when it steps up at the turn's end) only while nothing has come after it: a tool call the model starts
+            writing after it (the runner says Thinking as the call starts, before its step is stored, #1767), a step,
+            or later words ease it back to a note, and the status line says Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
+            a turn with no words has no answer card around a question it asked (it stands on its own, as it did live:
+            the composer asks it, so a card of it alone was an empty bubble),
             which says how long the turn worked ("Worked for 1m 28s"; a stored turn's row from the steps summary its
             page carries (route 24's `steps`: how many steps, how long), final in the chat's first frame with no trace
             read, its trace read ahead when the pointer rests on the row or the Sources, they take focus or are pressed,
@@ -171,12 +182,16 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             note joins the log once
             A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
             answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
-            options, a work row): its words say what it does. Only icon-only ones do (a message's actions, Download,
-            Close, the composer's buttons, Jump to latest).
+            options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
+            Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
+            More, the model, Send and Stop have none (the shell's Tooltips entry).
   Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
-            "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+            "Worked for" words; property: every part once and in order, no card in the answer card, no answer card
+            around a question with no words; `mayBeAnswer`: the
+            newest text is a note once Thinking, words or a step follow it, property over what follows),
+            runner/test/run/live.test.ts (Thinking when a tool call starts after words in a call, once, never a helper's), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
             this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
@@ -190,6 +205,43 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             three bubbles live, card top constant, same nodes, each note added once, reduced motion; no room above a new
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
+
+Chat: helpers in the thread (#1797, version A with the spark)
+  Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
+            parallel", e.g. "Use helpers to find why refunds are up")
+  Selector: `[data-thinking][data-status="helpers"]` (the status line while a helper works: an `aria-expanded` button),
+            `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the value: `working`, `done`, `failed`,
+            `stopped`), `[data-helper-name]`, `[data-helper-step]`, `[data-steps-label]` (the steps row once the turn ends)
+  Expected: while any helper works, the status line keeps the agent's mark and the task clock and adds a chevron; it is
+            a toggle, closed by default, and opening it keeps the reader's place (and stays open across the line's
+            remounts in the turn). Closed: "3 helpers: Read refund reasons, Pull Klaviyo flows, Compare last 4 weeks"
+            (start order, cut with an ellipsis). Open: "3 helpers working", then "2 of 3 helpers working" as they
+            finish ("1 helper working" alone), and a row per helper under the status text (34px in, 9px apart; a helper
+            that starts while it is open fades up): a 22px glyph box (a twinkling spark while it works, a check when
+            done, a warning when it didn't finish, a stop when stopped), the helper's name (the main agent's own short
+            description of it, shown only as text, cleaned and cut to 80 characters by the server) with its kind word,
+            "reading" or "working on files" (never its internal name), and a second line: its newest step's words (with
+            the running shimmer) and "· 7s", or "Done · 15s", "Didn't finish" or "Stopped". When every helper has
+            ended the line goes back to the run's own words. At the turn's end the steps row says "Worked for 46s · 3
+            helpers", plus ", 1 didn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper
+            still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
+            their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
+            don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
+            times.
+            Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
+            name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
+            step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
+            the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
+            keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
+            are worked out from them in their own chunk, outside Today's first load.
+  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
+            server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
+            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
+            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
+            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
+            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
+  Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the
+            stored trace keeps the helper steps but not the helper's name or kind, so history can't draw the rows yet.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
@@ -295,9 +347,15 @@ Chat: side panel (desktop)
             `role=note` (the outside-load note), the radio group "Sheet" (a workbook's sheets), `[data-pdf-view]` and
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
-            separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
-            button "Open <name>"; `[data-preview-loading]` while a file loads
-  Expected: while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
+            separator "Resize panel", `[data-panel-header]` with `[data-panel-file-line]`, buttons "Full screen" /
+            "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
+            while a file loads
+  Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
+            line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
+            (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
+            Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
+            PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
+            while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
             loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
             text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
             event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person
@@ -334,8 +392,11 @@ Chat: side panel (desktop)
             the panel shows at full screen with no Full screen button, Close the only way back, until the window has
             room again. A page shows in the Library's `PageFrame` from route 172, edge to edge, and the person can use
             it as any page: its sandbox (`PAGE_SANDBOX`, the frame's attribute and the route's CSP alike) is
-            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`, never `allow-same-origin` or
-            `allow-top-navigation`, with the page's no-network CSP (`form-action 'none'` still stops every post; a link
+            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`, never
+            `allow-same-origin`, `allow-top-navigation` or `allow-modals`, under the preview's policy (`PAGE_CSP`: the
+            listed CDNs, cdnjs and Tailwind's, and Google Fonts load, storage lives in the page's memory, an Export
+            button saves its file; dialogs and print do nothing; `connect-src 'none'` and `form-action 'none'` still
+            stop every fetch and post; a link
             meant for a new tab opens there as an ordinary tab); no new route, Bypass or `srcdoc`; a sheet is the app's
             own table (quoted commas, line ends and doubled quotes kept in their cells, the first 500 rows with "Showing
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
@@ -362,14 +423,18 @@ Chat: side panel (desktop)
             in the first load (`scripts/check-product-build.mjs` part 11); pictures never open in the panel (they
             enlarge under their answer); DOCX, PPTX and every other type stay a download; a page whose saved text names
             an outside address it would load as it opens (a script, a style sheet, a picture, a frame, media, an outside
-            `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
-            page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
+            `url()` or `@import`; never an `<a href>` link, an inline script's text, a `data:` picture or an address
+            under a source the preview's policy lists, `PAGE_SOURCES`) shows "This page tried to load something from
+            the internet that Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
             missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
             at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
             that fails before the panel takes it is dropped), and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
-            the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
-            the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
+            one press reads the file once (the click after a mouse press starts no second read once the view has taken
+            the first; Try again, or the file opened again after a press on another, reads afresh);
+            the panel has Full screen, Download and Close; a read of the file that fails, or doesn't answer within 30 s
+            of its start (from the press for a read the press started; `PANEL_READ_DEADLINE_MS`, so no read can hold
+            "Loading…" longer, whatever it waits on), says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
             with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
             address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
@@ -387,7 +452,9 @@ Chat: side panel (desktop)
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
-            view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
+            view takes it once, another file's view never does, one that failed untaken is dropped, the click after its press
+            starts no second read; a read that never answers fails at the deadline, timed from the press, and an untaken
+            one is dropped then; it imports nothing Today's first load holds),
             src/screens/chat/FileCard.test.ts (a touch going down on a file card starts no read, its tap does; a mouse's
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
@@ -410,8 +477,10 @@ Chat: side panel (desktop)
             edge to edge, 640px at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
             on reopening; Full screen up to the sidebar, Escape in the frame kept by the page, Escape outside and Exit
             full screen, Close at full screen; at 1100px the sidebar keeps 252px and the chat 380px, on opening and after a resize; a
-            hover and a click inside the demo page; a CDN page shows the note, its
-            table still draws and no request reaches the CDN), src/state/pane-width.test.ts (the saved width read,
+            hover and a click inside the demo page; the CDN page: its chart library comes from the CDN with no referrer
+            and draws, its sort kept in localStorage and its Export CSV work, its logo from an unlisted host is blocked,
+            the note says so and no request reaches that host; a link in a page with no target opens a new tab, a
+            `download` link saves), src/state/pane-width.test.ts (the saved width read,
             clamped and kept; blocked storage), server/api/library.test.ts and e2e/api/library.spec.ts (the route's
             sandbox), e2e/library.spec.ts and e2e/real/html-preview-sandbox.spec.ts (the frame's sandbox),
             e2e/visual.spec.ts (`chat-side-panel`: the page and the sheet, light and dark, 1440),
@@ -423,9 +492,10 @@ Chat: side panel (desktop)
             file saved after this tab joined: telling live frames from the attach's replay needs the attach's last seq
             in the client, not done; a long job's continuation turns are the server's, so a page one of them saves never
             opens by itself (its card does); the outside-load note is read from the saved text in the browser, not
-            marked at save; the preview route adds a rule after the page's stamp (`HTML_PREVIEW_LINKS`, never stored) so a link
-            with no `target` opens in a new tab and an in-page `#` link stays (e2e/file-download.spec.ts); the demo's
-            page is a static file and has no link; with `allow-popups` a page can open an
+            marked at save, and an address under a listed source counts as loaded whatever loads it (a frame or a video
+            from a listed CDN is still blocked, only not explained); the preview's stamp (never stored) has a rule so a link
+            with no `target` opens in a new tab and an in-page `#` or a `download` link stays (e2e/file-download.spec.ts);
+            the demo's page has no link; with `allow-popups` a page can open an
             outside address in a new tab after a click, carrying what the page itself shows in the address (no cookie,
             storage or app data: the frame's origin stays opaque)
 
@@ -501,11 +571,15 @@ Chat: near and at the spending cap (S-45)
 
 Chat: empty chat tool status
   Path:     New task with no messages
-  Selector: copy and action under "What should we look into?"
-  Expected: "Connected to ..." names the tools the composer's menu lists (built-in, then connected by address). If
+  Selector: copy and action under "What should we work on today?" (`[data-new-task]`, centred in the room above the
+            composer and lifted a little, so it stays in the Skyspace cove's light at any window height)
+  Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
+            them up to four ("I can work in Shopify, Klaviyo and Gorgias."), else the first three and "and N more of
+            your tools.", where "N more" is a link that opens Tools (`workInLine`). If
             tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
             offers Manage tools. Connect tools is only for when no tools have been connected.
-  Covered:  src/screens/Chats.test.ts
+  Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, e2e/conversation.spec.ts (five tools: three
+            named and "2 more" opens Tools)
 
 Chat: composer files
   Path:     composer -> paste or drop files
@@ -612,9 +686,12 @@ Chat: answer actions
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
             and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
             figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
-            fence is open or the frame draws, in a box the size of the drawn card when this tab drew that figure before
-            (its natural width and height kept by source and theme in the tab's session storage under a hash, never the
-            source, so a reload knows it too) and 150 px tall for one never drawn (a usual drawn card), so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            fence is open or the frame draws, in a box the size of the drawn card when this browser drew that figure before
+            (its natural width and height kept by source and theme in local storage under a hash, never the source, so a
+            reload or a new tab knows it too), else, for a flowchart without subgraphs, the size its source gives (read
+            from its nodes, links and labels with Mermaid's own spacing: to the pixel in height for chains, forks,
+            merges, link labels and wrapped labels, and any tree drawn down whose nodes branch at most two ways), else
+            150 px tall (a usual drawn card), so the rows under it don't move when it lands, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
             words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
@@ -802,8 +879,10 @@ Chat: answer actions
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
             oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
             reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
-            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 150 px
-            for one never drawn), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
+            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, a
+            never-drawn flowchart's size from its source, 150 px for any other), `figure-estimate.test.ts` (a
+            flowchart's size from its source against real Mermaid and ELK laid out under jsdom: fixed shapes and a
+            property over trees drawn down, each within a pixel; no size for a source it can't read), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
             and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
@@ -919,7 +998,7 @@ Chat: steps, sources and the answer's own cards
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
             with its shimmer; the words show at least three at a time with nothing animating; the answer's text is about
-            620px and your bubble about 520px at 1440; an answer that cites nothing has its steps line and no Sources
+            700px and your bubble about 600px at 1440; an answer that cites nothing has its steps line and no Sources
             pill)
 
 Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
@@ -1065,9 +1144,24 @@ Chat: queue and edit
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back
-  Selector: sidebar running dot
-  Expected: the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
-  Covered:  e2e/run-lifecycle.spec.ts
+  Selector: a working row's `[data-edge-light]` (hidden description "Working now"); a finished row's `[data-unread]`
+            ("Finished, not read yet"); a waiting row's `[data-needs-you]` pill ("Needs you")
+  Expected: a task working in the background has a 1px light running round its row's rounded edge (sidebar and See
+            all) at one even speed (it travels the row's border box with `offset-path`, so a wide row's long sides and
+            ends get the same pace), its lap's start taken from the task id so working rows don't move in step; with
+            reduced motion, or a browser without a box `offset-path`, it's a still 1px `--border-strong` outline; it
+            goes when the turn ends; a turn that ends while its task isn't open leaves a 6px sapphire dot at the row's
+            end (it fades in over 220ms, at once with reduced motion) and the title in ink, until the task is opened;
+            the open task never gets one; which tasks wait to be read is kept in this browser per person (task ids and
+            the member id, no titles), since the server keeps no "last opened"; a task where a card or question waits
+            on the person (the Approvals badge's own lists, matched by the card's or question's `chatId`) shows a
+            "Needs you" pill instead, title in ink; one mark per row: Needs you, then working, then not read; on hover
+            the "···" button keeps the row's end and the dot or pill moves left of it, the title's start never moves;
+            the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
+  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules), src/state/unread.test.ts
+            (kept per person, cleared on open), src/shell/asks-count.test.ts (the tasks that show Needs you)
+  Gaps:     a turn that ends while no tab of the app is open isn't marked, and reading a task on another device
+            doesn't clear its dot here (no server record of when a person last opened a task)
 
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)
@@ -1247,8 +1341,9 @@ Chat: frame checks for switching, opening, reloading, coming back and sending
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
-  Gaps:     a cold chat's turn with no steps summary draws its "Worked for" row only once its trace lands: it grows 34 px
-            and the row above moves (the cold-open spec's ceiling until the fix)
+  Gaps:     a diagram this browser never drew that isn't a flowchart (or has a subgraph) still holds the 150 px box while
+            it draws, and a flowchart across (LR) whose branches fork again lands up to about a node's height off, so
+            the rows under it move by that much the first time
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write

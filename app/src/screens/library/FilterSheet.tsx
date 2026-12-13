@@ -35,7 +35,7 @@ export function FilterSheet<T extends string, S extends string>({ sort, sorts, o
         className={`gap-0 rounded-t-2xl border bg-window-surface px-5 pt-3.5 pb-6 shadow-menu ${NO_MOTION}`}>
         <div className="flex items-center gap-2 pb-3">
           <SheetTitle className="flex-1 text-xl font-semibold tracking-section">Filter files</SheetTitle>
-          <IconButton icon="close" label="Close" onClick={onClose} className={TAP} />
+          <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={TAP} />
         </div>
         <div className="flex flex-col gap-5">
           {group('Sort', <ChoiceChips label="Sort" value={sort} options={sorts.map(s => [s, s, SORT_ICON[s] ?? 'sort'] as [S, string, string])} onChange={onSort} />)}

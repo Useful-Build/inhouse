@@ -2,7 +2,8 @@
 // so the thread shows nothing; once it leaves the open list (answered here or anywhere else, expired, withdrawn) it is
 // read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
-// Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
+// Blue"); one that can't be read says only that it isn't waiting, except on a routine run's page (the team's to read),
+// where it was asked of someone else: its open read and its settled read are only for the person asked. The list of open questions is read once for every card
 // the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
 // (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -84,7 +85,7 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>
       {read.state === 'loading' && <span className="min-w-0 flex-1" role="status">Loading the question.</span>}
-      {read.state === 'settled' && <span className="min-w-0 flex-1">Your Inhouse agent asked a question here. It isn't waiting for an answer any more.</span>}
+      {read.state === 'settled' && <span className="min-w-0 flex-1">{composerAsks ? "Your Inhouse agent asked a question here. It isn't waiting for an answer any more." : 'Your Inhouse agent asked someone else on your team a question here.'}</span>}
       {read.state === 'error' && (
         <>
           <span className="min-w-0 flex-1">Couldn't read the question.</span>

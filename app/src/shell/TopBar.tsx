@@ -71,7 +71,7 @@ export function TopBar() {
     // keeps a 44px tap area (TAP).
     <header className={cn('relative flex h-14.5 items-center', phone ? 'gap-0.5 pr-2.5 pl-4' : 'gap-1.5 pr-4.5 pl-6', !onSkyspace && 'bg-topbar-fade')}>
       {phone && (
-        <IconButton data-drawer-opener icon="menu" label="Menu" variant="chrome" size={21} aria-expanded={sideOpen} aria-controls={sideOpen ? 'sidebar' : undefined} onClick={() => patch({ sideOpen: true })} className={cn('-ml-2', TAP)} />
+        <IconButton data-drawer-opener icon="menu" label="Menu" tip={false} variant="chrome" size={21} aria-expanded={sideOpen} aria-controls={sideOpen ? 'sidebar' : undefined} onClick={() => patch({ sideOpen: true })} className={cn('-ml-2', TAP)} />
       )}
       <div ref={titleArea} className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
         {headerChat && renaming ? (

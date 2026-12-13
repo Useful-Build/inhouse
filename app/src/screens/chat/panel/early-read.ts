@@ -4,12 +4,24 @@
 // download as its read (`takeEarly`). Loaded on the press, and it imports nothing Today's first load holds (the card hands
 // it the panel's kind for the file and the agent's download), so it adds no chunk to that load.
 import type { PanelKind } from '../../../state/side-panel'
-import { PDF_BYTES_READ } from './limits'
+import { PANEL_READ_DEADLINE_MS, PDF_BYTES_READ } from './limits'
 
 type Download = Promise<{ blob: Blob; name: string | null }>
 
-/** The download a press started, for the next view of that file: one at a time, the newest press's. */
-let early: { fileId: string; out: Download } | null = null
+/**
+ * The download a press started, for the next view of that file: one at a time, the newest press's. `out` is null once a
+ * view took it, so the click that follows its own press (whose start can run after the view took the read) starts no
+ * second download; a press on another file clears it.
+ */
+let early: { fileId: string; out: Download | null } | null = null
+
+/** The read, or a failure once it has run PANEL_READ_DEADLINE_MS without an answer: the view then offers Try again. */
+export function withDeadline<T>(read: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`The file didn't answer in ${PANEL_READ_DEADLINE_MS / 1000} s.`)), PANEL_READ_DEADLINE_MS)
+    read.then(v => { clearTimeout(timer); resolve(v) }, (e: unknown) => { clearTimeout(timer); reject(e) })
+  })
+}
 
 /** Each view's chunk, by the panel's kind for the file (a page is a frame, read by its own address). */
 const VIEW: Partial<Record<PanelKind, () => Promise<unknown>>> = {
@@ -33,17 +45,18 @@ export function startPanel(file: { fileId: string; bytes: number; kind: PanelKin
   // preview, read by another route; a page shows in a frame.
   const reads = kind === 'sheet' || kind === 'markdown' || kind === 'code' || (kind === 'pdf' && file.bytes <= PDF_BYTES_READ)
   if (!reads || early?.fileId === file.fileId) return
-  const out = download(file.fileId)
-  // A press whose panel never opened (dragged off) leaves its read untaken: its failure is no one's to show, and it is
-  // dropped, so a later view of the file reads it afresh. The view that takes it handles its own.
+  // Timed from the press: a view that takes it late gets what is left of its time.
+  const out = withDeadline(download(file.fileId))
+  // A press whose panel never opened (dragged off) leaves its read untaken: its failure (or its deadline) is no one's to
+  // show, and it is dropped, so a later view of the file reads it afresh. The view that takes it handles its own.
   out.catch(() => { if (early?.out === out) early = null })
   early = { fileId: file.fileId, out }
 }
 
 /** The download a press started for this file, taken once; undefined when there is none (the view reads it itself). */
 export function takeEarly(fileId: string): Download | undefined {
-  if (early?.fileId !== fileId) return undefined
+  if (early?.fileId !== fileId || early.out === null) return undefined
   const { out } = early
-  early = null
+  early = { fileId, out: null }
   return out
 }

@@ -1,6 +1,6 @@
 // PR 6, the Library: search with no results and Clear, counts that follow the search, place and type together, a
-// file's own link (Back closes it, a link opens it), names that show whole at 390, 768 and 1440, and the first-day and
-// loading states. Screenshots go to the report.
+// file's own link (Back closes it, a link opens it), names that show whole in the list at 390, 768 and 1440 (one line
+// each in the gallery, whole in a tooltip), dark previews, and the first-day and loading states. Screenshots go to the report.
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
@@ -186,6 +186,15 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
   expect(hash(page)).toBe('#/today')
 })
 
+/** In the gallery, every card's name and its when-and-where line are one line each: cut with an ellipsis, never wrapped. */
+async function oneLineEach(page: Page, label: string) {
+  await page.evaluate(() => document.fonts.ready)
+  const wrapped = await page.getByRole('list', { name: 'Files' }).evaluate(list => [...list.querySelectorAll<HTMLElement>('[data-file] > span')]
+    .filter(el => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5)
+    .map(el => el.textContent ?? ''))
+  expect(wrapped, `${label}: lines that wrap`).toEqual([])
+}
+
 /**
  * Every file name and details line shows whole: nothing is cut sideways (an ellipsis) or vertically (a clamp), the
  * list's place column included (it wraps to a second line rather than cutting).
@@ -257,20 +266,23 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
     }
     await shot(page, `library-list-${width}`)
 
-    // Grid and masonry on a desktop: the name and the details line show whole in the cards too.
+    // The gallery on a desktop: each card's name and its when-and-where line keep to one line (the tiles stay even), and
+    // one cut short shows whole in a tooltip over the card.
     if (!phone) {
-      for (const v of ['Grid', 'Masonry']) {
-        await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: v }).click()
-        await expect(items(page).first()).toBeVisible()
-        await nothingCut(page, `${v} at ${width}`)
-        const x = items(page).filter({ hasText: 'ridge-30l-reorder-options.xlsx' }).first()
-        // The "from" line shows whole: its text is all there and none of it is clamped away.
-        const from = x.getByText('Task: Ridge 30L reorder quantity', { exact: true })
-        await expect(from).toHaveText('Task: Ridge 30L reorder quantity')
-        expect(await from.evaluate(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), `from line in ${v} at ${width}`).toBe(true)
-        await x.scrollIntoViewIfNeeded()
-        await shot(page, `library-${v.toLowerCase()}-${width}`)
+      await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Gallery' }).click()
+      await expect(items(page).first()).toBeVisible()
+      await oneLineEach(page, `gallery at ${width}`)
+      const x = items(page).filter({ hasText: 'ridge-30l-reorder-options.xlsx' }).first()
+      await x.scrollIntoViewIfNeeded()
+      // The "from" line's words are all there, whether the card has room for them or a tooltip shows them.
+      await expect(x.getByText('Task: Ridge 30L reorder quantity', { exact: true })).toHaveText('Task: Ridge 30L reorder quantity')
+      const cutLine = x.getByText('Task: Ridge 30L reorder quantity', { exact: true }).locator('..')
+      if (await cutLine.evaluate(e => e.scrollWidth > e.clientWidth + 1)) {
+        await x.locator('[data-tile]').hover()
+        await expect(page.getByRole('tooltip')).toContainText('Task: Ridge 30L reorder quantity')
+        await page.mouse.move(0, 0)
       }
+      await shot(page, `library-gallery-${width}`)
       await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'List' }).click()
     }
 
@@ -324,17 +336,30 @@ if (phoneOn) test('Phone: a long file name shows whole in the viewer, and a code
   await shot(page, 'library-viewer-code-390')
 })
 
-test('Dark: previews are dimmed, and light keeps them as they are', async ({ page, fx }) => {
+test('Dark: a page or picture keeps its colours a step dimmer, the sheets the app draws go dark, and light keeps both as they are', async ({ page, fx }) => {
   await start(page, '#/library', 1440, 'Normal', 'dark')
   const filter = () => items(page).filter({ hasText: 'weekly-ops-report-week-46.pdf' }).first().locator('.preview-dim').first().evaluate(e => getComputedStyle(e).filter)
+  // A drawn sheet's ground and text, as relative luminance (0 black, 1 white).
+  const sheet = () => items(page).filter({ hasText: 'friday-email-draft.md' }).first().locator('[data-sheet="drawn"]').evaluate(e => {
+    const lum = (c: string) => {
+      const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const st = getComputedStyle(e)
+    return { ground: lum(st.backgroundColor), text: lum(st.color) }
+  })
   expect(await filter()).toMatch(/brightness\(0\.8/)
-  await shot(page, 'library-masonry-dark')
-  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Grid' }).click()
-  await shot(page, 'library-grid-dark')
+  const dark = await sheet()
+  expect(dark.ground, 'a dark sheet').toBeLessThan(0.05)
+  expect(dark.text, 'light text on it').toBeGreaterThan(0.6)
+  await shot(page, 'library-gallery-dark')
   await fx.setTheme('light')
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   expect(await filter()).toMatch(/brightness\(1\)|none/)
+  const light = await sheet()
+  expect(light.ground, 'a white sheet').toBeGreaterThan(0.95)
+  expect(light.text, 'dark text on it').toBeLessThan(0.05)
 })
 
 test('First day shows what the Library is for', async ({ page }) => {

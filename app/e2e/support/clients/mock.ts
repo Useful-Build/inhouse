@@ -60,8 +60,10 @@ type Script = { id: number; entries: [string, string][]; once: boolean; clear: b
  * unique across pages (`lastId`), so the marks a popup copies from its opener never cover a script of its own.
  */
 function applySeed({ id, entries, once, clear, stampStart }: Script) {
-  // about:blank and other non-http documents have no storage (it throws a SecurityError): nothing to seed there.
-  if (!location.protocol.startsWith('http')) return
+  // about:blank and other non-http documents have no storage (it throws a SecurityError): nothing to seed there. Nor
+  // has a sandboxed frame without allow-same-origin (its origin is opaque, "null"): a page previewed in the Library's
+  // gallery or the side panel, where the init script runs too.
+  if (!location.protocol.startsWith('http') || self.origin === 'null') return
   const reset = sessionStorage.getItem('e2e-reset')
   if (reset && id <= Number(reset)) return
   const mark = `e2e-seeded-${id}`

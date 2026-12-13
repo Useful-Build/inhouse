@@ -10,7 +10,7 @@ import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
+import { chatTools, draftView, emptyToolsNote, toolDetail, workInLine } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
@@ -25,7 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, mayBeAnswer, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
 import { taskAnchorOf, taskStart } from './chat/task-clock'
@@ -59,7 +59,7 @@ const RATE_ITEM = 'h-9.5 pl-2.5 text-base text-foreground [&>span:first-child]:h
 /** Thumbs up or down on an answer: a pressed toggle, filled while on. */
 function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: boolean; onClick: () => void }) {
   return (
-    <IconButton icon={icon} label={label} size={17} variant="action" box="icon-sm" filled={on} aria-pressed={on} onClick={onClick} className={cn(on && 'text-foreground hover:text-foreground')} />
+    <IconButton icon={icon} label={label} tip={false} size={17} variant="action" box="icon-sm" filled={on} aria-pressed={on} onClick={onClick} className={cn(on && 'text-foreground hover:text-foreground')} />
   )
 }
 
@@ -120,9 +120,10 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 const NO_QUEUE: QueuedMsg[] = []
 /** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
-/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while
- *  no step has come after it, may be the answer: it draws as the answer card from its first word, so a turn that ends on
- *  it changes nothing but the card's finished parts; one a later step follows eases back to a note (same element). */
+/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while nothing has
+ *  come after it (bubbles.ts `mayBeAnswer`), may be the answer: it draws as the answer card from its first word, so a
+ *  turn that ends on it changes nothing but the card's finished parts; one a later step or tool call follows eases back
+ *  to a note (same element). */
 const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
@@ -273,6 +274,8 @@ function Thread() {
   const threadKey = openId ?? 'new'
   // Show more or less, and opening an answer's steps or sources, keeps the reader where they are: it grows below, the view doesn't follow it down.
   const onToggleLong = () => holdView(viewport.current)
+  // The live turn's helpers, for the status line (it names them while one works).
+  const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -297,6 +300,7 @@ function Thread() {
   const tools = chatTools(ctx)
   const connected = tools.keys.map(k => toolDetail(ctx.data, k).name)
   const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
+  const workIn = connected.length > 0 ? workInLine(connected) : null
 
   const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */
@@ -407,7 +411,7 @@ function Thread() {
     const more = items.length === 0 ? null : (
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={o => setMenuId(o ? m.id : null)}>
         <DropdownMenuTrigger asChild>
-          <IconButton icon="more_horiz" label="More" size={18} variant="action" box="icon-sm" className="flex-none" />
+          <IconButton icon="more_horiz" label="More" tip={false} size={18} variant="action" box="icon-sm" className="flex-none" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
           {items.map((it, j) => (
@@ -435,7 +439,7 @@ function Thread() {
         </DropdownMenuContent>
       </DropdownMenu>
     )
-    const copyBtn = <IconButton icon="content_copy" label="Copy message" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copy(txt)} />
+    const copyBtn = <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copy(txt)} />
     if (phone) {
       return (
         <div data-on="1" className="relative mt-1.5 flex max-w-full items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
@@ -492,11 +496,18 @@ function Thread() {
   return (
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
-        <div data-new-task className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
-          <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
-            <h2 className="text-3xl leading-title font-medium tracking-title">What should we look into?</h2>
-            {connected.length > 0
-              ? <p className="mt-2.5 text-md text-foreground-3">Connected to {listNames(connected)}.</p>
+        // Centred in the room above the composer and lifted a little, so the title and its line stay in the cove's light
+        // (SkyspaceBackground is fixed to the window's top) at any window height. The lift is a translate, not padding:
+        // padding here would grow this block's share of the height and move the composer down.
+        <div data-new-task className="flex grow shrink-0 flex-col justify-center px-(--app-pad-x) pt-8">
+          <div className="mx-auto flex w-full max-w-today-column -translate-y-5 flex-col items-center text-center">
+            <h2 className="text-3xl leading-title font-medium tracking-title">What should we work on today?</h2>
+            {workIn
+              ? <p className="mt-2.5 text-md text-foreground-3">
+                  {workIn.lead}
+                  {workIn.more && <Button variant="link" className="h-auto p-0 text-md underline underline-offset-3" onClick={() => go('apps')}>{workIn.more}</Button>}
+                  {workIn.tail}
+                </p>
               : emptyTools && <>
                   <p className="mt-2.5 text-md text-foreground-3">{emptyTools.text}</p>
                   <Button variant="outline" className="mt-3" onClick={() => go('apps')}>{emptyTools.kind === 'none' ? 'Connect tools' : 'Manage tools'}</Button>
@@ -536,9 +547,9 @@ function Thread() {
                           Phone and touch: in the flow under the bubble, always visible. */}
                       <UserTurn max={bubbleMax} selected={editingId === m.id} actions={
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
-                          <IconButton icon="content_copy" label="Copy message" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
+                          <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
-                          <IconButton icon="edit" label="Edit message" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
+                          <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
                         </div>
                       }>
                         {m.quote && (
@@ -609,7 +620,8 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards}
+                      frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
                     {[...slots.map((x, i) => {
@@ -629,7 +641,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && view?.writing && i === slots.length - 1 && liveKeys.length === 0 ? CARD : NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === slots.length - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
@@ -647,7 +659,7 @@ function Thread() {
                         )
                     }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
-                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
                     {!streaming && line !== null && line.kind !== 'words' && b.at + b.ms.length === msgs.length && <StatusLine line={line} start={clockStart} className="mt-3" />}
                     {/* The files this answer saved, each with Download. */}
@@ -682,7 +694,7 @@ function Thread() {
                   {pendingMark ? [marker(pendingMark)] : undefined}
                   {null}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
-                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} />}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>

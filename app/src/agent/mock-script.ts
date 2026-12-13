@@ -338,7 +338,7 @@ const EVERY_FORMAT_ANSWER = "I saved this week's numbers in every format: a work
 const SLIDES_ASK = /\b(slides|slide deck|deck)\b/i
 const SLIDES_FILE = 'weekly-numbers.pptx'
 const SLIDES_ANSWER = "I made this week's numbers into a six-slide deck: the headlines, orders and refunds by day, the top products and next week's plan."
-/** Asked for a page that uses a CDN, the agent saves one that loads its chart library from outside, which Inhouse blocks. */
+/** Asked for a page that uses a CDN, the agent saves one whose chart library comes from a CDN the preview lists (it draws) and whose logo comes from the store's site (blocked, so the panel says so). */
 const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
@@ -502,6 +502,34 @@ export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
 ]
 /** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
+
+/** Asked to split the work: the agent starts three helpers (the chat's helper rows), one of which doesn't finish. */
+const HELPERS_ASK = /\b(?:helpers|in parallel)\b/i
+const helpersScript = (h: ScriptHost): Script => ({
+  thinking: ['TodoWrite'],
+  notes: [{ type: 'text', text: "I'll split this across three helpers: the refund reasons, your Klaviyo flows and the last 4 weeks of sales." }],
+  delayMs: 1600,
+  trace: h.k.traceKey('generic'),
+  helpers: {
+    list: [
+      { name: 'Read refund reasons', work: 'reading' },
+      { name: 'Pull Klaviyo flows', work: 'reading' },
+      { name: 'Compare last 4 weeks', work: 'files' },
+    ],
+    beats: [
+      { start: 0 }, { step: 0, tool: 'mcp__inhouse__history_search' },
+      { start: 1 }, { step: 1, tool: 'mcp__apps__klaviyo_flows_search' },
+      { start: 2 }, { step: 2, tool: 'Read' },
+      { step: 0, tool: 'mcp__apps__shopify_orders_search' },
+      { end: 1, outcome: 'failed' },
+      { step: 2, tool: 'Bash' },
+      { end: 0, outcome: 'done' },
+      { step: 2, tool: 'Write' },
+      { end: 2, outcome: 'done' },
+    ],
+  },
+  parts: [{ type: 'text', text: "Refunds are up because of sizing. Over the last 4 weeks, 61% of refund requests named fit, up from 44% the 4 weeks before, and most were the Trail Shell Jacket in M and L. I couldn't read your Klaviyo flows, so I didn't check whether the post-purchase email shows the size guide.\n\nSuggested next step: add the size guide to the order confirmation and to the Trail Shell Jacket's page." }],
+})
 
 /** "Give me the link to order 4512", "share a link to that customer": a link to a record the person's tools hold. */
 const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url)\b.{0,30}\b(?:orders?|customers?|tickets?|invoices?)\b/i
@@ -700,6 +728,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   const web = webScript(h, q)
   if (web) return web
   if (LINK_ASK.test(q)) return linkRemovedScript(h)
+  if (HELPERS_ASK.test(q)) return helpersScript(h)
   const sample = sampleAnswer(q, 'store')
   if (sample) return sample
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).

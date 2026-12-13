@@ -32,7 +32,7 @@ export function SearchBox({ value, onChange, placeholder, label, className }: {
       <Input ref={input} type="search" value={value} placeholder={placeholder} aria-label={label} autoComplete="off" spellCheck={false}
         onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && value) { e.stopPropagation(); onChange('') } }}
         className="h-full flex-1 rounded-none border-0 bg-transparent p-0 text-parent focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none" />
-      {value && <IconButton icon="close" label="Clear search" size={16} box="icon-sm" className={cn(phone && TAP)} onClick={() => { onChange(''); input.current?.focus() }} />}
+      {value && <IconButton icon="close" label="Clear search" tip={false} size={16} box="icon-sm" className={cn(phone && TAP)} onClick={() => { onChange(''); input.current?.focus() }} />}
     </div>
   )
 }

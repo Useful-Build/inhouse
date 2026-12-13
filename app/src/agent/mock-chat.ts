@@ -21,6 +21,7 @@ import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
 import { stepOf } from '../../shared/step-label'
+import { playHelpers } from './mock-helpers'
 import type { Host } from './mock-chat-host'
 
 export type { ScriptedTurn }
@@ -417,9 +418,9 @@ export class ChatEngine {
     let stepN = 0
     // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
     // shows only a status the product can send. Before the first step the chat shows Thinking (screens/chat/status.ts).
-    const step = (tool: string) => {
+    const step = (tool: string, helper?: string) => {
       const words = stepOf(tool)
-      this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
+      this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}), ...(helper !== undefined ? { helper } : {}) })
     }
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
@@ -462,6 +463,7 @@ export class ChatEngine {
         step(s.thinking[i++])
       }
     }
+    await playHelpers(turn.turnId, s.helpers, { pause: () => this.pause_(this.h.k.THINKING_STEP_MS, turn), over: () => ended() || this.epoch !== myEpoch, step, emit: e => this.emit(run, e) })
     if (this.epoch !== myEpoch) return false
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null
     if (!ended()) {

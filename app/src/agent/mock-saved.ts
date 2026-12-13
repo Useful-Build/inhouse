@@ -8,6 +8,7 @@ import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
+import type { HelperWork } from '../../shared/contract/runs'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -279,6 +280,9 @@ export const sanitize = (raw: unknown): Loaded => {
 
 // ---------- the mock ----------
 
+/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends. */
+export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed' }
+
 export type Script = {
   /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
@@ -292,6 +296,11 @@ export type Script = {
   /** Checked as the answer is about to be shown (not when it was planned): a part that replaces the whole answer and skips `after`. */
   refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
+  /**
+   * Helpers the agent starts after its steps (`helper.started` after its `Agent` step, a helper's steps, `helper.ended`), one
+   * beat each, as the server sends them: `list` gives each helper's name and work, a beat names a helper by its index.
+   */
+  helpers?: { list: readonly { name: string; work: HelperWork }[]; beats: readonly HelperBeat[] }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
   files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
 }

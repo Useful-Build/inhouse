@@ -142,7 +142,7 @@ test('Chats: New chat right after asking leaves the new chat empty, and the old 
   await page.getByRole('button', { name: 'New task' }).click()
 
   await page.clock.runFor(3000)
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   await expect(page.getByText('Refund requests rose')).toHaveCount(0)
   // The old user bubble must be gone (the blank chat's sample questions don't ask this one).
   // (The sidebar lists the first chat under Recent chats, which is right.)

@@ -132,7 +132,7 @@ export const STATES: UiState[] = [
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New task' }).click()
-      await expect(page.getByText('What should we look into?')).toBeVisible()
+      await expect(page.getByText('What should we work on today?')).toBeVisible()
     },
   },
   {

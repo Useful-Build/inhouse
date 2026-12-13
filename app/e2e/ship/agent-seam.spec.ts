@@ -103,7 +103,7 @@ test('S1: Today opens at the morning start with the same six things and the same
   await expect(morning).toContainText(/6:00\s*AM/)
   await expect(main(page).locator('section').filter({ hasText: 'Fri, Nov 13' }).first()).toBeVisible()
   // A file made this morning: its time reads from the demo clock in the Library list (desktop only: the list's time column
-  // is hidden on a phone; the Library opens in Masonry, so pick List first). The viewer's date line is a fixed instant;
+  // is hidden on a phone; the Library opens in the gallery, so pick List first). The viewer's date line is a fixed instant;
   // S6's "Yesterday" group is the day proof.
   await goTo(page, 'Library')
   if (!phone()) await page.getByLabel('View').getByLabel('List', { exact: true }).click()
@@ -116,7 +116,7 @@ test('S2: A suggested question streams its answer with the orders table, and tim
   await start(page, fx)
   // "#/chats" opens the newest chat, so a person starts a new one: its empty state offers the suggestions.
   await goTo(page, 'New task')
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   await page.getByRole('button', { name: 'Which orders are stuck over 3 days?' }).click()
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.getByText('3 orders · $556')).toBeVisible({ timeout: 15_000 })

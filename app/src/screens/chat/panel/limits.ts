@@ -16,3 +16,9 @@ export const MARKDOWN_BYTES_READ = 256 * 1024
 export const PDF_BYTES_READ = 32 * 1024 * 1024
 /** The most pages a PDF shows. */
 export const PDF_PAGES_SHOWN = 50
+/**
+ * The longest the panel waits for a file's read, from its start (for a read the press started, from the press): past it the
+ * view says it couldn't load the file, with Try again. The client's own limit (agent/http/transport.ts) covers the request,
+ * not what comes before it (the files chunk's import), so this is what ends every read.
+ */
+export const PANEL_READ_DEADLINE_MS = 30_000

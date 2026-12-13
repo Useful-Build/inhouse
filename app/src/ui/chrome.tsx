@@ -8,7 +8,7 @@ import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from '@/components/ui/attachment'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, StageTag } from './index'
 import { TAP } from './fields'
 
@@ -175,7 +175,7 @@ export function WindowHeader({ title, description, leading, onClose }: { title: 
         <h2 className="text-xl font-semibold tracking-section">{title}</h2>
         {description && <div className="mt-0.5 text-sm text-muted-foreground">{description}</div>}
       </div>
-      <IconButton icon="close" label="Close" onClick={onClose} />
+      <IconButton icon="close" label="Close" tip={false} onClick={onClose} />
     </div>
   )
 }
@@ -296,15 +296,15 @@ export function AttachmentChip({ icon, name, meta, onRemove, onDownload, onOpen,
       {(((onDownload || onOpen) && !error) || onRemove) && (
         <AttachmentActions>
           {onOpen && !error && (
-            <IconButton icon="visibility" label={`Open ${name}`} size={16} box="icon-sm" onClick={onOpen}
+            <IconButton icon="visibility" label={`Open ${name}`} tip="Open" size={16} box="icon-sm" onClick={onOpen}
               className={attachmentDismissVariants({ tone: 'default', tap })} />
           )}
           {onDownload && !error && (
-            <IconButton icon="download" label={`Download ${name}`} size={16} box="icon-sm" onClick={onDownload} disabled={downloading} aria-busy={downloading || undefined}
+            <IconButton icon="download" label={`Download ${name}`} tip="Download" size={16} box="icon-sm" onClick={onDownload} disabled={downloading} aria-busy={downloading || undefined}
               className={attachmentDismissVariants({ tone: 'default', tap })} />
           )}
           {onRemove && (
-            <IconButton icon="close" label={`${error ? 'Dismiss' : 'Remove'} ${name}`} size={16} box="icon-sm" onClick={onRemove}
+            <IconButton icon="close" label={`${error ? 'Dismiss' : 'Remove'} ${name}`} tip={false} size={16} box="icon-sm" onClick={onRemove}
               className={attachmentDismissVariants({ tone: error ? 'error' : 'default', tap })} />
           )}
         </AttachmentActions>

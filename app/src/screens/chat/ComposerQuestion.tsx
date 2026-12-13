@@ -5,7 +5,8 @@
 // goes back to the field (the character with it). Skip leaves the question waiting on Approvals. Answered
 // anywhere else, it leaves the composer as soon as the list says so (waiting-questions.ts). Loads outside Today's first
 // load (Composer.tsx). A connect card stays in the thread (`composerQuestion`). A card of several questions asks them one
-// at a time ("Question 2 of 3", Back to the one before) and sends every answer together once the last is answered.
+// at a time ("Question 2 of 3", Back to the one before) and sends every answer together once the last is answered. The
+// answers given so far are kept with the session (`questionSteps`), so a reload asks the question it was on.
 import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type { KeyboardEvent, Ref } from 'react'
 import { agent } from '../../agent'
@@ -15,6 +16,8 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../../shared/question-answers'
 import type { QuestionReply, StepReply } from '../../../shared/question-answers'
 import { useUi } from '../../state/store'
+import { own } from '../../state/store-types'
+import type { SavedStep } from '../../state/store-types'
 import { readAsks } from '../../shell/asks-count'
 import { Button, Icon } from '../../ui'
 import { InputGroupAddon } from '@/components/ui/input-group'
@@ -53,12 +56,33 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
   return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} onAsking={onAsking} toField={toField} />
 }
 
+type Step = { question: string; options: string[] }
+
+/** The saved answers as the card's (an option back from its index), or null when they don't fit its questions. */
+function givenOf(steps: readonly Step[], saved: readonly SavedStep[]): StepReply[] | null {
+  const given = saved.map((a, i) => (typeof a === 'number' ? steps[i]?.options[a] : a))
+  return saved.length < steps.length && given.every(a => a !== undefined) ? given as StepReply[] : null
+}
+
+/** The answers as saved: an option by its index. */
+const savedOf = (steps: readonly Step[], given: readonly StepReply[]): SavedStep[] =>
+  given.map((a, i) => (typeof a === 'string' ? steps[i]!.options.indexOf(a) : { text: a.text }))
+
 function Asking({ q, chatId, draft, control, onAsking, toField }: {
   q: Question; chatId: string; draft: string; control: Ref<QuestionControl>; onAsking: (said: string) => void; toField: (typed?: string) => void
 }) {
   // A card of several questions: the one asked now, and the answers given to the ones before it.
-  const steps = q.steps ?? [{ question: q.question, options: q.options }]
-  const [given, setGiven] = useState<StepReply[]>([])
+  const steps: Step[] = q.steps ?? [{ question: q.question, options: q.options }]
+  const saved = useUi(s => own(s.questionSteps, q.id))
+  const kept = saved === undefined ? [] : givenOf(steps, saved)
+  const given = kept ?? []
+  const setGiven = (next: StepReply[]) => keepQuestionSteps(q.id, savedOf(steps, next))
+  const misfit = kept === null
+  useEffect(() => {
+    if (!misfit) return
+    console.warn('Inhouse: the answers kept for this question no longer fit it, so it starts again.')
+    useUi.getState().keepQuestionSteps(q.id, [])
+  }, [misfit, q.id])
   const step = given.length
   const { question, options } = steps[step]!
   const ofN = steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
@@ -76,7 +100,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   // Set when a step is answered from its rows, so the next step's first row takes the keyboard.
   const refocus = useRef(false)
   const [error, setError] = useState<{ text: string; retry: QuestionReply | null } | null>(null)
-  const { showToast, followActiveRuns, patch } = useUi.getState()
+  const { showToast, followActiveRuns, patch, keepQuestionSteps } = useUi.getState()
   const titleId = useId()
   const empty = draft === ''
   const rows = useRef<(HTMLButtonElement | null)[]>([])
@@ -129,6 +153,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
     agent.answerQuestion(q.id, a).then(() => {
       done()
       settledHere(q.id)
+      keepQuestionSteps(q.id, [])
       if (typeof lastStep !== 'string') patch({ chatDraft: '' })
       void readAsks()
       // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
@@ -142,6 +167,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
         // of it and says how it ended. The field keeps any words typed.
         done()
         settledHere(q.id)
+        keepQuestionSteps(q.id, [])
         void readAsks()
         const now = e.code === 'conflict' && e.current ? e.current as unknown as Question : null
         const said = now ? questionOutcome(now, now.answeredBy !== null && now.answeredBy === agent.me()?.memberId) : null
