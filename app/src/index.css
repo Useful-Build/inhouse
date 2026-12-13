@@ -520,10 +520,11 @@
 :root {
   --app-composer-fade: linear-gradient(to bottom, transparent 0, black 18px); /* the composer field's top edge once it scrolls */
   --app-selection-room: calc(var(--app-toast-bottom) + 88px); /* room under a list in Select mode: the bar, its gap and a phone's home bar */
-  --app-prose-measure: 32.5rem; /* tables and insets, and your bubble: about 72 characters a line at 15px Geist */
+  --app-prose-measure: 32.5rem; /* tables, insets and cards: about 72 characters a line at 15px Geist */
+  --app-bubble-measure: 37.5rem; /* your bubble: about 600px, under an answer's text so the answer still reads wider */
   --app-sheet-fade: linear-gradient(to bottom, transparent, var(--app-window-surface)); /* the foot of a window's scrolling list on a phone */
   --app-bubble: #e9e9ec; /* your message's bubble: soft neutral slate in light */
-  --app-answer-measure: 38.75rem; /* an answer's text: about 620px, wider than your bubble (prose-measure) */
+  --app-answer-measure: 43.75rem; /* an answer's text: about 700px, about 80 characters a line, wider than your bubble */
 }
 .dark {
   --app-bubble: #17171a;        /* just under the answer card (#19191c), so the card leads; still apart from the #111113 page; ~15:1 for text (#ededef) */
@@ -531,6 +532,7 @@
 @theme inline {
   --spacing-selection-room: var(--app-selection-room);
   --container-prose-measure: var(--app-prose-measure);
+  --container-bubble-measure: var(--app-bubble-measure);
   --container-answer-measure: var(--app-answer-measure);
   --color-bubble: var(--app-bubble);
   --background-image-sheet-fade: var(--app-sheet-fade);

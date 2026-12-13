@@ -949,7 +949,7 @@ Chat: steps, sources and the answer's own cards
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
             with its shimmer; the words show at least three at a time with nothing animating; the answer's text is about
-            620px and your bubble about 520px at 1440; an answer that cites nothing has its steps line and no Sources
+            700px and your bubble about 600px at 1440; an answer that cites nothing has its steps line and no Sources
             pill)
 
 Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
