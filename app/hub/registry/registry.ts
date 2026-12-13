@@ -320,6 +320,8 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   // The connections' list, read once and started beside readiness (each is a round trip to another region): the whole
   // listing always needs it, and code mode's check needs it whenever its host isn't ready, which readiness hasn't said yet.
   const every = deps.connections && (name === undefined || candidates.some(t => orTrustedConnection(t.connector))) ? deps.connections.list() : null
+  // Started before anyone waits on it: a failure is thrown where it is awaited below, never as an unhandled rejection.
+  every?.catch(() => undefined)
   const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
   const out: ToolInfo[] = []
   for (const t of candidates) {
@@ -362,6 +364,8 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   // Code mode's check reads the connections' list; started beside readiness, not after it (each is a round trip to
   // another region). With its host ready the list goes unread.
   const every = orTrustedConnection(t.connector) && deps.connections ? deps.connections.list() : null
+  // Unread when the host is ready: a failure is thrown where it is awaited below, never as an unhandled rejection.
+  every?.catch(() => undefined)
   const r: Readiness = deps.isConfigured(t.connector) ? (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)! : { ready: false, code: 'not_configured' }
   if (!r.ready) {
     // Code mode runs without its host while a trusted connection lists a read tool; its Shopify client then
