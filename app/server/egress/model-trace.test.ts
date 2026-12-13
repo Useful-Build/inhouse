@@ -59,6 +59,20 @@ describe('the generation of a whole answer', () => {
   })
 })
 
+describe('the generation of a call that searched', () => {
+  it('carries its searches, the input its hold covered and the bound under it, as admitted', async () => {
+    const { h, sunk } = await traced()
+    h.settings['t:websearch'] = true
+    const searching = { ...body, tools: [...body.tools, { type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] }
+    h.answer = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 9_000, output_tokens: 20, server_tool_use: { web_search_requests: 2 } } })
+    expect((await call(h, searching)).status).toBe(200)
+    await settle(h)
+    const admitted = h.rpc.callsOf('admitModelCall')[0]?.args[2] as { inputTokens: number } | undefined
+    expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted?.inputTokens, 'inhouse.held_bound': expect.stringMatching(/^(counted|bytes)$/) })
+    expect(admitted?.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+  })
+})
+
 describe('the generation of a stream', () => {
   it('rebuilds thinking, text and a tool call from the events the caller got unchanged', async () => {
     const { h, sunk } = await traced()

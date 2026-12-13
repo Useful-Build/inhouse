@@ -148,10 +148,12 @@ export interface GenerationFacts {
   firstByteMs?: number
   maxTokens?: number
   /**
-   * The input tokens the call's hold covered, its web searches' allowance included (egress `ModelCallWorst`). Exported on
-   * a call that searched, beside its real input, so what a search adds can be read off and the allowance set from it.
+   * The input tokens the call's hold covered, its web searches' allowance included (egress `ModelCallWorst`), and the
+   * bound under them: `counted` (the request's own count) or `bytes` (a loose bound, often several times the real input).
+   * Exported on a call that searched, beside its real input: on a counted bound, what the searches added is the real
+   * input less the held one plus the allowance, so the allowance can be set from it.
    */
-  heldInputTokens?: number
+  held?: { inputTokens: number; bound: 'counted' | 'bytes' }
   usage: PricedUsage
   /** The call's price in micro-USD, as the ledger books it. */
   micro: number
@@ -169,7 +171,10 @@ export function generationSpan(f: GenerationFacts): TraceSpan {
   if (f.maxTokens !== undefined) attributes['gen_ai.request.max_tokens'] = f.maxTokens
   if (f.usage.webSearches > 0) {
     attributes['inhouse.web_searches'] = f.usage.webSearches
-    if (f.heldInputTokens !== undefined) attributes['inhouse.held_input_tokens'] = f.heldInputTokens
+    if (f.held !== undefined) {
+      attributes['inhouse.held_input_tokens'] = f.held.inputTokens
+      attributes['inhouse.held_bound'] = f.held.bound
+    }
   }
   return {
     turnId: f.turnId, key: `gen:${f.callId}`, name: f.model, type: 'generation',
