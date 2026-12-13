@@ -15,6 +15,7 @@ import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import type { ConnectionDestinations } from '../index/contract'
 import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
+import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
 import { freshForCall, LIST_TTL } from '../connections/snapshot'
 import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
@@ -328,7 +329,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
   })
 
-  it('a server 401 to a login with no refresh token ends it; with a refresh token held the login stays', async () => {
+  it('a server 401 to a login with no refresh token ends it; with a refresh token held it is renewed once, and refused again, ends too', async () => {
     for (const held of [false, true]) {
       const { w, fx, id } = await liveStdWorld(held ? 'srv401held' : 'srv401none')
       // Back inside the token's life: the hub sends it, and the server refuses it.
@@ -340,9 +341,9 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
       w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
       expect(await w.core(id).connectionCall(id, { kind: 'list' }), String(held)).toMatchObject({ ok: false, error: { code: 'credentials_rejected' } })
       const after = w.raw(id) as ConnectionRecord
-      // Held: renewed once (the server refuses the new token too), and never a second renewal or a loop.
-      if (held) expect([after.state === 'sign_in_again', after.token === null, after.generation, fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').length]).toEqual([false, false, signed.generation, 1])
-      else expect(after).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
+      // Held: renewed once, the server refuses the new token too, and the login ends; never a second renewal or a loop.
+      expect(after, String(held)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
+      expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').length, String(held)).toBe(held ? 1 : 0)
     }
   })
 
@@ -474,31 +475,23 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(w.raw(id)).toMatchObject({ state: 'live' })
   })
 
-  it('a server that refuses every token backs off: one renewal, then none until the wait is over, and the wait grows', async () => {
-    const { w, fx, id, refreshes } = await revokedWorld('rev401all')
+  // The login server renews every time, but the tool server has ended the session: no renewal helps, so the read's
+  // list (stale, so listed first) ends the login, where a failed list would leave it `unavailable` with nothing to fix it.
+  it('a server that refuses even the token renewed for it ends the login: sign_in_again, never unavailable, and nothing renews again', async () => {
+    const { w, id, tool, refreshes } = await revokedWorld('rev401all')
     const base = w.upstream
     w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
-    const list = () => w.core(id).connectionCall(id, { kind: 'list' })
-    const step = (ms: number) => {
-      w.clock.ms += ms
-      fx.setClock(w.clock.ms)
-    }
-    const rejected = { ok: false, error: { code: 'credentials_rejected' }, sent: 'no' }
-    expect(await list()).toMatchObject(rejected)
+    const signed = w.raw(id) as ConnectionRecord
+    w.store(id).put('record', { ...signed, list: { ...signed.list!, complete: false } })
+    const hubName = signed.tools.find(t => t.name === tool)!.hubName
+    const read = () => connectionReads(w.deps(), undefined).call(hubName, { query: 'fern' })
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'credentials_rejected' } })
     expect(refreshes()).toBe(1)
-    expect(await list()).toMatchObject(rejected)
-    expect(await list()).toMatchObject(rejected)
-    expect(refreshes()).toBe(1)
-    step(renewalBackoffMs(1) + 1)
-    expect(await list()).toMatchObject(rejected)
-    expect(refreshes()).toBe(2)
-    step(renewalBackoffMs(1) + 1)
-    expect(await list()).toMatchObject(rejected)
-    expect(refreshes()).toBe(2)
-    step(renewalBackoffMs(2))
-    expect(await list()).toMatchObject(rejected)
-    expect(refreshes()).toBe(3)
-    expect(w.raw(id)).toMatchObject({ state: 'live' })
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
+    // Ended for good: a list is refused at once, the tool is no longer listed to read, and nothing is renewed again.
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect([refreshes(), (w.raw(id) as ConnectionRecord).state]).toEqual([1, 'sign_in_again'])
   })
 
   it('a server that refuses every token at the tools/call: the first read renews and answers a retry; the retry, refused again, says sign in again and renews nothing until the wait is over', async () => {
