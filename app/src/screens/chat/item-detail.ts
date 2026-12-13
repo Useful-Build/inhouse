@@ -1,7 +1,7 @@
 // What a row shows when the store's facts are on it (Stage 1 M3 card details, #555, #578): "#3901 · Alex Moore ·
 // $642.10". Pure, so the card, its full list and the tests read the same words. The facts are the store's text, already
 // cleaned by the server (server/outbox/detail.ts): shown as plain text in their own slots, never as Inhouse's words.
-import type { ActionDetail, ActionDetailRow, ActionItemRow } from '../../../shared/contract/actions'
+import type { ActionCard, ActionDetail, ActionDetailRow, ActionItemRow } from '../../../shared/contract/actions'
 
 /**
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
@@ -49,3 +49,20 @@ export function detailRows(detail: ActionDetail): RowView[] {
 /** The words a search over a row reads beyond the item's own: the order names, customers and products. */
 export const detailWords = (detail?: ActionDetail | null): string[] =>
   detail ? detail.rows.flatMap(r => [r.order, r.customer, r.product, r.sku].filter((x): x is string => !!x)) : []
+
+/**
+ * A single card's title as the screen shows it. The server names an order by its Shopify id ("Add a tag to order
+ * 7366245810432"): those are the words the agent reads back, so they carry no store text. A person knows the order by
+ * the shop's name for it ("#1311"), which the card's one detail row holds when the store was read, so the title says
+ * that instead. The id stays when it is all there is (the store wasn't read, or no longer has the order), and when the
+ * name is that same number ("#4512" for order 4512), which the title already says.
+ */
+export function cardTitle(card: Pick<ActionCard, 'title' | 'detail'>): string {
+  const rows = card.detail?.rows ?? []
+  const row = rows.length === 1 ? rows[0] : undefined
+  const name = row?.order
+  const id = row === undefined ? undefined : /^Order (\d+)$/.exec(row.ref)?.[1]
+  if (name === undefined || id === undefined || name === `#${id}`) return card.title
+  // A function, so a "$" in the shop's name is said as it is, never read as a replacement pattern.
+  return card.title.replace(new RegExp(`\\border ${id}\\b`), () => `order ${name}`)
+}

@@ -4,7 +4,7 @@
 //  - a part of a list, a deleted order or product, or a note-only detail reads as something else;
 //  - a draft order's row names variants by id when the products were read.
 import { describe, expect, test } from 'vitest'
-import { detailRows, detailWords, NOT_IN_STORE, rowView } from './item-detail'
+import { cardTitle, detailRows, detailWords, NOT_IN_STORE, rowView } from './item-detail'
 
 /** An order's name ("#" and its number), built so no literal reads as a colour to the token check. */
 const name = (n: number) => `#${n}`
@@ -47,5 +47,27 @@ describe('a single card\'s rows and the search words', () => {
     expect(detailWords({ rows: [order(9001), { ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 1 }] }))
       .toEqual([name(3901), 'Alex Moore', 'Linen shirt, M', 'LIN-M'])
     expect(detailWords(undefined)).toEqual([])
+  })
+})
+
+describe('cardTitle', () => {
+  // A real store's order: Shopify's id is a long number, its name the short one the shop and its people use.
+  const real = (o: Record<string, unknown> = {}) => ({ rows: [{ ref: 'Order 7366245810432', order: name(1311), customer: 'Alex Moore', ...o }] })
+  test.each([
+    ['a tag', 'Add a tag to order 7366245810432', real(), `Add a tag to order ${name(1311)}`],
+    ['a refund', 'Refund $5.00 (USD) on order 7366245810432', real(), `Refund $5.00 (USD) on order ${name(1311)}`],
+    ['a name with a "$" in it, said as it is', 'Add a tag to order 7366245810432', real({ order: 'NL$&1311' }), 'Add a tag to order NL$&1311'],
+  ])('%s names the order the way the shop shows it', (_what, title, detail, shown) => {
+    expect(cardTitle({ title, detail })).toBe(shown)
+  })
+  test.each([
+    ['no detail (the store wasn\'t read)', 'Add a tag to order 7366245810432', undefined],
+    ['an order the store no longer has', 'Add a tag to order 7366245810432', { rows: [{ ref: 'Order 7366245810432', notFound: true as const }] }],
+    ['a name that is the same number', 'Add a tag to order 4512', { rows: [{ ref: 'Order 4512', order: name(4512) }] }],
+    ['a title that names another order', 'Add a tag to order 73662458104', real()],
+    ['a note with no rows', 'Create a draft order of 2 items', { rows: [], note: 'Product names couldn’t be read.' }],
+    ['several orders', 'Add a tag to 2 orders', { rows: [order(9001), order(9002)] }],
+  ])('%s keeps the server\'s title', (_what, title, detail) => {
+    expect(cardTitle({ title, detail })).toBe(title)
   })
 })

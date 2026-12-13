@@ -15,6 +15,7 @@ import { useUi } from '../../state/store'
 import { alwaysLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
+import { cardTitle } from './item-detail'
 
 export interface CardSheetProps {
   /** The card as it is now: its rows are `children`, its answer is what the buttons send. */
@@ -56,7 +57,7 @@ export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, butto
         <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{card.title}</SheetTitle>
+              <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{cardTitle(card)}</SheetTitle>
               <p className={cn('m-0 mt-0.5 text-sm', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')}>{sub.text}</p>
             </div>
             <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />

@@ -34,7 +34,7 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
-import { detailRows } from './item-detail'
+import { cardTitle, detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
@@ -145,7 +145,7 @@ export function SettledCardDetails({ card, className }: { card: ActionCard; clas
   if (!hasSettledDetails(card)) return null
   return (
     <>
-      <Button variant="link" size="sm" className={className} aria-haspopup="dialog" aria-label={`Show details: ${card.title}`}
+      <Button variant="link" size="sm" className={className} aria-haspopup="dialog" aria-label={`Show details: ${cardTitle(card)}`}
         onClick={e => { rememberTrigger(e.currentTarget); setOpen(true) }}>
         Show details
       </Button>
@@ -500,6 +500,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     card, whose, busy: held, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
   } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
+  const title = cardTitle(card)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
   const args = unreviewed ? argRows(card.lines) : null
@@ -523,12 +524,12 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4.5 pt-4 pb-3">
         <IconTile icon={gone ? GONE_ICON : ICON[card.state]} size="md" tone="fill" iconSize={18} />
         <div className="min-w-0 flex-1 basis-40">
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{card.title}</h3>
+          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{title}</h3>
           <p className={cn('m-0 mt-0.5 text-sm wrap-anywhere', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-card-subtitle>{sub.text}</p>
         </div>
         {table && batch && <p className="m-0 pt-0.5 text-sm text-foreground-2 tabular-nums" data-card-total>{tableTotal(batch)}</p>}
         {onOpenChat && card.chatId && (
-          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${card.title}`}
+          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${title}`}
             className="flex flex-none items-center gap-0.5 pt-0.5 text-sm text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={17} />
           </button>
@@ -568,7 +569,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         <div className={CARD_MORE} data-card-more>
           <span className="text-muted-foreground">{card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}</span>
           <Button variant="link" size="sm" className="px-0 text-brand-text" onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${card.title}`}>
+            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
             {card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </Button>
         </div>
@@ -579,7 +580,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
           <span className="text-muted-foreground">{more > 0 ? moreItemsText(batch, more) : ''}</span>
           {fullList && (
             <Button variant="link" size="sm" className="px-0 text-brand-text" {...pressStart('see-all')} onClick={openSheet}
-              aria-haspopup="dialog" aria-label={`See all ${count}: ${card.title}`}>
+              aria-haspopup="dialog" aria-label={`See all ${count}: ${title}`}>
               {`See all ${count}`}
             </Button>
           )}
@@ -608,7 +609,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
             <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={held} {...pressStart(b.key)} onClick={() => press(b)}
               aria-label={b.kind === 'answer' ? undefined
                 // The tool's level covers every use of it, not this one call: its title's count would mislead.
-                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${card.title}`}
+                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${title}`}
               aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
           ))}
         </div>
