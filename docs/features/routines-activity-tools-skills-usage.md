@@ -192,7 +192,10 @@ Tools: list and pages
             reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
             alike; connected tools with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
-            Resume brings it all back; a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
+            Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
+            "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
+            neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,
+            `src/agent/http/client.test.ts`); a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
             about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
