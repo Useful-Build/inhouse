@@ -277,6 +277,9 @@ export function classifyCodeExchange(input: { status: number; error: string | nu
 /** Backoff schedule for transient renewal failures (matches SignInCore's H0 schedule). */
 const RENEWAL_BACKOFF_MS = [1_000, 5_000, 30_000, 300_000] as const
 
+/** A login's renewal entry (single flight, backoff): one per account and sign-in, so a new sign-in starts with no backoff. */
+export const renewalKey = (r: { accountId: string; generation: number }): string => `${r.accountId}#${r.generation}`
+
 export function renewalBackoffMs(failures: number, retryAfterMs?: number): number {
   const base = RENEWAL_BACKOFF_MS[Math.min(Math.max(failures, 1), RENEWAL_BACKOFF_MS.length) - 1]!
   return retryAfterMs !== undefined ? Math.max(base, retryAfterMs) : base

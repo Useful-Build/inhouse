@@ -13,6 +13,7 @@ import { z } from 'zod'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
 import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 
 /** What an operation asks the store for: its orders' and its draft lines' variants' ids. */
@@ -79,8 +80,10 @@ export function cardText(raw: string, max: number): string | undefined {
 export function amountWords(amount: string, currency: string): string | undefined {
   const n = Number(amount)
   if (!Number.isFinite(n)) return undefined
-  // Any three upper-case letters format (a code the runtime doesn't know shows as itself: "XYZ 1.00").
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n)
+  // Any three upper-case letters format (a code the runtime doesn't know shows as itself: "XYZ 1.00"). The digits are
+  // ISO 4217's (shared/currency-digits.ts), as everywhere else, never the runtime's: CLDR shows HUF with none.
+  const digits = currencyDigits(currency)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, ...(digits !== undefined ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}) }).format(n)
 }
 
 // The hub's answer, read strictly (written out: no hub runtime import in the product; hub/index/schemas.ts is the hub's).

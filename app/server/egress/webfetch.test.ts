@@ -374,7 +374,8 @@ describe('the egress record (P8a, failure 6)', () => {
     expect(r.recordFailures).toBe(1)
     expect(r.fetched).toEqual([])
   })
-  prop.prop([fc.webPath(), fc.webQueryParameters(), fc.stringMatching(/^[a-z0-9]{6,12}$/), fc.boolean()])(
+  // The canary starts `zq` and a digit, which no host, code or key a record can hold spells, so finding it means it leaked.
+  prop.prop([fc.webPath(), fc.webQueryParameters(), fc.stringMatching(/^zq[0-9][a-z0-9]{3,9}$/), fc.boolean()])(
     'no record ever holds a path, a query or a header (a canary in each never lands)', async (path, query, canary, listed) => {
       const url = `https://docs.example.com/${canary}${path}?c=${canary}&${query}`
       const r = await run(url, { list: listed ? ALL : 'other.example.org', headers: { 'x-canary': canary, cookie: canary } })
@@ -394,6 +395,8 @@ describe('the egress record (P8a, failure 6)', () => {
   prop.prop([NAME, fc.boolean(), fc.constantFrom('', 'user:pw@', 'u@'), fc.constantFrom('', ':443', ':8443'), fc.stringMatching(/^[a-z0-9]{6,12}$/)])(
     'a record holds the normalised hostname only, whatever the host part carries', async (name, dot, userinfo, port, canary) => {
       const url = `https://${userinfo.replace('pw', canary)}${name}${dot && !name.startsWith('[') ? '.' : ''}${port}/p`
+      // A drawn hostname can spell the canary by chance; then finding it in the record proves nothing.
+      fc.pre(!new URL(url).hostname.toLowerCase().includes(canary))
       const r = await run(url, { list: ALL })
       expect(r.records.length).toBeGreaterThan(0)
       const rec = r.records[0]!

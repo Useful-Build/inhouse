@@ -2,7 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { CONNECTION_NAME, catalogEntryFor, personalSlugOf, slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, personalSlugOf, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -175,20 +175,15 @@ export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; 
 
 /**
  * What a first connect sets with no review: every tool the hub can confirm at its start (a read Always allowed, anything
- * else, a tool the hub can't class included, Ask each time), and "Trust with other tools' data" only for a catalog tool
- * whose job is to receive the store's data. Null when it isn't a first connect (an Admin reviews a changed or new tool)
- * or nothing can be confirmed (the review says so, with a way to read again).
+ * else, a tool the hub can't class included, Ask each time). It never trusts the tool with other tools' data: a connect
+ * from the dialog and one from a chat card start the same, untrusted, and an Admin trusts it on the tool page. Null when
+ * it isn't a first connect (an Admin reviews a changed or new tool) or nothing can be confirmed (the review says so,
+ * with a way to read again).
  */
-export function connectDefaults(c: Pick<ConnectionDetail, 'destinations' | 'trusted'>, tools: readonly ConnectionTool[]):
-  { body: { defaults: { name: string; defHash: string }[] }; trust: boolean; counts: ModeCounts } | null {
+export function connectDefaults(tools: readonly ConnectionTool[]): { body: { defaults: { name: string; defHash: string }[] }; counts: ModeCounts } | null {
   const defaults = defaultTools(tools)
   if (!firstConnect(tools) || defaults.length === 0) return null
-  const entry = c.destinations !== null ? catalogEntryFor(c.destinations.mcp) : null
-  return {
-    body: { defaults },
-    trust: !c.trusted && entry?.receivesStoreData === true,
-    counts: countModes(tools.flatMap(t => (t.start === null ? [] : [t.start]))),
-  }
+  return { body: { defaults }, counts: countModes(tools.flatMap(t => (t.start === null ? [] : [t.start]))) }
 }
 
 /** How many tools a confirm left in each mode. */

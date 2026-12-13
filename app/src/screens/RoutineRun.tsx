@@ -10,6 +10,7 @@ import { SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Button, Icon } from '../ui'
 import { AgentPart } from './chat/Parts'
+import { ComposerAsksContext } from './chat/composer-asks'
 import { RUN_OUTCOME, reportParts, reportQuote } from './routine-run'
 
 interface Page { messages: StoredMessage[]; next: string | null }
@@ -83,10 +84,13 @@ export function RoutineRun({ routineId, name, line, tap, onBack, onAsk, onSteps 
               ? <p className="text-base text-foreground-3">This run didn't write a report.</p>
               : (
                 <div data-run-report className="flex flex-col gap-4">
-                  {/* A step line opens route 33, which shows a run's steps only to whom the line names `trace` for. */}
-                  {parts.map(p => p.part.type === 'workRow' && line.trace === undefined
-                    ? <p key={p.id} className="flex items-center gap-2 text-sm text-foreground-3"><Icon name="check" size={16} />{p.part.text}</p>
-                    : <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={line.chatId} />)}
+                  {/* No composer here: an open question the run asked is drawn as its card (composer-asks.ts). */}
+                  <ComposerAsksContext.Provider value={false}>
+                    {/* A step line opens route 33, which shows a run's steps only to whom the line names `trace` for. */}
+                    {parts.map(p => p.part.type === 'workRow' && line.trace === undefined
+                      ? <p key={p.id} className="flex items-center gap-2 text-sm text-foreground-3"><Icon name="check" size={16} />{p.part.text}</p>
+                      : <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={line.chatId} />)}
+                  </ComposerAsksContext.Provider>
                 </div>
               )}
           </>

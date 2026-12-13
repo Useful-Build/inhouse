@@ -57,6 +57,14 @@ export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolReco
   return Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write'
 }
 
+/**
+ * A tool's class on its record, what the page shows and the confirm's floor holds to. A tool the server added after
+ * connect (`added`, then `addedLate`) is a write whatever its hint says: the hint is the server's word alone, and only a
+ * reviewed manifest classes it a read. A built connector's read mark is our own code's, so it counts there.
+ */
+export const classOn = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint' | 'added' | 'addedLate'>): ToolClass =>
+  classOf(manifest, r.binding.transport !== 'connector' && (t.added === true || t.addedLate === true) ? { name: t.name, readOnlyHint: null } : t)
+
 const START: Readonly<Record<ToolClass, ToolStart>> = { read: 'read', send: 'ask', write: 'ask', destructive: 'ask' }
 
 /**

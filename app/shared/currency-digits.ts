@@ -10,6 +10,9 @@
 // Shopify's `CurrencyCode` enum (Admin API 2026-10, read 2026-12-11) still lists outside it: withdrawn ISO codes at their
 // last ISO digits, and JEP and KID (not ISO 4217; each at par with GBP and AUD, 2 digits). Shopify's XXX (no currency)
 // and USDC (not a three-letter code) have none.
+//
+// Both lists are refreshed by hand: when ISO publishes a new list one or Shopify's enum gains a currency, add its code
+// here and move the test's pinned enum to that API version (until then a write in it is refused, never misread).
 const ISO_4217: readonly (readonly [digits: number, codes: string])[] = [
   [0, 'BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF'],
   [2, 'AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE '

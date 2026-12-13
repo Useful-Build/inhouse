@@ -8,6 +8,7 @@ import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-co
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { CARD_ROWS } from './ask-look'
+import { detailRows } from './item-detail'
 
 /** What Approvals lists: what waits for an answer, what is going out, and what needs a check. */
 export const OPEN_STATES: ActionState[] = ['waiting', 'approved', 'sending', NEEDS_CHECK]
@@ -263,6 +264,10 @@ export function coversOf(card: ActionCard): BatchCovers | undefined {
   if (!card.batch) return undefined
   return { upTo: card.batch.itemCount, totals: { records: card.batch.totals.records, units: card.batch.totals.units } }
 }
+
+/** Whether a single card holds anything past its title for its panel: its sentence, an input or a fact (AskCard.tsx `SettledCardDetails`). */
+export const hasSettledDetails = (card: ActionCard): boolean =>
+  !card.batch && (!!card.says || card.lines.length > 0 || (card.detail ? detailRows(card.detail).length > 0 : false))
 
 /** "See all 450": the full list, for a batch with more items than its card previews, or once its items have outcomes. */
 export function showsFullList(card: ActionCard): boolean {

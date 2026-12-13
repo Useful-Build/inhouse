@@ -66,6 +66,8 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     const cursor = mode === 'older' ? have?.next ?? undefined : undefined
     const born = epoch
     let landed = false
+    // When the page's read leaves: the cards it carries are as they were then (card-fold.ts `seedCards`).
+    const leftAt = Date.now()
     if (mode === 'ahead') keep.readingAhead(chatId)
     set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: again ? 'ready' : 'loading' } } }))
     const show = (page: ChatPage, code: Awaited<ReturnType<Deps['loadChat']>>) => {
@@ -81,7 +83,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
       const older: ChatMessage[] = code.historyMessages(sorted)
       // The cards the page asks for, known before the thread draws it (card-fold.ts).
-      code.seedCards(page.messages, page.cards)
+      code.seedCards(page.messages, page.cards, leftAt)
       set(s => {
         const cur = own(s.history, chatId)
         if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }

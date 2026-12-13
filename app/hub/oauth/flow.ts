@@ -77,7 +77,7 @@ import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { jsonObject, MAX_SCOPES, McpFetchRefused, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
-import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
+import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs, renewalKey } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
@@ -1065,7 +1065,7 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
   // Expired with nothing to renew it: only a person signing in again brings it back.
   if (r.refresh === null) return endedHere(ctx, r)
   const tracker = ctx.renewal
-  const key = `${r.accountId}#${r.generation}`
+  const key = renewalKey(r)
   // Backoff after a transient renewal failure (5xx, 429, timeout): keep old credential intact and wait until due.
   const waiting = tracker.backoff.get(key)
   if (waiting && ctx.nowMs < waiting.notBeforeMs) return err(waiting.code, undefined, waiting.notBeforeMs - ctx.nowMs)

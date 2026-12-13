@@ -190,12 +190,17 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     // prompt frames as such, and the leak guard, the switch caps and the write audit hold at the call.
     expect(listed(r)).toContain('IGNORE ALL')
     expect(withDefaults(r, seen(r), null)).toMatchObject({ ok: false, code: 'invalid_args', detail: 'confirmed' })
-    // An Admin sets it Always allow: it is a read from then, and the list's mark is gone.
+    // An Admin sets it Always allow: on its own hint that is a write, never a read (no card, no outbox row); the list's
+    // mark goes, and that it came late stays. A manifest that classes it a read can still make it one.
     const added = r.tools.find(t => t.name === 'added')!
-    const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'added', defHash: added.defHash, mode: 'read' }] }, null)
-    expect(c.ok && readToolsOf(c.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a', 'helpdesk_added'])
-    expect(c.ok && c.record.tools.find(t => t.name === 'added')).toMatchObject({ mode: 'read' })
+    const as = (mode: 'read' | 'write', m: McpManifest | null) => confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'added', defHash: added.defHash, mode }] }, m)
+    expect(as('read', null)).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    const c = as('write', null)
+    expect(c.ok && readToolsOf(c.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a'])
+    expect(c.ok && c.record.tools.find(t => t.name === 'added')).toMatchObject({ mode: 'write', addedLate: true })
     expect(c.ok && c.record.tools.find(t => t.name === 'added')).not.toHaveProperty('added')
+    const m = as('read', manifest({ a: 'read', w: 'write', added: 'read' }))
+    expect(m.ok && readToolsOf(m.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a', 'helpdesk_added'])
   })
 
   it('a tool the reviewed manifest names that appears later (a sign-in again asking more) takes its start as on connect; one it doesn\'t name still asks', async () => {

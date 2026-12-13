@@ -1,7 +1,7 @@
 // Revisions and paging (p2-design section 5): a stale `ifRev` is 409 with the record as it is now, a missing one is 400
 // (never last-write-wins), and the audit log and the member list page by keyset cursor to the end with no item twice.
 import { expect, test } from '@playwright/test'
-import { actor, allPages, call, expectConflict, expectError, newIdentity, personActor, sampleValue, settingRev, someKey } from './kit.ts'
+import { actor, allPages, call, expectConflict, expectError, newIdentity, personActor, sampleValue, settingRev, someKey, withNewAdmin } from './kit.ts'
 import { auditMax, readSql } from './db.ts'
 
 const admin = actor('admin')
@@ -47,16 +47,18 @@ test.describe('ifRev on a setting', () => {
   }
 
   test('a key never set starts at rev 0, and ifRev 0 sets it once', async ({ request }) => {
-    // `d:chats` is written by no other spec, and not by the seed: it must be absent from the list (never set, rev 0).
-    const key = 'd:chats'
-    const listed = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
-    expect(listed, 'a key never set is not listed').not.toContain(key)
-    const path = `/api/settings/technical/${encodeURIComponent(key)}`
-    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 1 } }))
-    const first = await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 0 } })
-    expect(first.status, first.text).toBe(200)
-    expect(first.json.rev).toBe(1)
-    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '12 months', ifRev: 0 } }))
+    // A person invited for this run has set no personal key yet, so the case repeats on a shared database.
+    await withNewAdmin(request, 'rev0', async who => {
+      const key = someKey('personal', 'enum', [])
+      const listed = (await call(request, who, 'GET', '/api/settings/personal')).json.items.map((i: { key: string }) => i.key)
+      expect(listed, 'a key never set is not listed').not.toContain(key)
+      const path = `/api/settings/personal/${encodeURIComponent(key)}`
+      expectConflict(await call(request, who, 'PUT', path, { json: { value: sampleValue(key, 0), ifRev: 1 } }))
+      const first = await call(request, who, 'PUT', path, { json: { value: sampleValue(key, 0), ifRev: 0 } })
+      expect(first.status, first.text).toBe(200)
+      expect(first.json.rev).toBe(1)
+      expectConflict(await call(request, who, 'PUT', path, { json: { value: sampleValue(key, 1), ifRev: 0 } }))
+    })
   })
 })
 

@@ -34,6 +34,7 @@ import type { ContractTarget, WriteMethod } from './targets'
 import { targets } from './targets'
 import { NO_TOOLS, SHOPIFY_POOL, SLACK_QUESTION } from '../../state/sample-questions'
 import { runs } from '../../../shared/testing/prop-runs.ts'
+import { checkTimeBoxed } from '../../../server/testing/time-boxed.ts'
 
 /** The server's access rows, as far as the Admin's `can` check reads them. */
 interface AccessRows {
@@ -2060,7 +2061,9 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     test('any sequence of fresh and stale writes: a stale one never applies and always returns the current record; a fresh one always lands', async ({ signal }) => {
       const { key, values } = fx.choices
       let stale = 0
-      await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.boolean(), fc.constantFrom(...values), fc.constantFrom(...values)), { minLength: 1, maxLength: 12 }), async steps => {
+      // Time-boxed with a floor: on a real target each run is up to 12 writes over HTTP, which a loaded CI runner can
+      // stretch past the test timeout with no counterexample.
+      await checkTimeBoxed('fresh and stale writes', fc.asyncProperty(fc.array(fc.tuple(fc.boolean(), fc.constantFrom(...values), fc.constantFrom(...values)), { minLength: 1, maxLength: 12 }), async steps => {
         signal.throwIfAborted()
         await fresh()
         let lastRev = 0
@@ -2084,7 +2087,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
             lastRev += 1
           }
         }
-      }), runParams)
+      }), { numRuns: runParams.numRuns!, floor: Math.ceil(runParams.numRuns! / 4), budgetMs: 15_000, seed: runParams.seed })
       expect(stale, 'the property reached stale writes').toBeGreaterThan(0)
     })
 

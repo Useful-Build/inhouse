@@ -121,9 +121,18 @@ export function admitAction(
 export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? AND used = 1 LIMIT 1', turnId).toArray().length > 0
 
-/** Whether this turn made any call that can propose a write, admitted or not (a re-run of it could write twice). */
+/**
+ * Whether this turn made any call that can propose a write, admitted or not (a re-run of it could write twice). A
+ * code_run counts unless its kept set holds no proposal: its proposals are only ever made from that set, and a set is
+ * kept once, so a script that only read can't propose later. One with no kept set counts: it may still be running at the
+ * hub and keep a set with proposals after a re-run started.
+ */
 export const turnCalledWrite = (sql: SqlStorage, turnId: string): boolean =>
-  sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? LIMIT 1', turnId).toArray().length > 0
+  sql.exec(
+    `SELECT 1 FROM tool_invocations i WHERE i.turn_id = ? AND (i.tool_name <> ? OR NOT EXISTS (
+       SELECT 1 FROM script_runs s WHERE s.turn_id = i.turn_id AND s.tool_use_id = i.tool_use_id AND s.proposals_json = '[]')) LIMIT 1`,
+    turnId, CODE_RUN_TOOL,
+  ).toArray().length > 0
 
 /** Drops invocations older than `INVOCATION_KEEP_MS`, and the scripts' stored sets with them. */
 export const pruneInvocations = (sql: SqlStorage, nowMs: number): void => {

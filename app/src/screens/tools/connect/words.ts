@@ -15,6 +15,8 @@ export type Where = 'detect' | 'prepare' | 'signin' | 'credential' | 'confirm' |
 /** A refusal as the screen shows it: the title, one sentence, what to do, and the short reason name for the team (the fixed code only). */
 export interface Notice {
   title: string; text: string; advice: string | null; reason: ConnectReasonCode | null
+  /** Nothing went wrong (a tool Inhouse hasn't opened yet): told in the calm style, not as a failure. */
+  calm?: true
   /** The login server's own bounded error ("<name> said: <code> (<description>)"), for Copy details only, never on the page. */
   said?: string
 }
@@ -58,6 +60,13 @@ const TITLE: Record<Where, string> = {
   confirm: "We couldn't confirm the tools", tools: "We couldn't read the tools", load: "We couldn't open this connection", connector: "We couldn't start the connector",
 }
 
+/** The refusals that are no failure (the tool isn't open in Inhouse yet): their own heading, in the calm style, wherever they come. */
+const CALM_TITLE: Partial<Record<ConnectReasonCode, string>> = { not_approved: "This tool isn't available yet" }
+const ofReason = (reason: ConnectReasonCode, at: Where): Notice => {
+  const calm = CALM_TITLE[reason]
+  return { title: calm ?? TITLE[at], text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason, ...(calm !== undefined ? { calm: true as const } : {}) }
+}
+
 /** One fixed sentence for the codes that carry no reason. */
 function byCode(e: AgentError, at: Where): string {
   switch (e.code) {
@@ -78,7 +87,7 @@ export function noticeOf(error: unknown, at: Where): Notice {
   const title = TITLE[at]
   if (!(error instanceof AgentError)) return { title, text: 'Something went wrong. Try again.', advice: null, reason: null }
   const reason = error.reason
-  if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason }
+  if (reason !== undefined && isConnectReasonCode(reason)) return ofReason(reason, at)
   if (reason === CONNECT_REFUSAL.notBuilt) {
     const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "This deployment doesn't carry that connector." : "That part isn't ready yet."
     return { title, text, advice: null, reason: null }
@@ -88,7 +97,7 @@ export function noticeOf(error: unknown, at: Where): Notice {
 
 /** The notice for a refusal that came as an answer, not an error (detect's `blocked`): its reason from the fixed list, or a plain line when it names none. */
 export function noticeOfReason(reason: string | null, at: Where): Notice {
-  if (reason !== null && isConnectReasonCode(reason)) return { title: TITLE[at], text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason }
+  if (reason !== null && isConnectReasonCode(reason)) return ofReason(reason, at)
   return { title: TITLE[at], text: "We couldn't reach the tool.", advice: LATER, reason: null }
 }
 

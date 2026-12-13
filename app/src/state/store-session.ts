@@ -10,6 +10,7 @@ import { openChatKey, without, composerKey, own } from './store-types'
 import type { ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, UiState } from './store-types'
 import { demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
+import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
 
 // ---------- memory ----------
 // What the person was doing survives a reload. Saved on change (debounced) and on pagehide.
@@ -212,6 +213,8 @@ export function endSession(): void {
   // Before the session goes, so another tab's save can't write it back in between.
   localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
   forgetSession()
+  // The diagram sizes kept across tabs (hashes and two numbers each) go with the person.
+  localStorage.removeItem(FIGURE_SIZES_KEY)
 }
 
 /**
@@ -234,11 +237,19 @@ export function claimSession(member: string): boolean {
 /**
  * The product: the session follows who is signed in. Once the agent knows the member, a session that was another
  * member's is removed and `onOther` empties what it put in this tab (no page shows before then, so none of it was seen).
+ * A member who changes after this page knew one (signed in as someone else in another tab) reloads it instead: the
+ * page showed the one before, and what it holds in memory (cards, steps, live runs) is theirs. It saves nothing more.
  */
-export function followMember(onOther: () => void): void {
+export function followMember(onOther: () => void, reload: () => void = () => location.reload()): void {
+  let known: string | undefined, reloading = false
   agent.subscribe(() => {
     const member = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId : undefined
-    if (member !== undefined && claimSession(member)) onOther()
+    if (member === undefined || reloading) return
+    // Before the `ended` check: a sign-out in another tab ends this tab's saves, and the sign-in after it must still reload.
+    if (known !== undefined && known !== member) { reloading = ended = true; reload(); return }
+    if (ended) return
+    known = member
+    if (claimSession(member)) onOther()
   })
 }
 

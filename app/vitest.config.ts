@@ -149,8 +149,8 @@ export default defineConfig({
           // (P4, fleet/watch); vitest finds no suite in them.
           exclude: ['**/node_modules/**', ...OPS_JOB_TESTS, 'scripts/check-hub-build.test.mjs', 'scripts/check-hub-config.test.mjs'],
           environment: 'node',
-          // This run's property seed (PROP_SEED, printed above).
-          setupFiles: [PROP_SEED],
+          // This run's property seed (PROP_SEED, printed above); the demo engine's background loads, awaited before a file ends.
+          setupFiles: [PROP_SEED, 'src/agent/testing/settle-engine.ts'],
           // The contract suite's real target (src/agent/contract/targets.ts reads it with `inject`): the test build's
           // origin, set by e2e/support/test-build/serve.ts. Read here from the environment, so it can't be dropped on the way.
           provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', ...propProvide },

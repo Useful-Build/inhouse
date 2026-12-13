@@ -456,6 +456,15 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       await onlyCreator()
       await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtpalex'"), connect('rtpwho', null, 0)])
       await onlyCreator()
+      // A system routine acts with no personal connection, so a connection whose owner isn't known yet hides nothing.
+      const sys = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW }))
+      const sysChat = `rc_${sys.id.slice(3)}`
+      await insertSlot({ routine_id: sys.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: 'm_system', chat_id: sysChat, turn_id: `t_${sysChat.slice(3)}`, run_id: `r_${sysChat.slice(3)}` })
+      await db.batch([chat(sysChat, 'm_system'), said(sysChat, 0, 'user', 'Check stock'), said(sysChat, 1, 'agent', 'All fine.')])
+      for (const who of [person(ALEX), ...others.map(o => o.p)]) {
+        expect((await read(who, sys.id, sysChat)).status).toBe(200)
+        expect(((await send(who, 'GET', `/api/routines/${sys.id}/runs`)).body.runs as { chatId?: string }[])[0].chatId).toBe(sysChat)
+      }
     } finally {
       await db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtp%'").run()
     }

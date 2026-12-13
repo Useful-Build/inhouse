@@ -43,6 +43,7 @@ const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { ChatQuestion } = await import('./ChatQuestion')
 const { skip } = await import('./waiting-questions')
+const { ComposerAsksContext } = await import('./composer-asks')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -75,6 +76,13 @@ describe('ChatQuestion', () => {
     fake.questions.mockResolvedValue([question()])
     await show(Q)
     expect(host.innerHTML).toBe('<div></div>')
+  })
+  test('on a page with no composer (a routine run\'s), an open question is drawn as its card to answer there', async () => {
+    fake.questions.mockResolvedValue([question()])
+    await act(async () => root.render(createElement(ComposerAsksContext.Provider, { value: false }, createElement(ChatQuestion, { questionId: Q }))))
+    await flush()
+    expect(host.querySelector('[data-question="open"]')).not.toBeNull()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(expect.arrayContaining(['Small', 'Large']))
   })
   test('skipped in the composer, the thread draws the card so it can still be answered there', async () => {
     const id = 'q_SSSSSSSSSSSSSSSSSSSSSS'

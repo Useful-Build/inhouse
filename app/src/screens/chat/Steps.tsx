@@ -82,7 +82,10 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
   // the summary counts until the trace is read: a turn with none, no notes and no settled card has no line. An `ended`
   // turn keeps its row whatever its trace says: drawn at the turn's end, it never leaves and moves the answer back up.
   const { n: shown, tree } = stepsShown(ctx.data, trace, live)
-  const n = unread ? summary?.count ?? 0 : shown
+  // A stored turn with no summary (route 24 gives none past its page's reach, or for a turn not stored yet) is drawn as
+  // one with steps until its trace says how many: nearly every turn has some, so its row doesn't come in late and push
+  // the rows above; a trace with none (or none at all) takes it away.
+  const n = unread ? summary?.count ?? (live === undefined ? 1 : 0) : shown
   if (n === 0 && !ended && notes.length === 0 && cards.length === 0) return null
   const Lists = listsChunk.get()
   const folded = notes.length > 0 || cards.length > 0
