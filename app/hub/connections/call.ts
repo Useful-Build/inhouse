@@ -418,10 +418,13 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       return refusedBefore === 0 ? { ...out, reason: 'unavailable' } : out
     }
     const resent = host.read()?.token ?? null
+    // Only a token that really was renewed: one a key rotation re-sealed meanwhile is the refused token again, and its
+    // refresh token was never tried.
+    const renewed = c.value.credential.value !== credential?.value
     const again = await run({ ...target, credential: c.value.credential })
     if (failed(again) && again.reason === 'unauthorized') {
       refusedAgain()
-      if (resent !== null) endRenewedLogin(change => host.commit(fence, change), resent)
+      if (resent !== null && renewed) endRenewedLogin(change => host.commit(fence, change), resent)
     }
     return again
   }

@@ -507,6 +507,11 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     fx.setClock(w.clock.ms)
     expect(await read()).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' })
     expect(refreshes()).toBe(2)
+    // The wait grew with the second refusal: past the first wait again, still nothing renews.
+    w.clock.ms += renewalBackoffMs(1) + 1
+    fx.setClock(w.clock.ms)
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'unknown' })
+    expect(refreshes()).toBe(2)
     // The server takes the token again: the count clears, so a later refusal is a first one, answered with a retry.
     w.upstream = fx.fetch
     w.clock.ms += renewalBackoffMs(2) + 1
