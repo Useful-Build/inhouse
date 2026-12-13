@@ -99,7 +99,11 @@ const upgradeMsg = (m: unknown): unknown => {
 const isQueued = (v: unknown): v is QueuedMsg => isRec(v) && isStr(v.id) && isStr(v.text) && (v.quote === undefined || isStr(v.quote))
   && (v.atts === undefined || isAtts(v.atts)) && (v.model === null || isStr(v.model))
 const isAdds = (v: unknown): v is ChatAdds => isRec(v) && Array.isArray(v.extras) && isRec(v.hidden)
-const LIBRARY_VIEWS: LibraryView[] = ['masonry', 'grid', 'list']
+/**
+ * The saved Library view. 'list' stays the list; anything else is the gallery, which replaced the masonry and grid
+ * views: a session saved before then ('masonry', 'grid') opens on the gallery, as does a value it can't read.
+ */
+export const libraryViewOf = (raw: unknown): LibraryView => (raw === 'list' ? 'list' : 'gallery')
 
 // ---------- two tabs ----------
 // Each tab saves the session as it has it, and another tab's save is under it in storage. So a save keeps what this tab
@@ -119,7 +123,7 @@ const SIGNED_OUT_KEY = 'inhouse.ui.signedOut'
 let loadedAt = 0
 /** The product: the member the session this page read was saved for (`owner` moves on to whoever signs in). */
 let loadedFor: string | null = null
-const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'masonry', answering: [], queued: {} }
+const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'gallery', answering: [], queued: {} }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** A record key by key: this tab's value where it changed it since `was`, else the stored one. Keys are own keys only. */
@@ -331,7 +335,7 @@ function readSession(): SavedSession | null {
     // a send names the mode it resolved, never the raw id.
     modelSel: isStr(raw.modelSel) && (data.models.length === 0 || data.models.some(m => m.id === raw.modelSel)) ? raw.modelSel : null,
     feedback: Object.fromEntries(Object.entries(isRec(raw.feedback) ? raw.feedback : {}).filter(([, v]) => v === 'up' || v === 'down')) as SavedSession['feedback'],
-    libraryView: LIBRARY_VIEWS.find(v => v === raw.libraryView) ?? 'masonry',
+    libraryView: libraryViewOf(raw.libraryView),
     answering: (Array.isArray(raw.answering) ? raw.answering : []).filter((id): id is string => isStr(id) && exists(id)),
     queued: Object.fromEntries(Object.entries(isRec(raw.queued) ? raw.queued : {}).flatMap(([id, list]) => {
       const ok = exists(id) && Array.isArray(list) ? list.filter(isQueued) : []

@@ -203,7 +203,7 @@ async function validSession(): Promise<fc.Arbitrary<Session>> {
     drafts: fc.array(fc.tuple(fc.option(slot, { nil: null }), draft), { maxLength: 6 }),
     modelSel: fc.constantFrom<string | null>(null, ...models),
     feedback: fc.dictionary(str, fc.constantFrom('up' as const, 'down' as const)),
-    libraryView: fc.constantFrom('masonry' as const, 'grid' as const, 'list' as const),
+    libraryView: fc.constantFrom('gallery' as const, 'list' as const),
     answering: fc.array(slot, { maxLength: 2 }),
     queued: fc.array(fc.tuple(slot, fc.array(queued, { minLength: 1, maxLength: 3 })), { maxLength: 4 }),
   }).map((r): Session => {
@@ -299,7 +299,7 @@ async function expectUsable(store: Store) {
   }
   const known = new Set([...chatIds, ...s.started.map(c => c.id)])
   expect(typeof s.todayDraft).toBe('string')
-  expect(['masonry', 'grid', 'list']).toContain(s.libraryView)
+  expect(['gallery', 'list']).toContain(s.libraryView)
   expect(s.modelSel === null || models.includes(s.modelSel)).toBe(true)
   for (const v of Object.values(s.feedback)) expect(['up', 'down']).toContain(v)
 
