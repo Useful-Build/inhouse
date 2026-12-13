@@ -34,7 +34,8 @@ export function open(page: Page, who: Who, hash = ''): Promise<Response | null> 
 export const storedTodayLayout = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.todayLayout.v1'))
 
 export async function storeTodayLayout(page: Page, layout: 'docked' | 'centred'): Promise<void> {
-  await page.addInitScript(l => { localStorage.setItem('inhouse.ui.todayLayout.v1', l) }, layout)
+  // Not in a sandboxed frame (an opaque origin has no storage): a previewed page runs this script too.
+  await page.addInitScript(l => { if (self.origin !== 'null') localStorage.setItem('inhouse.ui.todayLayout.v1', l) }, layout)
 }
 
 /** The app's saved UI session (src/state/store-session.ts), as stored: read in the page. Null when none is saved. */
