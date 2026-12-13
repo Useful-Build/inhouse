@@ -1,10 +1,11 @@
 // The helpers a turn started, in words: the status line's while any of them works, each helper row's second line, and the
 // steps row's once the turn ends (Wasim's pick 2026-12-13, version A). A helper's name is the main agent's own words for
-// it (the server cleans and cuts them); everything else here is ours. Pure, so the words are tested without a page.
+// it (the server cleans and cuts them); everything else here is ours. Pure, so the words are tested without a page. Loaded
+// with the helper rows, outside Today's first load.
 import type { HelperWork } from '../../../shared/contract/runs'
 import { THINKING } from './status'
 import { elapsedText } from './task-clock'
-import type { HelperInfo, HelperStep } from './view'
+import type { HelperInfo, LiveStep } from './view'
 
 /** The kind word after a helper's name: what it does, never its internal name. */
 export const WORK_WORDS: Readonly<Record<HelperWork, string>> = { reading: 'reading', files: 'working on files' }
@@ -40,7 +41,7 @@ export function helpersSettled(worked: string, hs: readonly HelperInfo[], stoppe
  * timing the chat shows (DESIGN_APP.md), from the frames' times and the browser's clock (`now`). `words` says a step as
  * the status line does (step-data.ts `stepWords`: "Using a tool" names its tool).
  */
-export function helperLine(h: HelperInfo, now: number, words: (s: HelperStep) => string = s => s.label): { text: string; secs: string | null } {
+export function helperLine(h: HelperInfo, now: number, words: (s: LiveStep) => string = s => s.label): { text: string; secs: string | null } {
   switch (h.state) {
     case 'working': {
       const ms = now - h.startMs

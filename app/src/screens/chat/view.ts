@@ -39,15 +39,13 @@ export interface TurnInfo {
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
-/** A helper's newest step: the server's words for it and the call it made (its logo, "Using a tool" naming its tool). */
-export interface HelperStep { label: string; tool?: string }
 export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
 /**
  * A helper the turn started (`helper.started`): its name (the main agent's own words, cleaned and cut by the server) and
  * what it does, its newest step, and its life by the frames' times: working from its start, then done or failed by its
  * `Agent` call's result (`helper.ended`), or stopped (failed, on a failed turn) when the turn ended first.
  */
-export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; step: HelperStep | null }
+export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; step: LiveStep | null }
   & ({ state: 'working'; endMs: null } | { state: Exclude<HelperState, 'working'>; endMs: number })
 /** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
  *  folded row can list each note with the steps that followed it. */
@@ -174,13 +172,14 @@ const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatVie
   return t ? { ...v.turns, [turnId]: { ...t, ...patch } } : v.turns
 }
 
-/** The turn's helpers still working, ended at `atMs`: stopped, or failed when the turn failed. */
-function endHelpers(v: ChatView, turnId: string, atMs: number, failed: boolean): ChatView['turnHelpers'] {
+/** The turn's working helpers (`id` alone, or all of them) through `f`: the same map when none matches. */
+function helpersWith(v: ChatView, turnId: string, id: string | null, f: (h: HelperInfo) => HelperInfo): ChatView['turnHelpers'] {
   const hs = v.turnHelpers[turnId]
-  if (!hs?.some(h => h.state === 'working')) return v.turnHelpers
-  const state = failed ? 'failed' : 'stopped'
-  return { ...v.turnHelpers, [turnId]: hs.map(h => (h.state === 'working' ? { ...h, state, endMs: Math.max(h.startMs, atMs) } : h)) }
+  const hit = (h: HelperInfo) => h.state === 'working' && (id === null || h.id === id)
+  return hs?.some(hit) ? { ...v.turnHelpers, [turnId]: hs.map(h => (hit(h) ? f(h) : h)) } : v.turnHelpers
 }
+/** A helper ended at `ms`, never before it started. */
+const ended = (state: Exclude<HelperState, 'working'>, ms: number) => (h: HelperInfo): HelperInfo => ({ ...h, state, endMs: Math.max(h.startMs, ms) })
 
 const RANK = { now: 0, next: 1, later: 2 } as const
 /**
@@ -256,10 +255,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const kept: TurnStep = { ...nextStep, after }
       const turnSteps = { ...v.turnSteps, [ev.turnId]: at0 < 0 ? [...had, kept] : had.map((s, i) => (i === at0 ? kept : s)) }
       // A helper's step is its newest: its row's second line.
-      const hs = ev.helper === undefined ? undefined : v.turnHelpers[ev.turnId]
-      const turnHelpers = hs?.some(h => h.id === ev.helper && h.state === 'working')
-        ? { ...v.turnHelpers, [ev.turnId]: hs.map(h => (h.id === ev.helper ? { ...h, step: { label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) } } : h)) }
-        : v.turnHelpers
+      const turnHelpers = ev.helper === undefined ? v.turnHelpers : helpersWith(v, ev.turnId, ev.helper, h => ({ ...h, step: nextStep }))
       return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, turnHelpers }
     }
     case 'helper.started': {
@@ -270,9 +266,8 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, turnHelpers: { ...v.turnHelpers, [ev.turnId]: [...hs, h] } }
     }
     case 'helper.ended': {
-      const hs = v.turnHelpers[ev.turnId]
-      if (!hs?.some(h => h.id === ev.helperId && h.state === 'working')) return v
-      return { ...v, turnHelpers: { ...v.turnHelpers, [ev.turnId]: hs.map(h => (h.id === ev.helperId ? { ...h, state: ev.outcome, endMs: Math.max(h.startMs, at.ms) } : h)) } }
+      const turnHelpers = helpersWith(v, ev.turnId, ev.helperId, ended(ev.outcome, at.ms))
+      return turnHelpers === v.turnHelpers ? v : { ...v, turnHelpers }
     }
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType }] }
@@ -322,7 +317,8 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         writing: wasLive ? false : v.writing,
         liveSteps: wasLive ? [] : v.liveSteps,
         budgetWait: false, turns: setTurn(v, ev.turnId, { state, ...(ev.reason ? { failure: ev.reason } : {}) }),
-        turnHelpers: endHelpers(v, ev.turnId, at.ms, ev.outcome === 'failed'),
+        // The helpers still working end with the turn: stopped, or failed when it failed.
+        turnHelpers: helpersWith(v, ev.turnId, null, ended(ev.outcome === 'failed' ? 'failed' : 'stopped', at.ms)),
       })
     }
     case 'turn.cancelled': {
@@ -338,7 +334,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const wasLive = v.live === ev.turnId
       return nextStarting({
         ...v, messages, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, { state: 'cancelled' }),
-        turnHelpers: endHelpers(v, ev.turnId, at.ms, false),
+        turnHelpers: helpersWith(v, ev.turnId, null, ended('stopped', at.ms)),
         starting: v.starting === ev.turnId ? null : v.starting,
         ...(wasLive ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
       })

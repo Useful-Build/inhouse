@@ -8,7 +8,7 @@ import { helperLine, helpersNamed, helpersSettled, helpersWorking } from './help
 import type { HelperInfo } from './view'
 
 const T0 = Date.UTC(2026, 11, 13, 10)
-const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, step: step === null ? null : { label: step } })
+const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, step: step === null ? null : { id: 's1', label: step } })
 const ended = (h: HelperInfo, state: 'done' | 'failed' | 'stopped', endS: number): HelperInfo => ({ ...h, state, endMs: T0 + endS * 1000 })
 
 const A = working('Read refund reasons')

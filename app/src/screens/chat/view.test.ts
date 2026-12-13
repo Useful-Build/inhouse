@@ -435,7 +435,7 @@ describe("a turn's helpers (`turnHelpers`)", () => {
       ['Pull Klaviyo flows', 'failed', 'Using a tool', 11],
       ['Compare last 4 weeks', 'working', null, null],
     ])
-    expect(v.turnHelpers[T]![1]!.step).toEqual({ label: 'Using a tool', tool: 'mcp__apps__klaviyo_flows_search' })
+    expect(v.turnHelpers[T]![1]!.step).toEqual({ id: `${T}.s2`, label: 'Using a tool', tool: 'mcp__apps__klaviyo_flows_search' })
     // The main agent's step and a helper's step both still count as the turn's steps.
     expect(v.turnSteps[T]!.map(s => s.label)).toEqual(['Asking a helper', 'Searching past tasks', 'Using a tool', 'Reading a file', 'Reading Shopify', 'Reading a file'])
     const after = reduce(v, finish('done'), at(24), R)

@@ -3,7 +3,7 @@
 // demand (StepsLists.tsx): at idle once the shell has painted (App.tsx), and on a header's hover or focus; a header opens
 // only once it's here, so its list never shows empty and the header never changes size. A trace not read yet is read on
 // the same hover or focus, and on the press, so the open that needs it rarely waits.
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
@@ -16,7 +16,7 @@ import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
 import { useKeptOpen } from '../../ui/agent/view-memory'
 import type { HelperInfo, TurnStep } from './view'
-import { helpersSettled } from './helpers'
+import { SettledWords } from './helpers-part'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
 // `traceId`: the trace the list is drawn from when it isn't read yet ('' when there's none to read), asked for once.
@@ -98,7 +98,11 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-        <span data-steps-label className="ellipsis min-w-0 tabular-nums">{helpersSettled(workedLabel(workedMs), helpers, stopped)}</span>
+        {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words loaded with the helper rows: by the turn's end
+            they're in, as its status line showed them. */}
+        <span data-steps-label className="ellipsis min-w-0 tabular-nums">
+          {helpers.length > 0 ? <Suspense fallback={workedLabel(workedMs)}><SettledWords worked={workedLabel(workedMs)} helpers={helpers} stopped={stopped} /></Suspense> : workedLabel(workedMs)}
+        </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
       {failed && unread && (

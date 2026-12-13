@@ -10,7 +10,7 @@ import { Icon } from '../../ui'
 import { TraceLine, TraceTitle } from '../../ui/agent'
 import { WORK_WORDS, helperLine, isWorking } from './helpers'
 import { stepWords, toolOfCall } from './step-data'
-import type { HelperInfo, HelperState, HelperStep } from './view'
+import type { HelperInfo, HelperState, LiveStep } from './view'
 
 const GLYPH: Readonly<Record<HelperState, { icon: string; className: string }>> = {
   working: { icon: 'spark', className: 'text-foreground-3 animate-spark motion-reduce:animate-none' },
@@ -35,7 +35,7 @@ export function HelperRows({ helpers, id, className }: { helpers: readonly Helpe
   const ctx = useCtx()
   const now = useNow(helpers.some(isWorking))
   // A step's words as the status line says them: the server's "Using a tool" names the tool its call went to.
-  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
+  const words = (s: LiveStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
   // The rows there when the list opened come in with it; only a helper that starts later fades up.
   const [first] = useState(() => new Set(helpers.map(h => h.id)))
   return (
