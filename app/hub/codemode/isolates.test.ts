@@ -141,6 +141,19 @@ describe('a warm isolate carries its id\'s taint into the next run (#808 round 1
   })
 })
 
+describe('the sandbox says whether a run loaded its isolate', () => {
+  it('the first run of some code is cold, the next run of the same code is warm, other code is cold again', async () => {
+    const loader = new StandInLoader()
+    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger: new IsolateLedger(), bindingFor: api => api })
+    const done: Script = async () => 'done'
+    for (const code of ['return 1', 'return 2']) loader.scripts.set(await codeScriptId(code), done)
+    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10')
+    expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: true })
+    expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: false })
+    expect(await sandbox.run('return 2', api())).toMatchObject({ outcome: 'ok', cold: true })
+  })
+})
+
 describe('one live run per id (#808 round 1, 2b)', () => {
   it('a second run of the same code waits for the first, so it never meets the first\'s open `tools`', async () => {
     const w = world()
