@@ -3,7 +3,7 @@
 // demand (StepsLists.tsx): at idle once the shell has painted (App.tsx), and on a header's hover or focus; a header opens
 // only once it's here, so its list never shows empty and the header never changes size. A trace not read yet is read on
 // the same hover or focus, and on the press, so the open that needs it rarely waits.
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
@@ -15,7 +15,8 @@ import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
 import { useKeptOpen } from '../../ui/agent/view-memory'
-import type { TurnStep } from './view'
+import type { HelperFrame, TurnStep } from './view'
+import { SettledWords } from './helpers-part'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
 // `traceId`: the trace the list is drawn from when it isn't read yet ('' when there's none to read), asked for once.
@@ -60,10 +61,12 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * in the chat's first frame, and its trace is read when the row is hovered, pressed or opened. A read that fails leaves
  * the row as it was, with "Couldn't load the steps." and Retry beside it. With notes folded (`notes`, option B) it opens to
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
- * of its own there, with how it ended.
+ * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`) join the row's
+ * words ("Worked for 46s · 3 helpers", "Stopped · 3 helpers" on a stopped turn) and open first, in their final states.
  */
-export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], workedMs, model, keep, onToggle }: {
+export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
   trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
+  frames?: readonly HelperFrame[]
   workedMs: number | null | undefined; model?: string
   /** Its name in its chat, for coming back to it open (useListOpen). */
   keep: string
@@ -95,7 +98,11 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-        <span data-steps-label className="ellipsis min-w-0 tabular-nums">{workedLabel(workedMs)}</span>
+        {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words loaded with the helper rows: by the turn's end
+            they're in, as its status line showed them. */}
+        <span data-steps-label className="ellipsis min-w-0 tabular-nums">
+          {frames.length > 0 ? <Suspense fallback={workedLabel(workedMs)}><SettledWords worked={workedLabel(workedMs)} frames={frames} /></Suspense> : workedLabel(workedMs)}
+        </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
       {failed && unread && (
@@ -105,7 +112,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
         </span>
       )}
       <TraceCollapsibleContent className="max-w-answer-measure pr-0">
-        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} traceId={traceId} meta={model ?? ''} />}
+        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} frames={frames} traceId={traceId} meta={model ?? ''} />}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )

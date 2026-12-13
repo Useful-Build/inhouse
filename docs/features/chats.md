@@ -206,6 +206,43 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
 
+Chat: helpers in the thread (#1797, version A with the spark)
+  Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
+            parallel", e.g. "Use helpers to find why refunds are up")
+  Selector: `[data-thinking][data-status="helpers"]` (the status line while a helper works: an `aria-expanded` button),
+            `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the value: `working`, `done`, `failed`,
+            `stopped`), `[data-helper-name]`, `[data-helper-step]`, `[data-steps-label]` (the steps row once the turn ends)
+  Expected: while any helper works, the status line keeps the agent's mark and the task clock and adds a chevron; it is
+            a toggle, closed by default, and opening it keeps the reader's place (and stays open across the line's
+            remounts in the turn). Closed: "3 helpers: Read refund reasons, Pull Klaviyo flows, Compare last 4 weeks"
+            (start order, cut with an ellipsis). Open: "3 helpers working", then "2 of 3 helpers working" as they
+            finish ("1 helper working" alone), and a row per helper under the status text (34px in, 9px apart; a helper
+            that starts while it is open fades up): a 22px glyph box (a twinkling spark while it works, a check when
+            done, a warning when it didn't finish, a stop when stopped), the helper's name (the main agent's own short
+            description of it, shown only as text, cleaned and cut to 80 characters by the server) with its kind word,
+            "reading" or "working on files" (never its internal name), and a second line: its newest step's words (with
+            the running shimmer) and "· 7s", or "Done · 15s", "Didn't finish" or "Stopped". When every helper has
+            ended the line goes back to the run's own words. At the turn's end the steps row says "Worked for 46s · 3
+            helpers", plus ", 1 didn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper
+            still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
+            their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
+            don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
+            times.
+            Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
+            name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
+            step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
+            the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
+            keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
+            are worked out from them in their own chunk, outside Today's first load.
+  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
+            server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
+            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
+            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
+            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
+            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
+  Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the
+            stored trace keeps the helper steps but not the helper's name or kind, so history can't draw the rows yet.
+
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
             (the demo's question) -> an option

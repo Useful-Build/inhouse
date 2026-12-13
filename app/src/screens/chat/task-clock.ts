@@ -65,10 +65,5 @@ export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.no
   return start
 }
 
-/** "12s", "1m 5s", "1h 2m": a running task's time, whole seconds. */
-export function elapsedText(ms: number): string {
-  const s = Math.floor(ms / 1000)
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
-}
+/** A running task's time (lib/format.ts, shared with the helper rows outside Today's first load). */
+export { elapsedText } from '../../lib/format'
