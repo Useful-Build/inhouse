@@ -379,8 +379,11 @@ Chat: side panel (desktop)
             missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
             at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
             that fails before the panel takes it is dropped), and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
-            the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
-            the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
+            one press reads the file once (the click after a mouse press starts no second read once the view has taken
+            the first; Try again, or the file opened again after a press on another, reads afresh);
+            the panel has Full screen, Download and Close; a read of the file that fails, or doesn't answer within 30 s
+            of its start (from the press for a read the press started; `PANEL_READ_DEADLINE_MS`, so no read can hold
+            "Loading…" longer, whatever it waits on), says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
             with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
             address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
@@ -398,7 +401,9 @@ Chat: side panel (desktop)
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
-            view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
+            view takes it once, another file's view never does, one that failed untaken is dropped, the click after its press
+            starts no second read; a read that never answers fails at the deadline, timed from the press, and an untaken
+            one is dropped then; it imports nothing Today's first load holds),
             src/screens/chat/FileCard.test.ts (a touch going down on a file card starts no read, its tap does; a mouse's
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
