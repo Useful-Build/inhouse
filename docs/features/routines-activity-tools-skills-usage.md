@@ -167,7 +167,7 @@ Tools: list and pages
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
             first words) and "Remove, <name>"
   Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
-            login or key was lost) and the Slack channel row, whose line is "Chat with your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            login or key was lost) and the Slack channel row, whose line is "Talk to your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
             so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now;
             the search reads the channel row by the line it shows.
@@ -192,7 +192,11 @@ Tools: list and pages
             reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
             alike; connected tools with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
-            Resume brings it all back; nothing on Tools sends a request until a button is pressed: a tool offered shows
+            Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
+            "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
+            neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,
+            `src/agent/http/client.test.ts`); a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
+            about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
             back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
@@ -354,8 +358,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             and isn't a conflict; after a first connect's defaults the dialog stays the slim "<name> is signed in" screen
             through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
             last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
-            ("<n> tools read" Allowed, "<n> tools make changes" Ask each time or Always allowed, "<n> tools are
-            blocked" Blocked; a kind with none has no row). The defaults
+            ("<n> tools read" Allowed, "<n> tools ask first" Ask each time, "<n> tools make changes on their own"
+            Always allowed, "<n> tools are blocked" Blocked; a kind with none has no row). The address step's button
+            is "Check the address"; a connection that lost its login opens the dialog as "Sign in to <name> again",
+            one that needs a new key as "Add a new key for <name>" (neither says "Found it"), and a review of tools
+            confirmed before is "Review changes to <name>". The defaults
             send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
@@ -660,9 +667,19 @@ only)
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
             connect dialog over the Tools list instead (`#/tools/connect/<slug>`), whose Sign in step says "<name> didn't connect", why (the
-            listed reason's sentence, or the code's own line: "<name> didn't finish the sign-in. It may have been
-            cancelled on <name>'s page.", "<name> gave Inhouse different permissions than the ones it needs.") and what
-            to do, with "Continue to <name>" right there; when the login server sent the person back with its own error,
+            listed reason's sentence, or the code's own line: every callback code but `ok` has one, with its next step
+            (wait and sign in again, fix something, or ask the tool's team), e.g. "<name> didn't finish the sign-in. It
+            may have been cancelled on <name>'s page.", "We couldn't reach <name>." with "Wait a minute, then sign in
+            again.", "<name>'s login server turned Inhouse away." with "Ask the tool's team, or check its docs for
+            another way to connect."; `app/src/screens/tools/connect/return-words.ts`, and a code off the list reads
+            "Something went wrong while signing in.") and what to do, with "Continue to <name>" right there; a refused
+            return that lands anywhere else gets one toast from the same lines, naming "the tool" (loaded on demand,
+            outside the first load). The demo turns away one sign-in, at `https://mcp.stillwater.example/mcp`
+            (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
+            routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
+            `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
+            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
@@ -796,15 +813,14 @@ only)
             demotion or removal after the route's check refuses the write), shared/contract/settings-table.test.ts (the
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts
-  Gaps:     the tab isn't in the address (a reload opens Overview); the groups don't fold; no e2e or visual baseline
+  Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials); "Signed in as"
             (no route carries the login's account name); the key's "Replace key" on a live connection (the connect dialog takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", but the live page has no button to sign in from there (the connect dialog takes a sign-in only while
-            it waits)
+            again to allow this", with a "Sign in again" button beside it for an Admin
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being

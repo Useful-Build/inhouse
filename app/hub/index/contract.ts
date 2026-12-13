@@ -143,9 +143,24 @@ export type ScriptProposal = { tool: string; args: unknown }
  */
 export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
+/**
+ * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
+ * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
+ * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ */
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListed = { why: ToolNotListedWhy; source: string }
+
+/**
+ * `listTools`'s answer. `notListed`: only with `options.name`, an empty list and a reason the hub knows. A field a reader
+ * may ignore: a Worker deployed before it reads the empty list alone, and one reading it from a hub without it falls back
+ * to its own words.
+ */
+export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed } | { ok: false; error: HubError }
+
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
-  listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>>
+  listTools(scope: CallerScope, options?: CallToolOptions): Promise<ListToolsResult>
   callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>>
 }
 
@@ -256,13 +271,8 @@ export interface ConnectGateway {
  */
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
-/**
- * A cut tool's description in a list of every connection's tools (`listTools`, `listWriteTools`): its connection didn't
- * fit in the room one answer keeps for them all (connections/list-budget.ts), so the tool is listed by its name and ids
- * with these words and an open schema (`{ type: 'object' }`), never left out. Our words, in place of the server's.
- */
-export const LIST_CUT_DESCRIPTION =
-  "Only this tool's name is listed: this brand's connected tools are too large to list in full together, so its description and input schema were left out. Switching off tools or connections that aren't needed makes room."
+/** A cut tool's description (shared/list-cut.ts, where the product Worker reads it too). */
+export { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
 
 /**
  * The product's connections sync job (server/db/tool-connections.ts), beside a turn's start and on the sweep: the one

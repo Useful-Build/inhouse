@@ -41,7 +41,7 @@ export function AddressStep({ value, onChange, onCheck, checking, host, error, c
       {error !== null && <p id="connect-address-error" role="alert" className="mt-2 text-sm text-pretty text-destructive-text">{error}</p>}
       {children}
       <Button type="submit" size="lg" disabled={checking || value.trim() === ''} className="mt-6 w-full">
-        {checking ? <><Spinner aria-hidden="true" />Checking</> : <>Continue<Icon name="arrow_forward" size={17} /></>}
+        {checking ? <><Spinner aria-hidden="true" />Checking</> : <>Check the address<Icon name="arrow_forward" size={17} /></>}
       </Button>
       {/* One live region, there before the check and after it: only its words change. */}
       <p id="connect-address-help" role="status" aria-live="polite" className="mt-3 text-center text-sm text-pretty text-foreground-3">

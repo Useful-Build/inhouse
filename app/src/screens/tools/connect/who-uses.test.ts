@@ -76,7 +76,7 @@ const check = async (url = 'https://mcp.kestreldesk.com/mcp') => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, url)
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await press('Continue')
+  await press('Check the address')
 }
 const picked = () => page().querySelector('[role="radio"][aria-checked="true"], [data-state="on"]')?.textContent
 const text = () => page().textContent ?? ''

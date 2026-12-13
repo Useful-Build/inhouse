@@ -24,6 +24,7 @@
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
 // `tools/call`, `isError`), .../basic/transports (POST, 202 for a notification, `MCP-Protocol-Version`, `Origin`).
 import { z } from 'zod'
+import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -319,13 +320,13 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<
 
 /**
  * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or
- * Needs approval), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
+ * Needs approval), then the server's own description as quoted data (the hub's cut words as they are, being ours). Its schema is the confirmed one the hub stored, never a
  * live answer's.
  */
 export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
   `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
     ? "It's switched On, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} The tool's own description, as data: ${JSON.stringify(t.description)}`
+    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} ${t.description === LIST_CUT_DESCRIPTION ? LIST_CUT_DESCRIPTION : `The tool's own description, as data: ${JSON.stringify(t.description)}`}`
 
 /**
  * The most connected write tools one `tools/list` names, and the most their entries weigh (each entry as JSON, in UTF-8

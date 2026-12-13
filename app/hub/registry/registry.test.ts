@@ -10,12 +10,18 @@ import { err } from '../index/errors'
 import {
   buildRegistry,
   callReadTool,
+  callReadyTool,
   listReadTools,
+  listReadyTools,
   MAX_RESULT_BYTES,
   refusedArgDetail,
   toolNameForLog,
+  type ConnectionReads,
+  type ConnectionReadTool,
   type ConnectorModule,
   type GatewayDeps,
+  type Readiness,
+  type ReadyGatewayDeps,
   type Registry,
   type ToolDef,
 } from './registry'
@@ -204,5 +210,82 @@ describe('refusedArgDetail: a connection read\'s refusal keeps our name and an a
     expect(refusedArgDetail('team_slack_read', 'invalid arguments: team_slack_read; argument channel_id')).toBe('team_slack_read; argument channel_id')
     for (const m of ['invalid arguments: other_slack_read; argument channel_id', 'invalid arguments: team_slack_read; argument a b', 'invalid arguments: team_slack_read', 'invalid arguments: destination_address', undefined, 42])
       expect(refusedArgDetail('team_slack_read', m), String(m)).toBe('team_slack_read')
+  })
+})
+
+describe('code mode\'s check reads the connections once, beside readiness', () => {
+  // Code mode's shape: its tool on Shopify's account, run without it while a trusted connection lists a read tool.
+  const codeRun = tool({ name: 'code_run', input: z.strictObject({}), run: async ctx => ctx.shopify.graphql('{ shop { name } }') })
+  const codeMode = mod({ tools: [codeRun], orTrustedConnection: true })
+  const trusted: ConnectionReadTool = { name: 'crm_find', accountId: 'mcp:crm', trusted: true, description: 'Finds.', inputSchema: { type: 'object' } }
+  const untrusted: ConnectionReadTool = { ...trusted, name: 'notes_search', accountId: 'mcp:notes', trusted: false }
+  type Shop = 'unconfigured' | 'paused' | 'ready'
+  /** A brand: Shopify's state and its connections, counting every object it is asked of (readiness and each list). */
+  function brand(shop: Shop, listed: ConnectionReadTool[], gate?: Promise<void>) {
+    const asked = { ready: 0, list: [] as (string | undefined)[] }
+    const connections: ConnectionReads = {
+      list: async name => {
+        asked.list.push(name)
+        return name === undefined ? listed : listed.filter(t => t.name === name)
+      },
+      call: async () => ({ ok: true, value: { texts: [], dropped: 0 } }),
+    }
+    const deps: ReadyGatewayDeps = {
+      registry: buildRegistry([mod(), codeMode]),
+      isConfigured: () => shop !== 'unconfigured',
+      shopifyFor: () => ({ graphql: async () => ({ ok: true, value: { data: { shop: 'live' } } }) }),
+      nowMs: () => 0,
+      isReady: async (): Promise<Readiness> => {
+        asked.ready++
+        await gate
+        return shop === 'ready' ? { ready: true } : { ready: false, code: 'paused' }
+      },
+      connections,
+    }
+    return { deps, asked }
+  }
+
+  it('without Shopify set up: one connections read per check, and readiness never asked', async () => {
+    const listCheck = brand('unconfigured', [trusted])
+    expect((await listReadyTools(listCheck.deps, { name: 'code_run' })).map(t => t.name)).toEqual(['code_run'])
+    expect(listCheck.asked).toEqual({ ready: 0, list: [undefined] })
+    const call = brand('unconfigured', [trusted])
+    expect(await callReadyTool(call.deps, scope, 'code_run', {})).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: code_run' } })
+    expect(call.asked).toEqual({ ready: 0, list: [undefined] })
+  })
+
+  it('with Shopify set up, the list is asked before readiness answers (not after it), and only once', async () => {
+    let open!: () => void
+    const gate = new Promise<void>(r => (open = r))
+    const listCheck = brand('paused', [trusted], gate)
+    const listed = listReadyTools(listCheck.deps, { name: 'code_run' })
+    const call = brand('paused', [trusted], gate)
+    const called = callReadyTool(call.deps, scope, 'code_run', {})
+    const whole = brand('paused', [trusted], gate)
+    const all = listReadyTools(whole.deps)
+    await Promise.resolve()
+    for (const b of [listCheck, call, whole]) expect(b.asked).toEqual({ ready: 1, list: [undefined] })
+    open()
+    expect((await listed).map(t => t.name)).toEqual(['code_run'])
+    expect(await called).toEqual({ ok: false, error: { code: 'paused', message: 'connector paused: code_run' } })
+    expect((await all).map(t => t.name)).toEqual(['code_run', 'crm_find'])
+    for (const b of [listCheck, call, whole]) expect(b.asked).toEqual({ ready: 1, list: [undefined] })
+  })
+
+  // Every case answers as before the reads ran together: listed and run with a ready Shopify; else only beside a trusted
+  // connection's read tool, and then Shopify's client refuses with Shopify's own code.
+  const cases: [Shop, ConnectionReadTool[], boolean, unknown][] = [
+    ['ready', [], true, { ok: true, value: { data: { data: { shop: 'live' } } } }],
+    ['ready', [untrusted], true, { ok: true, value: { data: { data: { shop: 'live' } } } }],
+    ['paused', [trusted], true, { ok: false, error: { code: 'paused', message: 'connector paused: code_run' } }],
+    ['paused', [untrusted], false, { ok: false, error: { code: 'paused', message: 'connector paused: shopify' } }],
+    ['paused', [], false, { ok: false, error: { code: 'paused', message: 'connector paused: shopify' } }],
+    ['unconfigured', [trusted], true, { ok: false, error: { code: 'not_configured', message: 'connector not configured: code_run' } }],
+    ['unconfigured', [untrusted], false, { ok: false, error: { code: 'not_configured', message: 'connector not configured: shopify' } }],
+    ['unconfigured', [], false, { ok: false, error: { code: 'not_configured', message: 'connector not configured: shopify' } }],
+  ]
+  it.each(cases)('Shopify %s, connections %j: listed %s, and the call answers as before', async (shop, listed, shown, answer) => {
+    expect((await listReadyTools(brand(shop, listed).deps, { name: 'code_run' })).some(t => t.name === 'code_run')).toBe(shown)
+    expect(await callReadyTool(brand(shop, listed).deps, scope, 'code_run', {})).toEqual(answer)
   })
 })

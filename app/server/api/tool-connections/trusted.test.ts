@@ -209,7 +209,7 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     const down = fakeHub({ code: 'upstream_unavailable', message: 'secret trace detail' })
     const rDown = await setConnectionTrusted(call(down.hub, firstAdmin, id, { trusted: true, ifRev: 1 }))
     expect(rDown.status).toBe(503)
-    expect(await json(rDown)).toEqual({ error: { code: 'unavailable' } })
+    expect(await json(rDown)).toEqual({ error: { code: 'unavailable', reason: 'unreachable' } })
   })
 
   it('a hub without a list (the refresh can\'t read it): the flip still answers and audits, the refresh is logged, no row is made', async () => {

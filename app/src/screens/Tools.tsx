@@ -18,8 +18,9 @@ import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
 import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
+import { BusyLabel } from './tools/page/BusyLabel'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
-import { isReview, whoIs } from './tools/page/view'
+import { isReview, pausedText, whoIs } from './tools/page/view'
 import { CHANNEL_LINE, connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
@@ -109,17 +110,18 @@ export function Tools() {
   const [retrying, setRetrying] = useState(false)
   const retryTools = () => { setRetrying(true); void agent.retry('tools').finally(() => setRetrying(false)) }
   const [removing, setRemoving] = useState<NotConnected | null>(null)
-  const [busy, setBusy] = useState(false)
+  // The row being removed: its Remove says so, and no row's button can be pressed until the remove settles.
+  const [busy, setBusy] = useState<string | null>(null)
   const remove = async (r: NotConnected) => {
     setRemoving(null)
     // Only a sign-in that reached the review holds a login to revoke at the tool.
     const c = tools.details[r.key]?.connection
     const signedIn = c !== undefined && isReview(c.state) && c.path === 'signin'
-    setBusy(true)
+    setBusy(r.key)
     try {
       const { revoked } = await agent.connections.remove(r.key)
       showToast(revoked || !signedIn ? `${r.name} is removed.` : `${r.name} is removed, but its access wasn't removed on its side. Remove the app there too.`, revoked || !signedIn ? undefined : { icon: 'info', ms: 8000 })
-    } catch { /* told by the agent's notice */ } finally { setBusy(false) }
+    } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
   }
   const act = (r: NotConnected) => {
     const does = r.action?.does
@@ -130,7 +132,7 @@ export function Tools() {
 
   return (
     <Page>
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with. Every tool you use is included, and we connect them one at a time." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
@@ -185,7 +187,7 @@ export function Tools() {
           return (
             <NotConnectedRow key={r.key} row={r} desc={offer ?? d?.desc ?? ''} logo={d?.connection?.logo} personal={d?.connection?.personal === true}
               onOpen={d !== undefined ? () => openTool(r.key) : null} onAction={() => act(r)} onRemove={() => setRemoving(r)}
-              busy={busy || connecting !== null} tap={tap} />
+              busy={busy !== null || connecting !== null} removing={busy === r.key} tap={tap} />
           )
         })}
       </CardGrid>
@@ -258,7 +260,7 @@ export function ToolPage() {
 function ToolsLoading() {
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
     </Page>
   )
@@ -269,7 +271,7 @@ function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="The tools your Inhouse agent works with." />
+      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
     </Page>
@@ -327,20 +329,25 @@ function ToolDetailPage() {
     setSigningIn(true)
     if (!(await connectTool(key, connectLabel, text => showToast(text, { icon: 'info', ms: 4000 })))) setSigningIn(false)
   }
+  // The pause or disconnect on its way: its button says so and neither can be pressed again until it settles.
+  const [working, setWorking] = useState<'pause' | 'disconnect' | null>(null)
+  useResetOnRestore(() => setWorking(null))
   const disconnect = async () => {
     setConfirming(false)
+    setWorking('disconnect')
     try {
       const { revoked } = await agent.disconnectTool(key)
       showToast(revoked ? `${A.name} is disconnected.` : `${A.name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
-    } catch { /* told by the agent's notice */ }
+    } catch { /* told by the agent's notice: every code tells one */ } finally { setWorking(null) }
   }
   const onPause = () => {
-    // The agent has already sent the person a notice if the save failed; this only keeps the rejection from going unhandled.
-    // The toast once the switch is saved.
+    setWorking('pause')
+    // The agent has already sent the person a notice if the save failed (every code tells one); this only keeps the
+    // rejection from going unhandled. The toast once the switch is saved.
     agent.setToolPaused(key, !off).then(() => {
-      if (off) { showToast(`Your Inhouse agent can read ${A.name} again`); return }
+      if (off) { showToast(`Your Inhouse agent can read ${A.name} again.`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })
-    }, () => {})
+    }, () => {}).finally(() => setWorking(null))
   }
   // An ability that is on keeps its tint; one the stage hasn't reached, or that can't run now (paused, off), is muted.
   const abilities = view.abilities.map(ab => ({ ...ab, on: !ab.locked && ab.tag === 'On',
@@ -381,7 +388,7 @@ function ToolDetailPage() {
           ))}
         </div>
       </div>}
-      {view.state === 'paused' && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {A.name} again.</EmptyState>}
+      {view.state === 'paused' && <EmptyState className="mt-6">{pausedText(manage ? 'admin' : 'member', A.name)}</EmptyState>}
 
       <SectionHeader title={`What your Inhouse agent can do with ${A.name}`} className={LABEL} />
       {key === 'shopify' ? <ShopifyAbilities readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /> : (
@@ -415,8 +422,10 @@ function ToolDetailPage() {
         {manage && (
           <div className="flex flex-wrap gap-2">
             {(bad || view.state === 'off') && <Button size="lg" className={tap} disabled={signingIn} onClick={() => { void reconnect() }}>{connectLabel}</Button>}
-            {(view.state === 'connected' || view.state === 'paused' || bad) && <Button variant="secondary" size="lg" className={tap} onClick={onPause}>{pauseLabel}</Button>}
-            {A.canDisconnect && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
+            {(view.state === 'connected' || view.state === 'paused' || bad) && (
+              <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={pauseLabel} doing={off ? 'Resuming' : 'Pausing'} /></Button>
+            )}
+            {A.canDisconnect && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
           </div>
         )}
         {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}

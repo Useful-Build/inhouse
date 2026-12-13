@@ -140,10 +140,10 @@ describe('route 166, the credential', () => {
       [refused('connect_refused', 'connect refused by the provider: list_unreadable'), 400, { error: { code: 'invalid', reason: 'list_unreadable' } }],
       [refused('connect_refused', `connect refused by the provider: ${KEY}`), 500, { error: { code: 'unknown' } }],
       [refused('connect_stale', `connect superseded ${KEY}`), 409, { error: { code: 'conflict' } }],
-      [refused('paused', `connector paused ${KEY}`), 409, { error: { code: 'conflict' } }],
+      [refused('paused', `connector paused ${KEY}`), 409, { error: { code: 'conflict', reason: 'paused' } }],
       [refused('invalid_args', `invalid arguments: actor ${KEY}`), 400, { error: { code: 'invalid' } }],
-      [refused('upstream_unavailable', `upstream unavailable ${KEY}`), 503, { error: { code: 'unavailable' } }],
-      [refused('key_unavailable', `token key unavailable ${KEY}`), 500, { error: { code: 'unknown' } }],
+      [refused('upstream_unavailable', `upstream unavailable ${KEY}`), 503, { error: { code: 'unavailable', reason: 'unreachable' } }],
+      [refused('key_unavailable', `token key unavailable ${KEY}`), 500, { error: { code: 'unknown', reason: 'key_unavailable' } }],
       [refused('internal', `internal error ${KEY}`), 500, { error: { code: 'unknown' } }],
       [refused('not_built', 'not built yet'), 503, { error: { code: 'unavailable', reason: 'not_built' } }],
     ]

@@ -26,7 +26,8 @@ import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs } from './view'
+import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -111,19 +112,23 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
 
+  // The pause or disconnect on its way: its button says so and neither can be pressed again until it settles.
+  const [working, setWorking] = useState<'pause' | 'disconnect' | null>(null)
   const onPause = () => {
-    // The toast once the switch is saved; a refusal has the agent's own notice instead.
+    setWorking('pause')
+    // The toast once the switch is saved; a refusal has the agent's own notice instead (every code tells one).
     agent.setToolPaused(toolKey, !paused).then(() => {
-      if (paused) { showToast(`Your Inhouse agent can read ${name} again`); return }
+      if (paused) { showToast(`Your Inhouse agent can read ${name} again.`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
-    }, () => {})
+    }, () => {}).finally(() => { if (alive.current) setWorking(null) })
   }
   async function disconnect(): Promise<void> {
     setConfirming(false)
+    setWorking('disconnect')
     try {
       const { revoked } = await agent.disconnectTool(toolKey)
       showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
-    } catch { /* told by the agent's notice */ }
+    } catch { /* told by the agent's notice: every code tells one */ } finally { if (alive.current) setWorking(null) }
   }
 
   // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
@@ -181,8 +186,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         {info.length > 0 && <DetailList variant="relaxed" items={info} className="text-base" />}
         {controls && (
           <div className="flex flex-wrap gap-2 py-3">
-            {listed && <Button variant="secondary" size="lg" className={tap} onClick={onPause}>{paused ? 'Resume access' : 'Pause access'}</Button>}
-            {connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
+            {listed && <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={paused ? 'Resume access' : 'Pause access'} doing={paused ? 'Resuming' : 'Pausing'} /></Button>}
+            {connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
           </div>
         )}
       </div>
@@ -233,7 +238,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </section>
       )}
 
-      {paused && listed && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {name} again.</EmptyState>}
+      {paused && listed && <EmptyState className="mt-6">{pausedText(who, name)}</EmptyState>}
 
       {listed ? (
         <PageTabs value={tab} onChange={setTab} tabs={TABS} label={name} className="mt-7">

@@ -5,7 +5,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  failedWhy, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
+  failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, statusOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -43,6 +43,10 @@ describe('the status by the name', () => {
     expect(say('admin', 'waiting_signin')).toBe('Being connected')
     expect(say('member', 'waiting_signin')).toBe('Being connected')
     expect(say('admin', 'waiting_key', 'key')).toBe('Being connected')
+  })
+  test('a paused tool tells only an Admin to resume it; a Member is told who can', () => {
+    expect(pausedText('admin', 'Kestrel Desk')).toBe('Access is paused. Resume it and you can ask about Kestrel Desk again.')
+    expect(pausedText('member', 'Kestrel Desk')).toBe('Access is paused. An admin can resume it.')
   })
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that stopped working', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])

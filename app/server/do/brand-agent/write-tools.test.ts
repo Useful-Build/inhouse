@@ -36,7 +36,9 @@ describe("the hub's write tools, read whole", () => {
     expect(answer.map(c => c.accountId)).toEqual(['mcp:c0', 'mcp:c1'])
     expect(answer[1]!.writeTools).toEqual([{ name: 't0', mode: 'ask', hubName: 'c1_t0', defHash: 'b'.repeat(64), description: LIST_CUT_DESCRIPTION, inputSchema: { type: 'object' } }])
     const listed = listedWrites(answer).tools.find(t => t.name === 'c1_t0')!
-    expect(listed.description).toContain(JSON.stringify(LIST_CUT_DESCRIPTION))
+    // Our words, so not quoted as the server's.
+    expect(listed.description.endsWith(` ${LIST_CUT_DESCRIPTION}`)).toBe(true)
+    expect(listed.description).not.toContain(JSON.stringify(LIST_CUT_DESCRIPTION))
     expect(listed.inputSchema).toEqual({ type: 'object' })
   })
 })
