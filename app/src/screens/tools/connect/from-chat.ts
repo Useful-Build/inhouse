@@ -77,7 +77,7 @@ async function next(connections: ConnectionsClient, e: CatalogEntry, c: Connecti
   const now = await connections.read(c.id)
   if (now.state !== 'live') return { stop: 'notLive', open: 'tool', connection: now }
   // The card says what the hub turned on, so the tools are read back rather than counted from what was sent.
-  return { connected: now, counts: applied((await connections.tools(c.id)).tools) }
+  return { connected: now, counts: applied((await connections.tools(c.id, { stored: true, brief: true })).tools) }
 }
 
 /** Each listed tool's mode as the hub holds it (hidden and unreviewed tools aren't listed). */

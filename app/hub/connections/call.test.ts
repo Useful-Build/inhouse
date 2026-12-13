@@ -257,7 +257,7 @@ describe('a write: sent is no only when no tools/call left', () => {
     try {
       expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
       const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
-      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'ok', ms: expect.any(Number) }])
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'ok', ms: expect.any(Number), dnsMs: expect.any(Number), hops: 1, era: 'modern', session: 'new' }])
       expect(JSON.stringify(lines)).not.toContain('hello')
     } finally {
       spy.mockRestore()
@@ -291,7 +291,7 @@ describe('a write: sent is no only when no tools/call left', () => {
     try {
       expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write', isError: true } })
       const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
-      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'tool_error', ms: expect.any(Number) }])
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'tool_error', ms: expect.any(Number), dnsMs: expect.any(Number), hops: 1, era: 'modern', session: 'new' }])
     } finally {
       spy.mockRestore()
     }

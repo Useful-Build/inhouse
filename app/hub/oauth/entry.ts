@@ -10,6 +10,7 @@ import type {
   AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
+  ListToolsRequest,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
@@ -190,7 +191,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>> {
     return answered(this.env, async () => G.checkConnection(await connectionDeps(this.env), scope, req))
   }
-  async listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>> {
+  async listConnectionTools(scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>> {
     return answered(this.env, async () => G.listConnectionTools(await connectionDeps(this.env), scope, req))
   }
   async confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {

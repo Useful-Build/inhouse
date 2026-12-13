@@ -251,6 +251,9 @@ export type WireEvent = {
   bytes?: number
   /** The answer carried a JSON-RPC result or error for this request's own id (the server read and answered the request). */
   answered?: true
+  /** For a sent request: when it started, in ms since the operation's first request, and how long until its answer settled. */
+  atMs?: number
+  ms?: number
 }
 
 export type McpFetchOptions = {
@@ -377,9 +380,12 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     const onOuter = () => controller.abort(outer?.reason)
     if (outer?.aborted) onOuter()
     outer?.addEventListener('abort', onOuter, { once: true })
+    const sentAt = Date.now()
+    event.atMs = sentAt - startedAt
     const done = () => {
       clearTimeout(timer)
       outer?.removeEventListener('abort', onOuter)
+      event.ms ??= Date.now() - sentAt
     }
 
     event.fate = 'sent'

@@ -42,6 +42,13 @@ export type LogFields = {
   connections?: number
   // The first 12 hex of SHA-256 of a channel id, never the id or the text.
   channelHash?: string
+  // A call to a connected server: time in address checks, requests that left, the protocol era, whether a kept session
+  // was reused, and (a failed call only) each request's method, fate, status and timing. Never a body or a header.
+  dnsMs?: number
+  hops?: number
+  era?: string
+  session?: string
+  steps?: string
 }
 
 const ALLOWED: readonly (keyof LogFields)[] = [
@@ -65,6 +72,11 @@ const ALLOWED: readonly (keyof LogFields)[] = [
   'cold',
   'connections',
   'channelHash',
+  'dnsMs',
+  'hops',
+  'era',
+  'session',
+  'steps',
 ]
 
 export function log(event: LogEvent, fields: LogFields = {}): void {
