@@ -91,8 +91,9 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
   let held = 0
   for (const t of turns) {
     if (held >= rows) break
-    // A question's resume turn starts with the resume row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
-    held += t.pos_to - t.pos_from + 1 - (t.source === 'question' ? 1 : 0)
+    // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn starts with the
+    // resume row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
+    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (t.source === 'question' ? 1 : 0)
     try {
       const trace = traceOf(sql, t.turn_id, scope, nowMs)
       if (trace) out[t.turn_id] = stepsSummaryOf(trace)
