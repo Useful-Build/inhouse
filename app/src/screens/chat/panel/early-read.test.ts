@@ -4,8 +4,11 @@
 //    old failure back), or takes one that failed before it opened (an old failure for a new view);
 //  - a press reads a file the panel doesn't read whole (a page, a deck's slides, a PDF over the cap), or reads one file
 //    twice for a pointer down and its click;
-//  - a press on one file hands its read to another file's view.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+//  - a press on one file hands its read to another file's view;
+//  - the click after a mouse press, run once its view has taken the press's read, starts a second read of the file;
+//  - a read that never answers (the press's, handed over, or the view's own) leaves the panel on "Loading…" forever.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PANEL_READ_DEADLINE_MS } from './limits'
 
 const fake = vi.hoisted(() => ({ downloadFile: vi.fn() }))
 vi.mock('../../../agent', () => ({ agent: { downloadFile: fake.downloadFile } }))
@@ -37,6 +40,8 @@ beforeEach(() => {
   let n = 0
   fake.downloadFile.mockImplementation(() => Promise.resolve({ blob: new Blob([`read ${++n}`]), name: null }))
 })
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('startPanel and panelDownload', () => {
   it("imports nothing Today's first load holds (it is loaded on a press; an import of the agent split it into a chunk of its own)", () => {
@@ -92,6 +97,58 @@ describe('startPanel and panelDownload', () => {
     startPanel(file())
     await new Promise(r => setTimeout(r, 0))
     // The failed read was the first call; the counting reads start at 1.
+    expect(await (await panelDownload('f_1')).blob.text()).toBe('read 1')
+    expect(fake.downloadFile).toHaveBeenCalledTimes(2)
+  })
+
+  it("the click after a mouse press, once the view took the press's read, starts no second read; Try again still reads afresh", async () => {
+    const { startPanel, panelDownload } = await load()
+    // The press (pointer down) starts the read; the click opens the panel, whose view takes it before the click's own
+    // start runs (a dynamic import's answer comes after React's render of the click).
+    startPanel(file())
+    expect(await (await panelDownload('f_1')).blob.text()).toBe('read 1')
+    startPanel(file())
+    expect(fake.downloadFile).toHaveBeenCalledTimes(1)
+    expect(await (await panelDownload('f_1')).blob.text()).toBe('read 2')
+    // A press on another file, then this one again, reads it ahead again.
+    startPanel(file({ fileId: 'f_2' }))
+    startPanel(file())
+    expect(fake.downloadFile).toHaveBeenLastCalledWith('f_1')
+    expect(fake.downloadFile).toHaveBeenCalledTimes(4)
+  })
+
+  it("a press's read that never answers fails at the deadline, counted from the press, not from when the view took it", async () => {
+    const { startPanel, panelDownload } = await load()
+    vi.useFakeTimers()
+    fake.downloadFile.mockImplementation(() => new Promise(() => {}))
+    startPanel(file())
+    await vi.advanceTimersByTimeAsync(PANEL_READ_DEADLINE_MS - 1000)
+    const taken = panelDownload('f_1')
+    const seen = expect(taken).rejects.toThrow("didn't answer")
+    await vi.advanceTimersByTimeAsync(1000)
+    await seen
+  })
+
+  it("a view's own read that never answers fails at the deadline, and is told as the view's failure", async () => {
+    const { panelDownload } = await load()
+    vi.useFakeTimers()
+    fake.downloadFile.mockImplementation(() => new Promise(() => {}))
+    const read = panelDownload('f_1')
+    let settled = false
+    read.catch(() => undefined).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(PANEL_READ_DEADLINE_MS - 1)
+    expect(settled).toBe(false)
+    const seen = expect(read).rejects.toThrow("didn't answer")
+    await vi.advanceTimersByTimeAsync(1)
+    await seen
+  })
+
+  it("a press's read that never answers and is never taken is dropped at the deadline: the next view reads afresh", async () => {
+    const { startPanel, panelDownload } = await load()
+    vi.useFakeTimers()
+    fake.downloadFile.mockImplementationOnce(() => new Promise(() => {}))
+    startPanel(file())
+    await vi.advanceTimersByTimeAsync(PANEL_READ_DEADLINE_MS)
     expect(await (await panelDownload('f_1')).blob.text()).toBe('read 1')
     expect(fake.downloadFile).toHaveBeenCalledTimes(2)
   })
