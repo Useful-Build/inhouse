@@ -330,6 +330,16 @@ describe('token counts (N89, N92)', () => {
     const s = await r.target.start(CAP_01, { rep: 1 })
     await expect(s.evidence([], { job: null })).rejects.toThrow(/routine run's trace \(route 33\) answered 500/)
   })
+
+  it('counts only the routines this repeat made: one there before it (another task\'s, or on its schedule) is left out', async () => {
+    const r = rig({ api: (_w, _m, path) => (path === '/api/routines' ? { status: 200, json: { routines: [{ id: 'r_old' }], deleted: [{ id: "r_gone'x" }], enabled: {} } } : undefined) })
+    await r.target.prepare([CAP_01])
+    const s = await r.target.start(CAP_01, { rep: 1 })
+    await s.evidence([], { job: null })
+    const slotQueries = r.sql.log.filter((q) => q.includes('FROM routine_slots WHERE claimed_at_ms'))
+    expect(slotQueries.length).toBeGreaterThan(0)
+    for (const q of slotQueries) expect(q).toContain("AND routine_id NOT IN ('r_old', 'r_gone''x')")
+  })
 })
 
 describe('routines (route 52, route 86, N87.6)', () => {
