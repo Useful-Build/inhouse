@@ -111,6 +111,7 @@ export const ICON_NAMES = [
   'snooze',
   'sort',
   'sort_by_alpha',
+  'spark',
   'stacks',
   'stairs',
   'stop',

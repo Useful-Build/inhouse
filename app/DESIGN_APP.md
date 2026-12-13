@@ -26,7 +26,7 @@ The app runs on ui-base v1.1.0, the shared shadcn/ui (Radix) and Tailwind v4 bas
 - **Theme:** `src/lib/theme.ts` holds light, dark or system, saved per browser. An inline script in `index.html` applies it before first paint, so there's no flash. There's no `ThemeProvider`.
 - **Regression suite:** the app's own, not the base's: `npm run test:visual` compares every screen in light and dark with committed baselines and `npm run test:a11y` runs axe on them (see `README.md`). Both run in CI, not on Wasim's laptop. Update the baselines on purpose through the `baselines` workflow when a change is meant to show.
 - **Extra scale steps:** `rounded-2xs` 2px and `rounded-t-bar` 5px (a chart bar's top). Spacing: prefer whole and half steps; any quarter step is a pixel (`w-82.5` = 330px, `gap-0.75` = 3px). Flex parts: `grow basis-55` for `flex: 1 1 220px`. Percent widths are fractions (`w-31/50` = 62%).
-- **Motion:** `animate-mark-1` to `3` move the agent mark's dots (`agent-dot-1` to `3` place them, `goo` blends them). The important modifier `!` is allowed in one place: switching off shadcn's `animate-in` and `animate-out` on a window, panel or menu (`NO_MOTION` and `NO_CLOSE_MOTION` in `src/ui/motion.ts`). A plain `animate-none` loses to them, so use the constants and never write the class by hand or use `!` anywhere else.
+- **Motion:** `animate-spark` twinkles a working helper's spark (the status line's helper rows). `animate-mark-1` to `3` move the agent mark's dots (`agent-dot-1` to `3` place them, `goo` blends them). The important modifier `!` is allowed in one place: switching off shadcn's `animate-in` and `animate-out` on a window, panel or menu (`NO_MOTION` and `NO_CLOSE_MOTION` in `src/ui/motion.ts`). A plain `animate-none` loses to them, so use the constants and never write the class by hand or use `!` anywhere else.
 
 ## Dark
 
@@ -173,6 +173,18 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   mark with "Thinking…". The line goes the moment the answer's own output arrives; a later step brings it back. It is
   never a placeholder of ours ("Reading your question…" is gone, and a guard keeps it out of `src/`).
 - The pool and budget notices are said in the status line, not in a box above the composer, so the dock keeps its height.
+- Helpers (2026-12-13, version A with the spark): while a helper works the line is an `aria-expanded` toggle with a
+  chevron, closed by default ("3 helpers: A, B, C"), open "2 of 3 helpers working" with a row per helper
+  (`src/screens/chat/HelperRows.tsx`, 34px in, 9px apart, `animate-step-in` for a row that comes in while open): a 22px
+  glyph box, the name (`text-base font-medium`, ink; `font-book` muted once done or stopped) with its kind word
+  (`text-xs`, muted), and a `text-sm` muted second line, the running shimmer on the step. Glyphs: the drawn `spark`
+  (`DRAWN_ICONS`, filled, `animate-spark`: 2.6s, scale .72 to 1.05, a quarter turn, opacity .55 to 1) in `--foreground-3`
+  while it works, `check` in `--foreground-3`, `error` in `--warning` with "Didn't finish" in `text-destructive-text`,
+  `stop` in `--faint`. At the turn's end the rows fold into the steps row ("Worked for 46s · 3 helpers, 1 didn't
+  finish", "Stopped · 3 helpers"). The line is `aria-live="off"` while it's a toggle (the sr-only status still says each
+  step once), so the rows' ticking seconds aren't read out.
+- **The one step timing:** a helper row's seconds ("· 7s", "Done · 15s") are a step timing, which DESIGN.md says to leave
+  out; Wasim saw and picked them, so they stay. No other step shows its time in the thread.
 - Where it sits (U-02): one line under the turn's newest item, never inside a bubble (`StatusLine`,
   `src/screens/chat/LiveSteps.tsx`), with the newest step's connector logo when it has one.
 - The run's own first message is never a queued chip: it is the starting turn, its question already in the thread. A

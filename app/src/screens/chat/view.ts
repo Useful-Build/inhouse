@@ -13,7 +13,7 @@
 // root's limit or cut, a continuation's failure the job carries on from or retries, or the server's cut. The server's
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
 import type { Attachment, AttachmentRef, ChatMessage, Instant, Money } from '../../agent/types'
-import type { ChatEvent, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
+import type { ChatEvent, HelperWork, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
 import type { JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
@@ -39,6 +39,16 @@ export interface TurnInfo {
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
+/** A helper's newest step: the server's words for it and the call it made (its logo, "Using a tool" naming its tool). */
+export interface HelperStep { label: string; tool?: string }
+export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
+/**
+ * A helper the turn started (`helper.started`): its name (the main agent's own words, cleaned and cut by the server) and
+ * what it does, its newest step, and its life by the frames' times: working from its start, then done or failed by its
+ * `Agent` call's result (`helper.ended`), or stopped (failed, on a failed turn) when the turn ended first.
+ */
+export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; step: HelperStep | null }
+  & ({ state: 'working'; endMs: null } | { state: Exclude<HelperState, 'working'>; endMs: number })
 /** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
  *  folded row can list each note with the steps that followed it. */
 export interface TurnStep extends LiveStep { after: number }
@@ -79,6 +89,8 @@ export interface ChatView {
    * from here the moment the turn ends, never waiting for the trace. A turn from history has none (its trace counts).
    */
   turnSteps: Record<string, TurnStep[]>
+  /** Every helper each turn this view saw running started, in start order, by turn id; kept after the turn ends, as `turnSteps`. */
+  turnHelpers: Record<string, HelperInfo[]>
   /** The latest notice that still holds, as its text. Cleared when a turn starts or the run ends. */
   notice: { code: NoticeCode; text: string } | null
   /** A turn waits for others to finish because of the spending cap (the budget is busy): shown as waiting, not failed. */
@@ -162,6 +174,14 @@ const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatVie
   return t ? { ...v.turns, [turnId]: { ...t, ...patch } } : v.turns
 }
 
+/** The turn's helpers still working, ended at `atMs`: stopped, or failed when the turn failed. */
+function endHelpers(v: ChatView, turnId: string, atMs: number, failed: boolean): ChatView['turnHelpers'] {
+  const hs = v.turnHelpers[turnId]
+  if (!hs?.some(h => h.state === 'working')) return v.turnHelpers
+  const state = failed ? 'failed' : 'stopped'
+  return { ...v.turnHelpers, [turnId]: hs.map(h => (h.state === 'working' ? { ...h, state, endMs: Math.max(h.startMs, atMs) } : h)) }
+}
+
 const RANK = { now: 0, next: 1, later: 2 } as const
 /**
  * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
@@ -235,7 +255,24 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const after = at0 < 0 ? v.messages.filter(m => m.role === 'agent' && m.trace === ev.turnId && m.part.type === 'text').length : had[at0].after
       const kept: TurnStep = { ...nextStep, after }
       const turnSteps = { ...v.turnSteps, [ev.turnId]: at0 < 0 ? [...had, kept] : had.map((s, i) => (i === at0 ? kept : s)) }
-      return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps }
+      // A helper's step is its newest: its row's second line.
+      const hs = ev.helper === undefined ? undefined : v.turnHelpers[ev.turnId]
+      const turnHelpers = hs?.some(h => h.id === ev.helper && h.state === 'working')
+        ? { ...v.turnHelpers, [ev.turnId]: hs.map(h => (h.id === ev.helper ? { ...h, step: { label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) } } : h)) }
+        : v.turnHelpers
+      return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, turnHelpers }
+    }
+    case 'helper.started': {
+      if (v.live !== ev.turnId) return v
+      const hs = v.turnHelpers[ev.turnId] ?? []
+      if (hs.some(h => h.id === ev.helperId)) return v
+      const h: HelperInfo = { id: ev.helperId, name: ev.name, work: ev.work, startMs: at.ms, step: null, state: 'working', endMs: null }
+      return { ...v, turnHelpers: { ...v.turnHelpers, [ev.turnId]: [...hs, h] } }
+    }
+    case 'helper.ended': {
+      const hs = v.turnHelpers[ev.turnId]
+      if (!hs?.some(h => h.id === ev.helperId && h.state === 'working')) return v
+      return { ...v, turnHelpers: { ...v.turnHelpers, [ev.turnId]: hs.map(h => (h.id === ev.helperId ? { ...h, state: ev.outcome, endMs: Math.max(h.startMs, at.ms) } : h)) } }
     }
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType }] }
@@ -285,6 +322,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         writing: wasLive ? false : v.writing,
         liveSteps: wasLive ? [] : v.liveSteps,
         budgetWait: false, turns: setTurn(v, ev.turnId, { state, ...(ev.reason ? { failure: ev.reason } : {}) }),
+        turnHelpers: endHelpers(v, ev.turnId, at.ms, ev.outcome === 'failed'),
       })
     }
     case 'turn.cancelled': {
@@ -300,6 +338,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const wasLive = v.live === ev.turnId
       return nextStarting({
         ...v, messages, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, { state: 'cancelled' }),
+        turnHelpers: endHelpers(v, ev.turnId, at.ms, false),
         starting: v.starting === ev.turnId ? null : v.starting,
         ...(wasLive ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
       })
@@ -334,10 +373,6 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return v
     // The question's card reads itself again (ChatQuestion, through the client's `onQuestionUpdated`); the thread is unchanged.
     case 'question.updated':
-      return v
-    // The helper rows read these (the next change); the thread is unchanged.
-    case 'helper.started':
-    case 'helper.ended':
       return v
   }
 }

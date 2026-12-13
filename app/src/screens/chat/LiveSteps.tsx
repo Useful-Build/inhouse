@@ -6,25 +6,41 @@
 // place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
 // and the stored part is announced once, whole.
-import { useEffect, useState } from 'react'
+// While a helper works the line names the turn's helpers and opens to a row per helper (HelperRows.tsx), its own toggle.
+import { useEffect, useId, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
-import { AgentMark } from '../../ui'
+import { AgentMark, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
+import { useKeptOpen } from '../../ui/agent/view-memory'
+import { HelperRows } from './HelperRows'
+import { helpersNamed, helpersWorking, isWorking } from './helpers'
 import type { StatusLook } from './status'
 import { elapsedText } from './task-clock'
 import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
-import type { LiveStep } from './view'
+import type { HelperInfo, LiveStep } from './view'
 
 /** The mark's one colour in every state. */
 const MARK_COLOR = 'var(--foreground-3)'
 
 /**
  * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
- * started (task-clock.ts), null when none runs.
+ * started (task-clock.ts), null when none runs. `helpers`: the live turn's (`turnId`): while one works and the line says
+ * the run's own state (not a notice, a wait or Starting), the line is theirs. `onToggle` runs before it opens or closes
+ * (the thread keeps the reader's place).
  */
-export function StatusLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
+export function StatusLine({ line, start, steps, helpers, turnId, onToggle, className }: {
+  line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]
+  helpers?: readonly HelperInfo[]; turnId?: string; onToggle?: () => void; className?: string
+}) {
+  if (helpers !== undefined && turnId !== undefined && helpers.some(isWorking) && (line.kind === 'thinking' || line.kind === 'step' || line.kind === 'writing')) {
+    return <HelpersLine helpers={helpers} turnId={turnId} start={start} onToggle={onToggle} className={className} />
+  }
+  return <StateLine line={line} start={start} steps={steps} className={className} />
+}
+
+function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
   const last = steps?.at(-1)
   // The logo only while the line says that step's words (not a notice, not a state).
@@ -43,6 +59,37 @@ export function StatusLine({ line, start, steps, className }: { line: Exclude<St
           </TraceLine>
         </div>
       </Trace>
+    </div>
+  )
+}
+
+/**
+ * The line while a helper works: the moving mark, the helpers' names (closed, the default) or how many still work (open),
+ * the task clock and a chevron; open, a row per helper under the words. One toggle, kept open across the line's remounts
+ * in the turn. Off the log's live reading (`aria-live="off"`): the sr-only status says each step once, and the rows'
+ * seconds would be read out every second.
+ */
+function HelpersLine({ helpers, turnId, start, onToggle, className }: { helpers: readonly HelperInfo[]; turnId: string; start: number | null; onToggle?: () => void; className?: string }) {
+  const kept = useKeptOpen(`helpers:${turnId}`)
+  const [open, setOpen] = useState(kept.was)
+  const rows = useId()
+  const toggle = () => {
+    onToggle?.()
+    setOpen(!open)
+    kept.keep(!open)
+  }
+  return (
+    <div data-thinking data-status="helpers" aria-live="off" className={className}>
+      <button type="button" aria-expanded={open} aria-controls={open ? rows : undefined} onClick={toggle}
+        className="flex w-full min-w-0 items-center gap-2.5 rounded-xs text-left focus-visible:outline-offset-2">
+        <AgentMark live color={MARK_COLOR} />
+        <TraceLine status="running" className="min-w-0 text-base">
+          <TraceTitle>{open ? helpersWorking(helpers) : helpersNamed(helpers)}</TraceTitle>
+          {start !== null && <Elapsed start={start} />}
+        </TraceLine>
+        <Icon name="expand_more" size={18} className={cn('flex-none text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
+      </button>
+      {open && <HelperRows id={rows} helpers={helpers} className="mt-1.5 ml-8.5" />}
     </div>
   )
 }

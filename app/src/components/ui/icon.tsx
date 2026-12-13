@@ -28,6 +28,9 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // A rounder lens and a short handle: the circle's centre line has radius 6.5 (Material's is about 5.4) and the
   // handle runs 4.15 units out from the circle's edge at 45 degrees. The whole glyph spans 3.25 to 20, as Material's does.
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.1 15.1 19.25 19.25" /></>,
+  // A working helper's mark (the chat's helper rows): one four-point spark, filled, its points on the grid's axes. A shape,
+  // not a stroke, so it ignores the stroke width; it spans 1.8 to 22.2 so it reads at Material's size at 16px.
+  spark: <path fill="currentColor" stroke="none" d="M12 1.8c.6 5.55 4.65 9.6 10.2 10.2-5.55.6-9.6 4.65-10.2 10.2-.6-5.55-4.65-9.6-10.2-10.2 5.55-.6 9.6-4.65 10.2-10.2Z" />,
 }
 
 /**

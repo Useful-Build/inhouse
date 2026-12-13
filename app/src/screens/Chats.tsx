@@ -274,6 +274,8 @@ function Thread() {
   const threadKey = openId ?? 'new'
   // Show more or less, and opening an answer's steps or sources, keeps the reader where they are: it grows below, the view doesn't follow it down.
   const onToggleLong = () => holdView(viewport.current)
+  // The live turn's helpers, for the status line (it names them while one works).
+  const liveHelpers = view?.live != null ? { helpers: view.turnHelpers[view.live], turnId: view.live } : {}
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -618,7 +620,8 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
+                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards}
+                      helpers={live !== undefined ? view?.turnHelpers[traceId] : undefined} stopped={endedAs === 'stopped' || endedAs === 'interrupted'} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
                     {[...slots.map((x, i) => {
@@ -656,7 +659,7 @@ function Thread() {
                         )
                     }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
-                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
                     {!streaming && line !== null && line.kind !== 'words' && b.at + b.ms.length === msgs.length && <StatusLine line={line} start={clockStart} className="mt-3" />}
                     {/* The files this answer saved, each with Download. */}
@@ -691,7 +694,7 @@ function Thread() {
                   {pendingMark ? [marker(pendingMark)] : undefined}
                   {null}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
-                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} />}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>
