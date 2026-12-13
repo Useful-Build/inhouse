@@ -93,3 +93,16 @@ describe('each old shape converts to the right value (failures 1 and 2)', () => 
     expect(warn.mock.calls.map(c => String(c[0])).filter(t => t.includes('dropped'))).toEqual([])
   })
 })
+
+// The gallery replaced the masonry and grid views. Ways it could fail: a session saved with 'masonry' or 'grid' throws,
+// opens on a view that no longer exists, or turns a saved list into the gallery.
+describe('a saved Library view from before the gallery', () => {
+  test.each([
+    ['masonry', 'gallery'], ['grid', 'gallery'], ['gallery', 'gallery'], ['list', 'list'], [42, 'gallery'], [null, 'gallery'],
+  ])('%j opens on the %s', async (saved, view) => {
+    storage.set(SESSION_KEY, JSON.stringify({ started: [], chats: {}, drafts: {}, todayDraft: '', modelSel: null, feedback: {}, libraryView: saved, answering: [], queued: {} }))
+    vi.resetModules()
+    const { useUi } = await import('./store')
+    expect(useUi.getState().libraryView).toBe(view)
+  })
+})

@@ -8,16 +8,13 @@ import { sheetView } from './csv'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
-import { readWorkbookBlob } from './xlsx-run'
-import type { WorkerLike } from './xlsx-run'
+import { readWorkbookBlob, startXlsxReader } from './xlsx-run'
 import { SHEET_COLUMNS_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
-const startReader = (): WorkerLike => new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })
-
 async function readWorkbookFile(fileId: string, signal: AbortSignal) {
   const { blob } = await panelDownload(fileId)
-  return readWorkbookBlob(blob, startReader, signal)
+  return readWorkbookBlob(blob, startXlsxReader, signal)
 }
 
 export default function Workbook({ fileId }: { fileId: string }) {
