@@ -64,8 +64,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
-            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
-            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
+            to the card's heading on that frame; a read already out at the press, answering at the same revision, never
+            brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
+            "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
             answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
@@ -106,7 +108,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
-            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
+            a same-revision read never undoes it; a refusal puts the card back),
             src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
             answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
             (every frame: the clock on every frame of the line from its first second and never back, through a
