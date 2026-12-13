@@ -21,6 +21,7 @@ vi.mock('./leave', () => ({ leaveFor: leave }))
 const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ConnectTool } = await import('./index')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }) })
 
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
-const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
+const show = async () => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(ConnectTool)))); await flush() }
 const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 /** The demo's connections load with their first call (a chunk of their own), so a button may come a moment after the click before it. */
 const press = async (name: string) => {

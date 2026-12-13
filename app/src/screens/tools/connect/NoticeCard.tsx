@@ -1,14 +1,15 @@
 // A refusal, in place of what the step would have shown: what happened and what to do in two short
-// lines, the reason's short name for the team out of the way, and Copy details. Only our own words and a fixed reason code
-// show; the login server's bounded error (`Notice.said`) goes only into Copy details.
+// lines, when, and Copy details. Only our own words show; the fixed reason code (for the team) and the login server's
+// bounded error (`Notice.said`) go only into Copy details.
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'
 import { Button, Icon } from '../../../ui'
 import { detailsText } from './words'
 import type { Notice } from './words'
 
-export function NoticeCard({ notice, host }: { notice: Notice; host: string | null }) {
+export function NoticeCard({ notice, host, flush }: { notice: Notice; host: string | null; /** No space above (the top of a pane). */ flush?: boolean }) {
   const [when] = useState(() => fmtTime(Date.now(), display()))
   const [copied, setCopied] = useState(false)
   const copy = () => {
@@ -16,7 +17,7 @@ export function NoticeCard({ notice, host }: { notice: Notice; host: string | nu
     navigator.clipboard.writeText(detailsText(notice, host, `today at ${when}`)).then(() => setCopied(true), () => setCopied(false))
   }
   return (
-    <div role="alert" data-connect-notice={notice.calm ? 'calm' : ''} className="mt-4 rounded-xl border border-border bg-muted px-4.5 py-4">
+    <div role="alert" data-connect-notice={notice.calm ? 'calm' : ''} className={cn('rounded-xl border border-border bg-muted px-4.5 py-4', !flush && 'mt-4')}>
       <div className="flex items-start gap-3.5">
         {notice.calm
           ? <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-fill text-foreground-2"><Icon name="info" size={18} /></span>
@@ -28,7 +29,7 @@ export function NoticeCard({ notice, host }: { notice: Notice; host: string | nu
         </div>
       </div>
       <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-divider pt-2.5 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1">{notice.reason !== null && <>Reason <span className="font-mono">{notice.reason}</span> · </>}today at {when}</span>
+        <span className="min-w-0 flex-1">Today at {when}</span>
         <Button variant="ghost" size="sm" onClick={copy}><Icon name="content_copy" size={15} />{copied ? 'Copied' : 'Copy details'}</Button>
       </div>
     </div>

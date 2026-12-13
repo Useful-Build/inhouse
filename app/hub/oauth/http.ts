@@ -12,6 +12,19 @@ export const MAX_SCOPES = 40
 export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
 /** Scope tokens (RFC 6749 section 3.3) only, deduplicated, the first 40: anything else a server sent is dropped. */
 export const scopeTokens = (from: readonly string[]): string[] => [...new Set(from.filter(s => SCOPE_TOKEN.test(s)))].slice(0, MAX_SCOPES)
+/** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40: the challenge's when it names any, else the resource metadata's. */
+export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
+  return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
+}
+/**
+ * `offline_access` added to the scopes asked when the login server's metadata lists it and some scope is asked (the
+ * client SDK's `determineScope` rule): asked alone it could narrow a grant to just it. Never past 40.
+ */
+export function withOfflineAccess(scopes: readonly string[], serverScopes: unknown): string[] {
+  const listed = Array.isArray(serverScopes) && serverScopes.includes(OFFLINE_ACCESS)
+  return listed && scopes.length > 0 && scopes.length < MAX_SCOPES && !scopes.includes(OFFLINE_ACCESS) ? [...scopes, OFFLINE_ACCESS] : [...scopes]
+}
+const OFFLINE_ACCESS = 'offline_access'
 /**
  * The `scope` a `WWW-Authenticate` challenge names (RFC 6750 section 3), quoted or bare, split on spaces. Parsed here, not
  * with the MCP SDK: this module loads in the server's tests too (through `connections/record.ts`), where the SDK isn't.

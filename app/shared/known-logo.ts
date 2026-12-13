@@ -4,7 +4,7 @@ import { CATALOG } from './catalog.ts'
 
 /** The logo files in `public/logos` a connection may wear (known-logo.test.ts keeps this equal to that folder's files). */
 export const LOGO_KEYS = [
-  'airtable', 'amazon', 'canva', 'customerio', 'google-analytics', 'gorgias', 'intercom', 'klaviyo', 'linear', 'mailchimp', 'meta-ads',
+  'airtable', 'amazon', 'canva', 'customerio', 'github', 'google-analytics', 'gorgias', 'intercom', 'klaviyo', 'linear', 'mailchimp', 'meta-ads',
   'notion', 'paypal', 'quickbooks', 'shipbob', 'shipstation', 'shopify', 'slack', 'square', 'stripe', 'xero', 'zendesk',
 ] as const
 export type LogoKey = typeof LOGO_KEYS[number]
@@ -15,8 +15,8 @@ const RASTER_LOGOS: readonly string[] = ['canva', 'mailchimp'] satisfies LogoKey
 /** Path of a tool's logo in public/logos. */
 export const logoSrc = (key: string) => `/logos/${key}.${RASTER_LOGOS.includes(key) ? 'png' : 'svg'}`
 
-/** Slack is a built connector, not a catalog entry, but its address is a known one. */
-const SLACK_ENDPOINT = 'https://mcp.slack.com/mcp'
+/** Known addresses that aren't catalog entries: Slack (a built connector) and GitHub's own server (connected by address). */
+const KNOWN_ENDPOINTS: Readonly<Record<string, LogoKey>> = { 'https://mcp.slack.com/mcp': 'slack', 'https://api.githubcopilot.com/mcp/': 'github' }
 
 /**
  * The logo key for this MCP endpoint, or null (an unknown custom address: the page shows initials). Exact match on the
@@ -26,6 +26,6 @@ export function knownLogoForEndpoint(endpoint: string | null | undefined): LogoK
   if (endpoint === null || endpoint === undefined) return null
   let href: string
   try { href = new URL(endpoint).href } catch { return null }
-  const key = href === SLACK_ENDPOINT ? 'slack' : CATALOG.find(e => e.endpoint === href)?.key
+  const key = Object.hasOwn(KNOWN_ENDPOINTS, href) ? KNOWN_ENDPOINTS[href] : CATALOG.find(e => e.endpoint === href)?.key
   return key !== undefined && (LOGO_KEYS as readonly string[]).includes(key) ? key as LogoKey : null
 }

@@ -2,11 +2,11 @@
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
-import { CATALOG } from '../../../../shared/catalog'
+import { CATALOG, SIGN_IN_ONLY_ENDPOINTS } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
-import { loadManifests, manifestFor, MANIFESTS } from './index'
+import { loadManifests, manifestFor, MANIFESTS, requiresSignIn } from './index'
 import type { McpManifest } from './types'
 
 describe('manifestFor', () => {
@@ -75,5 +75,9 @@ describe('the catalog\'s manifests', () => {
     expect(scopes).not.toContain('accounting.settings')
     expect(scopes).toContain('offline_access')
     for (const s of scopes.filter(s => s.startsWith('accounting.'))) expect(s).toMatch(/\.read$/)
+  })
+
+  it('every manifest that pins workspace or OAuth scopes is listed as sign-in-only for the connect screen', () => {
+    expect(MANIFESTS.filter(requiresSignIn).map(m => m.endpoint)).toEqual(SIGN_IN_ONLY_ENDPOINTS)
   })
 })

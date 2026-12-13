@@ -334,8 +334,13 @@ export type DetectOutcome = 'open' | 'signin' | 'signin_needs_app' | 'key' | 'bl
 /**
  * `reason`: one of the fixed codes when the outcome refuses (`blocked`, `not_mcp`), else null. Never a body.
  * `connector`: only on `not_mcp`, the id of the built connector this deployment carries whose `hosts` list the address's host, else null.
+ * Only on `signin_needs_app`, what the team's own app is registered with: `redirectUri`, the hub's return address (absent when
+ * none is configured), and `scopes`, the scopes the sign-in will ask (the server's own tokens, at most 40, each at most 200).
  */
-export type DetectResult = { outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations; connector: string | null }
+export type DetectResult = {
+  outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations; connector: string | null
+  redirectUri?: string; scopes?: string[]
+}
 
 /** Where a key goes on the request: a header name and a prefix (`Bearer `). */
 export type ConnectionKeyPlace = { header: string; prefix: string }
