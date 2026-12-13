@@ -34,7 +34,7 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
-import { detailRows } from './item-detail'
+import { cardTitle, detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
@@ -145,7 +145,7 @@ export function SettledCardDetails({ card, className }: { card: ActionCard; clas
   if (!hasSettledDetails(card)) return null
   return (
     <>
-      <Button variant="link" size="sm" className={className} aria-haspopup="dialog" aria-label={`Show details: ${card.title}`}
+      <Button variant="link" size="sm" className={className} aria-haspopup="dialog" aria-label={`Show details: ${cardTitle(card)}`}
         onClick={e => { rememberTrigger(e.currentTarget); setOpen(true) }}>
         Show details
       </Button>
@@ -281,6 +281,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
   const rev = useRef(first?.rev ?? 0)
+  // An answer's guess is on screen until its press settles: a read at the guess's own rev left before the press reached
+  // the server (a batch's poll, a live notice), so it holds the card pressed and would put its buttons back.
+  const guessing = useRef(false)
   const tries = useRef(0)
   // Bumped by every notice that this card may have changed (an `action.updated` for it, Approvals changed): a read that
   // left before the newest one may answer the card from before that change.
@@ -292,7 +295,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   // `fresh` is false for a read that left before a change was heard: drawn (it is still newer than what shows), but it
   // doesn't let held buttons send or clear a failure.
   const take = useCallback((card: ActionCard, fresh = true) => {
-    if (card.rev < rev.current) return
+    if (card.rev < rev.current || (guessing.current && card.rev === rev.current)) return
     rev.current = card.rev
     // A card that moved by itself (to "Needs a check", back to waiting, settled) changes what waits on this person.
     if (state.current !== null && state.current !== card.state) void readAsks()
@@ -413,6 +416,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     // thread's line moves on, before the server's word. Its card replaces the guess; a refusal puts back the card pressed.
     const guess = b.kind === 'level' || b.kind === 'answer' ? (b.kind === 'answer' && b.choice === 'deny' ? 'denied' : 'approved') : null
     if (guess !== null) {
+      guessing.current = true
       setRead(r => ({ card: { ...shown, state: guess, can: ANSWERED }, at: r?.at ?? 0 }))
       notePress(shown.id, guess)
       // The pressed button goes with the guess: the keyboard stays on the card (its heading), not dropped on the page,
@@ -420,6 +424,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       if (!sheet) headingRef.current?.focus()
     }
     sent.then(next => {
+      guessing.current = false
       take(next)
       notePress(shown.id, null)
       if (b.kind === 'answer' && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
@@ -444,6 +449,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       showToast(words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       const r = refusalOf(e)
+      guessing.current = false
       if (guess !== null) {
         setRead(r => ({ card: shown, at: r?.at ?? 0 }))
         notePress(shown.id, null)
@@ -500,6 +506,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     card, whose, busy: held, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
   } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
+  const title = cardTitle(card)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
   const args = unreviewed ? argRows(card.lines) : null
@@ -523,12 +530,12 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4.5 pt-4 pb-3">
         <IconTile icon={gone ? GONE_ICON : ICON[card.state]} size="md" tone="fill" iconSize={18} />
         <div className="min-w-0 flex-1 basis-40">
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{card.title}</h3>
+          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{title}</h3>
           <p className={cn('m-0 mt-0.5 text-sm wrap-anywhere', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-card-subtitle>{sub.text}</p>
         </div>
         {table && batch && <p className="m-0 pt-0.5 text-sm text-foreground-2 tabular-nums" data-card-total>{tableTotal(batch)}</p>}
         {onOpenChat && card.chatId && (
-          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${card.title}`}
+          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${title}`}
             className="flex flex-none items-center gap-0.5 pt-0.5 text-sm text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={17} />
           </button>
@@ -568,7 +575,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         <div className={CARD_MORE} data-card-more>
           <span className="text-muted-foreground">{card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}</span>
           <Button variant="link" size="sm" className="px-0 text-brand-text" onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${card.title}`}>
+            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
             {card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </Button>
         </div>
@@ -579,7 +586,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
           <span className="text-muted-foreground">{more > 0 ? moreItemsText(batch, more) : ''}</span>
           {fullList && (
             <Button variant="link" size="sm" className="px-0 text-brand-text" {...pressStart('see-all')} onClick={openSheet}
-              aria-haspopup="dialog" aria-label={`See all ${count}: ${card.title}`}>
+              aria-haspopup="dialog" aria-label={`See all ${count}: ${title}`}>
               {`See all ${count}`}
             </Button>
           )}
@@ -608,7 +615,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
             <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={held} {...pressStart(b.key)} onClick={() => press(b)}
               aria-label={b.kind === 'answer' ? undefined
                 // The tool's level covers every use of it, not this one call: its title's count would mislead.
-                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${card.title}`}
+                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${title}`}
               aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
           ))}
         </div>

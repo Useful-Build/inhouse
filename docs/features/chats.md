@@ -64,8 +64,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
-            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
-            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
+            to the card's heading on that frame; a read already out at the press, answering at the same revision, never
+            brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
+            "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
             answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
@@ -106,7 +108,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
-            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
+            a same-revision read never undoes it; a refusal puts the card back),
             src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
             answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
             (every frame: the clock on every frame of the line from its first second and never back, through a
@@ -309,7 +312,7 @@ Chat: side panel (desktop)
   Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
             line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
             (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
-            Download's tooltip says "Download", Exit full screen's names Esc; a deck's Download opens a menu of
+            Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
             PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
             while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
             loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain

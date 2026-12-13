@@ -577,7 +577,9 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             waiting any more and keeps "Back to the chat"). The page's back link leads to that chat at every step, so a
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
             connect finishes, and Approvals lists it under "Questions for you" until then. Not now answers Not now. A
-            Member sees the card's tool and only Not now; a settled card offers nothing and drops its way back. Leaving
+            Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
+            "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
+            connect card today); a settled card offers nothing and drops its way back. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
   Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, listed only once
@@ -586,7 +588,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
-            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Not now, a Member, settled
+            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Not now, a Member, the demo, settled
             cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to

@@ -174,7 +174,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
               aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
           )}
           <span aria-hidden="true" className="mx-0.5 h-4.5 w-px bg-divider" />
-          <IconButton icon="close_x" label="Close" variant="key" size={18} onClick={closeSidePanel} />
+          <IconButton icon="close_x" label="Close" tip={false} variant="key" size={18} onClick={closeSidePanel} />
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">

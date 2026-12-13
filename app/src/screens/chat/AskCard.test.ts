@@ -619,6 +619,7 @@ describe('card details (Stage 1 M3 card details, PR 555, issue 578)', () => {
   })
   test('a single card shows its order\'s row under its lines, and a note when the store couldn\'t be read', async () => {
     await show({ actionId: AC, initial: card({ title: 'Add a tag to order 9001', lines: ['Tag: VIP'], detail: DETAILS[0] }) })
+    expect(host.querySelector('h3')?.textContent).toBe(`Add a tag to order ${orderRef(3901)}`)
     expect([...host.querySelectorAll('[data-card-detail] [data-row]')].map(r => r.textContent)).toEqual([`${orderRef(3901)}Customer 0$642.10`])
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', title: 'Create a draft order of 2 items', lines: ['2 × variant 7001'], detail: { rows: [], note: 'Product names couldn’t be read.' } }) })
     expect(host.querySelector('[data-card-detail]')).toBeNull()

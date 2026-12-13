@@ -71,7 +71,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', chatDraft: '', atts: [], modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
-  runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'masonry',
+  runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'gallery',
   actFilter: 'all', usageTab: 'person', usageMonth: 0, skillTab: 'all',
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
   feedback: {}, questionSteps: {},
