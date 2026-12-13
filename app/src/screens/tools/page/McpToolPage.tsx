@@ -31,6 +31,7 @@ import { TrustData } from './TrustData'
 import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
+import { iconOf } from './icon-src'
 import { LIBRARY_NOTE, STEP_UP_WORDS, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
@@ -295,12 +296,12 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       </Button>
       {editing && conn !== null ? (
         <div className="mt-4 flex items-start gap-4">
-          <ToolMark name={name} logo={connection.logo} size="xl" className="shadow-card" />
+          <ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />
           <EditDetails name={conn.name} about={conn.about} onSave={saveDetails} onCancel={() => setEditing(false)} />
         </div>
       ) : (
         <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
-          leading={<ToolMark name={name} logo={connection.logo} size="xl" className="shadow-card" />}
+          leading={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
           tag={who === 'admin' && conn !== null
             ? <span className="flex items-center gap-1">{tag}<IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={() => setEditing(true)} /></span>
             : tag}

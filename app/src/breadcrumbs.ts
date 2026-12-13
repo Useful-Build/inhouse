@@ -31,7 +31,7 @@ export const API_WORDS = [
   'actions', 'active', 'activity', 'alarm', 'answer', 'api', 'approved', 'aside', 'attachments', 'audit', 'available', 'brand',
   'callback', 'cancel', 'ceiling', 'channels', 'chats', 'check', 'client-error', 'close', 'connect', 'connections', 'credential',
   'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'drain', 'enabled', 'export', 'export.csv', 'files',
-  'forgotten', 'health', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'me', 'members', 'memory', 'models',
+  'forgotten', 'health', 'icon', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'me', 'members', 'memory', 'models',
   'notifications', 'notify', 'ops', 'pause', 'paused', 'permissions', 'personal', 'photo', 'pin', 'preview', 'privacy-requests',
   'questions', 'read', 'remove', 'reset', 'resolve', 'restore', 'resume', 'revive', 'role', 'routines', 'run', 'runs', 'session',
   'settings', 'sharing', 'shopify', 'signin', 'skills', 'socket', 'start', 'stop', 'tasks', 'technical', 'test-fakes', 'title',

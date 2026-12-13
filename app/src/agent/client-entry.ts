@@ -31,4 +31,9 @@ export interface ClientEntry {
    * brand never set one, so a routine's schedule and its next run always read in one zone. The demo's is undefined: the device's.
    */
   timeZone(): string | undefined
+  /**
+   * Where a connected tool's own icon loads from, by its connection id and the icon's hash: the product's icon route,
+   * or in the demo a sample picture of its own (public-demo/tool-icons/).
+   */
+  connectionIconSrc(id: string, hash: string): string
 }

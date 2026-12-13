@@ -150,6 +150,12 @@ const loadChannels = (): ToolChannel[] => {
 
 /** Each tool's dates: connected `since`, or `liveBy` while an Admin is connecting it. One or the other, checked. */
 type RawToolDetail = Omit<ToolDetail, 'since' | 'liveBy' | 'connection'> & { since?: string; liveBy?: string; connection?: Omit<NonNullable<ToolDetail['connection']>, 'lastRead'> & { lastRead?: string } }
+/**
+ * The demo's one fetched tool icon, by connection id: the hash the hub would keep, naming a picture in
+ * public-demo/tool-icons/ (client.demo.ts). Here and not in tools.json, where an `icon` value names a Material icon.
+ */
+const SAMPLE_TOOL_ICONS: Record<string, string> = { 'mcp:ledgerline': 'bbfa88d28059a916' }
+
 const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.entries(toolsJson.details as Record<string, RawToolDetail>).map(([k, d]) => {
   const { since, liveBy, ...rest } = d
   // A tool connected by address carries neither date, as the product's list doesn't: its page and row read `connection`.
@@ -157,7 +163,8 @@ const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.
     if (since !== undefined || liveBy !== undefined) throw new Error(`Tools data: "${k}" is connected by address, so it has no "since" or "liveBy".`)
     if (d.connection.id !== k || !k.startsWith('mcp:')) throw new Error(`Tools data: "${k}" is connected by address, so its key is its connection's id ("mcp:<slug>").`)
     const { lastRead, ...connection } = d.connection
-    return [k, { ...rest, connection: { ...connection, ...(lastRead !== undefined ? { lastRead: sampleAt(`the last read of "${k}"`, lastRead) } : {}) } }]
+    const fetched = Object.hasOwn(SAMPLE_TOOL_ICONS, k) ? { icon: SAMPLE_TOOL_ICONS[k] } : {}
+    return [k, { ...rest, connection: { ...connection, ...fetched, ...(lastRead !== undefined ? { lastRead: sampleAt(`the last read of "${k}"`, lastRead) } : {}) } }]
   }
   if ((since === undefined) === (liveBy === undefined)) throw new Error(`Tools data: "${k}" needs either "since" (connected) or "liveBy" (being connected).`)
   return [k, { ...rest, ...(since !== undefined ? { since: sampleAt(`the tool "${k}"`, since) } : { liveBy: sampleAt(`the tool "${k}"`, liveBy) }) }]
