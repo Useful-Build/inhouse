@@ -12,7 +12,7 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoWeeklyDashboard0001', name: 'weekly-numbers-dashboard.html', contentType: 'text/html', bytes: 7322, path: '/library/weekly-numbers-dashboard.html' },
   { fileId: 'f_demoWeeklyNumbersCsv001', name: 'weekly-numbers.csv', contentType: 'text/csv', bytes: 252, path: '/library/weekly-numbers.csv' },
   { fileId: 'f_demoRefundsByProduct001', name: 'refunds-by-product.svg', contentType: 'image/svg+xml', bytes: 2020, path: '/library/refunds-by-product.svg' },
-  { fileId: 'f_demoRefundsChartPage001', name: 'refunds-chart.html', contentType: 'text/html', bytes: 4071, path: '/library/refunds-chart.html' },
+  { fileId: 'f_demoRefundsChartPage001', name: 'refunds-chart.html', contentType: 'text/html', bytes: 4203, path: '/library/refunds-chart.html' },
   // One of each other kind the side panel shows (mock-script.ts `EVERY_FORMAT_ASK`): a workbook with two sheets and a
   // hidden one, a two-page PDF in a standard font, Markdown notes, compact JSON and a plain text log. Invented numbers.
   { fileId: 'f_demoWeeklyWorkbook00001', name: 'weekly-numbers.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 11083, path: '/library/weekly-numbers.xlsx' },
