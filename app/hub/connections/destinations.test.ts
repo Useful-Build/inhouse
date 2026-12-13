@@ -204,6 +204,49 @@ describe('the DNS lookup is bounded (Neon round 1, #2; #732)', () => {
     expect(await resolve('mixed.example.com')).toBe(false)
   })
 
+  it('the two lookups run together: neither waits for the other', async () => {
+    // Each lookup answers only once the other has been asked: one after the other, this would wait out the deadline.
+    const asked = { A: Promise.withResolvers<void>(), AAAA: Promise.withResolvers<void>() }
+    const resolve = dohResolver(async req => {
+      const type = new URL(req.url).searchParams.get('type') as 'A' | 'AAAA'
+      asked[type].resolve()
+      await asked[type === 'A' ? 'AAAA' : 'A'].promise
+      return json({ Status: 0, Answer: type === 'A' ? [{ type: 1, data: '93.184.216.34' }] : [] })
+    }, { timeoutMs: 200 })
+    expect(await resolve('both.example.com')).toBe(true)
+  })
+
+  it('every pairing of the two answers: public only when both answered cleanly, every address is public and there is one', async () => {
+    const kinds = {
+      public: () => json({ Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] }),
+      private: () => json({ Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }, { type: 28, data: 'fd00::7' }] }),
+      empty: () => json({ Status: 0, Answer: [] }),
+      nx: () => json({ Status: 3 }),
+      down: () => new Response('no', { status: 500 }),
+      garbage: () => new Response('not json'),
+      throws: () => Promise.reject(new TypeError('network')),
+    }
+    type Kind = keyof typeof kinds
+    const clean = (k: Kind) => k === 'public' || k === 'empty'
+    for (const a of Object.keys(kinds) as Kind[]) {
+      for (const aaaa of Object.keys(kinds) as Kind[]) {
+        const resolve = dohResolver(async req => kinds[new URL(req.url).searchParams.get('type') === 'A' ? a : aaaa]())
+        expect(await resolve('pair.example.com'), `${a}|${aaaa}`).toBe(clean(a) && clean(aaaa) && (a === 'public' || aaaa === 'public'))
+      }
+    }
+  })
+
+  it('a lookup the other one refused the host on is stopped, not left out: false at once, and the resolver saw the abort', async () => {
+    let sawAbort = false
+    const resolve = dohResolver(req =>
+      new URL(req.url).searchParams.get('type') === 'A'
+        ? new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => ((sawAbort = true), reject(new Error('aborted')))))
+        : Promise.resolve(json({ Status: 0, Answer: [{ type: 28, data: 'fd00::7' }] })),
+    { timeoutMs: 60_000 })
+    expect(await resolve('half.example.com')).toBe(false)
+    expect(sawAbort).toBe(true)
+  })
+
   it('a resolver that never answers is refused at the deadline, whatever its signal handling', async () => {
     const resolve = dohResolver(() => new Promise<Response>(() => undefined), { timeoutMs: 20 })
     expect(await resolve('stall.example.com')).toBe(false)

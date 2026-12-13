@@ -185,7 +185,7 @@ export function bindingRefusal(d: ConnectionDestinations): { purpose: Destinatio
 }
 
 export const DOH_URL = 'https://cloudflare-dns.com/dns-query'
-/** One DNS over HTTPS answer: at most this long (both lookups together) and this many bytes each. */
+/** One DNS over HTTPS check: at most this long (both lookups, which run together) and this many bytes an answer. */
 export const DOH_TIMEOUT_MS = 5_000
 export const DOH_MAX_BYTES = 64 * 1024
 
@@ -215,27 +215,34 @@ export function dohResolver(f: (req: Request) => Promise<Response>, bounds: { ti
     // Raced against the abort, so a resolver that ignores its signal still can't hold the check past the deadline.
     const aborted = new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
     aborted.catch(() => undefined)
-    try {
+    /** One lookup: whether it gave an address. Throws on anything but a clean answer whose every address is public. */
+    const ask = async (type: 'A' | 'AAAA'): Promise<boolean> => {
+      const res = await Promise.race([f(new Request(`${DOH_URL}?name=${encodeURIComponent(host)}&type=${type}`, { headers: { accept: 'application/dns-json' }, redirect: 'manual', signal: controller.signal })), aborted])
+      if (!res.ok) throw new Error('refused')
+      const text = await Promise.race([cappedText(res, maxBytes), aborted])
+      if (text === null) throw new Error('refused')
+      const body = JSON.parse(text) as { Status?: unknown; Answer?: { type?: unknown; data?: unknown }[] }
+      if (body.Status !== 0) throw new Error('refused')
       let any = false
-      for (const type of ['A', 'AAAA']) {
-        const res = await Promise.race([f(new Request(`${DOH_URL}?name=${encodeURIComponent(host)}&type=${type}`, { headers: { accept: 'application/dns-json' }, redirect: 'manual', signal: controller.signal })), aborted])
-        if (!res.ok) return false
-        const text = await Promise.race([cappedText(res, maxBytes), aborted])
-        if (text === null) return false
-        const body = JSON.parse(text) as { Status?: unknown; Answer?: { type?: unknown; data?: unknown }[] }
-        if (body.Status !== 0) return false
-        for (const a of Array.isArray(body.Answer) ? body.Answer : []) {
-          if (a.type !== 1 && a.type !== 28) continue
-          if (typeof a.data !== 'string' || addressVerdict(a.data) !== 'public') return false
-          any = true
-        }
+      for (const a of Array.isArray(body.Answer) ? body.Answer : []) {
+        if (a.type !== 1 && a.type !== 28) continue
+        if (typeof a.data !== 'string' || addressVerdict(a.data) !== 'public') throw new Error('refused')
+        any = true
       }
       return any
+    }
+    try {
+      // Both lookups at once (each upstream request waits on this check). Both must answer cleanly, as when they ran
+      // one after the other: the first to fail refuses the host.
+      const [a, aaaa] = await Promise.all([ask('A'), ask('AAAA')])
+      return a || aaaa
     } catch {
       return false
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', onOuter)
+      // A lookup still out after the other refused the host is stopped.
+      controller.abort()
     }
   }
 }
