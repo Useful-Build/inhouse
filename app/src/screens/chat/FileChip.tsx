@@ -87,7 +87,7 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
       {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
       {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onPointerDown={e => { if (e.pointerType !== 'touch' && e.button === 0) warm() }} onClick={() => { warm(); onOpen() }} className="cursor-pointer" />}
       <AttachmentActions>
-        <IconButton icon="download" label={isDeck ? 'Download PowerPoint' : `Download ${name}`} size={18} box="icon-sm" disabled={busy !== null} aria-busy={busy === 'file' || undefined}
+        <IconButton icon="download" label={isDeck ? 'Download PowerPoint' : `Download ${name}`} tip="Download" size={18} box="icon-sm" disabled={busy !== null} aria-busy={busy === 'file' || undefined}
           onClick={() => { void download('file') }} className={cn(tap && TAP)} />
         {hasPdf && (
           <IconButton icon="picture_as_pdf" label="Download PDF" size={18} box="icon-sm" disabled={busy !== null} aria-busy={busy === 'preview' || undefined}

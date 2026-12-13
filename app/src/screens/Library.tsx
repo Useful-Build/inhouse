@@ -463,7 +463,7 @@ function FileMenu({ file, phone, onOpen, onDownload, onSource, onDelete }: {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton icon="more_horiz" label={`Actions for ${file.name}`} size={18}
+        <IconButton icon="more_horiz" label={`Actions for ${file.name}`} tip={false} size={18}
           className={cn('bg-card shadow-xs hover:bg-accent data-[state=open]:opacity-100', phone ? TAP : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={16} aria-label="File actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">

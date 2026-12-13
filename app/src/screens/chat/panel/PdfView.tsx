@@ -14,6 +14,7 @@ import { PDFJS_DATA_DIRS } from '../../../../shared/files/pdfjs-data'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
+import { withDeadline } from './early-read'
 import { PDF_PAGES_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
@@ -36,7 +37,7 @@ async function readPdf(fileId: string): Promise<Blob> {
 
 /** A deck's PDF preview (route 174), as a Blob for the same reason. */
 async function readPreview(fileId: string): Promise<Blob> {
-  return (await agent.downloadFile(fileId, { preview: true })).blob
+  return (await withDeadline(agent.downloadFile(fileId, { preview: true }))).blob
 }
 
 function useWidth() {

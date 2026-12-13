@@ -64,8 +64,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
-            press on Approve (the card shows the answer on that frame, before the server's reply; a refusal puts the
-            card back), then "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
+            press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
+            to the card's heading on that frame; a read already out at the press, answering at the same revision, never
+            brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
+            "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
             answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
@@ -106,7 +108,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
-            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame; a refusal puts the card back),
+            src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
+            a same-revision read never undoes it; a refusal puts the card back),
             src/screens/chat/carry-on.test.ts, src/screens/chat/ComposerQuestion.test.ts (the pick marked, a refused
             answer taken back), src/agent/mock.chat-question.test.ts (the demo's reply turn), e2e/chat-live-turn.spec.ts
             (every frame: the clock on every frame of the line from its first second and never back, through a
@@ -147,7 +150,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             `[data-pending-turn]`
   Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
             written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
-            when it steps up at the turn's end), and each card sits where it came,
+            when it steps up at the turn's end) only while nothing has come after it: a tool call the model starts
+            writing after it (the runner says Thinking as the call starts, before its step is stored, #1767), a step,
+            or later words ease it back to a note, and the status line says Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
@@ -171,12 +176,15 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             note joins the log once
             A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
             answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
-            options, a work row): its words say what it does. Only icon-only ones do (a message's actions, Download,
-            Close, the composer's buttons, Jump to latest).
+            options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
+            Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
+            More, the model, Send and Stop have none (the shell's Tooltips entry).
   Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
-            "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+            "Worked for" words; property: every part once and in order, no card in the answer card; `mayBeAnswer`: the
+            newest text is a note once Thinking, words or a step follow it, property over what follows),
+            runner/test/run/live.test.ts (Thinking when a tool call starts after words in a call, once, never a helper's), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
             this tab saw end has its row before its trace), e2e/real/chat-steps-live-end.spec.ts (a plain answer's row
@@ -295,9 +303,15 @@ Chat: side panel (desktop)
             `role=note` (the outside-load note), the radio group "Sheet" (a workbook's sheets), `[data-pdf-view]` and
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
-            separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
-            button "Open <name>"; `[data-preview-loading]` while a file loads
-  Expected: while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
+            separator "Resize panel", `[data-panel-header]` with `[data-panel-file-line]`, buttons "Full screen" /
+            "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
+            while a file loads
+  Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
+            line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
+            (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
+            Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
+            PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
+            while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
             loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
             text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
             event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person
@@ -371,8 +385,11 @@ Chat: side panel (desktop)
             missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
             at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
             that fails before the panel takes it is dropped), and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
-            the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
-            the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
+            one press reads the file once (the click after a mouse press starts no second read once the view has taken
+            the first; Try again, or the file opened again after a press on another, reads afresh);
+            the panel has Full screen, Download and Close; a read of the file that fails, or doesn't answer within 30 s
+            of its start (from the press for a read the press started; `PANEL_READ_DEADLINE_MS`, so no read can hold
+            "Loading…" longer, whatever it waits on), says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
             with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
             address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
@@ -390,7 +407,9 @@ Chat: side panel (desktop)
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
-            view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
+            view takes it once, another file's view never does, one that failed untaken is dropped, the click after its press
+            starts no second read; a read that never answers fails at the deadline, timed from the press, and an untaken
+            one is dropped then; it imports nothing Today's first load holds),
             src/screens/chat/FileCard.test.ts (a touch going down on a file card starts no read, its tap does; a mouse's
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,

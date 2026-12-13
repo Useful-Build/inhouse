@@ -2,7 +2,8 @@
 // - a helper's words (a non-null `parent_tool_use_id`) or thinking text go live;
 // - a delta split anywhere gives other text than the whole, or an offset that isn't the end of what came before;
 // - a piece cut between the two halves of a surrogate pair (an emoji) or longer than the wire's cap;
-// - a model call that opens after one that wrote nothing says nothing, so a step's label stays as the state.
+// - a model call that opens after one that wrote nothing says nothing, so a step's label stays as the state;
+// - words followed by a tool call in the same call stay the newest thing said, so they draw as the answer.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -53,6 +54,28 @@ describe('LiveWords', () => {
       { kind: 'state', state: 'writing' },
       { kind: 'text', block: 2, offset: 0, text: 'Third' },
     ])
+  })
+
+  // A note's words, then a tool call whose input takes seconds to write (its step is stored only once it is whole).
+  it('says thinking when a tool call starts after words in the same call, once per run of words, never before any', () => {
+    const w = new LiveWords()
+    const tool = (index: number) => stream({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_${index}`, name: 'Bash', input: {} } })
+    const textStart = (index: number) => stream({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } })
+    const frames = [start(), tool(0), start(), textStart(0), delta(0, 'Plain JS.'), tool(1), tool(2), textStart(3), delta(3, 'Then'), tool(4), start(), tool(0)].flatMap((m) => w.see(m))
+    expect(frames).toEqual([
+      { kind: 'state', state: 'thinking' },
+      { kind: 'state', state: 'thinking' },
+      { kind: 'state', state: 'writing' },
+      { kind: 'text', block: 0, offset: 0, text: 'Plain JS.' },
+      { kind: 'state', state: 'thinking' },
+      { kind: 'state', state: 'writing' },
+      { kind: 'text', block: 1, offset: 0, text: 'Then' },
+      { kind: 'state', state: 'thinking' },
+      { kind: 'state', state: 'thinking' },
+    ])
+    // A helper's tool call after the main agent's words says nothing.
+    const h = new LiveWords()
+    expect([start(), delta(0, 'Hi'), stream({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use' } }, 'toolu_9')].flatMap((m) => h.see(m)).at(-1)).toEqual({ kind: 'text', block: 0, offset: 0, text: 'Hi' })
   })
 
   it.prop([fc.array(fc.string({ unit: 'grapheme', minLength: 1, maxLength: 3000 }), { minLength: 1, maxLength: 8 })])('any split of a block into deltas gives back the block, each offset the end of what came before', (deltas) => {

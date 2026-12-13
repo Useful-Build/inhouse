@@ -12,7 +12,7 @@ import { Avatar, CardGrid, EmptyState, InhouseMark, Page, PageHeader, Segmented 
 import { TAP } from '../ui/fields'
 import { Select } from '../ui/select-field'
 import { LoadError } from '../ui/retry'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { cn } from '@/lib/utils'
 
 const TABS: [UsageTab, string][] = [['person', 'Person'], ['job', 'Job'], ['model', 'Model'], ['tool', 'Tool']]

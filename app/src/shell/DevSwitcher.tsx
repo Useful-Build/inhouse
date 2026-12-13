@@ -20,7 +20,7 @@ export function DevSwitcher() {
       <div className="flex items-center gap-2">
         <span className="flex-1 text-sm font-semibold">Demo switches</span>
         <span className="text-2xs text-muted-foreground">Dev only</span>
-        <IconButton icon="close" label="Close demo switches" size={18} box="icon-sm" onClick={() => patch({ demoOpen: false })} />
+        <IconButton icon="close" label="Close demo switches" tip={false} size={18} box="icon-sm" onClick={() => patch({ demoOpen: false })} />
       </div>
       <div className={label}>Scenario</div>
       <div className="flex flex-wrap gap-1">

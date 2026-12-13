@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   answerQuestion: vi.fn(), retry: vi.fn(), leave: vi.fn(), go: vi.fn(), openTool: vi.fn(),
   read: vi.fn(), detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(),
   me: { memberId: 'm_Admin', can: { editTechnical: true } } as { memberId: string; can: { editTechnical: boolean } } | null,
+  demo: null as object | null,
   notify: () => undefined as void,
 }))
 vi.mock('../../agent', () => ({
@@ -23,7 +24,7 @@ vi.mock('../../agent', () => ({
     onQuestionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined,
     connections: { read: fake.read, detect: fake.detect, prepare: fake.prepare, startSignIn: fake.startSignIn, tools: fake.tools, confirmTools: fake.confirmTools },
   },
-  demo: null,
+  get demo() { return fake.demo },
 }))
 vi.mock('../tools/connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
@@ -58,6 +59,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.answerQuestion, fake.retry, fake.leave, fake.go, fake.openTool, fake.read, fake.detect, fake.prepare, fake.startSignIn, fake.tools, fake.confirmTools]) f.mockReset()
   fake.me = { memberId: 'm_Admin', can: { editTechnical: true } }
+  fake.demo = null
   sessionStorage.clear()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -177,6 +179,13 @@ describe('who may connect', () => {
     fake.me = { memberId: 'm_Mem', can: { editTechnical: false } }
     await show(card())
     expect(host.textContent).toContain('Only an Admin can connect tools.')
+    expect(buttons()).toEqual(['Not now'])
+  })
+  test('in the demo, an Admin is pointed to the Tools page, where connecting is shown, and offered Not now alone', async () => {
+    fake.demo = {}
+    await show(card())
+    expect(host.textContent).toContain('In this demo, connect tools from the Tools page.')
+    expect(host.textContent).not.toContain("isn't part of this demo")
     expect(buttons()).toEqual(['Not now'])
   })
   test('a card this Admin answered Connect on, drawn again after a reload, says how it ended', async () => {
