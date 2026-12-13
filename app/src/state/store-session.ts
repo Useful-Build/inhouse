@@ -241,11 +241,13 @@ export function claimSession(member: string): boolean {
  * page showed the one before, and what it holds in memory (cards, steps, live runs) is theirs. It saves nothing more.
  */
 export function followMember(onOther: () => void, reload: () => void = () => location.reload()): void {
-  let known: string | undefined
+  let known: string | undefined, reloading = false
   agent.subscribe(() => {
     const member = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId : undefined
-    if (member === undefined || ended) return
-    if (known !== undefined && known !== member) { ended = true; reload(); return }
+    if (member === undefined || reloading) return
+    // Before the `ended` check: a sign-out in another tab ends this tab's saves, and the sign-in after it must still reload.
+    if (known !== undefined && known !== member) { reloading = ended = true; reload(); return }
+    if (ended) return
     known = member
     if (claimSession(member)) onOther()
   })

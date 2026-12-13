@@ -394,7 +394,9 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       return out
     }
     if (out.reason !== 'unauthorized' || stopped || used === null || (req.kind !== 'write' && req.budget)) return out
-    const refusedBefore = host.renewal.backoff.get(key)?.failures ?? 0
+    // Only refusals count: a renewal that failed for now (token server down or busy) shares the key, never as one.
+    const prior = host.renewal.backoff.get(key)
+    const refusedBefore = prior?.code === 'credentials_rejected' ? prior.failures : 0
     const renewedSince = !sameEnvelope(host.read()?.token ?? null, used)
     const refusedAgain = () => {
       const failures = refusedBefore + 1

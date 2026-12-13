@@ -579,4 +579,19 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect([seen.includes('new'), tokenCalls]).toEqual([false, 1])
     expect(w.raw(id)).toMatchObject({ state: 'live', token: signed.token, refresh: signed.refresh })
   })
+
+  it('a renewal that failed for now, then a refusal at the tools/call once it is back: a first refusal, answered with a retry', async () => {
+    const { w, fx, id, tool, refreshes } = await revokedWorld('rev401after503')
+    const base = w.upstream
+    let down = true
+    w.upstream = async req => (down && req.url.endsWith(TOKEN('cimd-only')) ? Response.json({ error: 'temporarily_unavailable' }, { status: 503 }) : base(req))
+    const read = () => w.core(id).connectionCall(id, { kind: 'read', tool, args: { query: 'fern' } })
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    // The token server is back once the wait is over; the read's 401 renews, and that is the server's first refusal.
+    down = false
+    w.clock.ms += renewalBackoffMs(1) + 1
+    fx.setClock(w.clock.ms)
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(refreshes()).toBe(1)
+  })
 })
