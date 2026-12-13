@@ -792,7 +792,7 @@ only)
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
             and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
-            empties on send) and saves through route 161; over a working login it says "<name> moves to Sign in again
+            empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
             until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
             when no tool was ever confirmed), keeping its tools and levels. A live tool shows an Admin "Tools checked"

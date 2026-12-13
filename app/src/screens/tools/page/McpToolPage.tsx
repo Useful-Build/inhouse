@@ -180,27 +180,30 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
 
   // "Check now": the hub reads the tools from the server now; the page then reads what it stored and says what changed.
-  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number } | { at: 'failed'; text: string } | null>(null)
+  // An open connection (`none`) has a credential-free check that doesn't store its list, so the page asks for a live list read then.
+  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; review: boolean } | { at: 'failed'; text: string } | null>(null)
   async function checkNow(): Promise<void> {
     const id = connection.id
     const before = snap
     setChecking({ at: 'checking' })
     try {
       await agent.connections.check(id)
-      const t = await agent.connections.tools(id, { stored: true, brief: true })
+      const t = await agent.connections.tools(id, connection.path === 'none' ? { brief: true } : { stored: true, brief: true })
       if (!alive.current) return
       setSnap({ id, snap: t }); setRereadConn(n => n + 1)
-      setChecking({ at: 'done', changed: before === null ? 0 : toolsChanged(before.tools, t.tools) })
+      const changed = before === null ? null : toolsChanged(before.tools, t.tools)
+      const review = t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true)))
+      setChecking({ at: 'done', changed, review })
     } catch (e) {
       if (!alive.current) return
       setChecking({ at: 'failed', text: e instanceof AgentError && e.reason === 'unreachable' ? `${name} isn't answering. Try again in a moment.` : "We couldn't check its tools. Try again." })
     }
   }
 
-  // Replace app: the new app's ID and secret, saved over the old one (a login held under it ends: Sign in again).
+  // Replace app: the new app's ID and secret, saved over the old one (a live login held under it ends: Sign in again).
   const [replacing, setReplacing] = useState(false)
   async function replaceApp(clientId: string, clientSecret: string | null): Promise<string | null> {
-    const signedIn = holdsCredential && lost === null
+    const signedIn = listed && holdsCredential && lost === null
     try {
       await agent.connections.giveCredential(connection.id, { kind: 'client', clientId, clientSecret })
     } catch {
@@ -245,8 +248,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Whole team'])
   if (checkedAt !== null) {
     const when = `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`
-    // An Admin's check of a live tool now: the row says it's checking, then what came of it.
-    const checkable = who === 'admin' && live && !paused
+    // An Admin's check of a live MCP server now: built connectors have fixed manifest tools, so only https MCP servers check.
+    const checkable = who === 'admin' && live && !paused && conn !== null && conn.transport !== 'connector'
     info.push(['Tools checked', !checkable ? when : (
       <span key="checked" data-tools-checked className={SPLIT}>
         <span className="min-w-0">
@@ -254,7 +257,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {checking?.at === 'done' && (
             <span data-checked className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-success-text">
               <span className="flex items-center gap-1.5"><Icon name="check_circle" size={16} className="flex-none" />{checkedWords(checking.changed)}</span>
-              {checking.changed > 0 && <Button variant="link" size="sm" className="h-auto p-0 text-brand-text" onClick={goConnect}>Review</Button>}
+              {checking.changed !== null && checking.changed > 0 && (
+                <Button variant="link" size="sm" className="h-auto p-0 text-brand-text" onClick={checking.review ? goConnect : () => setTab('permissions')}>
+                  {checking.review ? 'Review' : 'View permissions'}
+                </Button>
+              )}
             </span>
           )}
           {checking?.at === 'failed' && <span role="alert" className="mt-0.5 block text-sm text-pretty text-destructive-text">{checking.text}</span>}
@@ -353,7 +360,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           </TabPanel>
         </PageTabs>
       ) : overview}
-      {replacing && <ReplaceApp name={name} signedIn={holdsCredential && lost === null} onCancel={() => setReplacing(false)} onSave={replaceApp} />}
+      {replacing && <ReplaceApp name={name} signedIn={listed && holdsCredential && lost === null} onCancel={() => setReplacing(false)} onSave={replaceApp} />}
       {confirming && (
         <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
           Your Inhouse agent stops reading {name} and its access is removed. You can connect it again any time.

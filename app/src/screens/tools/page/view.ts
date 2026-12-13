@@ -164,6 +164,6 @@ export function toolsChanged(before: readonly Pick<ConnectionToolsAnswer['tools'
 /** When a sign-in began, in a sentence after "Signed in at <host>": "today at 9:41 AM", "on Dec 2 at 9:41 AM". */
 export const signedInWhen = (day: string, time: string): string => `${day === 'today' ? 'today' : `on ${day}`} at ${time}`
 
-/** What a finished check says: no change, or how many tools changed. */
-export const checkedWords = (changed: number): string =>
-  changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`
+/** What a finished check says: no baseline, no change, or how many tools changed. */
+export const checkedWords = (changed: number | null): string =>
+  changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`
