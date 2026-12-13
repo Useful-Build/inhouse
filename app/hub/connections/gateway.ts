@@ -13,12 +13,13 @@
 import type {
   ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
+  ListToolsRequest,
 } from '../index/contract'
 import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
-  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
+  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, ListToolsRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
   SetTrustedRequestSchema, UpdateConnectionRequestSchema,
 } from '../index/schemas'
 import type { Registry } from '../registry/registry'
@@ -339,8 +340,8 @@ export async function checkConnection(deps: ConnectionGatewayDeps, scope: Caller
   return r.ok ? deps.hooks.checkConnection({ deps }, r.req) : r.error
 }
 
-export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req)
+export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>> {
+  const r = refusal(scope, ListToolsRequestSchema, req)
   return r.ok ? deps.hooks.listConnectionTools({ deps }, r.req) : r.error
 }
 
