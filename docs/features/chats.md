@@ -649,9 +649,12 @@ Chat: answer actions
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
             and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
             figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
-            fence is open or the frame draws, in a box the size of the drawn card when this tab drew that figure before
-            (its natural width and height kept by source and theme in the tab's session storage under a hash, never the
-            source, so a reload knows it too) and 150 px tall for one never drawn (a usual drawn card), so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            fence is open or the frame draws, in a box the size of the drawn card when this browser drew that figure before
+            (its natural width and height kept by source and theme in local storage under a hash, never the source, so a
+            reload or a new tab knows it too), else, for a flowchart without subgraphs, the size its source gives (read
+            from its nodes, links and labels with Mermaid's own spacing: to the pixel in height for chains, forks,
+            merges, link labels and wrapped labels, and any tree drawn down whose nodes branch at most two ways), else
+            150 px tall (a usual drawn card), so the rows under it don't move when it lands, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
             words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
@@ -839,8 +842,10 @@ Chat: answer actions
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
             oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
             reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
-            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 150 px
-            for one never drawn), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
+            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, a
+            never-drawn flowchart's size from its source, 150 px for any other), `figure-estimate.test.ts` (a
+            flowchart's size from its source against real Mermaid and ELK laid out under jsdom: fixed shapes and a
+            property over trees drawn down, each within a pixel; no size for a source it can't read), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
             and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
@@ -1284,8 +1289,9 @@ Chat: frame checks for switching, opening, reloading, coming back and sending
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
-  Gaps:     a cold chat's turn with no steps summary draws its "Worked for" row only once its trace lands: it grows 34 px
-            and the row above moves (the cold-open spec's ceiling until the fix)
+  Gaps:     a diagram this browser never drew that isn't a flowchart (or has a subgraph) still holds the 150 px box while
+            it draws, and a flowchart across (LR) whose branches fork again lands up to about a node's height off, so
+            the rows under it move by that much the first time
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write

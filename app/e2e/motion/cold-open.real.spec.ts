@@ -15,16 +15,16 @@ import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
 /**
- * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. Missed today: a diagram
- * this browser never drew holds the DRAWING_BOX_PX box while it draws, then shrinks to its figure (34 px here), and the
- * row above it moves. A turn with no steps summary no longer grows: its row is drawn from the first frame.
+ * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. The diagram this browser
+ * never drew holds the box its source gives while it draws (figure-estimate.ts), so it lands without moving a row. A
+ * turn with no steps summary no longer grows: its row is drawn from the first frame.
  */
 export const MISSED_TODAY = {
   skeletonFirstFrame: null,
   oneSwap: null,
-  rowsHold: 34,
+  rowsHold: null,
   noShiftAfterRows: null,
-  rowsKeepSize: 34,
+  rowsKeepSize: null,
 } satisfies MissedToday
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the swap to rows: as the reload budget. */
