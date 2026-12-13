@@ -20,7 +20,7 @@ test('A Member sees a lock with "Admins change these" on every team section, and
   }
   if (!phone(page.viewportSize()?.width)) {
     await nav.getByRole('group', { name: 'Agent' }).getByRole('button', { name: 'Only admins can change these. Ask an admin.' }).hover()
-    await expect(page.getByRole('tooltip')).toHaveText('Only admins can change these. Ask an admin.')
+    await expect(page.getByRole('tooltip')).toHaveText('Only admins can change these')
   }
 })
 

@@ -151,11 +151,11 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-4">
         <span className="text-xs text-foreground-3">Diagram {n}</span>
         <span className="flex gap-0.5">
-          <IconButton icon="code" label={showSource ? `Hide diagram ${n} source` : `Show diagram ${n} source`} size={16} box="icon-sm" aria-pressed={showSource} onClick={() => setShowSource(v => !v)} />
-          <IconButton icon="content_copy" label={`Copy diagram ${n} source`} size={16} box="icon-sm" onClick={() => copyText(source, SOURCE_COPIED)} />
+          <IconButton icon="code" label={showSource ? `Hide diagram ${n} source` : `Show diagram ${n} source`} tip={showSource ? 'Hide source' : 'Show source'} size={16} box="icon-sm" aria-pressed={showSource} onClick={() => setShowSource(v => !v)} />
+          <IconButton icon="content_copy" label={`Copy diagram ${n} source`} tip="Copy source" size={16} box="icon-sm" onClick={() => copyText(source, SOURCE_COPIED)} />
           <IconButton icon="download" label={`Download diagram ${n} as SVG`} tip="Download SVG" size={16} box="icon-sm" onClick={() => saveBlob(diagramFileName(n, 'svg'), svgBlob(view.svg))} />
           <IconButton icon="image" label={`Download diagram ${n} as PNG`} tip="Download PNG" size={16} box="icon-sm" onClick={() => { void savePng(n, view.svg).then(ok => setPngFailed(!ok)) }} />
-          <IconButton icon="open_in_full" label={`Expand diagram ${n}`} size={16} box="icon-sm" onClick={() => setExpanded(true)} />
+          <IconButton icon="open_in_full" label={`Expand diagram ${n}`} tip="Expand" size={16} box="icon-sm" onClick={() => setExpanded(true)} />
         </span>
       </div>
       {/* Focusable so a keyboard can scroll a diagram sideways when it is too wide to shrink to fit. The figure inside is the image (role="img", its label). */}

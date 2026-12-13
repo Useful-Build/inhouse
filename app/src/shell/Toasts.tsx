@@ -73,7 +73,7 @@ function ToastItem({ toast, paused, onHover, onFocusIn, onLeave }: {
       <span className="flex flex-none items-center gap-1">
         {toast.undo && <Button variant="inverse" size="sm" className={cn(phone && TAP)} onClick={e => onLeave(toast.id, () => runToastUndo(toast.id), fromKeys(e))}>Undo</Button>}
         {/* Named "Dismiss", described by the text: the live region already read the text once. */}
-        <IconButton icon="close" label="Dismiss" aria-describedby={textId} size={16} box="icon-sm" variant="inverse" onClick={e => onLeave(toast.id, () => dismissToast(toast.id), fromKeys(e))} className={cn(phone && TAP)} />
+        <IconButton icon="close" label="Dismiss" tip={false} aria-describedby={textId} size={16} box="icon-sm" variant="inverse" onClick={e => onLeave(toast.id, () => dismissToast(toast.id), fromKeys(e))} className={cn(phone && TAP)} />
       </span>
     </div>
   )

@@ -25,7 +25,7 @@ function Bell({ rail, className }: { rail?: boolean; className?: string }) {
   return (
     <div className={cn('relative flex-none', className)}>
       <Notifications side={rail ? 'right' : 'bottom'}>
-        <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={20} tipSide={rail ? 'right' : undefined}
+        <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} tip="Notifications" variant="chrome" size={20} tipSide={rail ? 'right' : undefined}
           aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
       </Notifications>
       <CountBadge count={unread} max={9} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 border-hairline border-background px-1" />

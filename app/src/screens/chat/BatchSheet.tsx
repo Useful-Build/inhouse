@@ -164,7 +164,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
               <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{shownCard.title}</SheetTitle>
               <p className={cn('m-0 mt-0.5 text-sm', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')}>{isTable(batch) ? card.tool.label : `${card.tool.label} · ${coversText(batch)}`}</p>
             </div>
-            <IconButton icon="close" label="Close" onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
+            <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
           </div>
           <SearchBox value={query} onChange={setQuery} placeholder={searchLabel(batch)} label={searchLabel(batch)} className="mt-3" />
         </div>

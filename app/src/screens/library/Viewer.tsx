@@ -89,9 +89,9 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
       <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
         {/* The whole name, on as many lines as it needs: a phone has no room for it on one. */}
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{file.name}</span>
-        <IconButton icon="chevron_left" label="Previous file" disabled={!onPrev} onClick={onPrev} className={cn(phone && TAP)} />
-        <IconButton icon="chevron_right" label="Next file" disabled={!onNext} onClick={onNext} className={cn(phone && TAP)} />
-        <IconButton icon="close" label="Close" onClick={onClose} className={cn(phone && TAP)} />
+        <IconButton icon="chevron_left" label="Previous file" tip={false} disabled={!onPrev} onClick={onPrev} className={cn(phone && TAP)} />
+        <IconButton icon="chevron_right" label="Next file" tip={false} disabled={!onNext} onClick={onNext} className={cn(phone && TAP)} />
+        <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn(phone && TAP)} />
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
         <div className={`min-w-0 grow basis-0 bg-muted ${phone ? 'p-4' : 'p-5.5'}`}><Preview file={file} phone={phone} /></div>

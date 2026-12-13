@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { REST_MS } from '@/lib/intent'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
@@ -58,7 +58,7 @@ export function ChatMenu({ chat, onRename, onExport, focusAfter, box = 'icon', c
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={o => { if (o) { setRenaming(false); restoreFocusAfterMenu = null; focusMoved = false } setOpen(o) }}>
       <DropdownMenuTrigger asChild>
-        {children ?? <IconButton icon="more_horiz" label="Task actions" size={18} box={box} className={className} />}
+        {children ?? <IconButton icon="more_horiz" label="Task actions" tip={false} size={18} box={box} className={className} />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align={children ? 'start' : 'end'} collisionPadding={16} aria-label="Task actions" aria-labelledby={undefined}
         // Rename closes the menu with no fade: a menu still fading out takes the next press on its trigger as a click
