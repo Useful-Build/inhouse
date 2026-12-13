@@ -18,7 +18,6 @@ import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { actorOf, connectionFailure, readerOf, refreshCopy, scopeOf } from './kit.ts'
-import { checkFailure } from './detect.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'>
@@ -55,7 +54,7 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
   if (!id) return apiError('not_found')
   const r = await settledAnswer(gatewayOf(c).listConnectionTools(scopeOf(c, 'tool_connections.tools'), { actor, accountId: id }))
   // A connection never listed whole whose last list failed is refused with that failure's listed reason.
-  if (!r.ok) return r.error.code === 'connect_refused' ? checkFailure(r.error) : connectionFailure(r.error)
+  if (!r.ok) return connectionFailure(r.error)
   return apiJson(toolsAnswerOf(r.value))
 }
 

@@ -10,7 +10,9 @@ import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { AgentError } from '../../../agent/types'
 import type { ErrorReason } from '../../../agent/types'
 import { ToolRefusalSchema } from '../../../../shared/contract/connections'
-import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText, returnNoticeOf } from './words'
+import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText } from './words'
+import { RETURN_WORDS, returnLine, returnNoticeOf } from './return-words'
+import { ConnectOutcomeSchema } from '../../../../shared/contract/audit'
 import type { Where } from './words'
 
 const WHERE: Where[] = ['detect', 'prepare', 'signin', 'credential', 'confirm', 'load', 'tools', 'connector']
@@ -103,6 +105,48 @@ describe('a sign-in that came back refused', () => {
     const odd = returnNoticeOf('made_up', 'made_up_too', 'Airtable')
     expect(odd).toMatchObject({ text: 'Something went wrong while signing in.', reason: null })
     expect(JSON.stringify(odd)).not.toContain('made_up')
+  })
+  test('every outcome but ok has its own sentence and a next step, in the dialog and in the toast (the control: an off-list code reads as the plain line)', () => {
+    const outcomes = ConnectOutcomeSchema.options.filter(o => o !== 'ok')
+    const plain = returnNoticeOf('made_up', null, 'Airtable').text
+    const texts = outcomes.map(code => {
+      expect(Object.hasOwn(RETURN_WORDS, code), `${code} has no sentence`).toBe(true)
+      const n = returnNoticeOf(code, null, 'Airtable')
+      expect(n.text, code).not.toBe(plain)
+      expect(n.advice?.length ?? 0, code).toBeGreaterThan(10)
+      expect(`${n.title} ${n.text} ${n.advice ?? ''}`, code).not.toMatch(/[—–!_]/)
+      const line = returnLine({ code, reason: null })
+      expect(line, code).toMatch(/^[A-Z]/)
+      expect(line, code).toContain(n.advice!.replaceAll('Airtable', 'the tool'))
+      return n.text
+    })
+    expect(new Set(texts).size).toBe(outcomes.length)
+    expect(Object.keys(RETURN_WORDS).sort()).toEqual([...outcomes].sort())
+  })
+  test('says what to do for the codes a person retries into: wait, fix something, or ask the team', () => {
+    expect(returnNoticeOf('upstream_unavailable', null, 'Notion')).toMatchObject({ text: "We couldn't reach Notion.", advice: 'Wait a minute, then sign in again.' })
+    expect(returnNoticeOf('needs_key', null, 'Notion').advice).toBe("Add a new key on the tool's page.")
+    expect(returnNoticeOf('client_fault', null, 'Notion')).toMatchObject({ text: "Notion's login server turned Inhouse away.", advice: "Ask the tool's team, or check its docs for another way to connect." })
+    expect(returnLine({ code: 'connect_refused', reason: null })).toBe("The tool didn't finish the sign-in. It may have been cancelled on the tool's page. Try signing in again.")
+    expect(returnLine({ code: 'connect_refused', reason: 'list_unreadable' })).toBe(`${CONNECT_REASON_TEXT.list_unreadable} Try again in a moment. If it keeps failing, the tool's team needs to fix its list.`)
+    expect(returnLine({ code: 'unknown', reason: null })).toBe('Something went wrong while signing in. Try signing in again.')
+  })
+})
+
+describe("a connection route's hub refusal the server names by the hub's code", () => {
+  const HUB_REASONS = ['paused', 'not_configured', 'definition_changed', 'scope_mismatch', 'key_unavailable', 'write_refused', 'state_invalid', 'workspace_mismatch', 'needs_key', 'needs_input', 'leak', 'client_fault'] as const
+  test('each has its own sentence and a next step at every step, never the server\'s words (the control: no reason keeps the code\'s line)', () => {
+    for (const at of WHERE) {
+      const texts = HUB_REASONS.map(reason => {
+        const n = noticeOf(new AgentError('unknown', 'Server said: leak', { reason }), at)
+        expect(n.advice?.length ?? 0, `${at} ${reason}`).toBeGreaterThan(10)
+        expect(`${n.text} ${n.advice ?? ''}`).not.toMatch(/[—–!]|Server said/)
+        return n.text
+      })
+      expect(new Set(texts).size, at).toBe(HUB_REASONS.length)
+    }
+    expect(noticeOf(new AgentError('conflict', 'x', { reason: 'paused' }), 'confirm')).toMatchObject({ text: 'This tool is paused.', advice: "Resume it on the tool's page, then try again." })
+    expect(noticeOf(new AgentError('conflict', 'x'), 'load').text).toBe('Someone changed this first. Read it again and try once more.')
   })
 })
 

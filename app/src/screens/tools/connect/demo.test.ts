@@ -106,6 +106,21 @@ describe('the demo walks the connect flow to Connected', () => {
     expect(agent.read().tools.details['mcp:mailchimp']?.connection).toMatchObject({ trusted: false, logo: 'mailchimp' })
   })
 
+  test('the sample\'s refused address: its sign-in comes back turned away, said beside the sign-in with what to do, and nothing connects', async () => {
+    await show()
+    await fill('https://mcp.stillwater.example/mcp')
+    await press('Continue')
+    await press('Continue to Stillwater')
+    const notice = await shown('[data-connect-notice]')
+    expect(notice.textContent).toContain("Stillwater didn't connect")
+    expect(notice.textContent).toContain("We couldn't reach Stillwater.")
+    expect(notice.textContent).toContain('Wait a minute, then sign in again.')
+    expect(document.body.querySelector('[data-connected]')).toBeNull()
+    expect(agent.read().tools.details['mcp:stillwater']?.connection).toMatchObject({ state: 'waiting_signin' })
+    expect(asked).not.toHaveBeenCalled()
+    expect(leave).not.toHaveBeenCalled()
+  })
+
   test("the sample's unfinished Ledgerline, opened from its row's Continue, finishes the same way", async () => {
     useUi.setState({ connectKey: 'ledgerline', connectEntry: '' })
     await show()

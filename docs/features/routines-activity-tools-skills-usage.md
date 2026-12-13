@@ -660,9 +660,19 @@ only)
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
             connect dialog over the Tools list instead (`#/tools/connect/<slug>`), whose Sign in step says "<name> didn't connect", why (the
-            listed reason's sentence, or the code's own line: "<name> didn't finish the sign-in. It may have been
-            cancelled on <name>'s page.", "<name> gave Inhouse different permissions than the ones it needs.") and what
-            to do, with "Continue to <name>" right there; when the login server sent the person back with its own error,
+            listed reason's sentence, or the code's own line: every callback code but `ok` has one, with its next step
+            (wait and sign in again, fix something, or ask the tool's team), e.g. "<name> didn't finish the sign-in. It
+            may have been cancelled on <name>'s page.", "We couldn't reach <name>." with "Wait a minute, then sign in
+            again.", "<name>'s login server turned Inhouse away." with "Ask the tool's team, or check its docs for
+            another way to connect."; `app/src/screens/tools/connect/return-words.ts`, and a code off the list reads
+            "Something went wrong while signing in.") and what to do, with "Continue to <name>" right there; a refused
+            return that lands anywhere else gets one toast from the same lines, naming "the tool" (loaded on demand,
+            outside the first load). The demo turns away one sign-in, at `https://mcp.stillwater.example/mcp`
+            (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
+            routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
+            `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
+            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>

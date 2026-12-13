@@ -34,7 +34,8 @@ import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
 import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason } from './words'
+import { returnNoticeOf } from './return-words'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -298,6 +299,9 @@ export function ConnectTool() {
       // The demo skips the sign-in: nothing is asked of the tool and no page opens. The connection moves on to its tools, as it does on a return.
       if (demo !== null) {
         await agent.connections.startSignIn(c.id)
+        // The demo's one refused sign-in comes back as a real refused return would: said beside the "Sign in" step.
+        const refused = takeReturnRefusal(c.slug)
+        if (refused !== null) { if (alive.current) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name) }); return false }
         const next = await agent.connections.read(c.id)
         if (alive.current) enter(next)
         return true

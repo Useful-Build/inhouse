@@ -121,9 +121,9 @@ describe('route 165, a connection\'s sign-in start', () => {
       [refused('connect_refused', 'connect refused by the provider: metadata_unreadable'), 400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }],
       [refused('connect_refused', `connect refused by the provider: ${CANARY}`), 500, { error: { code: 'unknown' } }],
       [refused('invalid_args', `invalid arguments: actor ${CANARY}`), 400, { error: { code: 'invalid' } }],
-      [refused('not_configured', `return address ${CANARY}`), 409, { error: { code: 'conflict' } }],
+      [refused('not_configured', `return address ${CANARY}`), 409, { error: { code: 'conflict', reason: 'not_configured' } }],
       [refused('connect_stale', CANARY), 409, { error: { code: 'conflict' } }],
-      [refused('upstream_unavailable', CANARY), 503, { error: { code: 'unavailable' } }],
+      [refused('upstream_unavailable', CANARY), 503, { error: { code: 'unavailable', reason: 'unreachable' } }],
     ]
     for (const [answer, status, body] of cases) {
       for (const p of [firstAdmin, admin()]) {
