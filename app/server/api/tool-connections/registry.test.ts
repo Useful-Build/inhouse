@@ -252,7 +252,7 @@ describe('the routes (failure 3)', () => {
       ['invalid_args', 'invalid arguments: destination_address', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
       ['not_built', 'not built yet: connector', 503, { code: 'unavailable', reason: 'not_built' }],
       ['connect_stale', 'stale: generation', 409, { code: 'conflict' }],
-      ['upstream_unavailable', 'x', 503, { code: 'unavailable' }],
+      ['upstream_unavailable', 'x', 503, { code: 'unavailable', reason: 'unreachable' }],
       ['internal', 'secret detail', 500, { code: 'unknown' }],
     ]
     for (const [code, message, status, error] of cases) {

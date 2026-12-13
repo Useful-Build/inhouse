@@ -17,6 +17,7 @@ import { NOT_FOUND } from '../../shared/contract/error-codes'
 import { catalogEntryFor } from '../../shared/catalog'
 import { knownLogoForEndpoint } from '../../shared/known-logo'
 import { demoAt } from './demo-clock'
+import { rememberReturnRefusal } from '../screens/tools/connect/pending'
 
 type RawDetail = Omit<ConnectionDetail, 'list'> & { list: { fetchedAt: string; ttlMs: number; complete: boolean } | null }
 type RawTool = ConnectionToolsAnswer['tools'][number]
@@ -24,6 +25,8 @@ const connections = raw.connections as unknown as Record<string, { detail: RawDe
 /** The sample tools every connection made in the demo gets. */
 const NEW_TOOLS = raw.newConnectionTools as unknown as (Pick<RawTool, 'name' | 'title' | 'description' | 'inputSchema' | 'defHash' | 'readOnlyHint' | 'class'>)[]
 const LIST_TTL_MS = 3_600_000
+/** The one address whose sign-in the demo turns away, and the code its return carries (the dialog says why, as for a real one). */
+const REFUSED = raw.refusedSignIn
 // The states a connection made here goes through. Named by their keys: check-icons reads a quoted word with an underscore as an icon.
 const STATE_KEYS = { waiting_signin: 0, needs_review: 0, live: 0 }
 const STATE = Object.fromEntries(Object.keys(STATE_KEYS).map(k => [k, k])) as { [K in keyof typeof STATE_KEYS]: K }
@@ -114,7 +117,7 @@ export class MockConnections {
   /**
    * Route 165: the demo skips the sign-in: starting it finishes it, and the tools are read. What comes back is never an address to go to.
    * The sample's own unfinished connection (Ledgerline) takes the same step and is made here from then on; null for any other sample one,
-   * whose sign-in the demo refuses.
+   * whose sign-in the demo refuses. The sample's refused address stays waiting for its sign-in, its return refused.
    */
   startSignIn(id: string): ConnectionSignInStart | null {
     let m = this.made.get(id)
@@ -124,7 +127,9 @@ export class MockConnections {
       m = sample
       this.made.set(id, m)
     }
-    if (m.detail.state === STATE.waiting_signin) {
+    if (m.detail.state === STATE.waiting_signin && m.detail.destinations?.mcp === REFUSED.address) {
+      rememberReturnRefusal({ slug: m.detail.slug, code: REFUSED.code, reason: null })
+    } else if (m.detail.state === STATE.waiting_signin) {
       const at = this.h.now()
       m.tools = NEW_TOOLS.map(t => ({
         ...t, hubName: `${m.detail.slug}_${t.name}`, mode: 'new', confirmedHash: null, hidden: null,

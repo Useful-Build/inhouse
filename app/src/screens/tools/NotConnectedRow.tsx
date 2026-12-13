@@ -5,11 +5,12 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button, Icon, LogoTile } from '../../ui'
 import { ToolMark } from './page/ToolMark'
+import { BusyLabel } from './page/BusyLabel'
 import type { NotConnectedRow as Row } from './list'
 
 const NAME = 'text-md font-strong wrap-anywhere'
 
-export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAction, onRemove, busy, tap }: {
+export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAction, onRemove, busy, removing, tap }: {
   row: Row
   /** What it's for: the line under a tool only offered to connect. */
   desc: string
@@ -22,6 +23,8 @@ export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAct
   onAction: () => void
   onRemove: () => void
   busy: boolean
+  /** This row's remove is on its way. */
+  removing: boolean
   tap: string | undefined
 }) {
   const failed = row.reason !== null
@@ -52,7 +55,7 @@ export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAct
       {buttons && (
         <span className="ml-auto flex flex-none gap-2">
           {row.action !== null && <Button variant="outline" size="sm" disabled={busy} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
-          {row.remove && <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}>Remove</Button>}
+          {row.remove && <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}><BusyLabel busy={removing} idle="Remove" doing="Removing" /></Button>}
         </span>
       )}
     </div>

@@ -82,7 +82,7 @@ test.afterEach(async ({ request, context }) => {
 
 async function paste(page: Page, address: string) {
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
-  await dialog(page).getByRole('button', { name: 'Continue', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Check the address', exact: true }).click()
 }
 /** Names the connection before it is saved: the first action prepares it under that slug. */
 async function nameIt(page: Page): Promise<string> {

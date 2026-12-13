@@ -84,8 +84,8 @@ test('a connect error lands on the tool page with the fixed copy, once, and the 
   await expect(page.getByText('Loading your tools.')).toBeVisible()
   release()
   await expect(page.getByRole('main')).toContainText('Slack')
-  await expect(toasts(page, 'That sign-in link has expired. Start the connection again.')).toHaveCount(1)
-  expect(await shown(page, 'That sign-in link has expired. Start the connection again.')).toBe(1)
+  await expect(toasts(page, 'That sign-in link expired before it came back. Try signing in again.')).toHaveCount(1)
+  expect(await shown(page, 'That sign-in link expired before it came back. Try signing in again.')).toBe(1)
   expect(await shown(page, 'The tool is connected.'), 'a connect error never shows the success line').toBe(0)
   expect(await shown(page, NOT_FOUND)).toBe(0)
 })
@@ -93,7 +93,7 @@ test('a connect error lands on the tool page with the fixed copy, once, and the 
 test('a code outside the closed list shows the fallback line, never its own text', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await page.goto(`${originFor('admin')}/tools/slack?connect_error=totally_made_up_code`)
-  await expect(toasts(page, "We couldn't connect the tool. Try again.")).toHaveCount(1)
+  await expect(toasts(page, 'Something went wrong while signing in. Try signing in again.')).toHaveCount(1)
   await expect(page.getByText('totally_made_up_code')).toHaveCount(0)
 })
 

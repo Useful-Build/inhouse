@@ -57,6 +57,8 @@ const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
 // Connecting a tool (an Admin's dialog over the Tools page). Loads on first use; Today's first load never carries it.
 const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
+/** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
+const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -286,7 +288,11 @@ if (connectReturn) {
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
   // The dialog says what the return did itself (it opens on the connection), so only a return elsewhere gets the toast.
-  if (!refused && !(toDialog && fromChat === null)) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  if (!refused && !(toDialog && fromChat === null)) {
+    const { text, error } = connectReturn
+    if (text !== null) useUi.getState().showToast(text, { key: 'connect-return' })
+    else if (error !== null) void returnWordsChunk.load().then(m => useUi.getState().showToast(m.returnLine(error), { icon: 'error', key: 'connect-return' }))
+  }
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)

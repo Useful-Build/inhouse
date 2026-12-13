@@ -45,6 +45,11 @@ export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'last
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
 }
 
+/** The line under a paused tool's header: only the one who may resume it is told to, anyone else who does. */
+export function pausedText(who: Who, name: string): string {
+  return who === 'admin' ? `Access is paused. Resume it and you can ask about ${name} again.` : 'Access is paused. An admin can resume it.'
+}
+
 /** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
 export type Ask = 'admin' | 'none'
 
