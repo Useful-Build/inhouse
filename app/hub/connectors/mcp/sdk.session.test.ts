@@ -2,8 +2,8 @@
 // Every count is read from the fixtures' own request log (what reached the server).
 // Ways it can fail (each turns a test here red): a list that probes with a verdict in the cache, or renews the verdict
 // from itself (a server never probed again); a stale verdict kept after a list it failed; a session offered under
-// another credential, generation or endpoint, or past its idle limit; a read asked `once` sent twice for anything but
-// a 404 to a reused session.
+// another credential, generation or endpoint, past its idle limit or its lifetime; a read asked `once` sent twice for
+// anything but a reused session the server refused without answering the request; a write sent twice at all.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
@@ -74,6 +74,60 @@ describe('the kept 2025 session', () => {
     expect(eras.session(session.endpoint, 3, 'm', 1_000)).toBe(session)
     eras.forget(session)
     expect(eras.session(session.endpoint, 3, 'm', 1_000)).toBeNull()
+    // However busy, it is not offered past an era verdict's lifetime from when it was first kept.
+    for (let at = 1_000; at < 1_000 + ERA_TTL_MS; at += SESSION_IDLE_MS - 1) eras.keep(session, 'm', at)
+    expect(eras.session(session.endpoint, 3, 'm', 1_000 + ERA_TTL_MS - 1)).toBe(session)
+    expect(eras.session(session.endpoint, 3, 'm', 1_000 + ERA_TTL_MS)).toBeNull()
+  })
+
+  /** The fixtures, with the next `tools/call` that carries a session id answered `status` and `body` instead. */
+  const refusingOnce = (status: number, body: (id: unknown) => unknown): { posts: () => number } => {
+    const real = deps.upstream
+    let posts = 0
+    deps = {
+      ...deps,
+      upstream: async req => {
+        const msg = (await req.clone().json()) as { method?: string; id?: unknown }
+        if (msg.method !== 'tools/call') return real(req)
+        posts++
+        return posts === 1 && req.headers.has('Mcp-Session-Id') ? Response.json(body(msg.id), { status }) : real(req)
+      },
+    }
+    return { posts: () => posts }
+  }
+  const keptSession = async (): Promise<LegacySession> => {
+    const first = await sdkCallTool(deps, target(URL_2025), { tool: NOTE, args: { id: 'n1' }, mode: 'read', once: true })
+    expect(first.kind === 'ok' && first.session).toBeTruthy()
+    return (first as { session: LegacySession }).session
+  }
+
+  it.each([400, 401, 404])('a reused session refused %i with no answer to the request: a read asked `once` starts a new session and is sent once more', async status => {
+    const session = await keptSession()
+    const { posts } = refusingOnce(status, () => ({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'no session' } }))
+    const out = await sdkCallTool(deps, target(URL_2025), { tool: NOTE, args: { id: 'n1' }, mode: 'read', once: true, session })
+    expect(out).toMatchObject({ kind: 'ok' })
+    expect(out.kind === 'ok' && out.session?.id).not.toBe(session.id)
+    expect(out.wire.filter(e => e.fate === 'sent').map(e => e.rpc)).toEqual(['tools/call', 'initialize', 'notifications/initialized', 'tools/call'])
+    expect(posts()).toBe(2)
+  })
+
+  it('a 404 that answers the request itself ran it: 1 POST, never sent again', async () => {
+    const session = await keptSession()
+    const { posts } = refusingOnce(404, id => ({ jsonrpc: '2.0', id, error: { code: -32000, message: 'note not found' } }))
+    expect(await sdkCallTool(deps, target(URL_2025), { tool: NOTE, args: { id: 'n1' }, mode: 'read', once: true, session })).toMatchObject({ kind: 'error', reason: 'rejected', sent: 'unknown' })
+    expect(posts()).toBe(1)
+  })
+
+  it('a write offered a session starts its own and is 1 POST, whatever comes back', async () => {
+    const session = await keptSession()
+    const real = deps.upstream
+    let posts = 0
+    deps = { ...deps, upstream: async req => ((await req.clone().text()).includes('"tools/call"') ? (posts++, new Response('', { status: 404 })) : real(req)) }
+    const write = { name: 'notes_write', inputSchema: { type: 'object' as const } }
+    const out = await sdkCallTool(deps, target(URL_2025), { tool: write, args: { folder: 'ops', text: 'x' }, mode: 'write', session })
+    expect(out).toMatchObject({ kind: 'error', sent: 'unknown' })
+    expect(out.wire.filter(e => e.fate === 'sent').map(e => e.rpc)).toEqual(['initialize', 'notifications/initialized', 'tools/call'])
+    expect(posts).toBe(1)
   })
 
   it('a read asked `once` on a reused session the server no longer knows is sent once more too (the 404 says it never ran); any other answer on it is 1 POST', async () => {
@@ -88,10 +142,13 @@ describe('the kept 2025 session', () => {
     expect(wire(URL_2025).slice(before)).toEqual(['tools/call', 'initialize', 'notifications/initialized', 'tools/call'])
     // The new session answers 500 to the call: no second POST, though the session was a reused one.
     const kept = out.kind === 'ok' ? out.session : null
+    expect(kept).not.toBeNull()
     const real = deps.upstream
     let posts = 0
     deps = { ...deps, upstream: async req => ((await req.clone().text()).includes('"tools/call"') ? (posts++, new Response('', { status: 500 })) : real(req)) }
-    expect(await read(kept)).toMatchObject({ kind: 'error', reason: 'unavailable', sent: 'unknown' })
+    const failed = await read(kept)
+    expect(failed).toMatchObject({ kind: 'error', reason: 'unavailable', sent: 'unknown' })
+    expect(failed.wire.map(e => e.rpc)).toEqual(['tools/call'])
     expect(posts).toBe(1)
   })
 

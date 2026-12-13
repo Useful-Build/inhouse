@@ -463,15 +463,18 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind, 'inhouse.request_id': req.requestId }, async span => {
         const started = host.now()
         // A read on a 2025 server reuses the session this object's last read left, so it skips the handshake. Only under
-        // the same policy (a pause or any change starts anew) and the same token (a renewed one starts its own session);
-        // a new sign-in or key is a new generation. A read that fails on it drops it. A write always starts its own.
-        const mark = () => {
-          const token = host.read()?.token ?? null
-          return `${r0.policyRev}|${token === null ? '' : `${token.kid}.${token.iv}`}`
-        }
-        const kept = req.kind === 'read' ? host.eras.session(endpoint, r0.generation, mark(), started) : null
-        const o: McpCallOk | McpFail = await renewingOn401(t => sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(once ? { once } : {}), ...(budget ? { budget } : {}) }))
-        if (o.kind === 'ok' && o.session) host.eras.keep(o.session, mark(), host.now())
+        // the same policy (a pause or any change starts anew) and the token this call sends (a renewed one starts its own
+        // session); a new sign-in or key is a new generation. A read that fails on it drops it. A write always starts
+        // its own. On a shared connection every member's reads share the session, as they share the credential.
+        const markOf = (token: Envelope | null) => `${r0.policyRev}|${token === null ? '' : `${token.kid}.${token.iv}`}`
+        let sentMark = markOf(used)
+        const kept = req.kind === 'read' ? host.eras.session(endpoint, r0.generation, sentMark, started) : null
+        const o: McpCallOk | McpFail = await renewingOn401(t => {
+          // The run after a renewal sends the token the record holds now.
+          if (t !== target) sentMark = markOf(host.read()?.token ?? null)
+          return sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
+        })
+        if (o.kind === 'ok' && o.session) host.eras.keep(o.session, sentMark, host.now())
         else if (kept) host.eras.forget(kept)
         const ms = Math.max(0, host.now() - started)
         const code = o.kind === 'ok' ? (o.isError ? 'tool_error' : 'ok') : o.reason

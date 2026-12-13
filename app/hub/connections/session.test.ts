@@ -1,7 +1,8 @@
 // Reads on a 2025 server share the session the connection's last read left (call.ts over connectors/mcp/sdk.ts
 // `EraCache`), against the fixture servers. Every count is read from the fixture's own request log.
 // Ways it can fail (each turns a test here red): every read running its own handshake; a session kept across a pause,
-// past its idle limit or after a read that failed on it; a session the server dropped failing the read.
+// past its idle limit, after a read that failed on it or under a token since renewed; a session the server dropped
+// failing the read.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -70,6 +71,21 @@ describe('reads on a 2025 server share one session', () => {
     through = (req, next) => next(req)
     expect(await read()).toMatchObject({ ok: true })
     expect(count('initialize')).toBe(first + 4)
+  })
+
+  it('a renewed token starts its own session: the kept one is offered only with the token it was made under', async () => {
+    const first = await live()
+    // A sign-in's token, as the record holds it (sealed): the call's mark is its key id and nonce, never its text.
+    const withToken = (iv: string) => w.store(ID).put('record', { ...record(), binding: { ...record().binding, path: 'key' }, token: { kid: 'k1', iv, ct: 'c' } })
+    w.hooks.credentialFor = async () => ({ ok: true, value: { credential: { header: 'X-Api-Key', value: 'any' }, cls: 'key' } })
+    withToken('n1')
+    expect(await read()).toMatchObject({ ok: true })
+    expect(await read()).toMatchObject({ ok: true })
+    expect(count('initialize')).toBe(first + 1)
+    withToken('n2')
+    expect(await read()).toMatchObject({ ok: true })
+    expect(await read()).toMatchObject({ ok: true })
+    expect(count('initialize')).toBe(first + 2)
   })
 
   it('a session the server no longer knows: the read starts a new one and is sent once more, and the next read reuses that', async () => {

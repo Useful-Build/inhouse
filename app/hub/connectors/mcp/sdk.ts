@@ -34,8 +34,10 @@
 // - a read whose answer was lost is sent once more, with a new id; so is a read answered `input_required` with only
 //   `requestState`; a read asked `once` (a server no reviewed manifest knows: its read-only word is its own) is sent
 //   once, like a write, for both;
-// - a read on a reused 2025 session the server no longer knows (404) is sent once more, on a new session, `once` or
-//   not: the server said the session is gone (2025-11-25 transports, "Session Management" 4), so the call never ran;
+// - a read on a reused 2025 session the server no longer holds is sent once more, on a new session, `once` or not: the
+//   server refused the request for its session (a 404 by the spec; a 400 or a 401 from servers that check the session
+//   first) with no JSON-RPC answer to the request's own id, so the call never ran. The new session's handshake carries
+//   no session id, so a credential the server really refuses is refused there;
 // - a write is exactly one `tools/call` POST, whatever comes back (our fetch also caps it at one). A write on a 2025
 //   server starts its own session. `sent: 'no'` only when no `tools/call` POST left the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
@@ -53,7 +55,7 @@
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
-import { AUTH_PROBE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { AUTH_PROBE_STATUSES, SESSION_GONE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -91,17 +93,19 @@ export const SESSION_IDLE_MS = 5 * 60_000
  */
 export class EraCache {
   #entries = new Map<string, { prior: PriorDiscovery; expiresAtMs: number }>()
-  #kept: { session: LegacySession; mark: string; usedAtMs: number } | null = null
+  #kept: { session: LegacySession; mark: string; usedAtMs: number; madeAtMs: number } | null = null
   /**
    * The session a read may reuse: the same endpoint and generation, the same credential (`mark`: the caller's word for
-   * which one it is sending, so a renewed token starts its own session), used within `SESSION_IDLE_MS`.
+   * which one it is sending, so a renewed token starts its own session), used within `SESSION_IDLE_MS`, and no older
+   * than an era verdict may be (`ERA_TTL_MS`), however busy.
    */
   session(endpoint: string, generation: number, mark: string, nowMs: number): LegacySession | null {
     const k = this.#kept
-    return k && k.session.endpoint === endpoint && k.session.generation === generation && k.mark === mark && nowMs < k.usedAtMs + SESSION_IDLE_MS ? k.session : null
+    return k && k.session.endpoint === endpoint && k.session.generation === generation && k.mark === mark && nowMs < k.usedAtMs + SESSION_IDLE_MS && nowMs < k.madeAtMs + ERA_TTL_MS ? k.session : null
   }
   keep(session: LegacySession, mark: string, nowMs: number): void {
-    this.#kept = { session, mark, usedAtMs: nowMs }
+    const same = this.#kept !== null && this.#kept.session.id === session.id && this.#kept.session.endpoint === session.endpoint
+    this.#kept = { session, mark, usedAtMs: nowMs, madeAtMs: same ? this.#kept!.madeAtMs : nowMs }
   }
   /** Drops the kept session when it is this one (a failed read's: the next read starts its own). */
   forget(session: LegacySession): void {
@@ -454,7 +458,8 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     const prior: PriorDiscovery | null = opts.era === 'legacy' ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
     const negotiated = await negotiate(op, conn, target, prior)
     if (!negotiated.ok) {
-      deps.eras.drop(target.endpoint, target.generation)
+      // A budget that ran out says nothing about the server's era: the cache stays.
+      if (!budgetFailure(op)) deps.eras.drop(target.endpoint, target.generation)
       return failFrom(op, deps, target, negotiated.blame)
     }
     const { client } = conn
@@ -602,7 +607,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   const again = read && call.once !== true
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   // A second `tools/call` may leave for a read that may be sent again, or for any read on a reused session (only after
-  // the server answered 404 to it, below).
+  // the server refused the first for its session, below).
   const op = operation(deps, target, CALL_METHODS, again || reuse ? 2 : 1, read ? call.budget : undefined, true)
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -645,10 +650,10 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
           if (op.abort.signal.aborted) op.abort = new AbortController()
           continue
         }
-        if (!recovered && usedSession && last?.answer === 'response' && last.status === 404) {
-          // The server no longer knows the reused 2025 session (2025-11-25 transports, "Session Management" 4): the
-          // call never ran there. Start a new session and send it once more (a read asked `once` too: `usedSession`
-          // is only ever a read's).
+        if (!recovered && usedSession && last?.answer === 'response' && SESSION_GONE_STATUSES.has(last.status ?? 0) && last.answered !== true) {
+          // The server no longer holds the reused 2025 session (`SESSION_GONE_STATUSES`) and gave the request no
+          // answer of its own: the call never ran there. Start a new session and send it once more (a read asked
+          // `once` too: `usedSession` is only ever a read's). A 401 that was the credential's is a 401 again there.
           recovered = true
           await conn.client.close()
           conn = connection(op, target, null)
