@@ -309,7 +309,7 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
               {place === 'list' && <Icon name={chat.pinned ? 'keep' : 'chat_bubble'} size={19} className="flex-none text-muted-foreground" />}
               {chat.naming
                 ? <span data-naming className={cn('h-3.5 w-28 animate-pulse rounded-md bg-fill', place === 'list' ? 'flex-1' : 'flex-none')}><span className="sr-only">{chat.title}</span></span>
-                : <span ref={titleEl} className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
+                : <span ref={titleEl} data-chat-title className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
               {mark === 'needs-you' && <span aria-hidden="true" data-needs-you className={cn(markEnd, 'h-4.5 rounded-full bg-warning-tint px-1.75 text-2xs leading-4.5 font-strong text-warning-text')}>Needs you</span>}
               {/* Fades in as the turn ends (the light stops at the same moment); with reduced motion it's just there. */}
               {mark === 'unread' && <span aria-hidden="true" data-unread className={cn(markEnd, 'size-1.5 rounded-full bg-brand animate-in duration-220 ease-out fade-in motion-reduce:animate-none')} />}
