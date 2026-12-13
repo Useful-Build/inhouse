@@ -14,28 +14,30 @@ import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
+import { useKeptOpen } from '../../ui/agent/view-memory'
 import { HelpersLine } from './helpers-part'
 import type { StatusLook } from './status'
-import { elapsedText } from './task-clock'
+import { elapsedText } from '../../lib/format'
 import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
-import type { HelperInfo, LiveStep } from './view'
+import type { HelperFrame, LiveStep } from './view'
 
 /** The mark's one colour in every state. */
-export const MARK_COLOR = 'var(--foreground-3)'
+const MARK_COLOR = 'var(--foreground-3)'
 
 /**
  * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
- * started (task-clock.ts), null when none runs. `helpers`: the live turn's (`turnId`): while one works and the line says
- * the run's own state (not a notice, a wait or Starting), the line is theirs. `onToggle` runs before it opens or closes
- * (the thread keeps the reader's place).
+ * started (task-clock.ts), null when none runs. `frames`: the live turn's helper frames (`turnId`): once it has a helper
+ * and the line says the run's own state (not a notice, a wait or Starting), the line is the helpers' while one works.
+ * `onToggle` runs before it opens or closes (the thread keeps the reader's place).
  */
-export function StatusLine({ line, start, steps, helpers, turnId, onToggle, className }: {
+export function StatusLine({ line, start, steps, frames, turnId, onToggle, className }: {
   line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]
-  helpers?: readonly HelperInfo[]; turnId?: string; onToggle?: () => void; className?: string
+  frames?: readonly HelperFrame[]; turnId?: string; onToggle?: () => void; className?: string
 }) {
+  const kept = useKeptOpen(`helpers:${turnId}`)
   const state = <StateLine line={line} start={start} steps={steps} className={className} />
-  return helpers?.some(h => h.state === 'working') && turnId !== undefined && (line.kind === 'thinking' || line.kind === 'step' || line.kind === 'writing')
-    ? <Suspense fallback={state}><HelpersLine helpers={helpers} turnId={turnId} start={start} onToggle={onToggle} className={className} /></Suspense>
+  return frames?.some(f => f.ev.type === 'helper.started') && (line.kind === 'thinking' || line.kind === 'step' || line.kind === 'writing')
+    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} clock={start !== null && <Elapsed start={start} />} kept={kept} onToggle={onToggle} className={className} /></Suspense>
     : state
 }
 
@@ -87,7 +89,7 @@ function PenMark() {
 }
 
 /** "· 12s": how long the task has run, from its first whole second, ticking on each second of it. */
-export function Elapsed({ start }: { start: number }) {
+function Elapsed({ start }: { start: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     let id: ReturnType<typeof setTimeout>

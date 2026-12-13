@@ -15,7 +15,7 @@ import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
 import { useKeptOpen } from '../../ui/agent/view-memory'
-import type { HelperInfo, TurnStep } from './view'
+import type { HelperFrame, TurnStep } from './view'
 import { SettledWords } from './helpers-part'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
@@ -61,12 +61,12 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * in the chat's first frame, and its trace is read when the row is hovered, pressed or opened. A read that fails leaves
  * the row as it was, with "Couldn't load the steps." and Retry beside it. With notes folded (`notes`, option B) it opens to
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
- * of its own there, with how it ended. The helpers the view saw the turn start (`helpers`) join the row's words ("Worked
- * for 46s · 3 helpers", "Stopped · 3 helpers" on a `stopped` turn) and open first, in their final states.
+ * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`) join the row's
+ * words ("Worked for 46s · 3 helpers", "Stopped · 3 helpers" on a stopped turn) and open first, in their final states.
  */
-export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], helpers = [], stopped = false, workedMs, model, keep, onToggle }: {
+export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
   trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
-  helpers?: readonly HelperInfo[]; stopped?: boolean
+  frames?: readonly HelperFrame[]
   workedMs: number | null | undefined; model?: string
   /** Its name in its chat, for coming back to it open (useListOpen). */
   keep: string
@@ -101,7 +101,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
         {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words loaded with the helper rows: by the turn's end
             they're in, as its status line showed them. */}
         <span data-steps-label className="ellipsis min-w-0 tabular-nums">
-          {helpers.length > 0 ? <Suspense fallback={workedLabel(workedMs)}><SettledWords worked={workedLabel(workedMs)} helpers={helpers} stopped={stopped} /></Suspense> : workedLabel(workedMs)}
+          {frames.length > 0 ? <Suspense fallback={workedLabel(workedMs)}><SettledWords worked={workedLabel(workedMs)} frames={frames} /></Suspense> : workedLabel(workedMs)}
         </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
@@ -112,7 +112,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
         </span>
       )}
       <TraceCollapsibleContent className="max-w-answer-measure pr-0">
-        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} helpers={helpers} traceId={traceId} meta={model ?? ''} />}
+        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} frames={frames} traceId={traceId} meta={model ?? ''} />}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )

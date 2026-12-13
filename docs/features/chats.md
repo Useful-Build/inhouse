@@ -231,11 +231,13 @@ Chat: helpers in the thread (#1797, version A with the spark)
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
-            the call answers; no runner or runner protocol change, and nothing about what a helper may do.
+            the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
+            keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
+            are worked out from them in their own chunk, outside Today's first load.
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
             server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
-            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`turnHelpers` through a
+            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
             turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
             e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
   Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the

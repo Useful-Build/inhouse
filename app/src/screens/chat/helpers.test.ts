@@ -4,11 +4,11 @@
 //  3. the steps row leaves out the helpers, counts a failed one as fine, or says "Worked" on a stopped turn;
 //  4. a helper row's second line shows seconds for a helper that didn't finish or was stopped, or none for a done one.
 import { describe, expect, it } from 'vitest'
-import { helperLine, helpersNamed, helpersSettled, helpersWorking } from './helpers'
-import type { HelperInfo } from './view'
+import { HELPER_THINKING, helperLine, helpersNamed, helpersSettled, helpersWorking, type HelperInfo } from './helpers'
+import { THINKING } from './status'
 
 const T0 = Date.UTC(2026, 11, 13, 10)
-const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, step: step === null ? null : { id: 's1', label: step } })
+const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, step: step === null ? null : { label: step } })
 const ended = (h: HelperInfo, state: 'done' | 'failed' | 'stopped', endS: number): HelperInfo => ({ ...h, state, endMs: T0 + endS * 1000 })
 
 const A = working('Read refund reasons')
@@ -49,6 +49,9 @@ describe("a helper row's second line", () => {
     expect(helperLine(working('x', 0, 'Reading Shopify'), T0 + 7400)).toEqual({ text: 'Reading Shopify', secs: '7s' })
     expect(helperLine(working('x', 0, 'Reading Shopify'), T0 + 999)).toEqual({ text: 'Reading Shopify', secs: null })
     expect(helperLine(working('x'), T0 + 65_000)).toEqual({ text: 'Thinking', secs: '1m 5s' })
+  })
+  it("before its first step it says the status line's own word", () => {
+    expect(HELPER_THINKING).toBe(THINKING)
   })
   it('an ended helper: done with its length (at least a second), or how it ended with none', () => {
     expect(helperLine(ended(A, 'done', 15), T0 + 99_000)).toEqual({ text: 'Done', secs: '15s' })

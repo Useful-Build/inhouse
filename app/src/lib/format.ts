@@ -227,6 +227,14 @@ export const fmtSpentSetting = (spent: Money, d: Display): string => fmtMoney(sp
 // ---------- durations ----------
 
 /** How long a step or a run took: "820ms", "11.6s", "1m 5s". */
+/** "12s", "1m 5s", "1h 2m": a running task's time, whole seconds. */
+export function elapsedText(ms: number): string {
+  const s = Math.floor(ms / 1000)
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+}
+
 export const fmtDuration = (ms: number, d: Display): string => {
   const s = ms / 1000
   // Never grouped: 999.6 ms is "1000ms", not "1,000ms".

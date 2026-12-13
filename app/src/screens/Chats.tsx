@@ -275,7 +275,7 @@ function Thread() {
   // Show more or less, and opening an answer's steps or sources, keeps the reader where they are: it grows below, the view doesn't follow it down.
   const onToggleLong = () => holdView(viewport.current)
   // The live turn's helpers, for the status line (it names them while one works).
-  const liveHelpers = view?.live != null ? { helpers: view.turnHelpers[view.live], turnId: view.live } : {}
+  const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -621,7 +621,7 @@ function Thread() {
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
                     {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards}
-                      helpers={live !== undefined ? view?.turnHelpers[traceId] : undefined} stopped={endedAs === 'stopped' || endedAs === 'interrupted'} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
+                      frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
                     {[...slots.map((x, i) => {

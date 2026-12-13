@@ -8,6 +8,7 @@ import type { ChatEvent } from '../../../shared/contract/runs'
 import { emptyView, filesOfTurns, reduce } from './view'
 import { runs } from '../../../shared/testing/prop-runs'
 import { STARTING, statusLine, statusWords } from './status'
+import { helpersOf, stoppedTurn } from './helpers'
 import type { ChatView } from './view'
 
 const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
@@ -411,7 +412,7 @@ describe('the model a turn starts on', () => {
   })
 })
 
-describe("a turn's helpers (`turnHelpers`)", () => {
+describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
   const R = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
   const at = (s: number) => ({ iso: new Date(AT.ms + s * 1000).toISOString(), ms: AT.ms + s * 1000 })
   const start: ChatEvent = { type: 'turn.started', turnId: T, model: 'sonnet' }
@@ -421,7 +422,8 @@ describe("a turn's helpers (`turnHelpers`)", () => {
   const finish = (outcome: 'done' | 'stopped' | 'interrupted' | 'failed'): ChatEvent => ({ type: 'turn.finished', turnId: T, outcome, ...(outcome === 'failed' ? { reason: 'sdk_error' as const } : {}) })
   /** Each event at its own second. */
   const timed = (...events: [number, ChatEvent][]) => events.reduce((v, [s, e]) => reduce(v, e, at(s), R), emptyView())
-  const brief = (v: ChatView) => (v.turnHelpers[T] ?? []).map(h => [h.name, h.state, h.step?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
+  const helpers = (v: ChatView) => helpersOf(v.helperFrames[T] ?? [])
+  const brief = (v: ChatView) => helpers(v).map(h => [h.name, h.state, h.step?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
 
   test('start in order, take their own steps, end by their results and keep after the turn', () => {
     const v = timed([0, queued], [0, start], [1, stepOf(0, 'Asking a helper', undefined, 'Agent')], [1, began('hA', 'Read refund reasons')],
@@ -435,7 +437,7 @@ describe("a turn's helpers (`turnHelpers`)", () => {
       ['Pull Klaviyo flows', 'failed', 'Using a tool', 11],
       ['Compare last 4 weeks', 'working', null, null],
     ])
-    expect(v.turnHelpers[T]![1]!.step).toEqual({ id: `${T}.s2`, label: 'Using a tool', tool: 'mcp__apps__klaviyo_flows_search' })
+    expect(helpers(v)[1]!.step).toEqual({ label: 'Using a tool', tool: 'mcp__apps__klaviyo_flows_search' })
     // The main agent's step and a helper's step both still count as the turn's steps.
     expect(v.turnSteps[T]!.map(s => s.label)).toEqual(['Asking a helper', 'Searching past tasks', 'Using a tool', 'Reading a file', 'Reading Shopify', 'Reading a file'])
     const after = reduce(v, finish('done'), at(24), R)
@@ -453,10 +455,14 @@ describe("a turn's helpers (`turnHelpers`)", () => {
     }
     expect(brief(timed(...working, [9, finish('failed')])).map(h => h[1])).toEqual(['done', 'failed'])
     expect(brief(timed(...working, [9, { type: 'turn.cancelled', turnId: T, why: 'paused' }])).map(h => h[1])).toEqual(['done', 'stopped'])
+    // The steps row says "Stopped" for a stop, an interrupt or a cancel, never for a turn that finished or failed.
+    const frames = (end: ChatEvent) => timed(...working, [9, end]).helperFrames[T]!
+    expect(['stopped', 'interrupted', 'done', 'failed'].map(o => stoppedTurn(frames(finish(o as 'done'))))).toEqual([true, true, false, false])
+    expect(stoppedTurn(frames({ type: 'turn.cancelled', turnId: T, why: 'paused' }))).toBe(true)
   })
 
   test("a helper's start for a turn that isn't live, or seen twice, adds nothing", () => {
-    expect(timed([0, queued], [1, began('hA', 'A')]).turnHelpers[T]).toBeUndefined()
+    expect(timed([0, queued], [1, began('hA', 'A')]).helperFrames[T]).toBeUndefined()
     expect(brief(timed([0, queued], [0, start], [1, began('hA', 'A')], [2, began('hA', 'A again')]))).toEqual([['A', 'working', null, null]])
   })
 
@@ -478,13 +484,13 @@ describe("a turn's helpers (`turnHelpers`)", () => {
       let over = false
       for (const { e, dt } of list) {
         s += dt
-        const before = v.turnHelpers[T] ?? []
+        const before = helpers(v)
         const event: ChatEvent = e.k === 'start' ? began(e.id, e.id) : e.k === 'step' ? stepOf(n++, 'Reading a file', e.id) : e.k === 'end' ? endOf(e.id, e.outcome)
           : e.k === 'finish' ? finish(e.outcome) : { type: 'turn.cancelled', turnId: T, why: 'paused' }
         v = reduce(v, event, at(s), R)
         if (e.k === 'start' && !over && !startedOrder.includes(e.id)) startedOrder.push(e.id)
         if (e.k === 'finish' || e.k === 'cancel') over = true
-        const hs = v.turnHelpers[T] ?? []
+        const hs = helpers(v)
         expect(hs.map(h => h.id)).toEqual(startedOrder)
         for (const h of hs) {
           if (h.endMs !== null) expect(h.endMs).toBeGreaterThanOrEqual(h.startMs)
