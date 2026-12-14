@@ -81,6 +81,13 @@ export function draftRequest(name: string, input: string): string {
 const PLAIN: readonly [RegExp, string][] = [[/[\u2018\u2019\u02BC]/g, "'"], [/[\u2013\u2014\u2212]/g, '-'], [/[\u201C\u201D]/g, '"']]
 
 /**
+ * A link, or text a reader could take as one: a scheme, or a letter or digit, a dot and a letter, as in a bare host
+ * (`pay.evil.example/refund`). That also refuses the odd "e.g.", which only leaves the field empty; a sentence's own
+ * period is followed by a space.
+ */
+const LINKISH = /:\/\/|[\p{L}\p{N}]\.\p{L}/u
+
+/**
  * The draft from the model's answer, or null when it can't be one: refused or cut off (any stop but `end_turn`), no text,
  * more than one line, a link, or anything `ConnectionAboutSchema` refuses (too long, a character the line can't hold).
  * One pair of wrapping quotes is taken off, as models often add them.
@@ -93,7 +100,7 @@ export function draftOf(answer: unknown): string | null {
   if (/[\r\n\u2028\u2029]/.test(text)) return null
   let line = PLAIN.reduce((s, [from, to]) => s.replace(from, to), text)
   if (/^".*"$/.test(line)) line = line.slice(1, -1).trim()
-  if (line === '' || /:\/\/|\bwww\./i.test(line)) return null
+  if (line === '' || LINKISH.test(line)) return null
   const checked = ConnectionAboutSchema.safeParse(line)
   return checked.success ? checked.data : null
 }
@@ -126,10 +133,16 @@ export async function draftConnectionAbout(c: DraftCtx, d: { upstream?: ModelUps
       body: draftRequest(name, input), signal, meta: { job: 'about_draft', requestId: c.requestId },
       headers: new Headers({ 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }),
     })
-    // Read whole: one sentence's answer is a few hundred bytes.
-    about = res.ok ? draftOf(await res.json()) : null
-    if (!res.ok) console.error({ event: 'about_draft_failed', requestId: c.requestId, accountId: id, status: res.status })
-    else if (about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id })
+    if (!res.ok) {
+      // Not read, so cancelled: an unread body holds the upstream connection open.
+      await res.body?.cancel()
+      console.error({ event: 'about_draft_failed', requestId: c.requestId, accountId: id, status: res.status })
+      about = null
+    } else {
+      // Read whole: one sentence's answer is a few hundred bytes.
+      about = draftOf(await res.json())
+      if (about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id })
+    }
   } catch (err) {
     // The error's name only: its message can echo the request.
     console.error({ event: 'about_draft_failed', requestId: c.requestId, accountId: id, error: safeError(err) })

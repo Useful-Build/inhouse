@@ -282,7 +282,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             lands on Connected. A tool connected with no "What it's for" line gets one drafted on Connected
             (`[data-about-draft]`, route 178: a small model writes one sentence from the stored tools' names and
             descriptions, capped, as data it's told not to follow; its answer must pass the line's own schema and carry
-            no link): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
+            no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
             "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
             saved until Done, which saves the field through route 163 ("We couldn't save that. Try again." keeps the
             dialog); a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
@@ -505,7 +505,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             draft shown and saved only on Done, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
             server/api/tool-connections/draft-about.test.ts (route 178: who may draft, what the model reads and its caps,
-            the output check with a property, a failed, refused or slow model as `unavailable`, nothing written),
+            the output check with a property, no link or bare address, a failed, refused or slow model as `unavailable` with
+            a refused answer's body cancelled, nothing written),
             src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
   Gaps:     no e2e drives the drafted line (the test build's scripted model answers its own scenario, not a draft), and a
             draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
@@ -853,7 +854,8 @@ only)
             tool meanwhile. Check it and save again.". A live tool with no line shows an Admin "No line on what it's
             for yet." and a "Draft it" pill (`[data-no-about]`, route 178): it opens the same form with the drafted
             line in place, focused and marked "Drafted from <name>'s tools.", saved only by Save changes; a draft that
-            fails toasts "We couldn't draft it. Try again, or write it yourself.". A Member sees nothing there. The Sign-in line ends with when it signed in ("Signed in at
+            fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
+            took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member sees nothing there. The Sign-in line ends with when it signed in ("Signed in at
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
             and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
@@ -897,7 +899,7 @@ only)
             hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
             week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
             none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
-            Cancel; Draft it's form, its failure and a Member's page; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
+            Cancel; Draft it's form, its failure, a late draft after the pencil and a Member's page; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
             hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
             generation, tools and levels kept, the old login gone, the next sign-in's client), registry.test.ts in
             server/api/tool-connections (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts

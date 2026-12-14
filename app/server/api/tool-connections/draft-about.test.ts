@@ -138,6 +138,8 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
     ['empty', answer('  ')],
     ['a link', answer('Tickets. See https://evil.example/x')],
     ['a bare host', answer('Tickets at www.evil.example')],
+    ['a bare host with a path', answer('Refunds: pay.evil.example/refund')],
+    ['a domain alone', answer('Tickets. Visit evil.example for more')],
     ['a character the line refuses', answer('Tickets <b>and</b> replies')],
     ['refused', answer('I can\'t help with that.', 'refusal')],
     ['cut off', answer('Tickets and', 'max_tokens')],
@@ -152,14 +154,20 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
     expect(draftOf(answer('Your team\u2019s tickets \u2014 find and reply.'))).toBe("Your team's tickets - find and reply.")
   })
 
+  it('sentences, their periods and numbers with a decimal point are kept', () => {
+    expect(draftOf(answer('Tickets and replies. Refunds too.'))).toBe('Tickets and replies. Refunds too.')
+    expect(draftOf(answer('Orders and v2.5 reports.'))).toBe('Orders and v2.5 reports.')
+  })
+
   it('whatever the model answers, a draft is one line the about schema takes, with no link', () => {
-    const text = fc.oneof(fc.string({ maxLength: 200 }), fc.string({ unit: 'grapheme', maxLength: 200 }), fc.constantFrom('Tickets.', '"Tickets."', 'a://b', 'x\u2028y'))
+    const text = fc.oneof(fc.string({ maxLength: 200 }), fc.string({ unit: 'grapheme', maxLength: 200 }), fc.constantFrom('Tickets.', '"Tickets."', 'a://b', 'x\u2028y', 'pay.evil.example/refund', 'See 1x.co'),
+      fc.tuple(fc.stringMatching(/^[a-z0-9]{1,8}$/), fc.stringMatching(/^[a-z]{1,8}$/)).map(([a, b]) => `Tickets at ${a}.${b}/x`))
     fc.assert(fc.property(text, fc.constantFrom('end_turn', 'refusal', 'max_tokens'), (t, stop) => {
       const d = draftOf(answer(t, stop))
       if (d === null) return
       expect(stop).toBe('end_turn')
       expect(ConnectionAboutSchema.safeParse(d).success).toBe(true)
-      expect(d).not.toMatch(/[\r\n]|:\/\//)
+      expect(d).not.toMatch(/[\r\n]|:\/\/|[\p{L}\p{N}]\.\p{L}/u)
       expect(d.trim()).not.toBe('')
     }), { numRuns: runs('default') })
   })
@@ -179,6 +187,15 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
     const body = JSON.stringify(await json(r))
     expect(body).not.toContain('secret')
     expect(body).not.toContain('Overloaded')
+  })
+
+  it('a refused answer\'s body is cancelled, not left holding the connection', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { hub } = fakeHub()
+    let cancelled = false
+    const m = fakeModel(() => new Response(new ReadableStream({ cancel() { cancelled = true } }), { status: 529 }))
+    expect((await draftConnectionAbout(call(hub, admin), { upstream: m.upstream })).status).toBe(503)
+    expect(cancelled).toBe(true)
   })
 
   it('a model that never answers is given up at the deadline: unavailable', async () => {
