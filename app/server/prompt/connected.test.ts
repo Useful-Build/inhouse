@@ -16,7 +16,7 @@ import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, AccountSummary, HubResult, SignInState } from '../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, connectedLines, turnPromptDeps, turnSystemPrompt } from './connected.ts'
-import type { TurnPromptDeps } from './connected.ts'
+import type { PromptConnection, TurnPromptDeps } from './connected.ts'
 import { SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { NO_ACTIONS_LINE, actingLine } from './actions.ts'
 import { teamRoutineTurn } from './routines/common.ts'
@@ -163,6 +163,19 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
     expect(await textOf(d, 't_1')).toBe(
       B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}\n${CH('#ops')}`))
     expect(d.gateway!.listAccounts).toHaveBeenCalledWith({ kind: 'server', job: 'prompt.turn', requestId: 't_1' })
+  })
+
+  it('names no tool switched off for the message: not as a connected app, not as a connection', async () => {
+    const notes: PromptConnection = { slug: 'notes', name: 'Notes desk', about: '', trusted: true, reads: 2, writes: 0 }
+    const accounts = async () => ({ ok: true as const, value: [account('mcp:teamslack'), account('shopify:store')] })
+    const on = await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }) }), 't_1')
+    expect(on).toContain('Shopify')
+    expect(on).toContain('Notes desk')
+    const off = await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }), off: new Set(['shopify:store', 'mcp:notes']) }), 't_1')
+    expect(off).not.toContain('Shopify')
+    expect(off).not.toContain('Notes desk')
+    // Control: another tool switched off leaves these named as before.
+    expect(await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }), off: new Set(['mcp:other']) }), 't_1')).toBe(on)
   })
 
   it('omits the channel line without the delivery binding', async () => {
