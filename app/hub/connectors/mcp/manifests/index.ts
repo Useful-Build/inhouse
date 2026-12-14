@@ -116,6 +116,46 @@ export function ruleRefusal(m: McpManifest | null, tool: string, args: Record<st
   return null
 }
 
+/** How deep `expandRefusal` reads a call's arguments; a call nested deeper is refused, never read part way. */
+const EXPAND_DEPTH = 16
+/** An `expand` query parameter in a string (`expand=`, `expand[]=`, `expand[0]=`, percent-encoded brackets too). */
+const EXPAND_PARAM = /(?:^|[?&\s])expand(?:\[\d*\]|%5B\d*%5D)?=([^&#\s"']*)/gi
+
+/**
+ * For a tool whose manifest names `refusedExpands`: the first expand target the call names that ends in a refused field,
+ * or `'expand'` for arguments nested past `EXPAND_DEPTH`; null when the call asks for none. Reads every `expand` key
+ * (`expand`, `expand[]`, `expand[0]`, any case) at any depth, its strings comma-split, and every string's `expand`
+ * query parameters, decoded, so a path like `/v1/issuing/cards/ic_1?expand[]=number` is caught too.
+ */
+export function expandRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>): string | null {
+  const fields = m?.refusedExpands?.[tool]
+  if (!fields || fields.length === 0) return null
+  const refused = new Set(fields.map(f => f.toLowerCase()))
+  const hit = (target: string): boolean => refused.has((target.trim().split('.').pop() ?? '').toLowerCase())
+  const decode = (s: string): string => { try { return decodeURIComponent(s) } catch { return s } }
+  const walk = (v: unknown, underExpand: boolean, depth: number): string | null => {
+    if (depth > EXPAND_DEPTH) return 'expand'
+    if (typeof v === 'string') {
+      if (underExpand) for (const t of v.split(',')) if (hit(decode(t))) return t.trim()
+      for (const match of v.matchAll(EXPAND_PARAM)) for (const t of decode(match[1] ?? '').split(',')) if (hit(t)) return t.trim()
+      return null
+    }
+    if (Array.isArray(v)) {
+      for (const x of v) { const r = walk(x, underExpand, depth + 1); if (r !== null) return r }
+      return null
+    }
+    if (isObject(v)) {
+      for (const [k, x] of Object.entries(v)) {
+        const r = walk(x, underExpand || /^expand(?:\[\d*\])?$/i.test(k), depth + 1)
+        if (r !== null) return r
+      }
+    }
+    return null
+  }
+  const found = walk(args, false, 0)
+  return found === null || found === 'expand' ? found : `expand ${found}`
+}
+
 /**
  * For a manifest that holds calls to their declared arguments (`declaredArgsOnly`): the first argument the tool's stored
  * schema doesn't declare and the manifest doesn't fix, or null. A schema with no `properties` object declares none.
