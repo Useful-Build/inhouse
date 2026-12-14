@@ -3,7 +3,7 @@ import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel
 import { draftTimes, routineIdOf, sampleAt } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
-import { STAGES, isFirstDayScenario } from './types'
+import { STAGES } from './types'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
@@ -329,6 +329,18 @@ export const CHECK_FAILED: AgentData = {
   routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
 }
 /**
+ * The loads the mock starts and nothing awaits (its chat engine, the scenes' chunk), kept where a test run can await
+ * them before a test file ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest
+ * tore the file's environment down fails the run though every test passed. The demo app never reads it.
+ */
+const BACKGROUND_LOADS = Symbol.for('inhouse.mock.backgroundLoads')
+export function backgroundLoad(load: Promise<unknown>): void {
+  const g = globalThis as { [BACKGROUND_LOADS]?: Set<Promise<unknown>> }
+  const loads = (g[BACKGROUND_LOADS] ??= new Set())
+  const tracked = load.finally(() => loads.delete(tracked))
+  loads.add(tracked)
+}
+/**
  * The Today and New Task scenes' data (mock-scenes.ts, today-scenes.json): the scenarios that show them and the scenes
  * of Normal, Quiet day and Check failed. Its own chunk, so Today's first load doesn't carry it: it starts loading with
  * this module, and until it lands a scenario of its own reads as still loading. Bad sample data in it rejects here.
@@ -340,6 +352,7 @@ export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems
 })
+backgroundLoad(scenesReady)
 /** A problem by id: the sample problems, and the status cards and findings of the scenes (not sample problems: they're the server's). */
 export const problemOf = (id: string): ProblemSeed => [...CHECK_FAILED.problems, ...sceneProblems].find(p => p.id === id) ?? problemById(id)
 const BASE: Partial<Record<Scenario, AgentData>> = {
@@ -348,8 +361,6 @@ const BASE: Partial<Record<Scenario, AgentData>> = {
 }
 /** A scenario's data: with its scenes once they have loaded, else as Today's first load has it. */
 export const dataFor = (sc: Scenario): AgentData => SCENES[sc] ?? BASE[sc] ?? LOADING
-/** The scenarios where the agent has read nothing yet: day one, a store whose first check hasn't run, and loading. */
-export const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'First check due' || sc === 'Loading'
 
 /** A seeded chat's first question, so a notification can open the chat that holds its answer. */
 const chatAsking = (q: string): string => {

@@ -556,13 +556,15 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one). */
+  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one).
+   *  The handled list keeps in step: an item back on Today or brought back (an Undo) leaves it; the others carry their record as it is now. */
   protected withToday(s: Slices, problems: Problem[], aside: Record<string, TodayAside>): Slices {
     const listed = new Set(problems.map(p => p.id))
     const setAside: Record<string, SetAsideRecord> = {}
     for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, at: r.at, by: r.by, loggedAt: r.loggedAt }
     const asideStash = Object.fromEntries(Object.entries(s.asideStash).filter(([id]) => id in setAside))
-    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside } }
+    const handled = s.todayScene.handled.flatMap(h => (listed.has(h.item.id) || aside[h.item.id]?.reason === null ? [] : [{ ...h, aside: aside[h.item.id] ?? h.aside }]))
+    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside }, todayScene: { ...s.todayScene, handled } }
   }
 
   /** Route 60. */
