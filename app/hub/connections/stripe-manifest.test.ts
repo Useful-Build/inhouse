@@ -11,7 +11,7 @@ const read = (args: Record<string, unknown>) => expandRefusal(STRIPE_MANIFEST, '
 describe("Stripe's generic read", () => {
   it('is a read, and so is listing the accounts the sign-in reaches', () => {
     expect(STRIPE_MANIFEST.tools.stripe_api_read).toBe('read')
-    expect(STRIPE_MANIFEST.tools.stripe_list_available_accounts_or_orgs).toBe('read')
+    expect(STRIPE_MANIFEST.tools.list_available_accounts_or_orgs).toBe('read')
     expect(STRIPE_MANIFEST.tools.stripe_api_write).toBe('destructive')
   })
 
