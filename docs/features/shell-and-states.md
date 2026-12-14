@@ -20,28 +20,28 @@ Product build: shell first on a reload
   Selector: the sidebar (`#sidebar`) with six skeleton rows under Recent tasks (`[data-chat-skeleton]`), the top bar's
             title skeleton on a chat (`[data-topbar-title][data-naming]`), then the page's own loading shape
             (`src/shell/frame-page.tsx`): the thread's skeleton (`[data-chat-loading]`) for a chat's address, New Task's
-            title (`[data-new-task]`) over an empty composer (`[data-composer-frame]`), Today's loading cards
-            (`[data-list-loading]`) in the layout Today will guess, or the page skeleton (`[data-page-loading]`) for any
-            other page; the frame is inert and `aria-busy` while the account read runs
+            title (`[data-new-task]`) over an empty composer (`[data-composer-frame]`), or the page skeleton
+            (`[data-page-loading]`) for any other page, Today included; the frame is inert and `aria-busy` while the account read runs
   Expected: the shell's frame paints at once in place of the full-screen loading screen, which shows in no frame. It holds
             no task title, rows, draft or name until the member is known (the saved session may be another member's).
             The same shell then takes over without remounting: the account row's name, the rows and the page. The browser
             keeps one flag for it (`inhouse.ui.signedIn`, no content), set when the app shows, removed by Sign out and by
             the signed-out and not-on-team screens, kept through a load error. A wrong flag (the Access session ended, the
             person removed) shows the frame for a moment and then that screen, and the next load shows the plain loading
-            screen. A link followed while the frame shows opens its page. New Task and Today draw their frame from the
-            same parts as the screen (`screens/chat/new-task.tsx`, Today's `TodayLayout`, the composer's `ComposerFrame`),
-            so the title, the composer and the cards land where the screen puts them; the demo never shows the frame
+            screen. A link followed while the frame shows opens its page. New Task draws its frame from the same parts
+            as the screen (`screens/chat/new-task.tsx`, the composer's `ComposerFrame`), so the title and the composer
+            land where the screen puts them; the demo never shows the frame
   Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
             frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
             (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
             src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
-            removes it), src/shell/frame-page.test.ts (which loading shape each page's frame shows, Today's guessed layout)
+            removes it), src/shell/frame-page.test.ts (which loading shape each page's frame shows)
   Gaps:     the page skeleton is `wide` (1000 px) while the list pages (Approvals, Routines, Activity, Tools, Skills) are
             `default` (1040 px), so at 1440 px their title lands 20 px left of the skeleton's; the Library and Settings
-            have a side menu the skeleton lacks. New Task's frame keeps room for the sample questions shown before the
+            have a side menu the skeleton lacks. Today still shows the page skeleton and changes shape when it arrives:
+            its own frame waits for Today's redesign. New Task's frame keeps room for the sample questions shown before the
             tools are read: a brand whose tools are in by then shows its own cards and routine, which moves the composer.
-            No browser spec films a reload of New Task or Today frame by frame (live QA on house does)
+            No browser spec films a reload of New Task frame by frame (live QA on house does)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)

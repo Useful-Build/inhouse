@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Page } from '../state/store'
 import { Page as PageBox } from '../ui'
-import { TodayFrame } from '../screens/Today'
 import { ChatLoadingPage } from '../screens/chat/ThreadLoading'
 import { NewTaskLoadingPage } from '../screens/chat/new-task'
 
@@ -23,9 +22,8 @@ export function PageFallback() {
   )
 }
 
-/** The frame's page: an open chat's skeleton, New Task's title and composer, Today's loading cards, else the page skeleton. */
+/** The frame's page: an open chat's skeleton, New Task's title and composer, else the page skeleton (Today's own waits for its redesign). */
 export function FramePage({ page, chatList, fresh }: { page: Page; chatList: boolean; fresh: boolean }) {
-  if (page === 'today') return <TodayFrame />
   if (page === 'chats' && !chatList) return fresh ? <NewTaskLoadingPage /> : <ChatLoadingPage />
   return <PageFallback />
 }

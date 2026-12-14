@@ -9,10 +9,10 @@
 // composer in the same place in it (CSS order and sticky move it), so a wrong guess never remounts it or drops focus.
 // Once settled, the space above the group is frozen: a card that arrives mid-visit shows under the composer, so nothing
 // moves while someone types. The phone keeps one top-aligned column.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { agent, type Instant, type Problem } from '../agent'
 import type { TodaySummary } from '../../shared/contract/today'
-import { Composer, ComposerFrame } from '../components/Composer'
+import { Composer } from '../components/Composer'
 import { daysBefore, fmtCount, fmtMoney, hasAmount, majorOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
@@ -124,54 +124,8 @@ export function Today() {
     for (const el of all) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
   }, [setupHidden, topPx, settled])
 
-  return (
-    <TodayLayout phone={phone} docked={docked} topPx={topPx} scroller={scroller} top={top}
-      head={<>
-        <h1 className={HERO}>
-          {head.greeting}<span className="block text-muted-foreground">{head.headline}</span>
-        </h1>
-        {head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{head.sub}</p>}
-        {kind === 'setup' && setupHidden && <FinishSetup left={stepsLeft(steps)} onShow={() => toggleSetup(false)} />}
-        <StatusRow kind={kind} approvals={approvals} line={line} ready={waiting.ready} />
-      </>}
-      content={<TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} />}
-      composer={<Composer variant="today" showToolsLabel={!phone} docked={docked} />} />
-  )
-}
+  const composer = <Composer variant="today" showToolsLabel={!phone} docked={docked} />
 
-/**
- * Today as it first draws while its lists are read, for the shell's frame on a reload: the same tree in the layout Today
- * will guess, with the greeting's line as a skeleton, the empty composer and the loading cards. No name and no draft:
- * none of the saved session shows until the member is known (state/store-session.ts).
- */
-export function TodayFrame() {
-  const phone = useUi(s => s.phone)
-  const [guess] = useState(() => lastTodayLayout() ?? 'centred')
-  const docked = !phone && guess === 'docked'
-  return (
-    <TodayLayout phone={phone} docked={docked} topPx={null}
-      head={<>
-        {/* The greeting's one line (its headline is blank while loading): the bar is shorter than the line and sits on
-            its baseline, so the line keeps the greeting's height. */}
-        <div aria-hidden="true" className={HERO}><Skeleton className="inline-block h-5 w-80 max-w-full animate-none rounded-md bg-fill-hover" /></div>
-        <StatusRow kind="loading" approvals={null} line={null} ready={false} />
-      </>}
-      content={<Loading header={null} />}
-      composer={<ComposerFrame variant="today" />} />
-  )
-}
-
-/** The greeting's type: Today's h1, and its skeleton line in the frame. */
-const HERO = 'px-3.5 text-hero leading-hero font-medium tracking-title text-pretty'
-
-/**
- * Today's page: the greeting, the content and the composer. One tree for Today and its frame, so the frame's parts sit
- * where Today's land. `topPx`: the space above a centred group once Today froze it.
- */
-function TodayLayout({ phone, docked, topPx, scroller, top, head, content, composer }: {
-  phone: boolean; docked: boolean; topPx: number | null; scroller?: RefObject<HTMLDivElement | null>; top?: RefObject<HTMLDivElement | null>
-  head: ReactNode; content: ReactNode; composer: ReactNode
-}) {
   const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
   return (
     // One tree for both layouts, in the docked order (greeting, cards, composer), so Tab and a screen reader follow what's
@@ -184,9 +138,18 @@ function TodayLayout({ phone, docked, topPx, scroller, top, head, content, compo
       <div ref={top} aria-hidden="true" style={topPx !== null && !docked ? { height: topPx } : undefined}
         className={cn('flex-none', !docked && 'order-1', (phone || docked) ? 'h-today-top' : topPx === null && 'min-h-today-top flex-1 basis-0')} />
       <div data-today-part className={cn(box, !docked && 'order-2')}>
-        <div className="flex flex-col items-center text-center">{head}</div>
+        <div className="flex flex-col items-center text-center">
+          <h1 className="px-3.5 text-hero leading-hero font-medium tracking-title text-pretty">
+            {head.greeting}<span className="block text-muted-foreground">{head.headline}</span>
+          </h1>
+          {head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{head.sub}</p>}
+          {kind === 'setup' && setupHidden && <FinishSetup left={stepsLeft(steps)} onShow={() => toggleSetup(false)} />}
+          <StatusRow kind={kind} approvals={approvals} line={line} ready={waiting.ready} />
+        </div>
       </div>
-      <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>{content}</div>
+      <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} />
+      </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
         className={cn('flex-none px-(--app-pad-x)', docked ? 'sticky bottom-0 z-composer mt-auto bg-background pb-5' : 'order-3 mt-6')}>
@@ -264,13 +227,7 @@ function TodayContent({ kind, failing, findings, steps, connects, setupHidden, o
   const samples = todaySamples(ctx, now, d)
   const aside = ctx.data.problems.length - ctx.data.problems.filter(p => !ctx.agent.setAside[p.id]).length
 
-  // The demo's Loading scenario is the morning check itself; in the product the lists are only being read.
-  if (kind === 'loading') {
-    const tools = ctx.data.tools
-    return <Loading header={ctx.data.status === 'loading'
-      ? <SectionHeader icon={<InhouseMark size={16} />} title="Reading your tools" count={`${tools.readDone} of ${tools.connected.length} done`} className="mb-3" />
-      : null} />
-  }
+  if (kind === 'loading') return <Loading checking={ctx.data.status === 'loading'} />
   if (kind === 'error') {
     const list = failing ?? 'problems'
     return <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, list)} what={LIST_WORDS[list]} /></div>
@@ -309,11 +266,14 @@ function TryAsking({ samples, onAsk, onRoutine }: { samples: SampleSet; onAsk: (
   )
 }
 
-/** The loading cards, under `header` (or a status line a screen reader hears). Today's and its frame's. */
-function Loading({ header }: { header: ReactNode }) {
+function Loading({ checking }: { checking: boolean }) {
+  const readDone = useCtx().data.tools
   return (
     <div className={cn(COLUMN, 'mt-7')}>
-      {header ?? <p role="status" data-list-loading className="sr-only">Loading</p>}
+      {/* The demo's Loading scenario is the morning check itself; in the product the lists are only being read (U-03). */}
+      {checking
+        ? <SectionHeader icon={<InhouseMark size={16} />} title="Reading your tools" count={`${readDone.readDone} of ${readDone.connected.length} done`} className="mb-3" />
+        : <p role="status" data-list-loading className="sr-only">Loading</p>}
       <div aria-hidden="true" className="flex flex-col gap-3">
         {SKELETON_WIDTHS.map(w => (
           <div key={w} className="box-border flex min-h-38.75 flex-col gap-2.5 rounded-2xl border border-border bg-card pt-3.5 pr-3.5 pb-3 pl-4.5">
