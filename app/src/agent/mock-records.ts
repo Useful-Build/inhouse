@@ -23,7 +23,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, DATA_FOR } from './mock-data'
+import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -431,7 +431,7 @@ export class MockAgentRecords extends MockAgentCore {
     const { at } = this.stamp()
     // The morning check replays its recorded steps; other routines have none recorded.
     // The demo's result is the routine's own last run's ("found 6 things"); none if it has no last run (day one has none).
-    const note = DATA_FOR[this.demo.scenario].routines.find(r => r.id === id)?.last?.result
+    const note = dataFor(this.demo.scenario).routines.find(r => r.id === id)?.last?.result
     const run: RoutineRun = { routine: id, at, ...(note ? { result: note } : {}), ...(id === routineIdOf('Morning check') ? { trace: 'morning' } : {}) }
     const done = this.writeThen({ routineRuns: [run, ...this.state.routineRuns] }, run)
     // The routine that posts to a channel asks its write as a card with "Always allow for this routine".
@@ -444,7 +444,7 @@ export class MockAgentRecords extends MockAgentCore {
    * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
    */
   routineRunHistory(id: string): Promise<RoutineRunHistory> {
-    const r = DATA_FOR[this.demo.scenario].routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
+    const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
     if (!r || this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
     const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
       at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
