@@ -40,7 +40,7 @@ export const LEADS: Readonly<Record<LeadKind, { area: Area | null; topic: string
 export function leadQuestion(kind: LeadKind, value: string | null): string {
   const l = LEADS[kind]
   const v = value?.trim() ?? ''
-  return l.withValue !== null && v !== '' ? l.withValue.replace('{value}', v) : l.plain
+  return l.withValue !== null && v !== '' ? l.withValue.replace('{value}', () => v) : l.plain
 }
 
 /** A lead as a card: the tool's question with the fact the check read. */

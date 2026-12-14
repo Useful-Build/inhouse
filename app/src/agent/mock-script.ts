@@ -10,7 +10,7 @@ import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
 import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
-import { isFirstDayScenario } from './types'
+import { isFirstDayScenario, isNoData } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
@@ -680,8 +680,7 @@ const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|ca
  */
 export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
   if (!isLibraryAsk(q)) return null
-  const noData = isFirstDayScenario(h.demo.scenario) || h.demo.scenario === 'Loading'
-  if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
+  if (!isNoData(h.demo.scenario) && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
     thinking: ['mcp__inhouse__library_search'],
     delayMs: 900,
