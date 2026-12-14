@@ -47,6 +47,13 @@ export type McpManifest = {
   /** Arguments a call must carry as a matching string (index.ts `ruleRefusal`). */
   rules?: ArgRules
   /**
+   * By the server's tool name: fields a call may never ask the server to expand into its answer, matched as an expand
+   * target's last segment (`number` refuses `number` and `data.number`), wherever the call names one: an `expand`
+   * argument at any depth, or an `expand` query parameter in any string (index.ts `expandRefusal`). For a read that
+   * returns a secret only when asked by name (Stripe's Issuing card number and CVC).
+   */
+  refusedExpands?: Readonly<Record<string, readonly string[]>>
+  /**
    * A call to any tool of this server may send only the arguments its stored input schema declares (plus its fixed
    * ones); any other is refused before it leaves (index.ts `argRefusal`), so an argument the review never saw can't
    * widen a call.

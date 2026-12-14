@@ -104,9 +104,9 @@ describe('defaults on connect', () => {
   it('a reviewed catalog manifest starts its vendor\'s reads Always allow even with no hint, and its writes ask whatever they say of themselves', async () => {
     const stripe = { ...STRIPE_MANIFEST, endpoint: ENDPOINT }
     const r = await stored(fresh(), [tool('stripe_api_read'), tool('get_stripe_account_info', false), tool('stripe_api_write', true), tool('send_money', true), tool('stripe_new_tool', true)])
-    expect(modes(applied(r, stripe).record)).toEqual({ stripe_api_read: 'ask', get_stripe_account_info: 'read', stripe_api_write: 'ask', send_money: 'ask', stripe_new_tool: 'ask' })
+    expect(modes(applied(r, stripe).record)).toEqual({ stripe_api_read: 'read', get_stripe_account_info: 'read', stripe_api_write: 'ask', send_money: 'ask', stripe_new_tool: 'ask' })
     expect(Object.fromEntries(toolsOf(r, stripe).tools.map(t => [t.name, t.class]))).toEqual({
-      stripe_api_read: 'write', get_stripe_account_info: 'read', stripe_api_write: 'destructive', send_money: 'send', stripe_new_tool: 'write',
+      stripe_api_read: 'read', get_stripe_account_info: 'read', stripe_api_write: 'destructive', send_money: 'send', stripe_new_tool: 'write',
     })
   })
 

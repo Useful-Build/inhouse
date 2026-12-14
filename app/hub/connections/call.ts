@@ -33,7 +33,7 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
 import { keepServerIcon } from './icon'
@@ -283,7 +283,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   if (r0.binding.transport === 'connector') return throughConnector(host, r0, req, fence, recheck)
 
   // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
-  // sending an argument the tool doesn't declare or breaking its rules never leaves, and its fixed arguments replace
+  // sending an argument the tool doesn't declare, breaking its rules or expanding a refused field never leaves, and its fixed arguments replace
   // the caller's (manifests/index.ts).
   const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
   const policies = (await host.policies?.()) ?? []
@@ -294,7 +294,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   if (req.kind !== 'list') {
     const held = r0.tools.find(t => t.name === req.tool)
     if (hidden.has(req.tool) || !held) return refused('unknown_tool')
-    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies)
+    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
     if (broken !== null) return refused('invalid_args', 'no', broken)
     args = withFixed(manifest, req.tool, req.args)
   }
