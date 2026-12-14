@@ -44,6 +44,18 @@ const openFolded = (title: string) => async (page: Page) => {
   await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
 }
 
+/** New Task's ideas have landed (on a computer: the fan's label row says which set; the phone keeps its stacked cards). */
+async function ideasShown(page: Page, note: string) {
+  if (page.viewportSize()!.width <= 760) return
+  await expect(page.locator('main [data-pick-label]')).toContainText(note)
+  await expect(page.locator('main [data-pick-card]').first()).toBeVisible()
+}
+/** A blank New Task in a scenario, shot once its ideas have landed. */
+const newTask = (name: string, scenario: string, note: string): UiState => ({
+  name, scenario, hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
+  act: async page => { await ideasShown(page, note); await pointerAway(page) },
+})
+
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
@@ -148,10 +160,32 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
+    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New Task' }).click()
       await expect(page.getByText('What should we work on today?')).toBeVisible()
+      await ideasShown(page, 'Picked from your tools this week')
+      // Off the sidebar's New Task row, so its hover keys don't show.
+      await pointerAway(page)
+    },
+  },
+  // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
+  newTask('chat-empty-starter', 'First check due', 'Your own picks come after the first check'),
+  newTask('chat-empty-shopify', 'Shopify only', 'Picked from your store this week'),
+  newTask('chat-empty-none', 'First day', 'No tools needed for these'),
+  newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
+  {
+    // Paused where an Admin pauses it (Spending limits), then a blank New Task.
+    ...newTask('chat-empty-paused', 'Normal', 'Picked from your tools this week'),
+    hash: '#/settings/team-spend', ready: 'Pause Inhouse agent',
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+      await page.getByRole('button', { name: 'Dismiss' }).first().click()
+      await page.evaluate(() => { location.hash = '#/chats/new' })
+      await ideasShown(page, 'Picked from your tools this week')
+      await expect(page.locator('[data-chat-notice]')).toBeVisible()
+      await expect(page.locator('main [data-pick-hint]')).toHaveText('The ideas come back when an Admin resumes the agent.')
+      await pointerAway(page)
     },
   },
   {
