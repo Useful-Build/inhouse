@@ -563,8 +563,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
-            and Customer.io, so their reads (Stripe's `stripe_api_read` and account info, PayPal's lists, Klaviyo's
-            gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Gorgias's app
+            and Customer.io, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
+            gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Stripe's generic
+            `stripe_api_read` asks: a GET can return an Issuing card's number and CVC in full (#1954). Gorgias's app
             sign-in link and integration configs and Klaviyo's Beta secret tools ask though their vendor marks them
             read-only (a config's headers or a secret could hold a credential). A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
