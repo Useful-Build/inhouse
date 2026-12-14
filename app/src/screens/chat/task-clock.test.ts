@@ -65,6 +65,14 @@ describe('taskStart', () => {
     expect(taskStart(c, { anchor: T2, at: 8_000 }, 10_000)).toBe(10_000)
   })
 
+  test('switching to another chat mid-task and back carries the clock on, never counting from the message', () => {
+    // The demo's message times are hours before this tab's clock.
+    expect(taskStart('c7', { anchor: null, at: null }, 1_000_000)).toBe(1_000_000)
+    expect(taskStart('c7', { anchor: T1, at: 10 }, 1_002_000)).toBe(1_000_000)
+    expect(taskStart('c8', null, 1_005_000)).toBeNull()
+    expect(taskStart('c7', { anchor: T1, at: 10 }, 1_009_000)).toBe(1_000_000)
+  })
+
   test('a task that follows another seen here starts as it is seen, not when its message was queued', () => {
     const c = 'c4'
     taskStart(c, { anchor: T1, at: 1_000 }, 2_000)
@@ -78,12 +86,13 @@ describe('taskStart', () => {
     known: fc.array(fc.integer({ min: 0, max: 5_000 }), { maxLength: 6 }),
     ends: fc.boolean(),
   })
+  let propChats = 0
   fcTest.prop([fc.array(task, { maxLength: 8 })], { numRuns: runs('default') })(
     'within one task the start never moves, and elapsed time never counts back', tasks => {
       let now = 1_000_000
       let ended = true
-      // Another chat asked for: this one's clock from an earlier run is gone (an ended one is kept for its task).
-      taskStart('other', null, now)
+      // A chat of its own: no clock from an earlier run.
+      const chat = `p${++propChats}`
       tasks.forEach((t, k) => {
         // A send before its turn is known only follows a task that ended (else the running task names the line).
         const renders = [...(ended ? t.sending.map(gap => ({ gap, anchor: null })) : []), ...t.known.map(gap => ({ gap, anchor: `t${k}` }))]
@@ -91,13 +100,13 @@ describe('taskStart', () => {
         let elapsed = 0
         for (const { gap, anchor } of renders) {
           now += gap
-          const start = taskStart('p', { anchor, at: anchor === null ? null : now - 500 }, now)!
+          const start = taskStart(chat, { anchor, at: anchor === null ? null : now - 500 }, now)!
           first ??= start
           expect(start).toBe(first)
           expect(now - start).toBeGreaterThanOrEqual(elapsed)
           elapsed = now - start
         }
-        if (t.ends) taskStart('p', null, now)
+        if (t.ends) taskStart(chat, null, now)
         ended = t.ends || renders.length === 0 && ended
       })
     },

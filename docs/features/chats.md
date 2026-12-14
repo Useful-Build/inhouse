@@ -64,7 +64,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
-            reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
+            reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
+            mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
@@ -109,7 +110,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
-            src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
             src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
             a same-revision read never undoes it; a refusal puts the card back),
