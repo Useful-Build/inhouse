@@ -13,9 +13,9 @@
 # container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
-# burst of merges costs one run) until the branch has a ready PR into main whose head is the pushed commit (that PR's
-# own run is then the proof, so the push skips the app's jobs), on every ready PR into main, in the merge queue and on
-# dispatch.
+# burst of merges costs one run) until the branch has a ready, mergeable PR into main from this repo whose head is the
+# pushed commit (that PR's own run is then the proof, so the push skips the app's jobs), on every ready PR into main,
+# in the merge queue and on dispatch.
 # Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR into main runs the same fast set as a
 # fleet PR. Marking it ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and
 # every later push run the whole suite, and the merge queue always does. "Fast set" below means exactly:
@@ -85,6 +85,8 @@ jobs:
       # both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only a PR it
       # calls MERGEABLE counts (UNKNOWN, still being worked out, doesn't). Every other event, a draft, a fork's PR, a PR
       # whose head isn't this commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
+      # The skipped run's ci posts green on the same commit before the PR's run ends; the merge queue's own full run
+      # stays the backstop for main.
       - name: A ready PR into main covers this push
         id: pr
         env:
