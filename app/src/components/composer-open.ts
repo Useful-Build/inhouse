@@ -34,3 +34,13 @@ const OPEN_BASE = 2 + 96 + 10
 export function composerHeight(open: boolean, above: number): number {
   return open ? Math.max(OPEN_HEIGHT, OPEN_BASE + above) : REST_HEIGHT
 }
+
+/**
+ * The room the right group (model, dictate, send) leaves, from the box's inner right edge: the field's right edge at rest
+ * (2px clear of the model, however long its name; the board's fixed 136px ran under "Fast"), and the open tools stack's
+ * widest (it stops 4px short of the model, so its label truncates). The group sits 8px in at rest and 10px open; `model`
+ * is the model button's width, 0 when there's none (Dictate, 36px, is then the group's left end).
+ */
+export function flexRoom(model: number): { fieldRest: number; toolsEnd: number } {
+  return { fieldRest: (model > 0 ? 88 + model : 84) + 2, toolsEnd: (model > 0 ? 90 + model : 86) + 4 }
+}
