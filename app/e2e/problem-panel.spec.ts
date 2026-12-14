@@ -48,7 +48,7 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
   await expect(about(page, STUCK)).toBeVisible()
 })
 
-test("Card: Ask Inhouse starts the chat without opening the panel, and the card's menu holds only Snooze and Not a problem; the review window shows no memory line", async ({ fx, page }) => {
+test("Card: Ask Inhouse puts its question in the composer without opening the panel, Enter starts the chat, and the card's menu holds only Snooze and Not a problem; the review window shows no memory line", async ({ fx, page }) => {
   await start(page, fx)
   await card(page, OVERSELL).getByRole('button', { name: 'More' }).click()
   const menu = page.getByRole('menu', { name: 'Card actions' })
@@ -59,6 +59,10 @@ test("Card: Ask Inhouse starts the chat without opening the panel, and the card'
   await page.keyboard.press('Escape')
   await card(page, OVERSELL).getByRole('button', { name: `Ask Inhouse about ${OVERSELL}`, exact: true }).click()
   await expect(panel(page)).toHaveCount(0)
+  // The card rides in the composer over its question; the person sends it (e2e/composer-flex.spec.ts has the chip).
+  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
+  expect(await page.getByRole('textbox', { name: 'Ask Inhouse' }).inputValue()).toContain(asked(OVERSELL))
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
   await expect(sent(page, asked(OVERSELL))).toHaveCount(1)
 

@@ -180,6 +180,9 @@ for (const size of SIZES) {
         }
         await page.keyboard.press('Escape')
         await expect(help).toHaveCount(0)
+        // Closing Help hands focus back to the account button a tick later. Wait for it, or on a day with no cards it
+        // lands after the composer below takes focus and closes the box again.
+        if (!phone) await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i })).toBeFocused()
 
         // Needs you panels, every card, and the composer menus on Today.
         await go(page, '#/today')
@@ -192,8 +195,10 @@ for (const size of SIZES) {
           await check(page, `${label} Needs you panel ${i}`)
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog')).toHaveCount(0)
+          // The panel hands focus back to its card a tick later; wait, as for Help above.
+          if (!phone) await expect(cards.nth(i).and(page.locator(':focus-within'))).toHaveCount(1)
         }
-        await composerMenus(page, `${label} today`, phone)
+        await composerMenus(page, `${label} today`, phone, dayOne(scenario))
 
         // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
         await go(page, '#/approvals')
@@ -311,7 +316,7 @@ for (const size of SIZES) {
           await go(page, '#/chats/new')
           await expect(main.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
           await check(page, `${label} new chat`)
-          await composerMenus(page, `${label} new chat`, phone)
+          await composerMenus(page, `${label} new chat`, phone, dayOne(scenario))
         }
 
         // The routine trace is reached by asking for a routine. On the first day the agent answers with the setup note instead.
@@ -341,11 +346,17 @@ for (const size of SIZES) {
 }
 
 /** Open the three composer menus (+, tools, model) and check each. A phone's box, Today's and a chat's, has only "+":
- *  the tools and the model are in it, and their buttons aren't in the row. */
-async function composerMenus(page: Page, where: string, phone: boolean) {
+ *  the tools and the model are in it, and their buttons aren't in the row. `noStack`: the box that opens (Today, a blank
+ *  New Task) when the agent reads no tool yet, which shows no tools stack at all. */
+async function composerMenus(page: Page, where: string, phone: boolean, noStack = false) {
   const box = page.locator('[data-composer]')
-  for (const name of [/^Tools read/, /^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)
-  for (const name of phone ? [/^Attach/] : [/^Attach/, /^Tools read/, /^Model/]) {
+  // Today's composer opens (and shows its tools) once its field has focus; a chat's is always open.
+  const into = () => phone ? Promise.resolve() : box.getByRole('textbox').focus()
+  await into()
+  await expect(box.getByRole('button', { name: /^Tools read/ })).toHaveCount(phone || noStack ? 0 : 1)
+  for (const name of [/^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)
+  for (const name of phone ? [/^Attach/] : noStack ? [/^Attach/, /^Model/] : [/^Attach/, /^Tools read/, /^Model/]) {
+    await into()
     await box.getByRole('button', { name }).click()
     const menu = page.getByRole('menu')
     await expect(menu).toHaveCount(1)

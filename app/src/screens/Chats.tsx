@@ -9,7 +9,7 @@ import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
-import { Composer, PHONE_QUERY } from '../components/Composer'
+import { Composer, PHONE_QUERY, type ComposerFlex } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, toolDetail, workInLine } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
@@ -119,6 +119,8 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
+/** A blank New Task's composer: the box that opens, held open (its first send turns it into the chat's box). */
+const NEW_TASK_COMPOSER: ComposerFlex = { open: true }
 /** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
@@ -724,7 +726,7 @@ function Thread() {
           {notices}
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          <Composer variant="chat" showToolsLabel={isBlank && !phone} />
+          <Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? NEW_TASK_COMPOSER : undefined} />
         </div>
       </div>
 
