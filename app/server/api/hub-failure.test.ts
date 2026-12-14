@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { hubFailure } from './tools.ts'
 import { connectionFailure } from './tool-connections/kit.ts'
-import type { HubErrorCode } from '../../hub/index/contract.ts'
+import type { HubError, HubErrorCode } from '../../hub/index/contract.ts'
 import { ConnectOutcomeSchema } from '../../shared/contract/audit.ts'
 import { ErrorBodySchema } from '../../shared/contract/common.ts'
 
@@ -53,6 +53,13 @@ describe('connectionFailure: one answer per hub code', () => {
     expect([paused.status, await paused.json()]).toEqual([409, { error: { code: 'conflict', reason: 'paused' } }])
     const listed = connectionFailure({ code: 'connect_refused', message: 'connect refused by the provider: firewall_page' })
     expect(await listed.json()).toEqual({ error: { code: 'invalid', reason: 'firewall_page' } })
+  })
+  it('a code this build has no row for (a newer hub mid-deploy) answers a plain unknown, not a crash', async () => {
+    // `toString` too: a name every object has, so only an own-row check tells it from a listed code.
+    for (const code of ['brand_new_code', 'toString']) {
+      const res = connectionFailure({ code, message: `${code}: sk_test_canary` } as unknown as HubError)
+      expect([res.status, await res.json()], code).toEqual([500, { error: { code: 'unknown' } }])
+    }
   })
   it('every reason it sends is one the error body takes', async () => {
     for (const code of codes) {

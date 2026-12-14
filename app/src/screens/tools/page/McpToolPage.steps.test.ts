@@ -17,6 +17,7 @@ import { AgentError } from '../../../agent/types'
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(), remove: vi.fn(),
+  draftAbout: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
@@ -31,7 +32,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential, remove: fake.remove },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential, remove: fake.remove, draftAbout: fake.draftAbout },
   },
   demo: null,
   now: () => Date.now(),
@@ -77,7 +78,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   sessionStorage.clear()
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.remove, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.remove, fake.go, fake.newChat, fake.toast, fake.setSetting, fake.draftAbout]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -159,11 +160,20 @@ describe('the app a sign-in uses, and when it signed in', () => {
   })
   test('a sign-in through no app of ours has no App row; a sign-in from an earlier day says its day', async () => {
     const earlier = NOW - 9 * 86_400_000
-    fake.read.mockResolvedValue(detailOf({ state: 'live', signedInAt: { iso: new Date(earlier).toISOString(), ms: earlier } }))
+    // A login server that registers Inhouse itself: no app of the team's is involved.
+    fake.read.mockResolvedValue(detailOf({ state: 'live', destinations: { ...SIGNIN, registration: 'https://auth.kestreldesk.com/register' }, signedInAt: { iso: new Date(earlier).toISOString(), ms: earlier } }))
     await show({ state: 'live' })
     expect(text()).toMatch(/Signed in at auth\.kestreldesk\.com on \w{3} \d{1,2} at \d{1,2}:\d{2}/)
     expect(host.querySelector('[data-client-id]')).toBeNull()
     expect(button('Replace app')).toBeUndefined()
+  })
+  test('an app saved before the hub kept its ID: the App row says so and still offers Replace app', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'sign_in_again', signedInAt: SIGNED }))
+    await show({ state: 'sign_in_again' })
+    expect(host.querySelector('[data-client-id]')).toBeNull()
+    expect(host.querySelector('[data-client-id-unshown]')?.textContent).toBe("Its ID isn't shown here.")
+    await press('Replace app')
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
   })
   test('a Member sees no app, no sign-in line and nothing to change: the connection is not read', async () => {
     fake.me = { name: 'Max', can: MEMBER }
@@ -206,6 +216,50 @@ describe('the app a sign-in uses, and when it signed in', () => {
     expect(dialog.textContent).toContain("We couldn't save the app. Check its ID and secret, and try again.")
     expect(field('replace-client-secret').value).toBe('')
     expect(fake.toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('a level while it saves', () => {
+  const reads = () => snapshot([tool('list_tickets', { title: 'Read tickets' }), tool('get_customer', { title: 'Get a customer', defHash: hash(41), confirmedHash: hash(41) })])
+  test('saved, then the read-back fails: the rows keep the saved levels, and Retry above them reads them in place', async () => {
+    fake.tools.mockResolvedValue(reads())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    fake.tools.mockRejectedValue(new AgentError('unavailable', 'x'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    const level = () => trigger('Permission for every read-only tool')!.getAttribute('data-level')
+    const line = () => host.querySelector('[data-levels-unread]')
+    expect([level(), line()?.getAttribute('role'), line()?.textContent]).toEqual(['blocked', 'alert', "The levels couldn't be read again, so they may be out of date.Retry"])
+    // Retry fails again: the line stays. Then it reads what is stored, and the line goes.
+    await press('Retry')
+    expect(line()).not.toBeNull()
+    fake.tools.mockResolvedValue(snapshot(reads().tools.map(t => ({ ...t, mode: 'off' as const }))))
+    await press('Retry')
+    expect([level(), line(), text().includes('Reload')]).toEqual(['blocked', null, false])
+    warn.mockRestore()
+  })
+  test('a level shows at once while it saves, and goes back to how it was read when the save is refused', async () => {
+    fake.tools.mockResolvedValue(reads())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    let refuse!: (e: unknown) => void
+    fake.confirmTools.mockReturnValue(new Promise((_, no) => { refuse = no }))
+    let answer!: (t: ConnectionToolsAnswer) => void
+    fake.tools.mockReturnValue(new Promise(yes => { answer = yes }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('blocked')
+    expect(trigger('Permission for Read tickets')!.getAttribute('data-level')).toBe('blocked')
+    // Refused: back to the levels as read at once, before the read after it answers.
+    await act(async () => { refuse(new AgentError('invalid', 'confirmed_cap')) })
+    await flush()
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
+    await act(async () => { answer(reads()) })
+    await flush()
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
+    expect(host.querySelector('[data-levels-unread]')).toBeNull()
+    warn.mockRestore()
   })
 })
 
@@ -319,6 +373,87 @@ describe('the name and what it\'s for', () => {
     await press('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(host.querySelector('h1')?.textContent).toBe('Kestrel Desk')
+  })
+  // A live tool with no line on what it's for, rendered as the Tools route does.
+  const showUnsaid = async () => {
+    const { detail, connection } = detailFor({ state: 'live' }, 'Kestrel Desk', '')
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: connection.id, detail, connection }))))
+    await flush()
+  }
+  test('with no line yet, an Admin\'s Draft it opens the form with the draft in place, marked; only Save changes keeps it', async () => {
+    const DRAFT = 'Helpdesk tickets: find them, reply and close them.'
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7, about: '' }))
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(detailOf({ state: 'live', about: DRAFT }))
+    await showUnsaid()
+    expect(host.querySelector('[data-no-about]')?.textContent).toBe("No line on what it's for yet.Draft it")
+    await press('Draft it')
+    expect(fake.draftAbout).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(field('tool-about').value).toBe(DRAFT)
+    expect(document.activeElement).toBe(field('tool-about'))
+    expect(host.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's tools. Your Inhouse agent reads this to pick the right tool.")
+    await press('Save changes')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: DRAFT })
+  })
+  test('a draft that fails says so and opens nothing; Cancel on a draft saves nothing; a Member sees no Draft it', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', about: '' }))
+    fake.draftAbout.mockRejectedValueOnce(new AgentError('unavailable', 'No draft.')).mockResolvedValue('Tickets.')
+    await showUnsaid()
+    await press('Draft it')
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    await press('Draft it')
+    await press('Cancel')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(button('Draft it')).toBeDefined()
+    fake.me = { name: 'Max', can: MEMBER }
+    await showUnsaid()
+    expect(host.querySelector('[data-no-about]')).toBeNull()
+  })
+  test('a draft answered after the Admin moved on to the pencil is dropped: it never reopens the form or replaces their words', async () => {
+    const later = () => { let resolve!: (v: string) => void; let reject!: (e: unknown) => void; const promise = new Promise<string>((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7, about: '' }))
+    fake.update.mockResolvedValue(detailOf({ state: 'live', about: 'Tickets' }))
+    await showUnsaid()
+    // Cancelled by hand while drafting: the late draft opens nothing.
+    const first = later()
+    fake.draftAbout.mockReturnValueOnce(first.promise)
+    await press('Draft it')
+    expect(text()).toContain('Drafting')
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    expect(text()).not.toContain('Drafting')
+    await press('Cancel')
+    await act(async () => { first.resolve('Stale draft.') })
+    await flush()
+    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(button('Draft it')!.disabled).toBe(false)
+    // Typing their own words while drafting: the late draft leaves them be, and Save keeps them.
+    const second = later()
+    fake.draftAbout.mockReturnValueOnce(second.promise)
+    await press('Draft it')
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    await typeInto(field('tool-about'), 'Tickets')
+    await act(async () => { second.resolve('Stale draft.') })
+    await flush()
+    expect(field('tool-about').value).toBe('Tickets')
+    expect(document.activeElement).toBe(field('tool-name'))
+    expect(host.querySelector('#tool-about-hint')?.textContent).not.toContain('Drafted from')
+    await press('Save changes')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: 'Tickets' })
+    // Left again while drafting: a late failure says nothing.
+    const third = later()
+    fake.draftAbout.mockReturnValueOnce(third.promise)
+    await press('Draft it')
+    await act(async () => { iconButton("Edit name and what it's for")!.click() })
+    await flush()
+    await press('Cancel')
+    await act(async () => { third.reject(new AgentError('unavailable', 'No draft.')) })
+    await flush()
+    expect(fake.toast).not.toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", expect.anything())
+    expect(host.querySelector('[data-edit-details]')).toBeNull()
   })
   test('a stale revision says someone changed it, reads the connection again and keeps the form', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))

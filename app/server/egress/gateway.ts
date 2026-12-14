@@ -1,5 +1,7 @@
 // Where the model route's calls go (p3-design 8.2): the house AI Gateway in every deployment, the scripted model in the
 // test build only. No other upstream exists, and no worker calls the gateway (the orchestrator's live check proves it).
+// Besides the model route, one caller: the Worker's own draft of a connection's about line
+// (api/tool-connections/draft-about.ts), a single small call outside any turn.
 //
 // AI Gateway, docs read 2026-11-20:
 // - Workers binding (/ai-gateway/integrations/worker-binding-methods/): `env.AI.gateway(id).getUrl(provider)` "Returns
@@ -22,8 +24,11 @@ import type { MessagesRequest, ScenarioRoute, ScriptedModel } from '@scripted-mo
 
 export type ModelPath = '/v1/messages' | '/v1/messages/count_tokens'
 
-/** The ids a call carries to the gateway's log (`cf-aig-metadata`): its turn and the request that sent the turn. */
-export interface CallMeta { turnId: string; requestId?: string }
+/**
+ * The ids a call carries to the gateway's log (`cf-aig-metadata`): its turn and the request that sent the turn, or, for
+ * a call outside any turn, the job it does and the request it answers.
+ */
+export type CallMeta = { turnId: string; requestId?: string } | { job: string; requestId: string }
 
 /** One call upstream. `headers` are the forwarded Messages API headers; credentials are added here only. */
 export type ModelUpstream = (path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }) => Promise<Response>
@@ -42,7 +47,8 @@ export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: s
   headers.set('cf-aig-collect-log-payload', 'false')
   headers.set('cf-aig-skip-cache', 'true')
   headers.set('cf-aig-max-attempts', '1')
-  headers.set('cf-aig-metadata', JSON.stringify({ turn_id: init.meta.turnId, ...(init.meta.requestId !== undefined ? { request_id: init.meta.requestId } : {}) }))
+  const m = init.meta
+  headers.set('cf-aig-metadata', JSON.stringify({ ...('job' in m ? { job: m.job } : { turn_id: m.turnId }), ...(m.requestId !== undefined ? { request_id: m.requestId } : {}) }))
   return new Request(`${baseUrl.replace(/\/+$/, '')}${path}`, { method: 'POST', headers, body: init.body, signal: init.signal, redirect: 'manual' })
 }
 

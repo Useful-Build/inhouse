@@ -21,7 +21,7 @@ import { notStoredText } from '../connect/words'
 import { Button, Icon } from '../../../ui'
 import { Confirm, SearchBox } from '../../../ui/fields'
 import { Marked, ToolDescription } from '../ToolDescription'
-import { GROUP_TITLE, LEVELS, SHOWN, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
+import { GROUP_TITLE, LEVELS, SHOWN, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -267,10 +267,17 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   // Changes that let a write run without a card wait here for the Admin's yes.
   const [asking, setAsking] = useState<Change[] | null>(null)
   const [query, setQuery] = useState('')
+  // The levels a save is sending (or sent, when it couldn't be read back), for the list it was made on: the rows show them
+  // at once. A newer list from the page replaces them.
+  const [pending, setPending] = useState<{ on: ConnectionToolsAnswer; tools: ConnectionTool[] } | null>(null)
+  // The read after a save failed, for the list it was made on: the rows may be out of date until Retry, or a newer list
+  // from the page, reads them.
+  const [unread, setUnread] = useState<{ on: ConnectionToolsAnswer; reading: boolean } | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const tools = pending !== null && pending.on === snap ? pending.tools : snap.tools
   // Once per list read (and state), never on a busy flip or a keystroke.
-  const groups = useMemo(() => permissionGroups(snap.tools, state), [snap.tools, state])
+  const groups = useMemo(() => permissionGroups(tools, state), [tools, state])
   const words = useMemo(() => searchWords(query), [query])
   const found = useMemo(() => ({ read: matching(groups.read, words), write: matching(groups.write, words), notUsed: matching(groups.notUsed, words) }), [groups, words])
   const readTool = useCallback<ReadTool>(name => agent.connections.tool(connectionId, name), [connectionId])
@@ -279,27 +286,46 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const save = useCallback(async (changes: Change[]): Promise<void> => {
     setAsking(null)
     if (changes.length === 0) return
-    setBusy(true)
+    setBusy(true); setUnread(null)
+    // The rows show the new levels while the save is on its way.
+    setPending({ on: snap, tools: withLevels(snap.tools, changes) })
     // A refused confirm is not the last word: the read below says, tool by tool, what holds.
     let saved = false
     try {
       await agent.connections.confirmTools(connectionId, { generation: snap.generation, ifRev: snap.rev, tools: confirmTools(changes) })
       saved = true
-    } catch (e) { console.warn("Inhouse: the tools' levels were not saved.", e) }
+    } catch (e) {
+      console.warn("Inhouse: the tools' levels were not saved.", e)
+      // Refused: the rows go back to the levels as read until the read below says what holds.
+      if (alive.current) setPending(null)
+    }
     let now: ConnectionToolsAnswer | null = null
     try {
       // As stored: the confirm just wrote it, so nothing is gained by listing the server first.
       now = await agent.connections.tools(connectionId, { stored: true, brief: true })
-      if (alive.current) onRead(connectionId, now)
+      if (alive.current) { onRead(connectionId, now); setPending(null) }
     } catch (e) { console.warn("Inhouse: the tools' levels could not be read again.", e) }
     if (!alive.current) return
     setBusy(false)
-    // No fresh read: the rows still show the old levels, so the toast says whether the save went through and to reload.
-    if (now === null) { showToast(unreadToast(changes, saved), { icon: 'info', ms: 8000 }); return }
+    // No fresh read: the rows show the saved levels (or, refused, the old ones), so the toast says whether the save went
+    // through, and Retry above the rows reads them.
+    if (now === null) { setUnread({ on: snap, reading: false }); showToast(unreadToast(changes, saved), { icon: 'info', ms: 8000 }); return }
     const missed = unchanged(changes, now.tools)
     if (missed.length === 0) showToast(savedToast(changes))
     else showToast(unchangedToast(missed), { icon: 'info', ms: 8000 })
-  }, [connectionId, snap.generation, snap.rev, onRead, showToast])
+  }, [connectionId, snap, onRead, showToast])
+  /** Retry: reads the levels as stored, after a save whose own read failed. */
+  const readAgain = async (): Promise<void> => {
+    setUnread(u => (u === null ? null : { ...u, reading: true }))
+    try {
+      const now = await agent.connections.tools(connectionId, { stored: true, brief: true })
+      if (!alive.current) return
+      onRead(connectionId, now); setPending(null); setUnread(null)
+    } catch (e) {
+      console.warn("Inhouse: the tools' levels could not be read again.", e)
+      if (alive.current) setUnread(u => (u === null ? null : { ...u, reading: false }))
+    }
+  }
   const pick = useCallback((changes: Change[]) => {
     if (changes.length === 0) return
     if (turnsOnWrites(changes).length > 0) setAsking(changes)
@@ -320,6 +346,12 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   return (
     <div data-permissions aria-busy={busy || undefined}>
       <p className={cn(DESC, 'mt-5')}>{empty ? `${name} offers no tools we can list.` : intro}</p>
+      {unread !== null && unread.on === snap && (
+        <p role="alert" data-levels-unread className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-pretty text-destructive-text">
+          {UNREAD_LINE}
+          <Button variant="outline" size="sm" disabled={unread.reading} onClick={() => { void readAgain() }}>Retry</Button>
+        </p>
+      )}
       {searchable && (
         // Stays at the top while the groups scroll under it.
         <div data-permission-search className="sticky top-0 z-10 mt-1 flex items-center gap-3.5 bg-background py-3">

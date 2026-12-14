@@ -27,6 +27,8 @@ import { rememberReturnRefusal } from '../screens/tools/connect/pending'
 type RawDetail = Omit<ConnectionDetail, 'list' | 'signedInAt'> & { list: { fetchedAt: string; ttlMs: number; complete: boolean } | null; signedInAt?: string }
 type RawTool = ConnectionToolsAnswer['tools'][number]
 const connections = raw.connections as unknown as Record<string, { detail: RawDetail; tools: RawTool[] }>
+/** The demo's draft of a connection's about line (route 178): every connection made here has the same sample tools. */
+const DRAFT_ABOUT: string = raw.draftAbout
 /** The sample tools every connection made in the demo gets. */
 const NEW_TOOLS = raw.newConnectionTools as unknown as (Pick<RawTool, 'name' | 'title' | 'description' | 'inputSchema' | 'defHash' | 'readOnlyHint' | 'class'>)[]
 const LIST_TTL_MS = 3_600_000
@@ -249,6 +251,13 @@ export class MockConnections {
     m.detail = { ...m.detail, ...(input.name !== undefined ? { name: input.name } : {}), ...(input.about !== undefined ? { about: input.about } : {}) }
     this.publish(m)
     return m.detail
+  }
+
+  /** Route 178: the sample draft for a connection made here; a sample one has its line, and nothing is drafted for it. */
+  draftAbout(id: string): string {
+    const m = this.madeFor(id)
+    if (!m.tools.some(t => t.hidden === null)) throw new AgentError('unavailable', 'No tools to draft from.')
+    return DRAFT_ABOUT
   }
 
   /** Route 167: the demo's server lists the same tools again, so nothing changes but when they were checked. */

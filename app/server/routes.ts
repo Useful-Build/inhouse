@@ -62,6 +62,7 @@ import { setConnectionCredential } from './api/tool-connections/credential.ts'
 import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
+import { draftConnectionAbout } from './api/tool-connections/draft-about.ts'
 import { getConnectionIcon } from './api/tool-connections/icon.ts'
 // P5 (p5-w1 section 9): an Admin connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback } from './api/connect.ts'
@@ -301,6 +302,8 @@ export const routes: readonly Route[] = [
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools, changes: ['tools'] },
   // A remove withdraws the tool's waiting cards in the same batch (outbox/connection-removed.ts).
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools', 'approvals'] },
+  // Row 178: a model drafts the about line from the connection's tools. It writes nothing (route 163 saves what the Admin confirms).
+  /* 178 */ { method: 'POST', pattern: '/api/tools/connections/:id/about/draft', handler: draftConnectionAbout, changes: [] },
   // Row 176: a connected tool's own icon, served from our origin by its hash (api/tool-connections/icon.ts).
   /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', handler: getConnectionIcon },
 ]
