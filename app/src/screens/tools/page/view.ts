@@ -143,7 +143,7 @@ export function membersApproveWords(name: string, on: boolean, mayChange: boolea
   if (mayChange) {
     // The mark covers every change in this tool, not one kind of change.
     if (on) return { title: 'Members can use changes', text: `A member's change in ${name} works as yours does: Always allow runs it, Needs approval shows them its card.` }
-    return { title: 'Members can use changes', text: `Off: an admin approves every change a member asks for in ${name}.` }
+    return { title: 'Members can use changes', text: `Off: an admin approves every change a member asks for in ${name}. Turn it on when members who aren't admins work in ${name} too.` }
   }
   return on
     ? { title: 'You can use changes', text: `Your changes in ${name} work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.` }
@@ -158,6 +158,17 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
   return trusted
     ? { title: 'Trusted', text: `Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to ${name}. Its scripts can read from ${name} too.` }
     : { title: 'Not trusted', text: `Your Inhouse agent won't send what it reads in your other tools to ${name}, and its scripts can't read from ${name}. It still uses what ${name} gives it.` }
+}
+
+/**
+ * The connect's offer to trust a tool made to receive store data (catalog `receivesStoreData`): it starts ticked, so it
+ * says why, and what ticking it lets the agent do, as the tool page's Confirm does.
+ */
+export function trustOfferWords(name: string): { label: string; text: string } {
+  return {
+    label: `Trust ${name} with your other tools' data`,
+    text: `${name} is made to receive your store's data, so this starts ticked. Your Inhouse agent may then send what it reads in your other tools, such as customers' emails and order numbers, to ${name}.`,
+  }
 }
 
 /** Whether `a` was read after a change `b` hasn't seen (a newer generation, or the same one at a later revision). */

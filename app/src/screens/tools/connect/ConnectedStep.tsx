@@ -3,20 +3,32 @@
 // A connection with no line on what it's for gets one drafted here from its tools (route 178), in a field the Admin can
 // change. The draft is the tool's server's words made into a sentence, so it's saved (route 163) only when Done confirms
 // it; a draft that fails or is slow leaves the field empty, and Done never waits for it.
+// A tool made to receive store data offers trust here, ticked: whichever button the Admin leaves by saves it first (the
+// controller's `trust`), and closing the dialog leaves the tool untrusted.
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button, Icon } from '../../../ui'
 import { BusyLabel } from '../page/BusyLabel'
+import { trustOfferWords } from '../page/view'
 import { Head, IconMark, SoftBox } from './ConnectDialog'
 import { aboutProblem, usableLine, type ModeCounts } from './flow'
 import type { AboutOnConnect } from './about-on-connect'
 
-export function ConnectedStep({ heading, name, counts, personal, about, onReview, onTry, onDone }: {
+/**
+ * The trust offer's state: ticked or not, a save on its way, why the last one didn't save, and `landed` when a save that
+ * seemed to fail is found saved on reading the tool again.
+ */
+export type TrustOffer = { on: boolean; onChange: (on: boolean) => void; saving: boolean; error: string | null; landed: boolean }
+
+export function ConnectedStep({ heading, name, counts, personal, about, trust, onReview, onTry, onDone }: {
   heading?: RefObject<HTMLHeadingElement | null>; name: string; counts: ModeCounts; personal: boolean
   /** Null: the connection has its line already, and the step shows no field. */
   about: AboutOnConnect | null
+  /** Offered only for a tool made to receive store data, right after its first connect, while it isn't trusted. */
+  trust: TrustOffer | null
   onReview: () => void; onTry: () => void; onDone: () => void
 }) {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -58,7 +70,8 @@ export function ConnectedStep({ heading, name, counts, personal, about, onReview
     setSaving(true); setFailed(null)
     void about.save(line.trim()).then(why => {
       if (!alive.current) return
-      if (why === null) { onDone(); return }
+      // Saved: the step is free again, so a trust save that fails after it leaves the buttons usable.
+      if (why === null) { setSaving(false); onDone(); return }
       setSaving(false); setFailed(why)
     })
   }
@@ -86,11 +99,29 @@ export function ConnectedStep({ heading, name, counts, personal, about, onReview
           {failed !== null && <p role="alert" className="mt-1.5 text-sm text-pretty text-destructive-text">{failed}</p>}
         </div>
       )}
-      <Button variant="link" className="mt-3.5 px-0" onClick={onReview}>Review each tool</Button>
+      {trust !== null && <TrustRow name={name} trust={trust} />}
+      <Button variant="link" className="mt-3.5 px-0" disabled={saving || trust?.saving} onClick={onReview}>Review each tool</Button>
       <div className="mt-5 flex flex-wrap gap-2.5 *:flex-1">
-        <Button variant="outline" size="lg" onClick={onTry}>Try it in a task</Button>
-        <Button size="lg" disabled={saving || bad !== null} onClick={done}><BusyLabel busy={saving} idle="Done" doing="Saving" /></Button>
+        <Button variant="outline" size="lg" disabled={saving || trust?.saving} onClick={onTry}>Try it in a task</Button>
+        <Button size="lg" disabled={saving || bad !== null || trust?.saving} onClick={done}><BusyLabel busy={saving} idle="Done" doing="Saving" /></Button>
       </div>
     </div>
+  )
+}
+
+function TrustRow({ name, trust }: { name: string; trust: TrustOffer }) {
+  const words = trustOfferWords(name)
+  return (
+    <>
+      <label data-connect-trust={trust.on ? 'on' : 'off'} className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border px-3.5 py-3">
+        <Checkbox checked={trust.on} disabled={trust.saving || trust.landed} onCheckedChange={v => trust.onChange(v === true)} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-strong text-foreground">{words.label}</span>
+          <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{words.text}</span>
+        </span>
+      </label>
+      {trust.landed && <p role="status" data-connect-trust-saved className="mt-2 text-sm text-pretty text-muted-foreground">{name} is trusted with your other tools' data.</p>}
+      {trust.error !== null && <p role="alert" data-connect-trust-error className="mt-2 text-sm text-pretty text-destructive-text">{trust.error}</p>}
+    </>
   )
 }

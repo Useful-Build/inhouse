@@ -211,7 +211,8 @@ export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; 
 /**
  * What a first connect sets with no review: every tool the hub can confirm at its start (a read Always allowed, anything
  * else, a tool the hub can't class included, Ask each time). It never trusts the tool with other tools' data: a connect
- * from the dialog and one from a chat card start the same, untrusted, and an Admin trusts it on the tool page. Null when
+ * from the dialog and one from a chat card start the same, untrusted; trust is an Admin's own click, on Connected for a
+ * tool made to receive store data, else on the tool page. Null when
  * it isn't a first connect (an Admin reviews a changed or new tool) or nothing can be confirmed (the review says so,
  * with a way to read again).
  */
