@@ -82,10 +82,10 @@ const PLAIN: readonly [RegExp, string][] = [[/[\u2018\u2019\u02BC]/g, "'"], [/[\
 
 /**
  * A link, or text a reader could take as one: a scheme, or a letter or digit, a dot and a letter, as in a bare host
- * (`pay.evil.example/refund`). That also refuses the odd "e.g.", which only leaves the field empty; a sentence's own
+ * (`pay.evil.example/refund`), or an address by number (`1.2.3.4`). That also refuses the odd "e.g.", which only leaves the field empty; a sentence's own
  * period is followed by a space.
  */
-const LINKISH = /:\/\/|[\p{L}\p{N}]\.\p{L}/u
+const LINKISH = /:\/\/|[\p{L}\p{N}]\.\p{L}|\d+\.\d+\.\d+\.\d+/u
 
 /**
  * The draft from the model's answer, or null when it can't be one: refused or cut off (any stop but `end_turn`), no text,

@@ -139,6 +139,7 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
     ['a link', answer('Tickets. See https://evil.example/x')],
     ['a bare host', answer('Tickets at www.evil.example')],
     ['a bare host with a path', answer('Refunds: pay.evil.example/refund')],
+    ['an address by number', answer('Refunds at 10.0.0.7/refund')],
     ['a domain alone', answer('Tickets. Visit evil.example for more')],
     ['a character the line refuses', answer('Tickets <b>and</b> replies')],
     ['refused', answer('I can\'t help with that.', 'refusal')],
@@ -160,14 +161,14 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
   })
 
   it('whatever the model answers, a draft is one line the about schema takes, with no link', () => {
-    const text = fc.oneof(fc.string({ maxLength: 200 }), fc.string({ unit: 'grapheme', maxLength: 200 }), fc.constantFrom('Tickets.', '"Tickets."', 'a://b', 'x\u2028y', 'pay.evil.example/refund', 'See 1x.co'),
+    const text = fc.oneof(fc.string({ maxLength: 200 }), fc.string({ unit: 'grapheme', maxLength: 200 }), fc.constantFrom('Tickets.', '"Tickets."', 'a://b', 'x\u2028y', 'pay.evil.example/refund', 'See 1x.co', 'at 1.2.3.4/x'),
       fc.tuple(fc.stringMatching(/^[a-z0-9]{1,8}$/), fc.stringMatching(/^[a-z]{1,8}$/)).map(([a, b]) => `Tickets at ${a}.${b}/x`))
     fc.assert(fc.property(text, fc.constantFrom('end_turn', 'refusal', 'max_tokens'), (t, stop) => {
       const d = draftOf(answer(t, stop))
       if (d === null) return
       expect(stop).toBe('end_turn')
       expect(ConnectionAboutSchema.safeParse(d).success).toBe(true)
-      expect(d).not.toMatch(/[\r\n]|:\/\/|[\p{L}\p{N}]\.\p{L}/u)
+      expect(d).not.toMatch(/[\r\n]|:\/\/|[\p{L}\p{N}]\.\p{L}|\d+\.\d+\.\d+\.\d+/u)
       expect(d.trim()).not.toBe('')
     }), { numRuns: runs('default') })
   })
