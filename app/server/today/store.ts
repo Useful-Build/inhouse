@@ -16,6 +16,7 @@ import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
+import { storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
 import { byNewest, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
@@ -62,6 +63,8 @@ interface Shown {
   /** The shown items a later check of today found first, and when their rows were stored. */
   newAt: Record<string, Instant>
   check: { lastAt: Instant | null; nextAt: Instant | null }
+  /** The shown run's slot key, or null when no run is shown. */
+  slotKey: string | null
 }
 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
@@ -113,7 +116,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key))),
       skippedTool: skippedToolOf(view.cards),
     }
-    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check }
+    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check, slotKey: view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -163,7 +166,8 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
         handled,
         previous,
         ...s.scene,
-        picks: null,
+        // The shown run's picks: the newest valid run's, built once at its end.
+        picks: s.slotKey === null ? null : await storedPicks(db, s.slotKey),
       }
     },
 

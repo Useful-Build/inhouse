@@ -11,4 +11,6 @@ export const todayTables: readonly TableEntry[] = [
   // keys; derived from Shopify reads, but backed up like any table (a restore would otherwise lose the read days).
   { kind: 'd1', name: 'today_figure_days', retention: 'retention_period', personKeys: [], export: true },
   { kind: 'd1', name: 'today_summaries', retention: 'retention_period', personKeys: [], export: true },
+  // Migration 0912: the day's picked questions, one row per valid run of the check. Store data, no person keys.
+  { kind: 'd1', name: 'today_picks', retention: 'retention_period', personKeys: [], export: true },
 ]

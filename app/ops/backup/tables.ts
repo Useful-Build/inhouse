@@ -79,6 +79,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   // Today build 2, PR 3 (0901): at most a row per day each, upserted by the figures task.
   { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot' },
   { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot' },
+  // 0912: a row per valid run of the check (up to four a day), never updated.
+  { name: 'today_picks', orderBy: ['slot_key'], mode: 'insert_only', createdColumn: 'created_at_ms' },
   // `activity_no_update` refuses every UPDATE (0230).
   { name: 'activity_lines', orderBy: ['n'], mode: 'append_only', createdColumn: 'at_ms', after: ['members'] },
   { name: 'notices', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms', pageRows: 500, after: ['members'] },

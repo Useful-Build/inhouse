@@ -172,6 +172,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
+  today_picks: { kind: 'whole', why: 'route 57\'s picks: brand data' },
   'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
   // Route 80: everyone reads requests.
   team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },
