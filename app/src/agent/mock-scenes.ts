@@ -8,7 +8,7 @@ import { demoDateOf } from './demo-clock'
 import { CHECK_FAILED, DATA, ME_ID, NOTHING_YET, QUIET_DAY, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { ProblemSeed } from './data'
 import { findingsOf, picksOf, progressOf, receiptOf } from './sample-scenes'
-import type { AgentData, Problem, Scenario } from './types'
+import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
 
 const scenes = keepTimesTogether(scenesRaw).scenes
@@ -29,7 +29,6 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   /** The morning check's last run, yesterday at 6:01 AM: what a scenario whose check hasn't finished today shows. */
   const yesterdaysCheck = withMorningLast({ at: sampleAt('the morning check yesterday', '-1d 06:01'), result: 'found 6 things' })
   const busyMorning: AgentData = { ...normal, chat: WITHOUT_ACTION_CHATS, problems: [...drafts, ...busyFindings] }
-
   /** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */
   const partly = scenes['Partly checked']
   const partlyAt = sampleAt('the Partly checked scenario', '0d 06:03')
@@ -38,12 +37,8 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     cost: { minor: 0, currency: 'USD' }, costNote: '', next: partly.card.next, doneText: 'Nothing done yet', found: [], sources: [],
     draft: { title: partly.card.next, lines: [], cta: 'Approve' }, draftedAt: partlyAt,
   }
-  const partlyChecked: AgentData = {
-    ...busyMorning,
-    problems: [...drafts, ...busyFindings.filter(p => !p.logos.includes(partly.skippedTool)), partlyCard],
-    todayScene: { ...normal.todayScene, skippedTool: partly.skippedTool },
-  }
-
+  const partlyChecked: AgentData = { ...busyMorning, problems: [...drafts, ...busyFindings.filter(p => !p.logos.includes(partly.skippedTool)), partlyCard],
+    todayScene: { ...normal.todayScene, skippedTool: partly.skippedTool } }
   const handledReasons = ['done', 'snoozed', 'dismissed'] as const
   const handled = scenes['All handled'].handled.map(([id, reason, when], i) => {
     const item = busy(id, 'the All handled scenario')
@@ -52,50 +47,40 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     const at = sampleAt('the All handled scenario', when)
     return { item, aside: { reason: why, at, by: ME_ID, loggedAt: at, rev: i + 1 } }
   })
-
   const firstCheckTools = scenes['First check due'].tools.filter(k => Object.hasOwn(tools.details, k))
+  // Its tools are connected and readable: none still being set up (no progress, no going-live date), each connected this morning.
+  const firstCheckSince = sampleAt('the First check due scenario', scenes['First check due'].connectedAt)
+  const ready = ({ progress: _progress, liveBy: _liveBy, ...d }: ToolDetail): ToolDetail => ({ ...d, since: d.since ?? firstCheckSince })
+  const firstCheckDetails = { ...tools.details, ...Object.fromEntries(firstCheckTools.map(k => [k, ready(tools.details[k]!)])) }
   if (firstCheckTools.length !== scenes['First check due'].tools.length) throw new Error('Sample data: the First check due scenario names an unknown tool.')
   const storeTools = DATA.tools.connected.filter(k => k !== 'shopify')
   const unreadableSince = sampleAt('the Tools unreadable scenario', scenes['Tools unreadable'].at)
-
   const data: Partial<Record<Scenario, AgentData>> = {
     Normal: normal,
-    'Quiet day': {
-      ...QUIET_DAY,
-      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks) },
-    },
+    'Quiet day': { ...QUIET_DAY,
+      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks) } },
     // Yesterday's cards still open, beside the status card.
     'Check failed': { ...CHECK_FAILED, todayScene: { ...normal.todayScene, previous: scenes['Check failed'].previous.map(id => busy(id, "the Check failed scenario's cards from yesterday")) } },
     'Busy morning': busyMorning,
     'Partly checked': partlyChecked,
     // The morning check is reading the store now: no cards of today's yet, its progress, and yesterday's picks.
-    'Checking now': {
-      ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck,
-      todayScene: { ...normal.todayScene, progress: progressOf('the Checking now scenario', scenes['Checking now']) },
-    },
+    'Checking now': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck,
+      todayScene: { ...normal.todayScene, progress: progressOf('the Checking now scenario', scenes['Checking now']) } },
     // Every card of the busy morning set aside today: none left on Today, each in the handled list with its record.
     'All handled': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, todayScene: { ...normal.todayScene, handled } },
     // An established store disconnected after its first check: no cards, the checks paused, yesterday's last run.
     'Store disconnected': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck, tools: { ...DATA.tools, connected: storeTools, readDone: storeTools.length } },
-    // Today's cards couldn't be read (route 57 failed, so it served none): the error with its Retry, never a quiet day.
-    "Couldn't load": { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
+    // Today's cards couldn't be read (route 57 failed): no cards and no scene, so Today shows the error with its Retry, never a quiet day.
+    "Couldn't load": { ...DATA, chat: WITHOUT_ACTION_CHATS, problems: [], resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
     // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
-    'First check due': {
-      ...DATA, ...NOTHING_YET,
-      tools: { ...withoutAddressTools(DATA.tools), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length },
-      routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
-    },
+    'First check due': { ...DATA, ...NOTHING_YET, routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
+      tools: { ...withoutAddressTools({ ...DATA.tools, details: firstCheckDetails }), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length } },
     // Shopify is the only tool connected: its picks show their topics.
-    'Shopify only': {
-      ...DATA, chat: WITHOUT_ACTION_CHATS,
-      tools: { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 },
-      todayScene: { ...DATA.todayScene, picks: picksOf('the Shopify only scenario', scenes['Shopify only'].picks) },
-    },
+    'Shopify only': { ...DATA, chat: WITHOUT_ACTION_CHATS, tools: { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 },
+      todayScene: { ...DATA.todayScene, picks: picksOf('the Shopify only scenario', scenes['Shopify only'].picks) } },
     // Every connected tool's login expired: they stay connected, and none can be read.
-    'Tools unreadable': {
-      ...normal, chat: WITHOUT_ACTION_CHATS,
-      tools: { ...withoutAddressTools(DATA.tools), connection: Object.fromEntries(DATA.tools.connected.map(k => [k, { status: 'disconnected' as const, since: unreadableSince }])) },
-    },
+    'Tools unreadable': { ...normal, chat: WITHOUT_ACTION_CHATS,
+      tools: { ...withoutAddressTools(DATA.tools), connection: Object.fromEntries(DATA.tools.connected.map(k => [k, { status: 'disconnected' as const, since: unreadableSince }])) } },
   }
   return { data, problems: [partlyCard, ...busyFindings] }
 }

@@ -528,7 +528,8 @@
       "tools": [
         "shopify",
         "klaviyo"
-      ]
+      ],
+      "connectedAt": "0d 07:40"
     },
     "Shopify only": {
       "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card.",

@@ -186,3 +186,54 @@ describe('setting a card aside', () => {
     expect(agent.getSnapshot().setAside).toEqual({})
   })
 })
+
+describe('the handled list keeps in step with a set-aside', () => {
+  const today = (items: unknown[], aside: Record<string, unknown> = {}, handled: unknown[] = []) => ({ items, aside, handled, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null })
+  const handledOf = (agent: HttpAgent) => agent.read().todayScene.handled.map(h => [h.item.id, h.aside.reason, h.aside.rev])
+  const status = { ...card('s'), id: 'p_check_2026-06-01_failed_xxxxxxxxxxxxxxxxxxxxxx' }
+
+  test('a done joins it at once and takes the record the server answered; a status card set aside never does', async () => {
+    const { agent } = await loaded({
+      ...reads({ today: today([card('a'), status]) }),
+      [`PUT /api/today/${ID('a')}/aside`]: { body: rec('done', 1) },
+      [`PUT /api/today/${status.id}/aside`]: { body: rec('dismissed', 1) },
+    })
+    const done = agent.setAside(ID('a'), 'done')
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 0]])
+    await done
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1]])
+    await agent.setAside(status.id, 'dismissed')
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1]])
+  })
+
+  test('a refused set-aside leaves it; a refused Undo puts the item back in it', async () => {
+    const { agent } = await loaded({
+      ...reads({ today: today([card('b')], { [ID('a')]: rec('done', 1) }, [{ item: card('a'), aside: rec('done', 1) }]) }),
+      [`PUT /api/today/${ID('b')}/aside`]: refusal(503, 'unavailable'),
+      [`PUT /api/today/${ID('a')}/aside`]: refusal(503, 'unavailable'),
+    })
+    const hide = agent.setAside(ID('b'), 'snoozed')
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1], [ID('b'), 'snoozed', 0]])
+    await expect(hide).rejects.toMatchObject({ code: 'unavailable' })
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1]])
+    const back = agent.setAside(ID('a'), null)
+    expect(handledOf(agent)).toEqual([])
+    await expect(back).rejects.toMatchObject({ code: 'unavailable' })
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1]])
+  })
+
+  test('an Undo after a refresh listed the item as handled takes it out and puts the card back', async () => {
+    let n = 0
+    const { agent } = await loaded({
+      ...reads(),
+      'GET /api/today': () => ({ body: ++n === 1 ? today([card('a'), card('b')]) : today([card('b')], { [ID('a')]: rec('done', 1) }, [{ item: card('a'), aside: rec('done', 1) }]) }),
+      [`PUT /api/today/${ID('a')}/aside`]: (req: { body?: string }) => ({ body: JSON.parse(req.body ?? '{}').reason === null ? rec(null, 2) : rec('done', 1) }),
+    })
+    await agent.setAside(ID('a'), 'done')
+    await agent.refresh('problems')
+    expect(handledOf(agent)).toEqual([[ID('a'), 'done', 1]])
+    await agent.setAside(ID('a'), null)
+    expect(ids(agent)).toEqual([ID('a'), ID('b')])
+    expect(handledOf(agent)).toEqual([])
+  })
+})
