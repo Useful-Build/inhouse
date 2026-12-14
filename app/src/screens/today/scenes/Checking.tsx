@@ -70,7 +70,7 @@ export function Checking({ progress }: { progress: TodayProgress }) {
           {found !== null && (
             <span className="inline-flex h-6 items-center rounded-full bg-destructive-tint px-2.25 text-xs font-semibold text-destructive-text tabular-nums">{found} found</span>
           )}
-          <span>{found === 0 ? 'Nothing so far.' : 'They show as cards when the check ends.'}</span>
+          <span>{found === null ? 'Cards show here when the check ends.' : found === 0 ? 'Nothing so far.' : 'They show as cards when the check ends.'}</span>
         </div>
       </Slab>
     </GhostStage>

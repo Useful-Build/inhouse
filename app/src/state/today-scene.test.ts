@@ -119,6 +119,13 @@ describe('handledToday', () => {
     expect(handledToday(ctx, NOW, D)).toEqual([])
   })
 
+  test("an Approvals draft and a status card set aside today aren't Today's cards, so they're never handled", () => {
+    const draft = problem('p_d', { draft: { title: 'Reply', lines: [], cta: 'Approve', body: 'Hello' } })
+    const card = status('failed')
+    const ctx = ctxOf({ problems: [a, draft, card] }, { p_a: aside('done'), p_d: aside('snoozed'), [card.id]: aside('dismissed') })
+    expect(handledToday(ctx, NOW, D).map(r => r.item.id)).toEqual(['p_a'])
+  })
+
   test('the tallies count each reason', () => {
     expect(tallies(['done', 'done', 'snoozed', 'dismissed', 'done'])).toEqual({ done: 3, snoozed: 1, dismissed: 1 })
     expect(tallies([])).toEqual({ done: 0, snoozed: 0, dismissed: 0 })
@@ -151,6 +158,19 @@ describe('the clear day and checks paused', () => {
     const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, picks } })
     expect(stillAsk(ctx, { withStore: false }).map(q => q.tool)).toEqual(['klaviyo', 'stripe', 'slack'])
     expect(stillAsk(ctx, { withStore: true }).map(q => q.tool)).toEqual(['klaviyo', 'stripe', 'shopify'])
+  })
+})
+
+describe('what still works, now', () => {
+  test("a tool paused or disconnected since the picks were made isn't offered, from the picks or the starters", () => {
+    const picks = { sets: [[starterCard('stripe', 0), starterCard('klaviyo', 0), starterCard('slack', 0)]], fromRun: 'run' }
+    const base = ctxOf().data.tools
+    const withPicks = ctxOf({ todayScene: { ...NO_TODAY_SCENE, picks } })
+    const paused: Ctx = { ...withPicks, agent: { ...withPicks.agent, toolPaused: { stripe: true } } }
+    expect(stillAsk(paused, { withStore: false }).map(q => q.tool)).toEqual(['klaviyo', 'slack'])
+    const gone = ctxOf({ todayScene: { ...NO_TODAY_SCENE, picks }, tools: { ...base, connected: ['shopify', 'slack'] } })
+    expect(stillAsk(gone, { withStore: false }).map(q => q.tool)).toEqual(['slack'])
+    expect(stillAsk(ctxOf({ tools: { ...base, connected: ['shopify'] } }), { withStore: false })).toEqual([])
   })
 })
 

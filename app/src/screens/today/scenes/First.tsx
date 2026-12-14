@@ -31,7 +31,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
   const current = steps.find(s => s.state !== 'done' && s.key !== 'check')?.key
   return (
     <>
-      <div className="grid grid-cols-2 items-stretch gap-5">
+      <div className="grid grid-cols-1 items-stretch gap-5 @3xl:grid-cols-2">
         <Slab label="Setup" data-setup className="px-6 pt-5.5 pb-2.5">
           <div className="flex items-center gap-3">
             <Eyebrow>GET READY</Eyebrow>

@@ -30,18 +30,21 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, onAsk, now,
   const figures = summary ? figuresOf(summary, now, d) : []
   const tapNote = useId()
   const right = figures.length > 0 || leads.length > 0
+  // A check that listed nothing has no receipt to show (never "I checked 0 things").
+  const rows = receipt && receipt.length > 0 ? receipt : null
   return (
-    <div className={cn('grid items-start gap-5', right ? 'grid-cols-scene-clear' : 'mx-auto max-w-160')}>
+    // Two columns from the board's width down to a narrow window; one under it, so the figures never squeeze.
+    <div className={cn('grid items-start gap-5', right ? 'grid-cols-1 @3xl:grid-cols-scene-clear' : 'mx-auto max-w-160')}>
       <Slab label="What I checked" data-scene-card="clear" className="px-6 pt-5.5 pb-4.5">
         <div className="flex items-center gap-3">
           <Tag tone="success">ALL CLEAR</Tag>
           <span className="flex-1 text-sm font-medium text-foreground-3">{checkAt ? `The ${checkAt} check` : 'The morning check'}</span>
         </div>
-        <SceneTitle className="mt-3.5">{receipt ? `I checked ${receipt.length} ${receipt.length === 1 ? 'thing' : 'things'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
-        <Lead className="mt-1.5">Read only, nothing was changed. Each line says what I read and where it stands.</Lead>
-        {receipt && (
+        <SceneTitle className="mt-3.5">{rows ? `I checked ${rows.length} ${rows.length === 1 ? 'thing' : 'things'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
+        <Lead className="mt-1.5">Read only, nothing was changed.{rows && ' Each line says what I read and where it stands.'}</Lead>
+        {rows && (
           <ul className="m-0 mt-3.5 list-none border-t border-border p-0">
-            {receipt.map(r => (
+            {rows.map(r => (
               <li key={r.key} data-receipt={r.key} data-state={r.state} className="flex min-h-11.5 items-center gap-3 border-b border-border py-1.5">
                 <span aria-hidden="true" className={cn('grid size-5.5 flex-none place-items-center rounded-full', r.state === 'notRead' ? 'bg-warning-tint' : 'bg-success-tint text-success')}>
                   {r.state === 'notRead' ? <span className="size-1.5 rounded-full bg-warning" /> : <Icon name="check" size={12} weight={700} />}

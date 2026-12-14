@@ -234,13 +234,15 @@ Today: scenes with no finding cards (Today and New Task redesign)
             today's run set aside today (`handled` plus this visit's own set-asides), else the clear day. Each scene is
             the board's (TodayScene.dc.html) on the `today-slab` face (radius 26), Geist with tabular figures:
             Checking: "CHECKING NOW", one row per source (logo, label, what was read, then a tick, a spinner or a dot),
-            "N of M", "N found" (none while the check can't say), two dimmed cards turned toward it with a sweep.
+            "N of M", "N found" (none while the check can't say, which reads "Cards show here when the check ends."), two
+            dimmed cards turned toward it with a sweep.
             Clear: "I checked 8 things. None need you." (the real count of the receipt's rows), one row per check with
             where it stands; the store's figures from the last full check (Sales, Waiting to ship, Refunds; one it
             couldn't read is left out) and "Worth a look" (the day's leads, at most two: never a starter question or a
             topic), each putting its question in the composer, never sending it. All handled: "You worked through all
             N cards", the Done, Back tomorrow and Not a problem tallies, one row per card with Undo (the row says "Back
-            on Today" with Redo, and the tallies stop counting it) and how many come back tomorrow. Day one: "GET
+            on Today" with Redo, the tallies and the header's figure stop counting it, and a refused write puts the row
+            back) and how many come back tomorrow; never an Approvals draft or a status card. Day one: "GET
             READY" with `setupSteps` (Connect Shopify for whoever may connect tools, Invite people for an admin) and Hide
             setup (hidden: "Finish setup" and the chips), the example morning with the next check's time and the check's 8 kinds by name, then "Try asking" chips (the
             no-tools questions, cut at a word to the board's length) that fill the composer. Check stopped: "CHECK
@@ -250,9 +252,11 @@ Today: scenes with no finding cards (Today and New Task redesign)
             from the last full check (`previous`), each with its band, asking where it stands now. Checks paused:
             "CHECKS PAUSED", "I can't read your store until Shopify is back", the 8 checks paused, the tools still
             working, "Reconnect Shopify" (whoever may connect tools) and "Open Tools"; beside it a question for each
-            other readable tool. The check off: the status card's words with "View routine". Couldn't load: one centred
+            other tool read now (none, and the card stands alone, when no other tool has questions, as in the demo). The check off: the status card's words with "View routine". Couldn't load: one centred
             card with Try again (the list's own retry; none for an error a retry can't fix). The lists still being
-            read: the dimmed cards and a hidden "Loading". Reduced motion stops the spinners and the sweep.
+            read: the dimmed cards and a hidden "Loading". Reduced motion stops the spinners and the sweep. Under about
+            770px of room (a 1024px window with the sidebar) the two columns stack. "Run the check now" can't be pressed
+            twice.
             `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts). The
             scenes load on demand (src/screens/today/scenes/Body.tsx), outside Today's first-load budget
   Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,

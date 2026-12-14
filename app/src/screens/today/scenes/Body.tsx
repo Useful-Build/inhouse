@@ -7,8 +7,9 @@ import type { ResourceKey } from '../../../agent/types'
 import { PROBLEM_KEYS } from '../../../../shared/contract/today-kinds'
 import { daysBefore, fmtClock, fmtNearDay, fmtTime } from '../../../lib/format'
 import { readingTools } from '../../../state/derive'
-import { useUi } from '../../../state/store'
-import { MORNING_CHECK, morningCheck, STORE } from '../../../state/today'
+import type { Problem } from '../../../agent/types'
+import { useCtx, useUi } from '../../../state/store'
+import { MORNING_CHECK, morningCheck, STORE, type CheckCause } from '../../../state/today'
 import { listWords, stillAsk, worthALook } from '../../../state/today-scene'
 import { cap1, lastFullOf, nextCheckLabel, storeNameOf, useScene, useSceneMeter } from '../use-scene'
 import { SceneMeterView } from './Meter'
@@ -34,11 +35,10 @@ export function SceneSide(p: SceneProps) {
 export function SceneBody(p: SceneProps) {
   const { kind, failing, connects, steps, summary, now, d } = p
   const { ctx, status, handled, progress, scene } = useScene(kind)
-  const [running, setRunning] = useState(false)
-  const { go, openTool, showToast } = useUi.getState()
+  const { go, openTool } = useUi.getState()
   const routine = morningCheck(ctx)
   const storeName = storeNameOf(ctx)
-  const scene_ = { 'data-scene': scene ?? undefined, 'data-today-scene': p.kind, className: 'mx-auto box-border w-full max-w-280 px-11 py-2' }
+  const scene_ = { 'data-scene': scene ?? undefined, 'data-today-scene': p.kind, className: '@container mx-auto box-border w-full max-w-280 px-11 py-2' }
 
   if (scene === null) return null
   if (scene === 'error') {
@@ -67,39 +67,7 @@ export function SceneBody(p: SceneProps) {
   const lastRow: StopRow[] = lastFull ? [{ k: 'Last full check', v: lastFull, tone: 'plain' }] : []
 
   if (scene === 'failed') {
-    const cause = status?.cause ?? 'failed'
-    const card = status?.problem
-    const canRun = routine !== undefined && routine.canManage !== false
-    const run = () => {
-      setRunning(true)
-      // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now).
-      agent.runRoutine(MORNING_CHECK).then(() => showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 }), () => setRunning(false))
-    }
-    const previous = ctx.data.todayScene.previous
-    const asOf = ctx.data.todaySummary?.asOf ?? null
-    const fromYesterday = asOf !== null && daysBefore(asOf, now, d) === 1
-    const rows: StopRow[] = [
-      cause === 'incomplete'
-        ? { k: 'Not read', v: ctx.data.todayScene.skippedTool ? cap1(ctx.data.tools.details[ctx.data.todayScene.skippedTool]?.name ?? ctx.data.todayScene.skippedTool) : 'Part of your store', tone: 'warning' }
-        : cause === 'notRun' ? { k: 'Was due', v: routine ? fmtClock(routine.time, d) : 'This morning', tone: 'warning' }
-          : { k: 'Stopped', v: card ? fmtTime(card.draftedAt, d) : 'This morning', tone: 'warning' },
-      ...lastRow,
-    ]
-    const side = previous.length > 0 && (
-      <KeepList title={fromYesterday ? 'STILL OPEN FROM YESTERDAY' : 'STILL OPEN FROM YOUR LAST CHECK'} when={asOf ? (fromYesterday ? 'As of yesterday' : `As of ${fmtNearDay(asOf, now, d)}`) : null}
-        note={fromYesterday ? "Yesterday's cards still count until a full check says otherwise." : 'These cards still count until a full check says otherwise.'}>
-        {previous.map(c => <OpenCardRow key={c.id} p={c} d={d} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
-      </KeepList>
-    )
-    return (
-      <div {...scene_} data-cause={cause}>
-        <StopLayout side={side || null} card={
-          <StopCard scene="failed" tag={cause === 'incomplete' ? 'PARTLY CHECKED' : cause === 'notRun' ? 'NOT CHECKED' : 'CHECK STOPPED'} area="Morning check"
-            title={(card?.title ?? "Today's check didn't finish").replace(/\.$/, '')} sub={card?.sub ?? 'Nothing from that run was saved.'} rows={rows}
-            main={canRun ? { label: running ? 'Checking now' : 'Run the check now', go: run, busy: running } : routine ? viewRoutine : null} second={canRun ? viewRoutine : null} />
-        } />
-      </div>
-    )
+    return <Failed {...p} cause={status?.cause ?? 'failed'} card={status?.problem ?? null} lastRow={lastRow} viewRoutine={viewRoutine} scene_={scene_} />
   }
 
   // Paused: the store isn't connected (a status card, or an established brand whose store was disconnected), or the
@@ -126,6 +94,51 @@ export function SceneBody(p: SceneProps) {
         : <StopCard scene="paused" tag="CHECKS PAUSED" area="Tools" title={`I can't read your store until ${storeName} is back`}
             sub="The connection was removed from Tools. Reconnecting takes a minute, and today's check runs right after." rows={rows}
             main={connects ? reconnect : openTools} second={connects ? openTools : null} />
+      } />
+    </div>
+  )
+}
+
+/**
+ * A check that stopped, in its own component so "Checking now" goes with it: the scene moves on to checking once the run
+ * starts, and a re-run that fails again comes back with Run the check now.
+ */
+function Failed(p: SceneProps & { cause: CheckCause; card: Problem | null; lastRow: StopRow[]; viewRoutine: StopAction; scene_: Record<string, string | undefined> }) {
+  const { cause, card, lastRow, viewRoutine, scene_, now, d } = p
+  const ctx = useCtx()
+  const [running, setRunning] = useState(false)
+  const routine = morningCheck(ctx)
+  const canRun = routine !== undefined && routine.canManage !== false
+  const run = () => {
+    if (running) return
+    setRunning(true)
+    // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now).
+    agent.runRoutine(MORNING_CHECK).then(() => useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 }), () => setRunning(false))
+  }
+  const previous = ctx.data.todayScene.previous
+  const asOf = ctx.data.todaySummary?.asOf ?? null
+  const ago = asOf === null ? null : daysBefore(asOf, now, d)
+  const fromYesterday = ago === 1
+  const rows: StopRow[] = [
+    cause === 'incomplete'
+      ? { k: 'Not read', v: ctx.data.todayScene.skippedTool ? cap1(ctx.data.tools.details[ctx.data.todayScene.skippedTool]?.name ?? ctx.data.todayScene.skippedTool) : 'Part of your store', tone: 'warning' }
+      : cause === 'notRun' ? { k: 'Was due', v: routine ? fmtClock(routine.time, d) : 'This morning', tone: 'warning' }
+        : { k: 'Stopped', v: card ? fmtTime(card.draftedAt, d) : 'This morning', tone: 'warning' },
+    ...lastRow,
+  ]
+  const side = previous.length > 0 && (
+    <KeepList title={fromYesterday ? 'STILL OPEN FROM YESTERDAY' : 'STILL OPEN FROM YOUR LAST CHECK'}
+      when={asOf === null ? null : ago === 0 ? 'As of today' : fromYesterday ? 'As of yesterday' : `As of ${fmtNearDay(asOf, now, d)}`}
+      note={fromYesterday ? "Yesterday's cards still count until a full check says otherwise." : 'These cards still count until a full check says otherwise.'}>
+      {previous.map(c => <OpenCardRow key={c.id} p={c} d={d} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
+    </KeepList>
+  )
+  return (
+    <div {...scene_} data-cause={cause}>
+      <StopLayout side={side || null} card={
+        <StopCard scene="failed" tag={cause === 'incomplete' ? 'PARTLY CHECKED' : cause === 'notRun' ? 'NOT CHECKED' : 'CHECK STOPPED'} area="Morning check"
+          title={(card?.title ?? "Today's check didn't finish").replace(/\.$/, '')} sub={card?.sub ?? 'Nothing from that run was saved.'} rows={rows}
+          main={canRun ? { label: running ? 'Checking now' : 'Run the check now', go: run, busy: running } : routine ? viewRoutine : null} second={canRun ? viewRoutine : null} />
       } />
     </div>
   )

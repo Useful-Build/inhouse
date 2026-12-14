@@ -38,7 +38,7 @@ export function StopCard({ scene, tag, area, title, sub, rows, main, second }: {
         ))}
       </dl>
       {(main || second) && (
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {main && <SceneButton tone="primary" busy={main.busy} onClick={main.go}>{main.label}</SceneButton>}
           {second && <SceneButton tone="outline" onClick={second.go}>{second.label}</SceneButton>}
         </div>
@@ -87,7 +87,7 @@ export function ToolQuestionRow({ tool, question, onAsk }: { tool: string; quest
 export function StopLayout({ card, side }: { card: ReactNode; side: ReactNode | null }) {
   if (!side) return <div className="mx-auto max-w-140">{card}</div>
   return (
-    <div className="grid grid-cols-scene-stop items-start gap-5">
+    <div className="grid grid-cols-1 items-start gap-5 @3xl:grid-cols-scene-stop">
       {card}
       <div className="flex flex-col gap-3">{side}</div>
     </div>

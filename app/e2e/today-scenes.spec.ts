@@ -91,15 +91,19 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await box(page, '[data-scene-card=handled]')).toEqual({ width: 760, radius: '26px' })
     await shot(page, `${theme}-scene-handled`)
 
-    // Undo: the row says it's back on Today and the tallies stop counting it; Redo sets it aside again.
+    // Undo: the row says it's back on Today, and the tallies and the header's figure stop counting it; Redo sets it aside again.
+    const meter = page.locator('[data-scene-meter]')
+    await expect(meter).toContainText('6 of 6')
     const first = card.locator('[data-handled]').first()
     await first.getByRole('button', { name: /^Undo: / }).click()
     await expect(first).toHaveAttribute('data-reason', 'back')
     await expect(first).toContainText('Back on Today')
     await expect(card.locator('[data-tally=done]')).toContainText('2')
+    await expect(meter).toContainText('5 of 6')
     await first.getByRole('button', { name: /^Redo: / }).click()
     await expect(first).toHaveAttribute('data-reason', 'done')
     await expect(card.locator('[data-tally=done]')).toContainText('3')
+    await expect(meter).toContainText('6 of 6')
   })
 
   test(`${theme}: Day one: the steps with Connect on the first, the example morning and the questions that need no tools`, async ({ fx, page }) => {
@@ -147,14 +151,12 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(card.getByRole('heading', { level: 2 })).toHaveText("I can't read your store until Shopify is back")
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
-    const keep = page.locator('[data-keep]')
-    await expect(keep).toContainText('YOU CAN STILL ASK')
-    await expect(keep.getByRole('button')).toHaveCount(3)
-    await expect(keep.getByRole('button').nth(1)).toContainText('Which disputes need a reply this week?')
+    // The sample brand reads no other tool with questions (Amazon, ShipBob, Xero, Gorgias and Meta Ads have none), so
+    // there's nothing to ask beside the card, and it stands alone in the middle.
+    await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 2 more')
+    await expect(page.locator('[data-keep]')).toHaveCount(0)
     await shot(page, `${theme}-scene-paused`)
 
-    await keep.getByRole('button').nth(1).click()
-    await expect(field(page)).toHaveValue('Which disputes need a reply this week?')
     await card.getByRole('button', { name: 'Open Tools' }).click()
     await expect(page).toHaveURL(/#\/tools/)
   })
@@ -189,4 +191,16 @@ test('Reduced motion: the spinners stand still and the dimmed cards are not swep
   expect(spins.every(n => n === 'none')).toBe(true)
   const sweeps = await scene(page, 'checking').locator('.scene-shimmer').evaluateAll(els => els.map(e => getComputedStyle(e, '::after').animationName))
   expect(sweeps).toEqual(['none', 'none'])
+})
+
+test('A narrow window: the clear day stacks its columns and every figure fits its tile', async ({ fx, page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await open(page, fx, 'Quiet day')
+  const receipt = page.locator('[data-scene-card=clear]')
+  const figures = page.locator('[data-figures]')
+  await expect(figures.locator('[data-figure]')).toHaveCount(3)
+  const r = (await receipt.boundingBox())!, f = (await figures.boundingBox())!
+  expect(f.y, 'the figures sit under the receipt').toBeGreaterThanOrEqual(r.y + r.height)
+  const cut = await figures.locator('[data-figure]').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.getAttribute('data-figure')))
+  expect(cut).toEqual([])
 })

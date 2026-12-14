@@ -9,9 +9,9 @@ import { STARTERS, STARTER_TOOLS } from '../../shared/picks'
 import { bandOf } from '../../shared/today-cards'
 import { daysBefore, type Display } from '../lib/format'
 import type { Ctx } from './derive'
-import { readingTools } from './derive'
+import { hasDraft, readingTools } from './derive'
 import type { CheckCause, TodayKind } from './today'
-import { STORE } from './today'
+import { statusOf, STORE } from './today'
 
 /**
  * The scenes (TodayScene.dc.html): a check running, a quiet day with its receipt, every card set aside today, day one,
@@ -69,7 +69,8 @@ export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
   }
   for (const p of ctx.data.problems) {
     const rec = local[p.id]
-    if (seen.has(p.id) || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
+    // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
+    if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
     rows.push({ item: p, reason: rec.reason, at: rec.at })
   }
   return rows
@@ -97,14 +98,15 @@ export const worthALook = (picks: { sets: readonly (readonly PickCard[])[] } | n
  */
 export function stillAsk(ctx: Ctx, opts: { withStore: boolean; max?: number }): { tool: string; question: string }[] {
   const max = opts.max ?? 3
-  const ok = (tool: string | null): tool is string => tool !== null && (opts.withStore || tool !== STORE)
+  const reading = readingTools(ctx)
+  // A tool paused or disconnected since the picks were made can't answer now, whatever the picks say.
+  const ok = (tool: string | null): tool is string => tool !== null && reading.includes(tool) && (opts.withStore || tool !== STORE)
   const out: { tool: string; question: string }[] = []
   for (const c of (ctx.data.todayScene.picks?.sets ?? []).flat()) {
     if ((c.kind === 'lead' || c.kind === 'topic') && ok(c.tool) && !out.some(q => q.tool === c.tool)) out.push({ tool: c.tool, question: c.question })
   }
   if (out.length > 0) return out.slice(0, max)
-  const reading = readingTools(ctx)
-  return STARTER_TOOLS.filter(t => ok(t) && reading.includes(t)).slice(0, max).map(tool => ({ tool, question: STARTERS[tool][0]!.question }))
+  return STARTER_TOOLS.filter(ok).slice(0, max).map(tool => ({ tool, question: STARTERS[tool][0]!.question }))
 }
 
 // ---------- the header's meter ----------

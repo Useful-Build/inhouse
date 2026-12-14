@@ -68,9 +68,10 @@ export function AskRow({ question, onAsk, label, children }: { question: string;
 }
 
 /** The scene's main button (ink, 40px pill) and its quiet partner (outlined). */
-export function SceneButton({ tone, busy, className, children, ...rest }: ComponentProps<'button'> & { tone: 'primary' | 'outline'; busy?: boolean }) {
+export function SceneButton({ tone, busy, className, children, disabled, ...rest }: ComponentProps<'button'> & { tone: 'primary' | 'outline'; busy?: boolean }) {
+  // Busy is disabled too: a second press while the first is in flight would start the same thing twice.
   return (
-    <button type="button" {...rest}
+    <button type="button" {...rest} disabled={busy || disabled} aria-busy={busy || undefined}
       className={cn('inline-flex h-10 flex-none items-center gap-2 rounded-full transition',
         tone === 'primary' ? 'bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90' : 'border border-input bg-transparent px-3.5 font-medium text-foreground hover:bg-accent',
         className)}>

@@ -1,12 +1,13 @@
 // All handled: every card of today's check was set aside today. The tallies (Done, Back tomorrow, Not a problem), one
 // row per card with Undo, and how many come back tomorrow. Undo puts the card back on Today (the ring shows it once
 // the page reads it again); until then its row says so, with Redo.
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { agent } from '../../../agent'
 import { fmtMoney, fmtTime, hasAmount, type Display } from '../../../lib/format'
 import { tallies, type HandledReason, type HandledRow } from '../../../state/today-scene'
 import { Icon } from '../../../ui'
 import { cn } from '@/lib/utils'
+import { useUndone } from '../use-scene'
 import { Lead, SceneTitle, Slab } from './parts'
 
 const WORD: Record<HandledReason, { word: string; tone: string }> = {
@@ -18,19 +19,25 @@ const WORD: Record<HandledReason, { word: string; tone: string }> = {
 const fail = (what: string) => (e: unknown) => console.warn(`Inhouse: could not ${what}.`, e)
 
 export function Handled({ rows, nextAt, d }: { rows: HandledRow[]; nextAt: string | null; d: Display }) {
-  const [undone, setUndone] = useState<Record<string, true>>({})
+  const undone = useUndone(s => s.ids)
+  const setUndone = useUndone(s => s.set)
+  // Each row's latest click: a slower answer to an earlier click can't undo a newer one.
+  const seq = useRef<Record<string, number>>({})
+  useEffect(() => () => useUndone.getState().clear(), [])
   const left = rows.filter(r => !undone[r.item.id])
   const n = tallies(left.map(r => r.reason))
   const last = rows.reduce<HandledRow | null>((a, r) => (a === null || r.at.ms > a.at.ms ? r : a), null)
   const toggle = (r: HandledRow) => {
-    const off = !undone[r.item.id]
-    setUndone(u => {
-      const next = { ...u }
-      if (off) next[r.item.id] = true
-      else delete next[r.item.id]
-      return next
+    const id = r.item.id
+    const off = !undone[id]
+    const mine = (seq.current[id] ?? 0) + 1
+    seq.current[id] = mine
+    setUndone(id, off)
+    // A refused write puts the row back as it was, unless a newer click has changed it since.
+    agent.setAside(id, off ? null : r.reason).catch((e: unknown) => {
+      fail(off ? 'bring the card back' : 'set the card aside again')(e)
+      if (seq.current[id] === mine) setUndone(id, !off)
     })
-    agent.setAside(r.item.id, off ? null : r.reason).catch(fail(off ? 'bring the card back' : 'set the card aside again'))
   }
   const back = n.snoozed
   const at = nextAt
