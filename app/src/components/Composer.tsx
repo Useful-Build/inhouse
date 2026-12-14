@@ -82,7 +82,7 @@ const ADDON = { onClick: undefined } as const
 // The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
 const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
 const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-chat-column' } as const
-const FLEX_FIELD = 'absolute m-0 block min-h-0 resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
+const FLEX_FIELD = 'absolute m-0 block min-h-0 w-auto resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
 const FLEX_FIELD_AT = { open: 'right-3.5 bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'right-34 bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
 // The button row: no box of its own, so each button is placed from the composer's foot and sides.
 const FLEX_BAR = 'absolute inset-x-0 bottom-0 m-0 h-0 overflow-visible p-0'
