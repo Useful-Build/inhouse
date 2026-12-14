@@ -402,8 +402,8 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
     if (d.v === 'doc') {
       // Another issuer's document is never taken, whatever address served it (RFC 8414 section 3.3: a plain comparison,
       // with the one allowance the MCP SDK's own echo check makes, so the sign-in it runs later takes what detect took: a
-      // named issuer ending in `/` matches its document's issuer without it, as Google's resource metadata names
-      // `https://accounts.google.com/` for a document whose issuer is `https://accounts.google.com`. Never the other way;
+      // named issuer ending in `/` matches its document's issuer without it, as Google's Workspace servers name their
+      // login server with the `/` and its document spells its issuer without. Never the other way;
       // the origin's own issuer, which no metadata named, in its one spelling with or without the `/`).
       const same = resource !== null
         ? d.body.issuer === issuerRaw || (issuerRaw.endsWith('/') && d.body.issuer === issuerRaw.slice(0, -1))
