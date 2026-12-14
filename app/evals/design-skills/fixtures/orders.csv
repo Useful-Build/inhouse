@@ -1,0 +1,811 @@
+order_id,created_at,channel,product,quantity,revenue_eur,customer_type,refunded
+10401,2026-10-23,Referral,Wool throw,2,240.0,new,no
+10402,2026-10-30,Email,Cotton apron,1,35.0,returning,no
+10403,2026-10-03,Paid social,Cotton apron,3,105.0,new,no
+10404,2026-10-22,Organic search,Linen shirt,1,80.0,new,no
+10405,2026-10-23,Email,Beeswax candle,2,44.0,new,no
+10406,2026-10-26,Organic search,Cotton apron,1,35.0,new,no
+10407,2026-10-29,Email,Cotton apron,2,70.0,returning,no
+10408,2026-10-27,Direct,Beeswax candle,1,22.0,new,no
+10409,2026-10-01,Referral,Linen shirt,1,80.0,new,no
+10410,2026-10-12,Paid social,Canvas tote,1,30.0,new,no
+10411,2026-10-25,Email,Canvas tote,1,30.0,returning,no
+10412,2026-10-06,Email,Ceramic mug,1,18.0,returning,no
+10413,2026-10-18,Email,Canvas tote,1,30.0,new,no
+10414,2026-10-01,Organic search,Ceramic mug,1,18.0,returning,no
+10415,2026-10-30,Referral,Beeswax candle,1,22.0,returning,no
+10416,2026-10-29,Referral,Cotton apron,1,35.0,new,no
+10417,2026-10-01,Paid social,Linen shirt,1,80.0,new,no
+10418,2026-10-23,Paid social,Linen shirt,1,80.0,returning,no
+10419,2026-10-15,Organic search,Oak serving board,1,45.0,new,no
+10420,2026-10-30,Direct,Ceramic mug,1,15.3,returning,no
+10421,2026-10-05,Direct,Canvas tote,3,90.0,new,no
+10422,2026-10-15,Direct,Oak serving board,1,45.0,new,no
+10423,2026-10-31,Referral,Beeswax candle,1,18.7,new,no
+10424,2026-10-23,Organic search,Wool throw,1,120.0,new,no
+10425,2026-10-02,Direct,Canvas tote,3,90.0,new,no
+10426,2026-10-13,Direct,Cotton apron,1,35.0,new,no
+10427,2026-10-26,Organic search,Oak serving board,1,45.0,new,no
+10428,2026-10-05,Paid social,Ceramic mug,2,36.0,new,yes
+10429,2026-10-22,Organic search,Oak serving board,3,135.0,returning,no
+10430,2026-10-17,Direct,Linen napkins (set of 4),1,28.0,new,no
+10431,2026-10-22,Direct,Canvas tote,1,30.0,new,no
+10432,2026-10-04,Organic search,Linen shirt,2,136.0,new,no
+10433,2026-10-26,Email,Wool throw,1,120.0,new,no
+10434,2026-10-20,Organic search,Oak serving board,2,76.5,returning,no
+10435,2026-10-08,Paid social,Ceramic mug,1,18.0,new,no
+10436,2026-10-14,Organic search,Beeswax candle,1,22.0,returning,no
+10437,2026-10-15,Email,Cotton apron,1,35.0,new,no
+10438,2026-10-18,Organic search,Cotton apron,2,70.0,new,no
+10439,2026-10-05,Organic search,Wool throw,1,120.0,new,no
+10440,2026-10-27,Email,Beeswax candle,1,22.0,new,no
+10441,2026-10-26,Referral,Wool throw,1,120.0,new,no
+10442,2026-10-19,Organic search,Linen shirt,1,80.0,new,no
+10443,2026-10-20,Email,Cotton apron,3,105.0,new,no
+10444,2026-10-15,Organic search,Cotton apron,2,70.0,new,no
+10445,2026-10-06,Direct,Linen shirt,1,80.0,new,no
+10446,2026-10-13,Email,Wool throw,3,360.0,returning,no
+10447,2026-10-15,Email,Cotton apron,2,70.0,returning,no
+10448,2026-10-18,Organic search,Cotton apron,1,35.0,new,no
+10449,2026-10-19,Paid social,Canvas tote,1,30.0,returning,no
+10450,2026-10-29,Paid social,Canvas tote,1,30.0,new,no
+10451,2026-10-06,Referral,Canvas tote,1,30.0,returning,no
+10452,2026-10-03,Direct,Wool throw,2,240.0,new,no
+10453,2026-10-08,Direct,Wool throw,1,120.0,returning,no
+10454,2026-10-11,Organic search,Beeswax candle,1,22.0,new,no
+10455,2026-10-21,Direct,Beeswax candle,1,22.0,returning,no
+10456,2026-10-13,Organic search,Beeswax candle,2,44.0,returning,no
+10457,2026-10-07,Email,Beeswax candle,1,22.0,new,no
+10458,2026-10-18,Referral,Linen shirt,3,240.0,new,no
+10459,2026-10-21,Paid social,Ceramic mug,2,36.0,returning,no
+10460,2026-10-02,Paid social,Cotton apron,1,35.0,returning,no
+10461,2026-10-02,Direct,Linen napkins (set of 4),1,28.0,new,no
+10462,2026-10-28,Email,Canvas tote,1,30.0,new,no
+10463,2026-10-02,Direct,Linen napkins (set of 4),1,28.0,returning,no
+10464,2026-10-20,Paid social,Linen shirt,1,80.0,new,no
+10465,2026-10-13,Email,Wool throw,1,102.0,new,no
+10466,2026-10-24,Paid social,Linen shirt,1,80.0,returning,no
+10467,2026-10-24,Email,Wool throw,1,120.0,new,no
+10468,2026-10-04,Email,Linen napkins (set of 4),1,28.0,returning,no
+10469,2026-10-08,Email,Oak serving board,1,45.0,new,yes
+10470,2026-10-25,Organic search,Linen napkins (set of 4),3,84.0,returning,no
+10471,2026-10-17,Email,Beeswax candle,1,22.0,returning,no
+10472,2026-10-27,Paid social,Canvas tote,3,90.0,returning,no
+10473,2026-10-02,Direct,Linen shirt,1,80.0,new,no
+10474,2026-10-07,Email,Linen shirt,1,80.0,new,no
+10475,2026-10-04,Organic search,Cotton apron,3,105.0,new,no
+10476,2026-10-11,Email,Oak serving board,1,45.0,new,no
+10477,2026-10-26,Email,Linen napkins (set of 4),1,28.0,returning,no
+10478,2026-10-24,Organic search,Canvas tote,3,90.0,new,no
+10479,2026-10-10,Email,Cotton apron,1,35.0,new,no
+10480,2026-10-16,Email,Linen shirt,1,80.0,new,no
+10481,2026-10-02,Email,Cotton apron,2,70.0,returning,no
+10482,2026-10-07,Organic search,Beeswax candle,3,66.0,new,no
+10483,2026-10-13,Referral,Oak serving board,1,45.0,returning,no
+10484,2026-10-04,Paid social,Canvas tote,1,30.0,returning,no
+10485,2026-10-22,Organic search,Canvas tote,2,60.0,new,no
+10486,2026-10-13,Email,Cotton apron,1,29.75,new,no
+10487,2026-10-12,Direct,Cotton apron,1,35.0,new,no
+10488,2026-10-30,Referral,Cotton apron,1,35.0,new,no
+10489,2026-10-28,Paid social,Linen napkins (set of 4),1,23.8,new,no
+10490,2026-10-01,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10491,2026-10-06,Paid social,Canvas tote,1,30.0,new,no
+10492,2026-10-12,Organic search,Wool throw,2,240.0,new,no
+10493,2026-10-09,Email,Ceramic mug,1,18.0,new,no
+10494,2026-10-25,Paid social,Canvas tote,1,30.0,new,no
+10495,2026-10-03,Email,Wool throw,1,120.0,new,no
+10496,2026-10-17,Organic search,Ceramic mug,1,18.0,new,no
+10497,2026-10-15,Organic search,Cotton apron,1,35.0,returning,yes
+10498,2026-10-10,Email,Wool throw,1,120.0,new,no
+10499,2026-10-04,Paid social,Ceramic mug,1,18.0,new,no
+10500,2026-10-22,Paid social,Linen shirt,1,80.0,new,no
+10501,2026-10-08,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10502,2026-10-03,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10503,2026-10-08,Organic search,Oak serving board,1,45.0,new,no
+10504,2026-10-08,Paid social,Canvas tote,1,30.0,returning,no
+10505,2026-10-24,Email,Canvas tote,1,30.0,returning,no
+10506,2026-10-07,Email,Canvas tote,3,76.5,new,no
+10507,2026-10-30,Direct,Linen shirt,1,68.0,new,no
+10508,2026-10-07,Organic search,Beeswax candle,1,22.0,new,no
+10509,2026-10-12,Email,Cotton apron,2,70.0,new,no
+10510,2026-10-07,Organic search,Canvas tote,1,30.0,new,no
+10511,2026-10-27,Paid social,Wool throw,1,120.0,new,no
+10512,2026-10-30,Referral,Canvas tote,1,30.0,returning,no
+10513,2026-10-26,Email,Linen napkins (set of 4),1,28.0,new,no
+10514,2026-10-19,Paid social,Canvas tote,1,30.0,new,no
+10515,2026-10-08,Direct,Linen shirt,1,80.0,returning,no
+10516,2026-10-30,Organic search,Canvas tote,3,90.0,new,no
+10517,2026-10-14,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10518,2026-10-23,Email,Beeswax candle,1,22.0,new,no
+10519,2026-10-18,Email,Oak serving board,2,90.0,new,no
+10520,2026-10-07,Email,Canvas tote,1,30.0,new,no
+10521,2026-10-10,Email,Cotton apron,2,70.0,new,no
+10522,2026-10-05,Email,Oak serving board,1,45.0,returning,no
+10523,2026-10-10,Organic search,Canvas tote,1,30.0,returning,no
+10524,2026-10-15,Organic search,Canvas tote,1,30.0,returning,no
+10525,2026-10-28,Paid social,Wool throw,1,102.0,new,no
+10526,2026-10-25,Email,Ceramic mug,1,18.0,returning,no
+10527,2026-10-16,Organic search,Wool throw,1,120.0,new,no
+10528,2026-10-18,Email,Cotton apron,1,29.75,returning,no
+10529,2026-10-25,Email,Canvas tote,1,30.0,new,no
+10530,2026-10-16,Direct,Oak serving board,2,90.0,new,no
+10531,2026-10-03,Organic search,Wool throw,2,240.0,new,no
+10532,2026-10-21,Paid social,Wool throw,1,120.0,new,no
+10533,2026-10-24,Organic search,Beeswax candle,3,66.0,new,no
+10534,2026-10-22,Referral,Ceramic mug,3,54.0,returning,no
+10535,2026-10-04,Organic search,Linen napkins (set of 4),1,28.0,returning,no
+10536,2026-10-05,Organic search,Linen shirt,1,80.0,returning,no
+10537,2026-10-27,Paid social,Wool throw,1,120.0,new,no
+10538,2026-10-21,Organic search,Oak serving board,1,45.0,new,no
+10539,2026-10-15,Organic search,Cotton apron,1,35.0,new,no
+10540,2026-10-31,Paid social,Linen napkins (set of 4),1,28.0,returning,yes
+10541,2026-10-10,Email,Ceramic mug,1,18.0,new,no
+10542,2026-10-12,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10543,2026-10-01,Email,Ceramic mug,1,18.0,new,no
+10544,2026-10-03,Direct,Oak serving board,1,45.0,new,no
+10545,2026-10-25,Email,Linen napkins (set of 4),1,23.8,returning,no
+10546,2026-10-21,Referral,Beeswax candle,1,22.0,new,no
+10547,2026-10-29,Email,Cotton apron,1,35.0,returning,no
+10548,2026-10-07,Email,Wool throw,1,120.0,new,no
+10549,2026-10-01,Direct,Ceramic mug,1,18.0,returning,no
+10550,2026-10-27,Email,Canvas tote,1,30.0,new,no
+10551,2026-10-16,Email,Cotton apron,1,35.0,returning,no
+10552,2026-10-15,Paid social,Canvas tote,1,30.0,new,no
+10553,2026-10-31,Direct,Beeswax candle,1,22.0,new,no
+10554,2026-10-26,Email,Oak serving board,3,114.75,new,no
+10555,2026-10-29,Paid social,Wool throw,3,360.0,new,no
+10556,2026-10-30,Organic search,Linen shirt,1,68.0,new,no
+10557,2026-10-08,Organic search,Canvas tote,1,25.5,new,no
+10558,2026-10-18,Email,Canvas tote,1,30.0,new,no
+10559,2026-10-08,Referral,Ceramic mug,1,18.0,new,no
+10560,2026-10-22,Paid social,Beeswax candle,1,22.0,new,no
+10561,2026-10-05,Paid social,Ceramic mug,1,18.0,new,no
+10562,2026-10-22,Referral,Oak serving board,1,45.0,returning,no
+10563,2026-10-13,Direct,Beeswax candle,1,22.0,returning,no
+10564,2026-10-02,Paid social,Oak serving board,1,45.0,new,no
+10565,2026-10-17,Email,Linen shirt,1,80.0,returning,no
+10566,2026-10-29,Paid social,Ceramic mug,3,54.0,returning,no
+10567,2026-10-03,Email,Ceramic mug,1,18.0,new,no
+10568,2026-10-29,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10569,2026-10-19,Organic search,Beeswax candle,2,44.0,new,no
+10570,2026-10-26,Paid social,Beeswax candle,2,44.0,new,no
+10571,2026-10-26,Organic search,Linen napkins (set of 4),3,84.0,returning,yes
+10572,2026-10-27,Paid social,Canvas tote,1,30.0,new,no
+10573,2026-10-20,Paid social,Ceramic mug,3,54.0,new,no
+10574,2026-10-02,Email,Linen shirt,1,80.0,returning,no
+10575,2026-10-16,Direct,Ceramic mug,3,54.0,new,no
+10576,2026-10-25,Referral,Linen shirt,2,160.0,returning,no
+10577,2026-10-07,Direct,Linen shirt,1,80.0,new,no
+10578,2026-10-03,Paid social,Cotton apron,1,35.0,returning,no
+10579,2026-10-07,Email,Beeswax candle,3,66.0,returning,no
+10580,2026-10-09,Email,Ceramic mug,1,18.0,new,no
+10581,2026-10-31,Referral,Linen napkins (set of 4),1,28.0,returning,no
+10582,2026-10-14,Direct,Beeswax candle,1,22.0,new,no
+10583,2026-10-11,Direct,Oak serving board,1,45.0,new,no
+10584,2026-10-17,Email,Linen napkins (set of 4),3,84.0,new,no
+10585,2026-10-31,Organic search,Linen shirt,3,240.0,new,no
+10586,2026-10-26,Direct,Beeswax candle,1,22.0,new,no
+10587,2026-10-18,Organic search,Cotton apron,2,70.0,new,no
+10588,2026-10-19,Email,Beeswax candle,1,22.0,returning,no
+10589,2026-10-14,Organic search,Linen napkins (set of 4),1,28.0,returning,no
+10590,2026-10-10,Organic search,Oak serving board,1,45.0,returning,no
+10591,2026-10-21,Email,Linen shirt,1,80.0,new,no
+10592,2026-10-16,Email,Ceramic mug,1,18.0,returning,no
+10593,2026-10-15,Referral,Beeswax candle,1,22.0,new,yes
+10594,2026-10-05,Email,Linen shirt,1,68.0,returning,no
+10595,2026-10-11,Organic search,Canvas tote,3,90.0,new,no
+10596,2026-10-11,Email,Cotton apron,2,70.0,new,yes
+10597,2026-10-13,Paid social,Beeswax candle,2,44.0,returning,no
+10598,2026-10-10,Direct,Canvas tote,1,30.0,new,no
+10599,2026-10-07,Email,Canvas tote,1,30.0,new,no
+10600,2026-10-27,Email,Wool throw,1,120.0,new,no
+10601,2026-10-05,Organic search,Ceramic mug,1,18.0,new,no
+10602,2026-10-19,Referral,Linen shirt,1,80.0,new,no
+10603,2026-10-07,Paid social,Wool throw,3,360.0,new,no
+10604,2026-10-21,Referral,Wool throw,1,102.0,new,no
+10605,2026-10-15,Direct,Ceramic mug,1,18.0,new,no
+10606,2026-10-18,Paid social,Ceramic mug,3,54.0,returning,no
+10607,2026-10-30,Email,Linen napkins (set of 4),2,56.0,new,no
+10608,2026-10-15,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10609,2026-10-13,Email,Linen shirt,1,80.0,new,no
+10610,2026-10-30,Organic search,Beeswax candle,1,22.0,new,no
+10611,2026-10-30,Direct,Linen napkins (set of 4),1,28.0,new,no
+10612,2026-10-27,Email,Oak serving board,3,135.0,returning,no
+10613,2026-10-01,Organic search,Canvas tote,1,30.0,new,no
+10614,2026-10-31,Direct,Oak serving board,2,90.0,new,no
+10615,2026-10-23,Paid social,Linen shirt,1,80.0,new,no
+10616,2026-10-20,Referral,Ceramic mug,1,18.0,returning,no
+10617,2026-10-13,Email,Beeswax candle,2,44.0,new,yes
+10618,2026-10-27,Email,Wool throw,2,240.0,new,no
+10619,2026-10-12,Direct,Beeswax candle,1,22.0,new,no
+10620,2026-10-20,Organic search,Linen shirt,1,80.0,new,no
+10621,2026-10-05,Email,Canvas tote,1,30.0,returning,yes
+10622,2026-10-09,Email,Linen shirt,1,80.0,returning,no
+10623,2026-10-09,Direct,Ceramic mug,1,18.0,new,no
+10624,2026-10-02,Email,Oak serving board,1,45.0,new,no
+10625,2026-10-07,Referral,Linen napkins (set of 4),1,23.8,new,no
+10626,2026-10-02,Organic search,Cotton apron,2,70.0,new,no
+10627,2026-10-25,Organic search,Oak serving board,1,45.0,new,no
+10628,2026-10-30,Direct,Oak serving board,1,45.0,new,yes
+10629,2026-10-02,Email,Oak serving board,2,90.0,new,no
+10630,2026-10-29,Email,Linen napkins (set of 4),1,28.0,new,no
+10631,2026-10-03,Referral,Linen napkins (set of 4),1,23.8,new,no
+10632,2026-10-20,Organic search,Linen shirt,1,80.0,new,no
+10633,2026-10-14,Email,Canvas tote,1,30.0,new,no
+10634,2026-10-09,Paid social,Beeswax candle,1,22.0,new,no
+10635,2026-10-07,Organic search,Beeswax candle,1,22.0,new,no
+10636,2026-10-26,Paid social,Ceramic mug,1,18.0,new,no
+10637,2026-10-27,Organic search,Beeswax candle,1,22.0,new,no
+10638,2026-10-01,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10639,2026-10-18,Email,Beeswax candle,1,22.0,new,no
+10640,2026-10-01,Referral,Ceramic mug,1,18.0,new,no
+10641,2026-10-14,Organic search,Ceramic mug,1,18.0,returning,no
+10642,2026-10-25,Email,Wool throw,1,120.0,returning,no
+10643,2026-10-20,Paid social,Beeswax candle,1,22.0,new,no
+10644,2026-10-22,Email,Wool throw,1,120.0,new,no
+10645,2026-10-15,Direct,Beeswax candle,1,22.0,returning,no
+10646,2026-10-28,Direct,Oak serving board,1,45.0,returning,no
+10647,2026-10-27,Email,Linen napkins (set of 4),1,28.0,returning,no
+10648,2026-10-03,Email,Linen napkins (set of 4),2,56.0,new,no
+10649,2026-10-19,Referral,Canvas tote,1,25.5,new,no
+10650,2026-10-03,Email,Linen shirt,2,160.0,new,no
+10651,2026-10-17,Direct,Beeswax candle,2,44.0,returning,no
+10652,2026-10-19,Organic search,Canvas tote,1,30.0,returning,no
+10653,2026-10-08,Direct,Canvas tote,1,30.0,new,no
+10654,2026-10-31,Organic search,Beeswax candle,1,22.0,returning,no
+10655,2026-10-23,Email,Ceramic mug,1,18.0,returning,no
+10656,2026-10-15,Organic search,Canvas tote,1,30.0,new,no
+10657,2026-10-29,Organic search,Oak serving board,1,45.0,new,no
+10658,2026-10-24,Email,Ceramic mug,1,18.0,returning,no
+10659,2026-10-11,Email,Canvas tote,3,90.0,new,no
+10660,2026-10-30,Organic search,Beeswax candle,1,22.0,new,no
+10661,2026-10-22,Email,Linen napkins (set of 4),1,28.0,new,no
+10662,2026-10-15,Email,Ceramic mug,1,18.0,new,no
+10663,2026-10-31,Organic search,Cotton apron,1,35.0,new,no
+10664,2026-10-22,Organic search,Canvas tote,2,60.0,new,no
+10665,2026-10-02,Organic search,Oak serving board,1,45.0,returning,no
+10666,2026-10-20,Paid social,Wool throw,2,204.0,new,no
+10667,2026-10-25,Paid social,Oak serving board,3,135.0,new,no
+10668,2026-10-16,Paid social,Linen shirt,1,80.0,new,no
+10669,2026-10-12,Organic search,Ceramic mug,1,18.0,new,no
+10670,2026-10-31,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10671,2026-10-15,Paid social,Linen napkins (set of 4),3,84.0,new,no
+10672,2026-10-24,Email,Linen napkins (set of 4),1,28.0,returning,no
+10673,2026-10-29,Paid social,Beeswax candle,1,22.0,new,no
+10674,2026-10-24,Email,Wool throw,1,120.0,returning,no
+10675,2026-10-18,Organic search,Oak serving board,1,45.0,new,no
+10676,2026-10-26,Paid social,Ceramic mug,1,18.0,returning,no
+10677,2026-10-08,Organic search,Linen napkins (set of 4),1,28.0,returning,no
+10678,2026-10-14,Paid social,Cotton apron,1,29.75,returning,no
+10679,2026-10-26,Organic search,Linen shirt,1,80.0,returning,no
+10680,2026-10-28,Email,Wool throw,1,120.0,new,no
+10681,2026-10-08,Organic search,Ceramic mug,3,54.0,new,no
+10682,2026-10-29,Direct,Linen shirt,2,160.0,new,no
+10683,2026-10-09,Paid social,Linen shirt,1,80.0,returning,no
+10684,2026-10-12,Paid social,Canvas tote,2,60.0,new,no
+10685,2026-10-15,Email,Canvas tote,1,30.0,new,no
+10686,2026-10-23,Direct,Canvas tote,1,30.0,new,no
+10687,2026-10-16,Email,Linen shirt,3,240.0,new,no
+10688,2026-10-14,Organic search,Beeswax candle,1,22.0,returning,no
+10689,2026-10-08,Organic search,Oak serving board,1,45.0,new,no
+10690,2026-10-30,Email,Ceramic mug,3,54.0,new,no
+10691,2026-10-18,Organic search,Ceramic mug,1,18.0,returning,no
+10692,2026-10-24,Referral,Linen shirt,1,80.0,new,no
+10693,2026-10-10,Organic search,Canvas tote,1,30.0,returning,no
+10694,2026-10-18,Email,Beeswax candle,2,44.0,new,no
+10695,2026-10-01,Email,Canvas tote,1,30.0,new,no
+10696,2026-10-28,Direct,Linen shirt,1,80.0,new,no
+10697,2026-10-11,Email,Cotton apron,2,59.5,returning,no
+10698,2026-10-19,Paid social,Beeswax candle,3,66.0,returning,no
+10699,2026-10-16,Direct,Linen napkins (set of 4),1,28.0,new,no
+10700,2026-10-20,Paid social,Linen shirt,1,80.0,new,no
+10701,2026-10-03,Direct,Beeswax candle,1,22.0,new,no
+10702,2026-10-20,Email,Cotton apron,1,35.0,returning,no
+10703,2026-10-16,Paid social,Linen napkins (set of 4),3,71.4,returning,no
+10704,2026-10-08,Organic search,Linen shirt,1,68.0,returning,yes
+10705,2026-10-03,Paid social,Oak serving board,1,45.0,new,no
+10706,2026-10-10,Direct,Wool throw,1,120.0,new,no
+10707,2026-10-28,Paid social,Canvas tote,1,30.0,new,no
+10708,2026-10-28,Direct,Wool throw,1,120.0,new,no
+10709,2026-10-22,Email,Canvas tote,1,30.0,returning,no
+10710,2026-10-24,Direct,Wool throw,1,120.0,new,no
+10711,2026-10-02,Direct,Beeswax candle,2,37.4,new,no
+10712,2026-10-20,Email,Canvas tote,1,25.5,new,no
+10713,2026-10-29,Email,Ceramic mug,1,18.0,new,no
+10714,2026-10-27,Email,Oak serving board,1,45.0,new,no
+10715,2026-10-01,Organic search,Beeswax candle,3,66.0,new,no
+10716,2026-10-30,Direct,Oak serving board,2,90.0,new,no
+10717,2026-10-30,Referral,Linen napkins (set of 4),1,28.0,new,no
+10718,2026-10-04,Referral,Beeswax candle,1,22.0,returning,no
+10719,2026-10-13,Paid social,Ceramic mug,1,18.0,new,no
+10720,2026-10-13,Email,Linen shirt,1,80.0,returning,no
+10721,2026-10-21,Email,Linen napkins (set of 4),3,84.0,new,no
+10722,2026-10-28,Direct,Linen shirt,2,160.0,returning,no
+10723,2026-10-22,Organic search,Oak serving board,1,45.0,new,yes
+10724,2026-10-09,Organic search,Cotton apron,1,35.0,new,no
+10725,2026-10-06,Paid social,Beeswax candle,1,22.0,new,no
+10726,2026-10-06,Email,Beeswax candle,1,22.0,new,no
+10727,2026-10-08,Organic search,Oak serving board,1,38.25,new,no
+10728,2026-10-25,Email,Wool throw,1,120.0,new,no
+10729,2026-10-23,Referral,Linen shirt,3,240.0,new,no
+10730,2026-10-13,Paid social,Wool throw,1,120.0,returning,no
+10731,2026-10-21,Organic search,Wool throw,1,120.0,new,no
+10732,2026-10-01,Direct,Beeswax candle,2,44.0,new,no
+10733,2026-10-21,Direct,Linen shirt,1,80.0,new,no
+10734,2026-10-23,Email,Oak serving board,2,90.0,new,no
+10735,2026-10-22,Email,Canvas tote,1,30.0,new,no
+10736,2026-10-01,Email,Wool throw,1,120.0,returning,no
+10737,2026-10-06,Direct,Beeswax candle,1,22.0,new,no
+10738,2026-10-27,Email,Ceramic mug,1,18.0,new,no
+10739,2026-10-15,Organic search,Ceramic mug,1,18.0,new,no
+10740,2026-10-09,Referral,Linen shirt,1,80.0,new,no
+10741,2026-10-20,Email,Linen shirt,1,80.0,new,no
+10742,2026-10-23,Paid social,Wool throw,1,120.0,new,no
+10743,2026-10-04,Email,Beeswax candle,1,22.0,new,no
+10744,2026-10-27,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10745,2026-10-19,Paid social,Oak serving board,1,45.0,returning,no
+10746,2026-10-07,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10747,2026-10-05,Organic search,Ceramic mug,1,18.0,new,no
+10748,2026-10-03,Email,Ceramic mug,1,18.0,new,no
+10749,2026-10-31,Direct,Canvas tote,1,30.0,returning,no
+10750,2026-10-29,Organic search,Canvas tote,1,30.0,new,no
+10751,2026-10-19,Email,Canvas tote,2,60.0,new,no
+10752,2026-10-02,Organic search,Linen shirt,1,80.0,new,yes
+10753,2026-10-04,Email,Ceramic mug,1,18.0,new,no
+10754,2026-10-30,Organic search,Canvas tote,3,90.0,new,no
+10755,2026-10-29,Referral,Wool throw,1,102.0,new,no
+10756,2026-10-22,Organic search,Oak serving board,1,45.0,new,no
+10757,2026-10-14,Organic search,Oak serving board,1,45.0,new,no
+10758,2026-10-18,Organic search,Canvas tote,2,60.0,new,no
+10759,2026-10-10,Direct,Cotton apron,1,35.0,new,no
+10760,2026-10-16,Paid social,Cotton apron,1,35.0,new,no
+10761,2026-10-30,Organic search,Canvas tote,1,30.0,new,no
+10762,2026-10-17,Paid social,Beeswax candle,3,66.0,new,no
+10763,2026-10-15,Organic search,Cotton apron,1,35.0,returning,no
+10764,2026-10-02,Direct,Cotton apron,1,35.0,new,no
+10765,2026-10-18,Paid social,Beeswax candle,1,22.0,new,no
+10766,2026-10-10,Email,Oak serving board,1,45.0,returning,no
+10767,2026-10-21,Referral,Canvas tote,1,25.5,new,no
+10768,2026-10-10,Email,Oak serving board,1,45.0,new,no
+10769,2026-10-02,Referral,Wool throw,2,240.0,new,no
+10770,2026-10-10,Paid social,Linen napkins (set of 4),3,84.0,returning,no
+10771,2026-10-28,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10772,2026-10-02,Email,Linen shirt,1,80.0,new,no
+10773,2026-10-12,Organic search,Canvas tote,3,90.0,returning,no
+10774,2026-10-18,Paid social,Ceramic mug,3,54.0,returning,no
+10775,2026-10-25,Organic search,Canvas tote,3,76.5,returning,no
+10776,2026-10-29,Email,Linen shirt,3,240.0,new,no
+10777,2026-10-27,Email,Oak serving board,3,135.0,new,no
+10778,2026-10-17,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10779,2026-10-09,Email,Linen napkins (set of 4),1,28.0,returning,yes
+10780,2026-10-26,Email,Oak serving board,1,45.0,returning,no
+10781,2026-11-25,Direct,Oak serving board,2,90.0,new,no
+10782,2026-11-17,Organic search,Wool throw,1,120.0,new,no
+10783,2026-11-10,Direct,Beeswax candle,3,66.0,new,no
+10784,2026-11-15,Direct,Linen napkins (set of 4),1,28.0,new,no
+10785,2026-11-22,Organic search,Ceramic mug,1,18.0,new,no
+10786,2026-11-15,Organic search,Beeswax candle,3,66.0,new,no
+10787,2026-11-05,Email,Linen napkins (set of 4),1,28.0,returning,no
+10788,2026-11-23,Email,Wool throw,1,120.0,new,no
+10789,2026-11-22,Organic search,Oak serving board,1,45.0,new,no
+10790,2026-11-12,Paid social,Beeswax candle,1,22.0,new,no
+10791,2026-11-23,Direct,Ceramic mug,1,18.0,returning,no
+10792,2026-11-19,Direct,Ceramic mug,1,18.0,new,no
+10793,2026-11-04,Organic search,Oak serving board,2,90.0,new,no
+10794,2026-11-21,Email,Linen napkins (set of 4),3,84.0,new,no
+10795,2026-11-14,Email,Canvas tote,1,30.0,returning,no
+10796,2026-11-15,Paid social,Wool throw,3,360.0,new,no
+10797,2026-11-24,Direct,Linen napkins (set of 4),2,56.0,returning,no
+10798,2026-11-16,Email,Oak serving board,1,45.0,returning,no
+10799,2026-11-19,Referral,Oak serving board,1,45.0,new,no
+10800,2026-11-25,Organic search,Linen napkins (set of 4),1,28.0,returning,no
+10801,2026-11-21,Paid social,Wool throw,1,120.0,returning,no
+10802,2026-11-26,Referral,Cotton apron,1,35.0,returning,no
+10803,2026-11-30,Email,Ceramic mug,1,18.0,new,no
+10804,2026-11-12,Email,Ceramic mug,2,36.0,new,no
+10805,2026-11-14,Email,Beeswax candle,3,66.0,new,no
+10806,2026-11-06,Paid social,Canvas tote,1,30.0,returning,no
+10807,2026-11-09,Email,Linen napkins (set of 4),1,28.0,new,no
+10808,2026-11-23,Email,Linen napkins (set of 4),1,28.0,returning,no
+10809,2026-11-30,Email,Linen napkins (set of 4),1,28.0,new,no
+10810,2026-11-04,Email,Wool throw,1,102.0,new,no
+10811,2026-11-28,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10812,2026-11-12,Email,Ceramic mug,2,36.0,new,no
+10813,2026-11-21,Paid social,Linen napkins (set of 4),1,28.0,returning,no
+10814,2026-11-01,Direct,Linen shirt,1,80.0,new,no
+10815,2026-11-17,Paid social,Canvas tote,1,30.0,new,no
+10816,2026-11-17,Referral,Linen napkins (set of 4),1,28.0,new,no
+10817,2026-11-19,Email,Wool throw,1,102.0,returning,no
+10818,2026-11-08,Paid social,Ceramic mug,1,18.0,new,no
+10819,2026-11-08,Referral,Beeswax candle,1,22.0,new,no
+10820,2026-11-30,Paid social,Beeswax candle,1,22.0,new,no
+10821,2026-11-25,Direct,Wool throw,1,120.0,new,no
+10822,2026-11-27,Direct,Canvas tote,1,30.0,new,no
+10823,2026-11-29,Paid social,Ceramic mug,1,18.0,returning,no
+10824,2026-11-23,Paid social,Oak serving board,1,45.0,new,no
+10825,2026-11-08,Paid social,Canvas tote,1,30.0,new,no
+10826,2026-11-30,Organic search,Ceramic mug,1,18.0,new,no
+10827,2026-11-22,Organic search,Oak serving board,2,76.5,returning,no
+10828,2026-11-12,Email,Ceramic mug,2,36.0,new,no
+10829,2026-11-25,Paid social,Oak serving board,1,45.0,returning,no
+10830,2026-11-23,Paid social,Linen shirt,1,80.0,new,no
+10831,2026-11-27,Referral,Oak serving board,1,45.0,new,no
+10832,2026-11-23,Email,Linen shirt,1,80.0,new,no
+10833,2026-11-20,Email,Linen napkins (set of 4),1,23.8,new,no
+10834,2026-11-26,Organic search,Canvas tote,1,30.0,new,no
+10835,2026-11-25,Organic search,Cotton apron,1,35.0,new,no
+10836,2026-11-26,Organic search,Oak serving board,1,45.0,returning,no
+10837,2026-11-12,Paid social,Ceramic mug,1,18.0,new,no
+10838,2026-11-06,Direct,Cotton apron,1,35.0,returning,no
+10839,2026-11-03,Paid social,Wool throw,1,120.0,returning,no
+10840,2026-11-25,Referral,Oak serving board,1,45.0,new,no
+10841,2026-11-28,Paid social,Linen napkins (set of 4),1,28.0,returning,no
+10842,2026-11-12,Paid social,Beeswax candle,1,22.0,new,no
+10843,2026-11-25,Referral,Wool throw,3,360.0,new,no
+10844,2026-11-10,Direct,Wool throw,3,360.0,new,no
+10845,2026-11-19,Direct,Canvas tote,1,30.0,returning,no
+10846,2026-11-05,Organic search,Linen napkins (set of 4),1,23.8,new,no
+10847,2026-11-23,Email,Linen shirt,1,80.0,new,no
+10848,2026-11-23,Email,Canvas tote,1,30.0,new,no
+10849,2026-11-19,Direct,Canvas tote,1,30.0,new,no
+10850,2026-11-23,Direct,Cotton apron,1,35.0,new,no
+10851,2026-11-21,Email,Ceramic mug,1,15.3,new,no
+10852,2026-11-09,Paid social,Oak serving board,1,45.0,returning,no
+10853,2026-11-08,Paid social,Canvas tote,2,60.0,new,no
+10854,2026-11-23,Referral,Canvas tote,1,25.5,new,no
+10855,2026-11-19,Direct,Canvas tote,1,30.0,new,no
+10856,2026-11-20,Organic search,Oak serving board,1,45.0,new,no
+10857,2026-11-14,Email,Canvas tote,3,90.0,new,no
+10858,2026-11-22,Organic search,Canvas tote,1,30.0,returning,no
+10859,2026-11-22,Direct,Canvas tote,1,30.0,new,no
+10860,2026-11-08,Email,Linen napkins (set of 4),1,28.0,new,no
+10861,2026-11-18,Paid social,Beeswax candle,1,22.0,new,no
+10862,2026-11-08,Email,Beeswax candle,1,22.0,new,no
+10863,2026-11-26,Email,Wool throw,3,360.0,returning,no
+10864,2026-11-05,Referral,Canvas tote,1,30.0,new,no
+10865,2026-11-21,Email,Ceramic mug,1,15.3,returning,no
+10866,2026-11-27,Referral,Linen shirt,1,80.0,new,no
+10867,2026-11-27,Paid social,Linen napkins (set of 4),1,23.8,new,no
+10868,2026-11-25,Referral,Cotton apron,1,35.0,returning,no
+10869,2026-11-29,Paid social,Canvas tote,2,60.0,returning,no
+10870,2026-11-30,Email,Linen shirt,1,80.0,returning,no
+10871,2026-11-28,Organic search,Cotton apron,1,35.0,returning,no
+10872,2026-11-29,Paid social,Ceramic mug,1,18.0,returning,no
+10873,2026-11-21,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10874,2026-11-23,Email,Ceramic mug,1,18.0,returning,no
+10875,2026-11-17,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10876,2026-11-18,Organic search,Linen shirt,3,240.0,new,no
+10877,2026-11-05,Referral,Canvas tote,1,30.0,new,no
+10878,2026-11-14,Direct,Canvas tote,1,30.0,new,yes
+10879,2026-11-30,Email,Oak serving board,1,45.0,new,no
+10880,2026-11-13,Organic search,Linen shirt,1,80.0,returning,no
+10881,2026-11-25,Email,Ceramic mug,1,18.0,new,yes
+10882,2026-11-19,Organic search,Cotton apron,1,35.0,new,no
+10883,2026-11-03,Paid social,Linen shirt,1,80.0,returning,no
+10884,2026-11-22,Email,Ceramic mug,1,18.0,new,no
+10885,2026-11-04,Email,Linen shirt,1,80.0,new,no
+10886,2026-11-30,Direct,Oak serving board,1,45.0,new,no
+10887,2026-11-25,Direct,Linen shirt,1,80.0,new,no
+10888,2026-11-28,Organic search,Linen shirt,1,80.0,new,no
+10889,2026-11-22,Organic search,Canvas tote,1,30.0,new,no
+10890,2026-11-29,Organic search,Oak serving board,1,45.0,new,no
+10891,2026-11-05,Organic search,Oak serving board,1,45.0,new,no
+10892,2026-11-24,Organic search,Linen napkins (set of 4),1,28.0,new,no
+10893,2026-11-23,Paid social,Beeswax candle,1,22.0,new,no
+10894,2026-11-21,Email,Linen shirt,2,160.0,new,no
+10895,2026-11-20,Paid social,Cotton apron,1,35.0,returning,no
+10896,2026-11-09,Paid social,Oak serving board,1,38.25,new,no
+10897,2026-11-22,Organic search,Cotton apron,1,35.0,new,no
+10898,2026-11-24,Organic search,Beeswax candle,1,22.0,returning,no
+10899,2026-11-01,Email,Linen shirt,1,80.0,returning,no
+10900,2026-11-20,Organic search,Oak serving board,1,45.0,returning,no
+10901,2026-11-22,Email,Beeswax candle,1,22.0,new,no
+10902,2026-11-02,Referral,Ceramic mug,1,18.0,new,no
+10903,2026-11-21,Direct,Beeswax candle,1,22.0,new,no
+10904,2026-11-11,Direct,Wool throw,1,120.0,new,no
+10905,2026-11-04,Email,Linen napkins (set of 4),1,28.0,returning,no
+10906,2026-11-03,Organic search,Canvas tote,1,30.0,returning,no
+10907,2026-11-05,Email,Canvas tote,1,30.0,new,no
+10908,2026-11-26,Organic search,Linen napkins (set of 4),2,56.0,returning,no
+10909,2026-11-25,Email,Linen napkins (set of 4),1,28.0,returning,no
+10910,2026-11-28,Paid social,Beeswax candle,1,22.0,new,no
+10911,2026-11-30,Email,Linen shirt,1,80.0,new,no
+10912,2026-11-29,Organic search,Ceramic mug,2,30.6,new,no
+10913,2026-11-11,Referral,Oak serving board,1,45.0,returning,no
+10914,2026-11-23,Organic search,Cotton apron,1,35.0,returning,no
+10915,2026-11-18,Organic search,Canvas tote,1,30.0,new,no
+10916,2026-11-22,Direct,Beeswax candle,1,22.0,new,no
+10917,2026-11-21,Direct,Linen napkins (set of 4),1,28.0,returning,no
+10918,2026-11-30,Email,Wool throw,1,120.0,new,no
+10919,2026-11-18,Email,Oak serving board,3,114.75,new,no
+10920,2026-11-09,Email,Linen shirt,1,80.0,new,no
+10921,2026-11-05,Email,Cotton apron,1,35.0,new,no
+10922,2026-11-18,Organic search,Ceramic mug,1,18.0,new,no
+10923,2026-11-01,Paid social,Linen napkins (set of 4),1,23.8,returning,no
+10924,2026-11-24,Email,Canvas tote,1,30.0,new,no
+10925,2026-11-20,Organic search,Linen napkins (set of 4),1,23.8,new,no
+10926,2026-11-10,Organic search,Linen napkins (set of 4),3,84.0,new,no
+10927,2026-11-10,Paid social,Wool throw,1,102.0,returning,no
+10928,2026-11-23,Organic search,Oak serving board,1,45.0,new,no
+10929,2026-11-19,Email,Beeswax candle,2,44.0,returning,no
+10930,2026-11-20,Organic search,Oak serving board,1,45.0,new,no
+10931,2026-11-24,Paid social,Beeswax candle,1,18.7,returning,no
+10932,2026-11-13,Email,Linen napkins (set of 4),1,28.0,new,no
+10933,2026-11-11,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10934,2026-11-18,Referral,Cotton apron,1,35.0,returning,no
+10935,2026-11-16,Email,Oak serving board,1,38.25,new,no
+10936,2026-11-02,Paid social,Ceramic mug,1,18.0,returning,no
+10937,2026-11-09,Direct,Linen shirt,1,80.0,new,no
+10938,2026-11-02,Paid social,Ceramic mug,3,54.0,new,no
+10939,2026-11-01,Paid social,Canvas tote,1,30.0,returning,no
+10940,2026-11-23,Direct,Beeswax candle,1,18.7,new,no
+10941,2026-11-08,Organic search,Linen napkins (set of 4),2,56.0,new,no
+10942,2026-11-30,Paid social,Ceramic mug,1,18.0,new,no
+10943,2026-11-20,Email,Cotton apron,1,35.0,new,no
+10944,2026-11-11,Organic search,Oak serving board,1,45.0,returning,no
+10945,2026-11-16,Email,Cotton apron,1,29.75,new,no
+10946,2026-11-06,Email,Linen napkins (set of 4),3,84.0,returning,no
+10947,2026-11-07,Email,Canvas tote,1,30.0,new,no
+10948,2026-11-06,Email,Linen shirt,1,80.0,returning,yes
+10949,2026-11-25,Organic search,Beeswax candle,3,66.0,new,no
+10950,2026-11-28,Direct,Oak serving board,1,45.0,returning,no
+10951,2026-11-21,Email,Linen napkins (set of 4),1,28.0,new,no
+10952,2026-11-26,Organic search,Cotton apron,1,29.75,new,no
+10953,2026-11-30,Email,Ceramic mug,1,18.0,new,no
+10954,2026-11-18,Direct,Beeswax candle,1,22.0,returning,no
+10955,2026-11-02,Organic search,Ceramic mug,1,18.0,new,no
+10956,2026-11-29,Referral,Linen napkins (set of 4),1,28.0,new,no
+10957,2026-11-26,Email,Oak serving board,1,45.0,returning,no
+10958,2026-11-07,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10959,2026-11-23,Email,Cotton apron,2,70.0,new,no
+10960,2026-11-21,Email,Cotton apron,1,35.0,new,no
+10961,2026-11-04,Email,Oak serving board,3,135.0,new,no
+10962,2026-11-30,Email,Oak serving board,1,45.0,new,no
+10963,2026-11-09,Paid social,Oak serving board,1,45.0,new,no
+10964,2026-11-05,Email,Wool throw,2,204.0,new,no
+10965,2026-11-27,Paid social,Oak serving board,1,45.0,new,no
+10966,2026-11-25,Organic search,Wool throw,1,120.0,new,no
+10967,2026-11-27,Referral,Oak serving board,2,90.0,returning,no
+10968,2026-11-21,Organic search,Ceramic mug,1,18.0,new,no
+10969,2026-11-01,Organic search,Linen shirt,1,80.0,new,no
+10970,2026-11-25,Email,Beeswax candle,1,22.0,new,yes
+10971,2026-11-20,Organic search,Cotton apron,1,35.0,new,no
+10972,2026-11-05,Organic search,Ceramic mug,1,18.0,new,no
+10973,2026-11-23,Organic search,Linen shirt,1,80.0,returning,no
+10974,2026-11-07,Paid social,Canvas tote,2,60.0,new,no
+10975,2026-11-30,Paid social,Ceramic mug,1,18.0,new,no
+10976,2026-11-18,Email,Wool throw,1,120.0,new,yes
+10977,2026-11-11,Email,Linen shirt,1,80.0,new,no
+10978,2026-11-20,Paid social,Linen shirt,1,80.0,new,no
+10979,2026-11-17,Organic search,Oak serving board,1,38.25,new,no
+10980,2026-11-24,Paid social,Linen napkins (set of 4),1,28.0,new,no
+10981,2026-11-07,Email,Canvas tote,1,30.0,returning,no
+10982,2026-11-23,Paid social,Wool throw,1,120.0,new,no
+10983,2026-11-10,Organic search,Oak serving board,1,38.25,new,no
+10984,2026-11-27,Email,Ceramic mug,1,18.0,new,no
+10985,2026-11-16,Email,Beeswax candle,1,22.0,returning,no
+10986,2026-11-03,Email,Linen shirt,1,80.0,new,no
+10987,2026-11-24,Email,Linen shirt,1,80.0,returning,no
+10988,2026-11-19,Email,Oak serving board,1,45.0,returning,no
+10989,2026-11-25,Email,Linen shirt,2,160.0,new,no
+10990,2026-11-04,Paid social,Ceramic mug,1,18.0,new,no
+10991,2026-11-20,Direct,Linen shirt,2,160.0,new,no
+10992,2026-11-02,Paid social,Linen napkins (set of 4),1,28.0,returning,no
+10993,2026-11-25,Direct,Linen napkins (set of 4),1,28.0,returning,no
+10994,2026-11-04,Paid social,Ceramic mug,1,18.0,new,no
+10995,2026-11-27,Referral,Cotton apron,3,89.25,returning,yes
+10996,2026-11-06,Referral,Linen shirt,1,68.0,returning,no
+10997,2026-11-01,Direct,Linen napkins (set of 4),1,28.0,new,no
+10998,2026-11-11,Paid social,Oak serving board,1,38.25,returning,no
+10999,2026-11-06,Email,Oak serving board,1,45.0,new,no
+11000,2026-11-21,Email,Cotton apron,1,35.0,new,no
+11001,2026-11-09,Paid social,Oak serving board,1,45.0,new,no
+11002,2026-11-17,Organic search,Canvas tote,2,60.0,returning,no
+11003,2026-11-19,Paid social,Linen napkins (set of 4),1,28.0,new,no
+11004,2026-11-23,Paid social,Linen shirt,1,80.0,new,no
+11005,2026-11-15,Paid social,Ceramic mug,1,18.0,returning,no
+11006,2026-11-28,Organic search,Ceramic mug,1,18.0,new,no
+11007,2026-11-02,Referral,Canvas tote,1,30.0,new,no
+11008,2026-11-25,Referral,Wool throw,1,120.0,new,no
+11009,2026-11-27,Email,Linen shirt,1,68.0,returning,no
+11010,2026-11-18,Direct,Oak serving board,2,90.0,returning,no
+11011,2026-11-29,Paid social,Wool throw,1,120.0,returning,no
+11012,2026-11-16,Email,Canvas tote,1,30.0,new,no
+11013,2026-11-27,Direct,Beeswax candle,1,22.0,returning,no
+11014,2026-11-23,Organic search,Cotton apron,1,35.0,new,no
+11015,2026-11-23,Email,Wool throw,1,120.0,returning,no
+11016,2026-11-07,Referral,Beeswax candle,1,18.7,returning,no
+11017,2026-11-27,Organic search,Canvas tote,1,25.5,returning,no
+11018,2026-11-02,Email,Beeswax candle,1,22.0,new,no
+11019,2026-11-04,Paid social,Wool throw,3,360.0,new,no
+11020,2026-11-26,Organic search,Beeswax candle,1,22.0,returning,no
+11021,2026-11-21,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11022,2026-11-26,Email,Linen shirt,1,80.0,new,no
+11023,2026-11-21,Referral,Oak serving board,1,45.0,new,no
+11024,2026-11-21,Email,Linen napkins (set of 4),1,28.0,new,yes
+11025,2026-11-09,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11026,2026-11-21,Organic search,Cotton apron,1,35.0,returning,no
+11027,2026-11-19,Paid social,Wool throw,1,102.0,returning,no
+11028,2026-11-08,Email,Linen shirt,1,80.0,new,no
+11029,2026-11-17,Organic search,Linen napkins (set of 4),1,23.8,new,no
+11030,2026-11-02,Email,Ceramic mug,2,36.0,new,no
+11031,2026-11-18,Organic search,Ceramic mug,1,18.0,new,no
+11032,2026-11-04,Referral,Wool throw,1,120.0,returning,no
+11033,2026-11-27,Email,Linen napkins (set of 4),3,84.0,new,no
+11034,2026-11-21,Direct,Linen napkins (set of 4),1,23.8,new,no
+11035,2026-11-10,Direct,Beeswax candle,1,22.0,new,no
+11036,2026-11-15,Referral,Cotton apron,1,35.0,new,no
+11037,2026-11-02,Email,Oak serving board,2,90.0,returning,no
+11038,2026-11-11,Email,Beeswax candle,1,22.0,new,no
+11039,2026-11-22,Organic search,Cotton apron,1,35.0,new,no
+11040,2026-11-24,Referral,Ceramic mug,1,15.3,returning,no
+11041,2026-11-17,Organic search,Ceramic mug,1,18.0,new,no
+11042,2026-11-18,Referral,Linen shirt,1,80.0,new,no
+11043,2026-11-24,Paid social,Wool throw,1,120.0,new,no
+11044,2026-11-19,Email,Linen napkins (set of 4),2,56.0,returning,no
+11045,2026-11-27,Email,Ceramic mug,1,18.0,new,yes
+11046,2026-11-24,Email,Wool throw,1,120.0,new,no
+11047,2026-11-02,Email,Wool throw,1,120.0,returning,no
+11048,2026-11-19,Email,Cotton apron,1,35.0,new,no
+11049,2026-11-14,Direct,Linen napkins (set of 4),2,56.0,new,no
+11050,2026-11-23,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11051,2026-11-26,Direct,Wool throw,1,120.0,new,no
+11052,2026-11-02,Email,Linen shirt,3,240.0,new,no
+11053,2026-11-17,Email,Linen napkins (set of 4),1,28.0,returning,no
+11054,2026-11-16,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11055,2026-11-02,Organic search,Ceramic mug,1,18.0,new,no
+11056,2026-11-12,Email,Oak serving board,1,45.0,returning,no
+11057,2026-11-21,Direct,Linen napkins (set of 4),1,23.8,new,no
+11058,2026-11-08,Email,Linen napkins (set of 4),1,28.0,new,no
+11059,2026-11-04,Email,Oak serving board,1,45.0,new,no
+11060,2026-11-27,Direct,Linen napkins (set of 4),1,28.0,new,no
+11061,2026-11-20,Organic search,Wool throw,1,120.0,new,no
+11062,2026-11-24,Paid social,Linen shirt,1,80.0,new,no
+11063,2026-11-24,Referral,Canvas tote,1,30.0,returning,no
+11064,2026-11-07,Paid social,Linen napkins (set of 4),1,28.0,returning,no
+11065,2026-11-30,Paid social,Linen shirt,2,160.0,returning,no
+11066,2026-11-08,Email,Oak serving board,1,38.25,new,no
+11067,2026-11-10,Organic search,Cotton apron,1,35.0,new,no
+11068,2026-11-07,Email,Wool throw,1,102.0,new,no
+11069,2026-11-22,Organic search,Cotton apron,1,35.0,returning,no
+11070,2026-11-09,Direct,Linen napkins (set of 4),2,56.0,new,no
+11071,2026-11-04,Organic search,Beeswax candle,1,22.0,new,no
+11072,2026-11-09,Organic search,Wool throw,1,120.0,new,no
+11073,2026-11-27,Referral,Oak serving board,1,45.0,returning,no
+11074,2026-11-28,Organic search,Cotton apron,3,105.0,returning,no
+11075,2026-11-21,Organic search,Cotton apron,1,35.0,new,no
+11076,2026-11-28,Organic search,Canvas tote,1,25.5,new,no
+11077,2026-11-18,Referral,Wool throw,1,120.0,new,no
+11078,2026-11-29,Organic search,Beeswax candle,1,22.0,new,no
+11079,2026-11-05,Organic search,Canvas tote,1,30.0,new,no
+11080,2026-11-15,Paid social,Beeswax candle,1,22.0,new,no
+11081,2026-11-23,Email,Linen shirt,1,80.0,new,no
+11082,2026-11-29,Email,Linen napkins (set of 4),1,28.0,new,no
+11083,2026-11-25,Referral,Canvas tote,1,30.0,returning,no
+11084,2026-11-29,Organic search,Canvas tote,2,60.0,new,no
+11085,2026-11-07,Organic search,Oak serving board,1,45.0,new,no
+11086,2026-11-25,Direct,Linen napkins (set of 4),2,56.0,returning,no
+11087,2026-11-25,Paid social,Beeswax candle,1,22.0,new,no
+11088,2026-11-20,Email,Oak serving board,1,45.0,returning,no
+11089,2026-11-27,Referral,Cotton apron,1,35.0,new,no
+11090,2026-11-28,Organic search,Linen shirt,1,80.0,new,no
+11091,2026-11-09,Organic search,Ceramic mug,1,18.0,new,no
+11092,2026-11-18,Organic search,Wool throw,1,120.0,returning,no
+11093,2026-11-13,Organic search,Cotton apron,2,70.0,returning,no
+11094,2026-11-05,Email,Beeswax candle,1,22.0,returning,no
+11095,2026-11-17,Referral,Cotton apron,1,35.0,returning,no
+11096,2026-11-18,Organic search,Canvas tote,1,30.0,returning,no
+11097,2026-11-09,Paid social,Oak serving board,1,45.0,new,no
+11098,2026-11-06,Referral,Wool throw,1,102.0,new,yes
+11099,2026-11-07,Direct,Oak serving board,1,45.0,returning,no
+11100,2026-11-04,Direct,Beeswax candle,1,22.0,new,no
+11101,2026-11-18,Email,Ceramic mug,1,18.0,new,no
+11102,2026-11-18,Direct,Oak serving board,1,45.0,returning,no
+11103,2026-11-12,Paid social,Ceramic mug,3,54.0,new,no
+11104,2026-11-20,Email,Oak serving board,1,45.0,new,no
+11105,2026-11-30,Organic search,Beeswax candle,2,44.0,returning,no
+11106,2026-11-30,Paid social,Oak serving board,3,114.75,new,no
+11107,2026-11-19,Email,Canvas tote,1,30.0,new,no
+11108,2026-11-03,Paid social,Ceramic mug,3,54.0,new,no
+11109,2026-11-06,Email,Ceramic mug,1,18.0,new,no
+11110,2026-11-16,Direct,Linen shirt,1,80.0,new,no
+11111,2026-11-25,Email,Oak serving board,1,45.0,returning,no
+11112,2026-11-19,Email,Linen napkins (set of 4),1,28.0,new,no
+11113,2026-11-20,Direct,Beeswax candle,1,22.0,returning,no
+11114,2026-11-22,Paid social,Cotton apron,1,35.0,new,no
+11115,2026-11-03,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11116,2026-11-28,Organic search,Cotton apron,1,35.0,new,no
+11117,2026-11-17,Direct,Linen shirt,1,68.0,new,no
+11118,2026-11-25,Paid social,Canvas tote,1,30.0,returning,no
+11119,2026-11-24,Organic search,Canvas tote,1,30.0,new,no
+11120,2026-11-15,Paid social,Oak serving board,2,90.0,returning,no
+11121,2026-11-28,Paid social,Linen napkins (set of 4),2,47.6,new,no
+11122,2026-11-25,Paid social,Wool throw,1,120.0,returning,yes
+11123,2026-11-30,Organic search,Ceramic mug,1,18.0,new,no
+11124,2026-11-25,Paid social,Ceramic mug,1,18.0,new,no
+11125,2026-11-09,Direct,Ceramic mug,3,54.0,new,no
+11126,2026-11-01,Referral,Canvas tote,2,51.0,new,no
+11127,2026-11-30,Email,Linen shirt,1,80.0,returning,no
+11128,2026-11-18,Organic search,Cotton apron,1,35.0,new,no
+11129,2026-11-26,Email,Wool throw,1,120.0,new,no
+11130,2026-11-23,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11131,2026-11-27,Paid social,Canvas tote,1,30.0,new,no
+11132,2026-11-20,Paid social,Ceramic mug,1,15.3,returning,no
+11133,2026-11-07,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11134,2026-11-14,Email,Cotton apron,1,35.0,returning,no
+11135,2026-11-26,Paid social,Linen shirt,1,68.0,returning,no
+11136,2026-11-16,Email,Canvas tote,2,60.0,new,no
+11137,2026-11-11,Email,Cotton apron,1,35.0,returning,no
+11138,2026-11-19,Email,Linen shirt,1,80.0,new,no
+11139,2026-11-25,Email,Beeswax candle,1,18.7,new,no
+11140,2026-11-23,Organic search,Cotton apron,1,35.0,new,no
+11141,2026-11-03,Referral,Canvas tote,2,60.0,returning,no
+11142,2026-11-29,Paid social,Cotton apron,2,59.5,returning,no
+11143,2026-11-17,Organic search,Canvas tote,3,90.0,returning,yes
+11144,2026-11-16,Organic search,Beeswax candle,3,56.1,new,no
+11145,2026-11-16,Referral,Linen napkins (set of 4),1,28.0,returning,no
+11146,2026-11-20,Email,Wool throw,2,240.0,new,no
+11147,2026-11-30,Paid social,Oak serving board,1,45.0,new,no
+11148,2026-11-30,Paid social,Wool throw,1,120.0,returning,no
+11149,2026-11-29,Direct,Oak serving board,1,45.0,returning,no
+11150,2026-11-20,Referral,Linen napkins (set of 4),3,84.0,new,no
+11151,2026-11-25,Referral,Linen napkins (set of 4),1,28.0,returning,no
+11152,2026-11-12,Direct,Wool throw,1,120.0,new,no
+11153,2026-11-08,Email,Linen napkins (set of 4),2,56.0,returning,no
+11154,2026-11-28,Organic search,Oak serving board,1,45.0,new,no
+11155,2026-11-10,Email,Oak serving board,3,135.0,returning,no
+11156,2026-11-02,Paid social,Oak serving board,1,45.0,new,no
+11157,2026-11-08,Organic search,Linen shirt,1,80.0,returning,no
+11158,2026-11-28,Email,Beeswax candle,1,22.0,returning,no
+11159,2026-11-07,Email,Cotton apron,1,29.75,new,no
+11160,2026-11-20,Paid social,Ceramic mug,3,54.0,returning,no
+11161,2026-11-17,Direct,Wool throw,1,120.0,returning,no
+11162,2026-11-02,Direct,Linen shirt,1,80.0,returning,no
+11163,2026-11-21,Email,Ceramic mug,3,54.0,returning,no
+11164,2026-11-26,Referral,Beeswax candle,3,66.0,returning,no
+11165,2026-11-30,Paid social,Cotton apron,1,29.75,returning,no
+11166,2026-11-02,Email,Ceramic mug,1,18.0,new,no
+11167,2026-11-02,Organic search,Linen napkins (set of 4),1,28.0,new,no
+11168,2026-11-26,Organic search,Beeswax candle,1,22.0,new,no
+11169,2026-11-06,Email,Wool throw,1,120.0,returning,yes
+11170,2026-11-21,Email,Canvas tote,2,60.0,returning,no
+11171,2026-11-02,Organic search,Cotton apron,1,35.0,returning,no
+11172,2026-11-04,Email,Wool throw,1,120.0,new,no
+11173,2026-11-08,Direct,Cotton apron,1,35.0,new,no
+11174,2026-11-08,Paid social,Beeswax candle,1,22.0,new,no
+11175,2026-11-24,Paid social,Linen napkins (set of 4),1,28.0,returning,no
+11176,2026-11-21,Email,Beeswax candle,1,22.0,returning,no
+11177,2026-11-28,Email,Beeswax candle,1,22.0,returning,no
+11178,2026-11-19,Organic search,Beeswax candle,3,66.0,returning,no
+11179,2026-11-02,Organic search,Ceramic mug,1,18.0,new,no
+11180,2026-11-21,Referral,Linen napkins (set of 4),1,28.0,new,no
+11181,2026-11-29,Email,Linen napkins (set of 4),1,28.0,new,no
+11182,2026-11-03,Email,Canvas tote,1,25.5,new,no
+11183,2026-11-27,Email,Wool throw,1,120.0,new,yes
+11184,2026-11-22,Email,Linen shirt,1,80.0,returning,no
+11185,2026-11-30,Paid social,Beeswax candle,1,22.0,returning,no
+11186,2026-11-26,Email,Canvas tote,2,51.0,returning,no
+11187,2026-11-26,Referral,Linen napkins (set of 4),1,23.8,returning,no
+11188,2026-11-26,Email,Ceramic mug,1,18.0,new,no
+11189,2026-11-04,Paid social,Linen napkins (set of 4),1,28.0,new,no
+11190,2026-11-02,Organic search,Linen napkins (set of 4),2,56.0,returning,no
+11191,2026-11-19,Organic search,Canvas tote,1,30.0,returning,no
+11192,2026-11-06,Paid social,Oak serving board,1,45.0,new,no
+11193,2026-11-20,Email,Wool throw,1,120.0,new,no
+11194,2026-11-17,Organic search,Cotton apron,2,70.0,returning,no
+11195,2026-11-28,Paid social,Beeswax candle,1,22.0,new,no
+11196,2026-11-11,Direct,Canvas tote,1,30.0,new,no
+11197,2026-11-28,Email,Linen shirt,3,240.0,new,no
+11198,2026-11-23,Organic search,Beeswax candle,1,18.7,returning,no
+11199,2026-11-30,Direct,Oak serving board,1,45.0,returning,no
+11200,2026-11-27,Paid social,Ceramic mug,1,18.0,new,no
+11201,2026-11-21,Organic search,Linen shirt,1,68.0,new,no
+11202,2026-11-06,Organic search,Wool throw,1,120.0,new,no
+11203,2026-11-06,Email,Cotton apron,1,35.0,new,no
+11204,2026-11-15,Paid social,Beeswax candle,1,22.0,returning,no
+11205,2026-11-10,Email,Canvas tote,1,30.0,returning,no
+11206,2026-11-07,Direct,Canvas tote,1,30.0,returning,no
+11207,2026-11-21,Email,Linen shirt,1,68.0,returning,no
+11208,2026-11-18,Direct,Linen napkins (set of 4),1,28.0,new,no
+11209,2026-11-01,Paid social,Canvas tote,1,25.5,new,no
+11210,2026-11-19,Email,Cotton apron,1,35.0,new,no

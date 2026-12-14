@@ -1187,7 +1187,10 @@ Skills: list
             shows up with no code change), each with the file's own `description` as its line (the engine's bundled
             `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
             it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
-            page opens, and after every run) with no Off badge
+            page opens, and after every run) with no Off badge; the PDF skill carries the team's design rules (answer
+            first, a type scale, a quiet table and KPI row, one palette for charts; values from data are escaped so they
+            can't become links), proposed after a side-by-side eval and awaiting Wasim's verdict
+            (app/evals/results/2026-12-14-design-skills.md)
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: a suggestion's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
