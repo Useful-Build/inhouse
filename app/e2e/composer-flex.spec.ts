@@ -10,6 +10,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
+import { dock, turnTo } from './support/today-ring.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 const ASKED = `About this finding from today's check: "${OVERSELL}.`
@@ -23,6 +24,11 @@ async function open(page: Page, fx: Fx, theme: 'dark' | 'light', hash = '#/today
 const box = (page: Page) => page.locator('[data-composer]')
 const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 const tools = (page: Page) => box(page).getByRole('button', { name: /^Tools read in this task/ })
+/** A card's Ask Inhouse: the dock's, with the card turned to the front of Today's ring. */
+async function askAbout(page: Page, title: string) {
+  await turnTo(page, title)
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+}
 const shot = async (page: Page, name: string) => { await atRest(page); await box(page).screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 
 /** Where a part sits inside the box: from the box's inner left, right and foot (inside its 1px border), and its size. */
@@ -115,7 +121,7 @@ test('Words hold it open after focus leaves; Escape closes it once empty; Tab re
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: Ask Inhouse attaches the card and its question; removing the card empties the box; Enter sends`, async ({ fx, page }) => {
     await open(page, fx, theme)
-    await page.getByRole('article', { name: OVERSELL }).getByRole('button', { name: `Ask Inhouse about ${OVERSELL}`, exact: true }).click()
+    await askAbout(page, OVERSELL)
     // Nothing is sent: the card rides over the question, and the caret waits at its end.
     await expect(page).toHaveURL(/#\/today$/)
     const chip = box(page).locator('[data-composer-about]')
@@ -139,7 +145,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await height(page)).toBe(110)
 
     // Asked again and sent: the question goes as the person left it, in a task of its own.
-    await page.getByRole('article', { name: OVERSELL }).getByRole('button', { name: `Ask Inhouse about ${OVERSELL}`, exact: true }).click()
+    await askAbout(page, OVERSELL)
     await expect(chip).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)

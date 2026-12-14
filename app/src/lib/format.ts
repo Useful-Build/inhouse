@@ -113,6 +113,8 @@ export const fmtDay = (at: At, d: Display): string => {
 }
 /** "Mon, Nov 16" */
 export const fmtWeekday = (at: At, d: Display): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d)}`
+/** "Monday, December 14": the day Today's header names, in full. */
+export const fmtLongDay = (at: At, d: Display): string => dtf(d.locale, { timeZone: d.timeZone, weekday: 'long', month: 'long', day: 'numeric' }).format(msOf(at))
 /** "Tue, Nov 17 at 7:00 AM": a routine's next run. */
 export const fmtWeekdayAt = (at: At, d: Display): string => `${fmtWeekday(at, d)} at ${fmtTime(at, d)}`
 /** "Next run Tue, Nov 17 at 7:00 AM": under a routine card in a chat. */

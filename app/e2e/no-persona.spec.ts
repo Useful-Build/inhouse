@@ -181,17 +181,22 @@ for (const size of SIZES) {
         await page.keyboard.press('Escape')
         await expect(help).toHaveCount(0)
 
-        // Needs you panels, every card, and the composer menus on Today.
+        // Every card and the composer menus on Today. A phone card opens its panel; on a computer the ring holds both
+        // faces of every card in the page at once, so one read covers them.
         await go(page, '#/today')
         await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: /Good morning|Welcome/ })).toBeVisible()
-        const cards = page.getByRole('article')
-        const nCards = await cards.count()
-        for (let i = 0; i < nCards; i++) {
-          await cards.nth(i).click()
-          await expect(page.getByRole('dialog').first()).toBeVisible()
-          await check(page, `${label} Needs you panel ${i}`)
-          await page.keyboard.press('Escape')
-          await expect(page.getByRole('dialog')).toHaveCount(0)
+        if (phone) {
+          const cards = page.getByRole('article')
+          const nCards = await cards.count()
+          for (let i = 0; i < nCards; i++) {
+            await cards.nth(i).click()
+            await expect(page.getByRole('dialog').first()).toBeVisible()
+            await check(page, `${label} Needs you panel ${i}`)
+            await page.keyboard.press('Escape')
+            await expect(page.getByRole('dialog')).toHaveCount(0)
+          }
+        } else {
+          await check(page, `${label} Today's cards, both faces`)
         }
         await composerMenus(page, `${label} today`, phone, dayOne(scenario))
 
