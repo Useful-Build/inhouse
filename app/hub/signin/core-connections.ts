@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, withRevs, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, sameDestinations, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, withRevs, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { loadManifests, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
@@ -183,6 +183,9 @@ export class SignInCoreConnections extends SignInCoreRecord {
     const back = from.path === 'key' && asked.path === 'signin' && stored.state === 'waiting_key'
     if (from.transport !== 'https' || asked.transport !== 'https' || (from.path !== 'signin' && !back)) return err('invalid_args', 'rebind')
     if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
+    // The way back keeps the sign-in addresses the key binding held (the dialog sends them as they are): a key that never
+    // had a sign-in, or new addresses, can't come in this way.
+    if (back && (!sameDestinations(from.destinations, asked.destinations) || from.destinations.issuer === null || from.destinations.authorize === null || from.destinations.token === null)) return err('invalid_args', 'rebind')
     // A sign-in that holds no working login may move to an API key at the same endpoint (Use an API key instead), unless
     // its workspace is pinned or its manifest pins OAuth workspace/scopes (Slack, Xero): a working login is never dropped this way.
     if (asked.path !== 'signin') {

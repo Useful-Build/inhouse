@@ -13,7 +13,7 @@ import { getConnection, listConnections, prepareConnection, removeConnection } f
 import { INDEX_OBJECT } from './index'
 import { isStoredConnection, type StoredConnection } from './record'
 import { writeTool } from './write'
-import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, OPEN, server } from './testing/kit'
 import { signinDestinations } from '../oauth/testing/flow-kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
@@ -131,8 +131,14 @@ describe('prepare, list, remove', () => {
     // One still waiting for its key (the key was refused) goes back to the sign-in, a new generation, nothing held.
     w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'waiting_key' })
     expect(await rebind(key(), 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    // The way back keeps the sign-in addresses it had: other addresses at the same endpoint are refused.
+    expect(await rebind({ ...signin, destinations: signinDestinations('reg-only', { mcp: d.mcp }) }, 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
     expect(await rebind(signin, 2)).toMatchObject({ ok: true, value: { accountId: id, generation: 3, state: 'waiting_signin', path: 'signin' } })
     expect(w.raw(id)).toMatchObject({ generation: 3, key: null, binding: { path: 'signin' } })
+    // A connection that was a key from the start (no sign-in addresses) never turns into a sign-in this way.
+    expect(await prep(w, 'keyonly', binding(undefined, { path: 'key' }))).toMatchObject({ ok: true, value: { generation: 1, state: 'waiting_key' } })
+    const asSignin = { transport: 'https' as const, path: 'signin' as const, destinations: { ...d, mcp: OPEN }, settings: {} }
+    expect(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'keyonly', binding: asSignin, rebind: { generation: 1 } })).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
   })
 
   it('new sign-in details move a sign-in connection to a new generation under the same slug; anything else is refused', async () => {
