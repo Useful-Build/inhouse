@@ -119,9 +119,10 @@ test('Sidebar (U-11): New task is the first row, above Today, and selected on a 
 })
 
 test('Palette over the problem panel: Escape closes only the palette; the palette search ignores internal ids', async ({ fx, page }) => {
-  await start(page, fx)
-  await page.getByRole('article', { name: 'Ridge 30L Pack runs out in 9 days' }).getByRole('button', { name: 'Ridge 30L Pack runs out in 9 days', exact: true }).click()
-  const panel = page.getByRole('dialog').filter({ hasText: 'Ridge 30L Pack' })
+  // The panel opens from a drafted fix's About row on Approvals (Today's cards turn over in place instead).
+  await start(page, fx, '#/approvals')
+  await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
+  const panel = page.getByRole('dialog').filter({ hasText: 'Amazon paid out $1,240' })
   await expect(panel).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')
   await expect(palette(page)).toBeVisible()
