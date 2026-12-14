@@ -78,7 +78,8 @@ Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
   digest-pinned Playwright image so screenshots render the same every run, the two `test-build` legs, the `hub`,
   `runner`, `ignore-scripts` and `inventory` jobs. A docs-only PR skips the suites, and a final job named `ci` passes
   only if every job that event runs did. A draft PR, or a PR into `fleet/**`, runs only the fast set (`VERIFY.md` §4);
-  the full suite runs on a ready PR into `main`, in the merge queue and on each push to `fleet/**`.
+  the full suite runs on a ready PR into `main`, in the merge queue and on each push to `fleet/**` (until a ready PR into `main` covers
+  the pushed commit).
 - **`pr-gates`**: every commit carries a `Verified:` trailer saying how it was checked, and a change to an existing
   check (a spec, a baseline, a property test, a lint script, a workflow) is flagged so the PR has to explain it.
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4
