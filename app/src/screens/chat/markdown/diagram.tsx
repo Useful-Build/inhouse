@@ -1,7 +1,7 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
 // States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line in a box the size
 // of the figure when this browser has drawn it before (its size is kept by source and theme, figure-cache.ts), else the
-// size its source gives a flowchart (figure-estimate.ts), else DRAWING_BOX_PX tall, so the rows under it don't move
+// size its source gives a flowchart, a pie or a sequence diagram (figure-estimate.ts), else DRAWING_BOX_PX tall, so the rows under it don't move
 // when it lands; once drawn, a
 // bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
 // sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
