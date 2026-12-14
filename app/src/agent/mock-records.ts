@@ -1,8 +1,8 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { library, notifications } from './data'
 import { routineIdOf, sampleAt, sampleReports, sampleRuns } from './data'
-import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
-import { AgentError } from './types'
+import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
+import { AgentError, isNoData } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
@@ -23,7 +23,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -308,14 +308,15 @@ export class MockAgentRecords extends MockAgentCore {
 
   // ----- notifications -----
 
-  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number, readonly HandedOver[], string | undefined] | null = null
+  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number, readonly HandedOver[], string | undefined, AgentData] | null = null
   private notes: AgentNotification[] = []
-  /** Rebuilt only when state, scenario, the notices sent back, or job notices change, so React sees the same array until then. */
+  /** Rebuilt only when state, scenario, its data (the scenes' chunk landing), the notices sent back, or job notices change, so React sees the same array until then. */
   listNotifications = (): AgentNotification[] => {
     const { scenario } = this.demo
     const f = this.notesFor
-    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev && f[5] === this.handedOver && f[6] === this.demo.viewAs) return this.notes
-    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev, this.handedOver, this.demo.viewAs]
+    const base = dataFor(scenario)
+    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev && f[5] === this.handedOver && f[6] === this.demo.viewAs && f[7] === base) return this.notes
+    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev, this.handedOver, this.demo.viewAs, base]
     this.notes = this.buildNotifications(scenario)
     return this.notes
   }

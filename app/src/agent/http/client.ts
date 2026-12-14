@@ -465,7 +465,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const have = s.aside[id]
       const aside = { ...s.aside, [id]: { reason: why, at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
-      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } } }
+      // A status card (`p_check_…`, TodayItemIdSchema) is never handled: the server's handled list holds the run's own items only.
+      const handled = id.startsWith('p_check_') ? next.todayScene.handled : [...next.todayScene.handled, { item: s.problems[index], aside: aside[id] }]
+      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } }, todayScene: { ...next.todayScene, handled } }
     }
     const show = (s: Slices): Slices => {
       const held = s.asideStash[id]
@@ -481,7 +483,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
-      undo: (s, before, others) => (others ? s : this.withToday(s, before.problems, before.aside)),
+      undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene }),
       onConflict: (s, current) => {
         const record = k.ANSWERS.todayAside.safeParse(current)
         void this.loadProblems()

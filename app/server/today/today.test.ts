@@ -570,6 +570,27 @@ describe('the routes (rows 57 and 58), every role', () => {
     await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
   })
 
+  it("a handled item's trace goes through the same check as a card's: the morning check's to an Admin, never a Member", async () => {
+    const claimed = Date.now() - 1000
+    const s = await addSlot({ claimed, kind: 'manual', localDate: intlZone('America/New_York')(claimed).date })
+    await deliver(s, result(['a']), Date.now())
+    const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('chat_id'))!
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
+    const admin = person(ADMIN, 'admin')
+    const [card] = (await send(admin, 'GET', '/api/today')).body.items as { id: string }[]
+    expect((await send(admin, 'PUT', `/api/today/${card!.id}/aside`, { reason: 'done', ifRev: 0 })).status).toBe(200)
+    const handledTrace = async (p: Principal) => {
+      const r = await send(p, 'GET', '/api/today')
+      expect(r.status).toBe(200)
+      expect(r.body.items).toEqual([])
+      const [h] = r.body.handled as { item: { id: string; trace?: string } }[]
+      expect(h!.item.id).toBe(card!.id)
+      return h!.item.trace ?? null
+    }
+    expect([await handledTrace(person(MEMBER, 'member')), await handledTrace(admin)]).toEqual([null, s.runId])
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
+  })
+
   it('the answer lists the records of every card, set aside or not, and leaves the set aside ones out of items', async () => {
     const id = await seedOne()
     const p = person(MEMBER, 'member')
