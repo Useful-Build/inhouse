@@ -149,7 +149,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(todayField(page)).toBeFocused()
     await expect(todayField(page)).toHaveValue(ASKED)
     // One line, read from its start: nothing cut off above it.
-    expect(await todayField(page).evaluate(el => el.scrollTop)).toBe(0)
+    // The field grows as the box opens, so it can sit a little down until the open settles.
+    await expect.poll(() => todayField(page).evaluate(el => el.scrollTop)).toBe(0)
     expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
     expect(await height(page)).toBe(146)
     expect(await place(page, chip)).toMatchObject({ left: 14, bottom: 106, height: 28 })
