@@ -17,7 +17,8 @@ const pct = (n: number) => `${(Math.abs(n) * 100).toFixed(1)}%`
 
 const oldestPaid = (at: Instant, now: number, d: Display): string => {
   const days = daysBefore(at, now, d)
-  return days <= 0 ? 'Oldest paid today' : days === 1 ? 'Oldest paid yesterday' : `Oldest paid ${days} days ago`
+  // Short enough for the figure's 3-column tile.
+  return days <= 0 ? 'Oldest paid today' : days === 1 ? 'Oldest paid yesterday' : `Oldest ${days} days ago`
 }
 
 /** One receipt row's right side: its figure, or where it stands when it has none. */

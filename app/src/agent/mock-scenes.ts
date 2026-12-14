@@ -77,8 +77,8 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     'All handled': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, todayScene: { ...normal.todayScene, handled } },
     // An established store disconnected after its first check: no cards, the checks paused, yesterday's last run.
     'Store disconnected': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck, tools: { ...DATA.tools, connected: storeTools, readDone: storeTools.length } },
-    // Today's cards couldn't be read (route 57 failed): the error with its Retry, never a quiet day.
-    "Couldn't load": { ...normal, chat: WITHOUT_ACTION_CHATS, resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
+    // Today's cards couldn't be read (route 57 failed, so it served none): the error with its Retry, never a quiet day.
+    "Couldn't load": { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
     // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
     'First check due': {
       ...DATA, ...NOTHING_YET,

@@ -5,7 +5,7 @@ import type { Instant, Problem } from '../agent/types'
 import type { PickCard } from '../../shared/contract/picks'
 import type { Band } from '../../shared/contract/problem'
 import type { TodayAsideReason } from '../../shared/contract/today'
-import { STARTERS, STARTER_TOOLS, type StarterTool } from '../../shared/picks'
+import { STARTERS, STARTER_TOOLS } from '../../shared/picks'
 import { bandOf } from '../../shared/today-cards'
 import { daysBefore, type Display } from '../lib/format'
 import type { Ctx } from './derive'
@@ -91,13 +91,20 @@ export const worthALook = (picks: { sets: readonly (readonly PickCard[])[] } | n
 // ---------- checks paused ----------
 
 /**
- * What still works while the store's checks are paused: each readable tool's first question, at most three. The store
- * itself only when it can still be read (the check is off, not the connection).
+ * What still works while the store's checks are paused, one question per tool, at most three: the day's picks for the
+ * tools other than the store (the check built them from the tools it could read), else each readable tool's first
+ * starter question. The store itself only when it can still be read (the check is off, not the connection).
  */
-export function stillAsk(ctx: Ctx, opts: { withStore: boolean; max?: number }): { tool: StarterTool; question: string }[] {
+export function stillAsk(ctx: Ctx, opts: { withStore: boolean; max?: number }): { tool: string; question: string }[] {
+  const max = opts.max ?? 3
+  const ok = (tool: string | null): tool is string => tool !== null && (opts.withStore || tool !== STORE)
+  const out: { tool: string; question: string }[] = []
+  for (const c of (ctx.data.todayScene.picks?.sets ?? []).flat()) {
+    if ((c.kind === 'lead' || c.kind === 'topic') && ok(c.tool) && !out.some(q => q.tool === c.tool)) out.push({ tool: c.tool, question: c.question })
+  }
+  if (out.length > 0) return out.slice(0, max)
   const reading = readingTools(ctx)
-  return STARTER_TOOLS.filter(t => (opts.withStore || t !== STORE) && reading.includes(t)).slice(0, opts.max ?? 3)
-    .map(tool => ({ tool, question: STARTERS[tool][0]!.question }))
+  return STARTER_TOOLS.filter(t => ok(t) && reading.includes(t)).slice(0, max).map(tool => ({ tool, question: STARTERS[tool][0]!.question }))
 }
 
 // ---------- the header's meter ----------

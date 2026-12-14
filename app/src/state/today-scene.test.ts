@@ -145,6 +145,13 @@ describe('the clear day and checks paused', () => {
     expect(stillAsk(ctxOf(), { withStore: true }).map(q => q.tool)).toEqual(['shopify', 'stripe', 'klaviyo'])
     expect(stillAsk(ctxOf(), { withStore: false, max: 1 }).map(q => q.tool)).toEqual(['stripe'])
   })
+
+  test("with the day's picks, the paused scene asks their questions, one per tool, the store's left out", () => {
+    const picks = { sets: [[starterCard('klaviyo', 0), starterCard('stripe', 0), lead, starterCard('stripe', 1), topic, starterCard('slack', 0)]], fromRun: 'run' }
+    const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, picks } })
+    expect(stillAsk(ctx, { withStore: false }).map(q => q.tool)).toEqual(['klaviyo', 'stripe', 'slack'])
+    expect(stillAsk(ctx, { withStore: true }).map(q => q.tool)).toEqual(['klaviyo', 'stripe', 'shopify'])
+  })
 })
 
 describe('words', () => {
