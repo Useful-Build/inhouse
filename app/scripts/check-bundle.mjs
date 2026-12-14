@@ -53,6 +53,9 @@
 // Raised to 316 while the same fleet's last wave lands (the bell's read marks, the server's not-read mark and the
 // tool pages' notices measure 312.4 to 312.7 KB each on their own). Tightened to 315 by the fleet's final PR: the whole
 // fleet measured 313.7 KB in CI, plus 1 KB (rounded up to the whole KB).
+// Raised to 317 while the Today and New Task redesign fleet lands (the orchestrator's standing OK from Wasim, flagged as a
+// Lane 4 item): the composer that opens loads with Today, at 315.4 KB in CI; the ring and the card fan follow. The
+// fleet's final PR re-measures it and tightens it to the measured size plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -61,7 +64,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 315)
+const budgetKb = Number(process.env.BUDGET_KB ?? 317)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)
