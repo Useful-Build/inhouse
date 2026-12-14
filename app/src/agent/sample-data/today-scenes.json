@@ -22,8 +22,8 @@
           },
           {
             "kind": "refunds-rising",
-            "fact": "9 refunds this week against 4 last week.",
-            "value": "Summit Fleece"
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
           },
           {
             "kind": "repeat-customers",
@@ -87,8 +87,8 @@
           },
           {
             "kind": "refunds-rising",
-            "fact": "9 refunds this week against 4 last week.",
-            "value": "Summit Fleece"
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
           }
         ]
       }
@@ -473,8 +473,8 @@
           },
           {
             "kind": "refunds-rising",
-            "fact": "9 refunds this week against 4 last week.",
-            "value": "Summit Fleece"
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
           },
           {
             "kind": "repeat-customers",

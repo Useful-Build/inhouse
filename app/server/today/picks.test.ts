@@ -7,8 +7,8 @@
 //  4. leads from a run that read nothing (the coverage backstop) or from an area it couldn't read reach the picks;
 //  5. a refresh, later the same day, serves different picks; no shown run serves something other than null; a stored
 //     row that doesn't parse is served instead of failing loud;
-//  6. a tool connected by address that the agent can't read (one person's, paused, not live, an address no vendor's,
-//     a vendor with no questions, an entry the hub couldn't read) gets cards, or a readable one doesn't; a failed
+//  6. a tool connected by address that the agent can't read (one person's, paused, not live, no read tool offered, an
+//     address no vendor's, a vendor with no questions, an entry the hub couldn't read) gets cards, or a readable one doesn't; a failed
 //     connection list stores anything instead of throwing so the end is retried.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -33,10 +33,12 @@ const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector,
 const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
 const SHOPIFY = hubWith([tool('shopify')])
 
-/** A connection as the hub lists it (`ConnectionSummary`), everyone's, live and at this address. */
+/** One of a connection's tools as the hub lists it, offered for reading unless `over` says otherwise. */
+const hubTool = (name: string, over: Record<string, unknown> = {}) => ({ name, hubName: `x_${name}`, defHash: 'a'.repeat(64), mode: 'read', hidden: null, ...over })
+/** A connection as the hub lists it (`ConnectionSummary`), everyone's, live, at this address, with one read tool. */
 const connection = (slug: string, mcp: string | null, over: Record<string, unknown> = {}) => ({
   accountId: `mcp:${slug}`, slug, generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
-  state: 'live', list: null, tools: [], owner: null, destinations: { mcp }, ...over,
+  state: 'live', list: null, tools: [hubTool('list_things')], owner: null, destinations: { mcp }, ...over,
 })
 const STRIPE = connection('payments', 'https://mcp.stripe.com/')
 const KLAVIYO = connection('email', 'https://mcp.klaviyo.com/mcp')
@@ -51,7 +53,7 @@ const item = (key: string, area: string) => ({
 })
 const LATE = item('late-orders', 'Orders')
 const lead = (kind: string, value: string | null = null) => ({ kind, tool: 'shopify', fact: `Fact about ${kind}.`, value })
-const LEADS = [lead('orders-waiting'), lead('sales-change', '12.4%'), lead('slow-stock'), lead('repeat-customers'), lead('refunds-rising', 'Summit Fleece')]
+const LEADS = [lead('orders-waiting'), lead('sales-change', '12.4%'), lead('slow-stock'), lead('repeat-customers'), lead('refunds-rising')]
 const result = (over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: [LATE], leads: LEADS, ...over })
 
 let n = 0
@@ -120,7 +122,7 @@ describe('the tools the picks ask about (failure 6)', () => {
     expect(new Set(picks!.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'stripe', 'klaviyo', 'slack', null]))
   })
 
-  it("one person's, a paused, a not-live, an unknown address, a vendor with no questions and an unreadable entry get none", async () => {
+  it("one person's, a paused, a not-live, no read tool offered, an unknown address, a vendor with no questions and an unreadable entry get none", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     const notReadable = [
       connection('mine', 'https://mcp.stripe.com/', { owner: 'm_someone' }),
@@ -128,6 +130,9 @@ describe('the tools the picks ask about (failure 6)', () => {
       connection('expired', 'https://mcp.slack.com/mcp', { state: 'sign_in_again' }),
       connection('custom', 'https://mcp.example.com/mcp'),
       connection('docs', 'https://mcp.notion.com/mcp'),
+      connection('noreads', 'https://mcp.stripe.com/', { tools: [] }),
+      connection('writesonly', 'https://mcp.klaviyo.com/mcp', { tools: [hubTool('send', { mode: 'write' }), hubTool('ask', { mode: 'ask' }), hubTool('fresh', { mode: 'new' }), hubTool('none', { mode: 'off' })] }),
+      connection('drifted', 'https://mcp.slack.com/mcp', { tools: [hubTool('a', { hidden: 'changed' }), hubTool('b', { hidden: 'gone' }), hubTool('c', { hidden: 'rejected' })] }),
       { accountId: 'mcp:broken', unreadable: 'internal' },
     ]
     await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, hubWith([tool('shopify'), tool('mcp:mine')]), db, listing(notReadable))
@@ -229,13 +234,38 @@ describe('leads only from what was read (failure 4)', () => {
     expect(PicksSchema.parse(JSON.parse(row!.picks_json)).sets.flat().some(c => c.id.startsWith('lead:'))).toBe(false)
   })
 
-  it("an incomplete run leaves out the leads of the areas it couldn't read", async () => {
+  const storedLeads = async () => (JSON.parse((await rows())[0]!.leads_json) as { kind: string }[]).map(l => l.kind)
+  const pickedLeads = async () => (await served())!.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id.slice(5)).sort()
+
+  it("orders unread: every lead kind reads orders (the sales change, order value and repeat customers among them), so none is stored or picked", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    // Refunds unread: the kinds read from refunds (a refund spike, Money) may still have a carried card on Today.
-    await deliver(s, result({ coverage: 'incomplete', gaps: ['refunds'], items: [], leads: [lead('sales-change'), lead('slow-stock')] }), at('2026-06-01T10:03:00Z'))
-    const all = (await served())!.sets.flat().map(c => c.id)
-    expect(all).toContain('lead:slow-stock')
-    expect(all).not.toContain('lead:sales-change')
+    const all = ['sales-change', 'order-value', 'repeat-customers', 'orders-waiting', 'late-deliveries', 'sell-out-soon', 'slow-stock', 'refunds-rising'].map(k => lead(k))
+    await deliver(s, result({ coverage: 'incomplete', gaps: ['orders'], items: [], leads: all }), at('2026-06-01T10:03:00Z'))
+    // Every lead kind reads orders, so none is left.
+    expect(await storedLeads()).toEqual([])
+    expect(await pickedLeads()).toEqual([])
+  })
+
+  it('refunds unread: the refunds lead goes; the sales change, order value and repeat customers stay', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(s, result({ coverage: 'incomplete', gaps: ['refunds'], items: [], leads: ['refunds-rising', 'order-value', 'repeat-customers', 'slow-stock'].map(k => lead(k)) }), at('2026-06-01T10:03:00Z'))
+    expect(await storedLeads()).toEqual(['order-value', 'repeat-customers', 'slow-stock'])
+    // Refund spikes (Money) may still have a carried card on Today, so the Money lead waits too.
+    expect(await pickedLeads()).toEqual(['repeat-customers', 'slow-stock'])
+  })
+
+  it('a full outage keeps no lead, repeat customers included', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(s, result({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [lead('repeat-customers'), lead('sales-change')] }), at('2026-06-01T10:03:00Z'))
+    expect(await storedLeads()).toEqual([])
+    expect(await pickedLeads()).toEqual([])
+  })
+
+  it('no store call clears the leads whatever the claimed coverage (an incomplete claim with no gap on them too)', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), storeCall: false })
+    await deliver(s, result({ coverage: 'incomplete', gaps: ['returns'], items: [], leads: [lead('repeat-customers')] }), at('2026-06-01T10:03:00Z'))
+    expect(await storedLeads()).toEqual([])
+    expect((await db.prepare('SELECT failure, result_text FROM routine_slots WHERE slot_key = ?').bind(s.key).first())).toMatchObject({ failure: 'incomplete' })
   })
 })
 

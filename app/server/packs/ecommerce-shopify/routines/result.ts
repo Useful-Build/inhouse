@@ -7,6 +7,7 @@
 import { PROBLEM_KINDS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import type { TodayItem } from '../../../../shared/contract/today.ts'
 import { dayPicks } from '../../../../shared/day-picks.ts'
+import { LEADS } from '../../../../shared/picks.ts'
 import { addNotice } from '../../../notices/store.ts'
 import { hashId } from '../../../routines/keys.ts'
 import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../../../routines/results.ts'
@@ -58,19 +59,22 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
   if ('invalid' in checked) return none("didn't give a valid result", 'invalid_result')
   const { result, counts } = checked.ok
-  // 2b. `complete` from a turn that made no store call is a claim without a read: incomplete, every area a gap.
-  // Its leads go too: a figure from no read is no figure.
+  // 2b. A turn that made no store call read nothing: a `complete` claim becomes incomplete with every area a gap, and
+  // its leads go whatever it claimed (a figure from no read is no figure).
   let coverage = result.coverage
   let gaps = result.gaps
   let leads = result.leads
-  if (coverage === 'complete') {
+  if (coverage === 'complete' || leads.length > 0) {
     const calls = await ctx.db.prepare("SELECT COUNT(*) AS n FROM tool_calls WHERE turn_id = ? AND decision = 'allow' AND tool LIKE 'mcp\\_\\_apps\\_\\_%' ESCAPE '\\'").bind(ctx.turnId).first<{ n: number }>()
     if ((calls?.n ?? 0) === 0) {
+      if (coverage === 'complete') gaps = ['orders', 'products', 'inventory', 'refunds', 'returns']
       coverage = 'incomplete'
-      gaps = ['orders', 'products', 'inventory', 'refunds', 'returns']
       leads = []
     }
   }
+  // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
+  // the stored leads.
+  if (coverage === 'incomplete') leads = leads.filter(l => !LEADS[l.kind].reads.some(a => gaps.includes(a)))
   // 2c. The items, with their ids for the date.
   const foundAt = { iso: new Date(ctx.nowMs).toISOString(), ms: ctx.nowMs }
   const items: TodayItem[] = await Promise.all(result.items.map(async i => {

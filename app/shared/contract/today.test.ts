@@ -111,7 +111,7 @@ describe('the largest valid result', () => {
     costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
   })
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
-    const leads = LEAD_KINDS.slice(0, LEADS_MAX).map(kind => ({ kind, tool: 'shopify', fact: s(100), value: s(40) }))
+    const leads = LEAD_KINDS.slice(0, LEADS_MAX).map(kind => ({ kind, tool: 'shopify', fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
     const big = { coverage: 'complete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: Array.from({ length: 10 }, (_, i) => item(i)), leads }
     expect(MorningCheckResultSchema.safeParse(big).success).toBe(true)
     expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(60 * 1024)

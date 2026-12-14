@@ -3,6 +3,8 @@
 // number: before the first check, and to fill a set the leads don't), the routines, and the sets for no tools and for
 // tools that can't be read. No text here comes from the model, so every card is one the agent can answer.
 import type { LeadKind, PickCard, PickIcon } from './contract/picks.ts'
+import { LEAD_VALUE } from './contract/today-kinds.ts'
+import type { GapArea } from './contract/today-kinds.ts'
 
 /** The tools with starter questions, strongest first: the store sits in the middle of a set. */
 export const STARTER_TOOLS = ['shopify', 'stripe', 'klaviyo', 'slack'] as const
@@ -22,25 +24,32 @@ interface Question {
 }
 
 /**
- * Each lead kind: its Today area, its topic and the fixed question. `withValue` names the lead's `value` (a figure, or
- * the product it is about) at `{value}`; null when the plain question already says it all.
+ * Each lead kind: its Today area, the store areas it is read from (a lead whose areas a run couldn't read in full is
+ * dropped, as `PROBLEM_KINDS[k].reads` decides for problems), its topic and the fixed question. `withValue` puts the
+ * lead's value at `{value}`: only the sales change takes one (`LEAD_VALUE`); null when the plain question says it all.
  */
-export const LEADS: Readonly<Record<LeadKind, { area: Area | null; topic: string; icon: PickIcon; minutes: number; plain: string; withValue: string | null }>> = {
-  'sales-change': { area: 'Money', topic: 'Sales', icon: 'trend', minutes: 1, plain: 'What changed in sales this week, and what drove it?', withValue: 'What drove the {value} change in sales this week?' },
-  'sell-out-soon': { area: 'Stock', topic: 'Stock', icon: 'box', minutes: 1, plain: 'Which products will sell out in the next 14 days?', withValue: null },
-  'orders-waiting': { area: 'Orders', topic: 'Orders', icon: 'truck', minutes: 0, plain: 'Which paid orders have waited longest to ship?', withValue: null },
-  'refunds-rising': { area: 'Money', topic: 'Refunds', icon: 'return', minutes: 1, plain: 'Which products are being refunded more than usual?', withValue: 'Why are {value} refunds rising?' },
-  'slow-stock': { area: 'Stock', topic: 'Stock', icon: 'box', minutes: 1, plain: "Which products haven't sold in 60 days?", withValue: null },
-  'late-deliveries': { area: 'Orders', topic: 'Orders', icon: 'truck', minutes: 2, plain: 'Which orders arrived late this month?', withValue: null },
-  'order-value': { area: 'Money', topic: 'Sales', icon: 'trend', minutes: 2, plain: 'How has average order value moved over six months?', withValue: null },
-  'repeat-customers': { area: null, topic: 'Customers', icon: 'people', minutes: 2, plain: 'Who are my best repeat customers this quarter?', withValue: null },
+export const LEADS: Readonly<Record<LeadKind, { area: Area | null; reads: readonly GapArea[]; topic: string; icon: PickIcon; minutes: number; plain: string; withValue: string | null }>> = {
+  'sales-change': { area: 'Money', reads: ['orders'], topic: 'Sales', icon: 'trend', minutes: 1, plain: 'What changed in sales this week, and what drove it?', withValue: 'What drove the {value} change in sales this week?' },
+  'sell-out-soon': { area: 'Stock', reads: ['orders', 'products', 'inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: 'Which products will sell out in the next 14 days?', withValue: null },
+  'orders-waiting': { area: 'Orders', reads: ['orders'], topic: 'Orders', icon: 'truck', minutes: 0, plain: 'Which paid orders have waited longest to ship?', withValue: null },
+  'refunds-rising': { area: 'Money', reads: ['refunds', 'orders'], topic: 'Refunds', icon: 'return', minutes: 1, plain: 'Which products are being refunded more than usual?', withValue: null },
+  'slow-stock': { area: 'Stock', reads: ['orders', 'products', 'inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: "Which products haven't sold in 30 days?", withValue: null },
+  'late-deliveries': { area: 'Orders', reads: ['orders'], topic: 'Orders', icon: 'truck', minutes: 1, plain: 'Which orders took more than 3 days to ship in the last two weeks?', withValue: null },
+  'order-value': { area: 'Money', reads: ['orders'], topic: 'Sales', icon: 'trend', minutes: 2, plain: 'How has average order value moved over six months?', withValue: null },
+  'repeat-customers': { area: null, reads: ['orders'], topic: 'Customers', icon: 'people', minutes: 2, plain: 'Who are my best repeat customers this quarter?', withValue: null },
 }
 
-/** A lead's question: with its value when the kind names one and the lead has it, else the plain question. */
+/** The model's value as a lead keeps it: the sales change's percent without its sign; null for anything else. */
+export function leadValueOf(kind: LeadKind, raw: unknown): string | null {
+  if (LEADS[kind].withValue === null || typeof raw !== 'string') return null
+  const unsigned = raw.trim().replace(/^[+-]/, '')
+  return LEAD_VALUE.test(unsigned) ? unsigned : null
+}
+
+/** A lead's question: with its value when the kind names one and the value is one (`LEAD_VALUE`), else the plain question. */
 export function leadQuestion(kind: LeadKind, value: string | null): string {
   const l = LEADS[kind]
-  const v = value?.trim() ?? ''
-  return l.withValue !== null && v !== '' ? l.withValue.replace('{value}', () => v) : l.plain
+  return l.withValue !== null && value !== null && LEAD_VALUE.test(value) ? l.withValue.replace('{value}', () => value) : l.plain
 }
 
 /** A lead as a card: the tool's question with the fact the check read. */

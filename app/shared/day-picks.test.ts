@@ -35,11 +35,11 @@ describe('examples', () => {
   })
 
   it('Shopify alone: its leads strongest in the middle, shown by topic, and its starters fill the next sets', () => {
-    const picks = dayPicks({ leads: [lead('refunds-rising', '9 refunds this week against 4 last week.', 'Summit Fleece'), lead('sales-change'), lead('slow-stock'), lead('repeat-customers'), lead('order-value')], skipAreas: [], readable: ['shopify'], fromRun: RUN })!
+    const picks = dayPicks({ leads: [lead('refunds-rising', 'Summit Fleece: 9 refunds this week against 4 last week.'), lead('sales-change'), lead('slow-stock'), lead('repeat-customers'), lead('order-value')], skipAreas: [], readable: ['shopify'], fromRun: RUN })!
     expect(picks.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
       ['lead:slow-stock', 'topic', 'Stock'], ['lead:sales-change', 'topic', 'Sales'], ['lead:refunds-rising', 'topic', 'Refunds'], ['lead:repeat-customers', 'topic', 'Customers'], ['routine:monday-review', 'routine', 'Routine'],
     ])
-    expect(picks.sets[0]![2]!.question).toBe('Why are Summit Fleece refunds rising?')
+    expect(picks.sets[0]![2]!.question).toBe('Which products are being refunded more than usual?')
     // The fifth lead, then the starters no lead already asks (orders and stock; sales and refunds have leads).
     expect(picks.sets[1]!.map(c => c.id)).toEqual(['starter:shopify:1', 'lead:order-value', 'starter:shopify:2', 'routine:sell-out-daily'])
     expect(picks.sets).toHaveLength(2)

@@ -32,7 +32,7 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
       ['lead:sell-out-soon', 'Stock'], ['lead:orders-waiting', 'Orders'], ['lead:sales-change', 'Sales'], ['lead:refunds-rising', 'Refunds'], ['routine:monday-review', 'Routine'],
     ])
-    expect(p.sets[0]!.map(c => c.question).slice(2, 4)).toEqual(['What drove the 12.4% change in sales this week?', 'Why are Summit Fleece refunds rising?'])
+    expect(p.sets[0]!.map(c => c.question).slice(2, 4)).toEqual(['What drove the 12.4% change in sales this week?', 'Which products are being refunded more than usual?'])
   })
 
   it("Shopify only: its Today's cards leave the repeat customers lead in the middle, then Shopify's starters by topic", async () => {

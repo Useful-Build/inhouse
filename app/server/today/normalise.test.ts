@@ -9,7 +9,7 @@
 //     kind's area or severity drifts, or normalising twice changes the result again;
 //  6. a bad lead (an unknown kind or tool, an empty fact, a wrong type, an extra key) fails the whole result instead of
 //     being dropped and counted; a second lead of a kind or a ninth lead is kept; a long fact isn't cut; a result with
-//     no leads list fails.
+//     no leads list fails; a value other than the sales change's strict percent is kept (or cut) instead of nulled.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -226,11 +226,30 @@ describe('leads are never fatal (failure 6)', () => {
     expect(r.counts.leadsDropped).toBe(2)
   })
 
-  it('trims each lead, cuts a long fact and value (counted as cuts), and reads an empty value as none', () => {
-    const r = ok(result({ leads: [lead('refunds-rising', { fact: `  ${'x'.repeat(130)} `, value: ' Summit Fleece ' }), lead('sales-change', { value: '' }), lead('slow-stock', { value: 'v'.repeat(50) })] }))
-    expect(r.result.leads.map(l => [l.fact.length, l.value])).toEqual([[100, 'Summit Fleece'], [44, null], [44, `${'v'.repeat(39)}…`]])
+  it('trims each lead and cuts a long fact (counted); a value is kept only as the sales change\'s unsigned percent, never cut', () => {
+    const r = ok(result({ leads: [
+      lead('sales-change', { fact: `  ${'x'.repeat(130)} `, value: ' -8.1% ' }), lead('refunds-rising', { value: 'Summit Fleece' }),
+      lead('slow-stock', { value: '12.4%' }), lead('order-value', { value: 'v'.repeat(50) }),
+    ] }))
+    expect(r.result.leads.map(l => [l.kind, l.fact.length, l.value])).toEqual([['sales-change', 100, '8.1%'], ['refunds-rising', 44, null], ['slow-stock', 44, null], ['order-value', 44, null]])
     expect(r.result.leads[0]!.fact.endsWith('…')).toBe(true)
-    expect(r.counts).toMatchObject({ truncated: 2, leadsDropped: 0 })
+    expect(r.counts).toMatchObject({ truncated: 1, leadsDropped: 0 })
+  })
+
+  it('a sales change value that is not a strict percent is none, the lead kept: never truncated into its question', () => {
+    for (const value of ['12.4% jump over last week', 'a'.repeat(50), '12.45%', '1,234%', 'Save $$ Pack', '']) {
+      const r = ok(result({ leads: [lead('sales-change', { value })] }))
+      expect(r.result.leads, value).toEqual([lead('sales-change', { value: null })])
+    }
+  })
+
+  test.prop([fc.constantFrom(...LEAD_KINDS), fc.option(fc.string({ maxLength: 80 }), { nil: null })])('any kind and value: the stored value is null or the sales change\'s unsigned percent', (kind, value) => {
+    const [kept] = ok(result({ leads: [lead(kind, { value })] })).result.leads
+    expect(kept).toBeDefined()
+    if (kept!.value !== null) {
+      expect(kind).toBe('sales-change')
+      expect(kept!.value).toMatch(/^\d{1,3}(\.\d)?%$/)
+    }
   })
 
   it('a result with no leads list, or a list that is not one, has none (a v1 result still saves)', () => {

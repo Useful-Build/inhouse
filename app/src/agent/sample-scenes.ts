@@ -6,7 +6,7 @@ import type { LeadKind, Picks } from '../../shared/contract/picks'
 import type { MorningCheckLead, TodayProgress, TodayReceiptRow } from '../../shared/contract/today'
 import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { dayPicks } from '../../shared/day-picks'
-import { LEADS, TOOL_NAMES, type StarterTool } from '../../shared/picks'
+import { LEADS, TOOL_NAMES, leadValueOf, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
@@ -69,7 +69,8 @@ export function readableOf(tools: ToolsData): string[] {
  */
 export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tools' | 'problems'>): Picks {
   const leads: MorningCheckLead[] = raw.leads.map((l, i) => {
-    if (!Object.hasOwn(LEADS, l.kind) || !l.fact.trim() || (l.value !== null && !l.value.trim())) throw new Error(`Sample data: ${what}'s lead ${i + 1} isn't one the check returns.`)
+    // As the server keeps it (server/today/normalise.ts): a known kind, a fact, and a value only as the sales change's percent.
+    if (!Object.hasOwn(LEADS, l.kind) || !l.fact.trim() || leadValueOf(l.kind as LeadKind, l.value) !== l.value) throw new Error(`Sample data: ${what}'s lead ${i + 1} isn't one the check keeps.`)
     return { kind: l.kind as LeadKind, tool: 'shopify', fact: l.fact, value: l.value }
   })
   const skipAreas = AREAS.filter(a => data.problems.some(p => p.area === a))

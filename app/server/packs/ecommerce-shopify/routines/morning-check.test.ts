@@ -7,6 +7,7 @@ import { MORNING_CHECK_PROMPT_V2, MORNING_CHECK_PROMPT_VERSION } from './morning
 import { ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS } from '../../../../shared/contract/today.ts'
 import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
+import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
 const AMBER = 'Amber'
@@ -58,15 +59,24 @@ describe('the morning check prompt v2', () => {
   it('asks for the most important found rows first (the card shows 3)', () => {
     expect(MORNING_CHECK_PROMPT_V2).toContain('List the `found` rows most important first: the card shows the first 3.')
   })
+  it('asks for each lead over the window its fixed question names (shared/picks.ts)', () => {
+    expect(MORNING_CHECK_PROMPT_V2).toContain('- slow-stock: products with stock available that had no sale in the last 30 days.')
+    expect(LEADS['slow-stock'].plain).toContain('30 days')
+    expect(MORNING_CHECK_PROMPT_V2).toContain('- late-deliveries: orders shipped in the last 14 days that took more than 3 days to ship after they were paid.')
+    expect(LEADS['late-deliveries'].plain).toBe('Which orders took more than 3 days to ship in the last two weeks?')
+    expect(MORNING_CHECK_PROMPT_V2).toContain('- sell-out-soon: a product that sold in the last 14 days has more than 7 and at most 14 days of stock left')
+    expect(LEADS['sell-out-soon'].plain).toContain('next 14 days')
+  })
   it('defines each lead kind the schema takes, and no other, after the problem kinds', () => {
     const bullets = MORNING_CHECK_PROMPT_V2.match(/^- ([a-z-]+): /gm)!.map(b => b.slice(2, -2))
     expect(bullets).toEqual([...LEAD_KINDS])
     expect(MORNING_CHECK_PROMPT_V2.indexOf('Leads:')).toBeGreaterThan(MORNING_CHECK_PROMPT_V2.indexOf('Nothing else is an item'))
   })
   it('keeps the leads to what was read, strongest first, with a figure, a value only where the question takes one, and none rather than a guess', () => {
-    for (const t of ['Take them only from what you read for the problem kinds; make no extra reads for them.', 'at most one lead per kind',
+    for (const t of ['Take them only from what you read for the problem kinds; make no extra reads for them, except that slow-stock reads orders back 30 days.', 'at most one lead per kind',
       'Nothing that is an item is also a lead.', 'List the most notable first', '`tool` is "shopify".', '`fact` is one short sentence of figures you read',
-      '`value` is the change as a percent like 12.4% for sales-change, the product title for refunds-rising, and null for every other kind.',
+      '`value` is only for sales-change: the size of the change as a percent with one decimal and no sign, like 12.4% (the fact says whether sales rose or fell); null for every other kind.',
+      'For refunds-rising, name the product in the fact.',
       'No leads is a fine answer: never guess one.']) expect(MORNING_CHECK_PROMPT_V2).toContain(t)
   })
   it('treats store data as data and asks for no customer details', () => {

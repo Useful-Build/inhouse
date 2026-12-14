@@ -3,6 +3,8 @@
 // are never fatal: a bad one is dropped and counted, and a result with no list of them has none.
 import { GAP_AREAS, ITEMS_MAX, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, MorningCheckResult, ProblemKey } from '../../shared/contract/today.ts'
+import type { LeadKind } from '../../shared/contract/picks.ts'
+import { LEADS, leadValueOf } from '../../shared/picks.ts'
 
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */
@@ -55,7 +57,7 @@ export type Checked =
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
 const ITEM_MAX = { title: 120, sub: 200, costNote: 100, next: 140, since: 40 } as const
 const CELL_MAX = 160
-const LEAD_MAX = { fact: 100, value: 40 } as const
+const LEAD_FACT_MAX = 100
 
 /** `s` cut to `max` characters, the last of them `…` (a surrogate pair is never split). */
 export function cut(s: string, max: number): string {
@@ -69,29 +71,30 @@ export function cut(s: string, max: number): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
- * The leads worth keeping, in the model's order (its strongest first): each trimmed and cut to its maximum (an empty
- * value is none), then checked alone. One that doesn't parse, a second of a kind (each kind has one fixed question) and
- * any past the eighth are dropped and counted; a cut is counted only on a lead that is kept.
+ * The leads worth keeping, in the model's order (its strongest first): the fact trimmed and cut to its maximum, the
+ * value kept only as the sales change's unsigned percent and otherwise none (never cut into a question), then each
+ * checked alone. One that doesn't parse, a second of a kind (each kind has one fixed question) and any past the eighth
+ * are dropped and counted; a cut is counted only on a lead that is kept.
  */
 function normaliseLeads(raw: unknown, counts: Normalised): MorningCheckLead[] {
   if (!Array.isArray(raw)) return []
   const kept: MorningCheckLead[] = []
   for (const l of raw) {
-    let cuts = 0
-    const fit = (v: unknown, max: number): unknown => {
-      if (typeof v !== 'string') return v
-      const t = v.trim()
-      if (t.length <= max) return t
-      cuts++
-      return cut(t, max)
-    }
-    const value = isObject(l) ? fit(l.value, LEAD_MAX.value) : undefined
-    const parsed = isObject(l) ? MorningCheckLeadSchema.safeParse({ ...l, fact: fit(l.fact, LEAD_MAX.fact), value: value === '' ? null : value }) : null
-    if (parsed === null || !parsed.success || kept.length === LEADS_MAX || kept.some(k => k.kind === parsed.data.kind)) {
+    if (!isObject(l)) {
       counts.leadsDropped++
       continue
     }
-    counts.truncated += cuts
+    const fact = typeof l.fact === 'string' ? l.fact.trim() : l.fact
+    const long = typeof fact === 'string' && fact.length > LEAD_FACT_MAX
+    const kind = typeof l.kind === 'string' && Object.hasOwn(LEADS, l.kind) ? (l.kind as LeadKind) : null
+    // A value of the wrong type still fails the lead (a broken shape); a string that isn't the kind's value is none.
+    const value = kind !== null && (l.value === null || typeof l.value === 'string') ? leadValueOf(kind, l.value) : l.value
+    const parsed = MorningCheckLeadSchema.safeParse({ ...l, fact: long ? cut(fact as string, LEAD_FACT_MAX) : fact, value })
+    if (!parsed.success || kept.length === LEADS_MAX || kept.some(k => k.kind === parsed.data.kind)) {
+      counts.leadsDropped++
+      continue
+    }
+    if (long) counts.truncated++
     kept.push(parsed.data)
   }
   return kept

@@ -174,18 +174,22 @@ Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
   Expected: the check (prompt v2) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
-            kind from the fixed `LEAD_KINDS`, `tool` "shopify", `fact` a short figure it read, `value` only where the
-            kind's question names one (the sales change's percent, the refunded product); its strongest first, taken
-            only from what it read for the problem kinds. A bad lead (unknown kind or tool, empty fact, wrong type, a
-            second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the run's fixed tail),
-            never fatal; a result with no list has none; a `complete` claim with no store call keeps no leads. After a
+            kind from the fixed `LEAD_KINDS`, `tool` "shopify", `fact` a short figure it read, `value` only the sales
+            change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value
+            none, so no model or store text reaches a question; its strongest first, taken only from what it read for
+            the problem kinds (slow stock alone reads orders back 30 days). A bad lead (unknown kind or tool, empty
+            fact, wrong type, a second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the
+            run's fixed tail), never fatal; a result with no list has none. Each lead kind names the store areas it
+            reads (`LEADS[k].reads`): an incomplete run drops every lead whose areas hit a gap, and a run with no store
+            call keeps no leads whatever it claimed, before the picks and the stored leads. After a
             valid run the end batch stores the run's leads and the sets built from them (`shared/day-picks.ts`), once
             per slot (a re-delivered end inserts nothing); an overtaken, failed, invalid or not-connected run stores
             none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
             its starter questions, a starter a lead already asks left out), the leads first in their order then the
             starters, laid out strongest in the middle; then that set's routine (the first set the first routine the
             tools can run). The readable tools are the built-in ones the hub's tool list names (Shopify) and those
-            connected by address that are everyone's, live and not paused, by the vendor their exact address earns
+            connected by address that are everyone's, live, not paused and offer a read tool (mode read, not hidden),
+            by the vendor their exact address earns
             (the logo Tools shows: Stripe, Klaviyo, Slack); a failed connection list throws so the end is retried. The
             demo's picks are built the same way from each scenario's sample leads (`today-scenes.json` `picks`), for
             the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify
