@@ -159,10 +159,10 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from Today with a question, on the Fast model; returns the new chat's id. */
-async function askFromToday(page: Page, text: string): Promise<string> {
-  await goTo(page, '#/today')
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeVisible()
+/** A person starts a chat from New Task (Today keeps its sends in the background) with a question, on the Fast model; returns the new chat's id. */
+async function askInNewTask(page: Page, text: string): Promise<string> {
+  await goTo(page, '#/chats/new')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await page.locator('[data-composer] textarea').fill(text)
   await pickFast(page)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -173,7 +173,7 @@ async function askFromToday(page: Page, text: string): Promise<string> {
 /** Dana asks (a scenario by name) and waits for the fixed answer; returns the run's tool steps as the person's trace shows them. */
 async function askAndRead(page: Page, request: APIRequestContext, scenario: string, question: string, answer: string, name: string, tools: string[]) {
   await ensureFastDefault(request)
-  const chat = await askFromToday(page, `scenario:${scenario} ${question} ${uid()}`)
+  const chat = await askInNewTask(page, `scenario:${scenario} ${question} ${uid()}`)
   await expect(log(page).getByText(answer, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The run's tool steps, by the owner's trace route. The answer is on screen from the socket before its messages are stored (a turn's
   // are written in one batch when it ends), so the turn id is read from the chat's stored messages by condition: the user's message

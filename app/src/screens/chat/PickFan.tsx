@@ -7,7 +7,8 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 import type { PickCard, PickIcon } from '../../../shared/contract/picks'
 import { TOOL_NAMES, type StarterTool } from '../../../shared/picks'
 import { cn } from '@/lib/utils'
-import { CardFace, LogoTile } from '../../ui'
+import { CardFace } from '../../ui'
+import { PickLogo, pausedOf } from './pick-tool'
 import { toolDetail, toolState } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import type { Ideas } from '../../state/new-task-ideas'
@@ -183,8 +184,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
     if (Object.hasOwn(TOOL_NAMES, tool)) return TOOL_NAMES[tool as StarterTool]
     throw new Error(`PickFan: no name for the tool "${tool}"`)
   }
-  // A built-in tool is paused in the agent's state; a connection by address (a fix card's `mcp:<slug>`) on its own entry.
-  const isPaused = (tool: string) => toolState(ctx, tool) === 'paused' || ctx.data.tools.details[tool]?.paused === true
+  const isPaused = (tool: string) => pausedOf(ideas.deal, tool, toolState(ctx, tool))
 
   if (loading) return <div ref={box} className="w-full"><FanSlots gap={gap} /></div>
 
@@ -255,7 +255,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
                       The colon is inline and clear: a hidden one taken out of the flow would put a space before it in the name. */}
                   <span className="relative flex items-center gap-1.75">
                     {logo && c.tool !== null
-                      ? <span aria-hidden="true" className="flex flex-none"><LogoTile k={c.tool} size="pick" /></span>
+                      ? <span aria-hidden="true" className="flex flex-none"><PickLogo tool={c.tool} details={ctx.data.tools.details} /></span>
                       : (
                         <span aria-hidden="true" className={cn('grid size-5.5 flex-none place-items-center rounded-sm', routine ? 'bg-brand-tint text-brand-text' : 'bg-fill text-foreground-3')}>
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[routine ? 'repeat' : c.icon ?? 'spark']} /></svg>

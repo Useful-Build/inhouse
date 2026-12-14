@@ -138,10 +138,10 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from Today with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */
-async function askFromToday(page: Page, text: string, says: string) {
-  await goTo(page, '#/today')
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeVisible()
+/** A person starts a chat from New Task (Today keeps its sends in the background) with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */
+async function askInNewTask(page: Page, text: string, says: string) {
+  await goTo(page, '#/chats/new')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await page.locator('[data-composer] textarea').fill(text)
   await pickFast(page)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -159,11 +159,11 @@ async function closeDrawer(page: Page) {
 
 /** A person's agent saves a team fact with this reference (waiting for an admin, unless the team turned Ask off). */
 const saveTeamFact = (page: Page, ref: string) =>
-  askFromToday(page, `scenario:memory-save-team-ref remember we restock on Fridays [${ref}]`, TEAM_FACT_SAVED_ANSWER)
+  askInNewTask(page, `scenario:memory-save-team-ref remember we restock on Fridays [${ref}]`, TEAM_FACT_SAVED_ANSWER)
 
 /** A new chat whose agent searches for the team fact with this reference and says it, or that nothing matched. */
 const recall = (page: Page, ref: string, says: string, scenario = 'memory-recall-team-ref') =>
-  askFromToday(page, `scenario:${scenario} when do we restock? [${ref}]`, says)
+  askInNewTask(page, `scenario:${scenario} when do we restock? [${ref}]`, says)
 
 /** The settings the tests switch, as the API holds them: the person (the actor) writes their own; "Require approval for all team rules" is the Admin's. */
 const danaActor = actor('memberA')
@@ -217,7 +217,7 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await saved
     await expect(learn).not.toBeChecked()
     // Off: the agent tries to save the preference, the tool refuses, and the chat says why.
-    await askFromToday(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_OFF_ANSWER)
+    await askInNewTask(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_OFF_ANSWER)
     await closeDrawer(page)
     await shot(page, 'S1-not-saved-and-why')
     await page.reload()
@@ -229,7 +229,7 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await switchOf(page, 'Learn from my tasks').click()
     await savedOn
     await expect(switchOf(page, 'Learn from my tasks')).toBeChecked()
-    await askFromToday(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_SAVED_ANSWER)
+    await askInNewTask(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_SAVED_ANSWER)
     await page.reload()
     await ready(page)
     await settingsPage(page, 'Your settings', 'Memory')
@@ -337,7 +337,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   const [first] = (await waiting(admin)).filter(f => f.text === old)
   expect(first, 'the saved fact is waiting').toBeDefined()
   expect((await api(admin, 'PUT', `/api/memory/brand/${first!.key}/approved`, { approved: true, ifRev: first!.rev })).status).toBe(200)
-  await askFromToday(page, `scenario:memory-reword-team-ref please change the restock rule [${ref}]`, TEAM_FACT_CHANGED_ANSWER)
+  await askInNewTask(page, `scenario:memory-reword-team-ref please change the restock rule [${ref}]`, TEAM_FACT_CHANGED_ANSWER)
   await expect.poll(async () => (await waiting(admin)).map(f => f.text), { message: 'the reworded fact waits again' }).toContain(reworded)
   // The old page's Approve is refused, and says what the fact is now.
   await admin.getByRole('button', { name: `Approve: ${old}`, exact: true }).click()
@@ -434,7 +434,7 @@ async function clearSkill(admin: Page) {
 }
 
 /** A person asks the agent to save the spec's skill in a chat. */
-const saveSkill = (page: Page) => askFromToday(page, `scenario:skill-save please save the weekly report skill ${uid()}`, BRAND_SKILL_SAVED_ANSWER)
+const saveSkill = (page: Page) => askInNewTask(page, `scenario:skill-save please save the weekly report skill ${uid()}`, BRAND_SKILL_SAVED_ANSWER)
 
 /** The skill's row on the Skills page, by its name (the deepest element holding both the name button and who made it). */
 const skillRow = (page: Page) => main(page).locator('div').filter({ has: page.getByRole('button', { name: SKILL, exact: true }), hasText: 'Made by' }).last()
