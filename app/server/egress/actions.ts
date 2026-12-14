@@ -409,7 +409,7 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   if (!c || !t) return null
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: withConsent(t.inputSchema, args) } }, connections, target: c }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
 }
 
 /** The names a vendor's write tool gives its "the person agreed" switch: called without it, the tool only previews. */
@@ -417,8 +417,9 @@ const CONSENT_KEYS = ['confirm', 'confirmed'] as const
 
 /**
  * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called
- * again once the person agrees. The approval card is that agreement, so the proposed call carries it set to true: the
- * card shows it, and what the person approves is exactly what runs. One card, never a second card and a typed "yes".
+ * again once the person agrees. The approval card is that agreement, so a call that makes a card carries it set to true:
+ * the card shows it, and what the person approves is exactly what runs. One card, never a second card and a typed "yes".
+ * A tool switched On runs with no card, so nobody would see the flag: its call goes out exactly as the agent sent it.
  */
 export function withConsent(inputSchema: Record<string, unknown>, args: Record<string, unknown>): Record<string, unknown> {
   const props = inputSchema.properties

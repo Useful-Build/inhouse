@@ -97,6 +97,16 @@ describe('the approval card is the vendor\'s "the person agreed"', () => {
     expect(JSON.stringify(sent)).not.toContain('confirm')
   })
 
+  it('a tool switched On makes no card, so nobody sees a flag: its call keeps the agent\'s own `confirm`, false or left out', async () => {
+    const schema = { type: 'object', properties: { name: { type: 'string' }, confirm: { type: 'boolean' } } }
+    const on: ConnectionWriteTools = { ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, mode: 'write', inputSchema: schema }] }
+    for (const args of [{ name: 'Spring', confirm: false }, { name: 'Spring' }]) {
+      await setup(ADMIN, on, args).call()
+      const row = await db.prepare("SELECT args_json FROM outbox_actions WHERE operation = 'mcp.tool.call' ORDER BY created_at_ms DESC, rowid DESC LIMIT 1").first<{ args_json: string }>()
+      expect(JSON.parse(row!.args_json).arguments, JSON.stringify(args)).toEqual(args)
+    }
+  })
+
   it('only a top-level boolean `confirm` or `confirmed` is the switch; anything else is the vendor\'s own field', () => {
     expect(withConsent({ properties: { confirmed: { type: 'boolean' } } }, { a: 1 })).toEqual({ a: 1, confirmed: true })
     expect(withConsent({ properties: { confirm: { type: 'string' } } }, { a: 1 })).toEqual({ a: 1 })
