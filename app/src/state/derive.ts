@@ -745,6 +745,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       snoozed: { icon: 'snooze', text: `Snoozed: ${p.title}`, result: 'Off Today and Approvals until tomorrow. Nothing has gone out.' },
       dismissed: { icon: 'do_not_disturb_on', text: `Dismissed: ${p.title}`, result: "Marked as not a problem, so it won't come back today. Nothing has gone out." },
       declined: { icon: 'cancel_schedule_send', text: `Not sent: ${lower1(dv.draftTitle)}`, result: 'The draft left Approvals and nothing went out.' },
+      done: { icon: 'check_circle', text: `Done: ${p.title}`, result: "Marked as done, so it won't come back. Nothing has gone out." },
     }[rec.reason]
     rows.push({ ...base, ...when(rec.at), loggedAt: rec.loggedAt, icon: line.icon, text: line.text, who: firstName(byName(ctx.data, rec.by)), whoBy: byName(ctx.data, rec.by), kind: 'change', trace: p.trace, iconTone: 'bg-background text-foreground-3',
       undo: { type: 'setAside', id: p.id }, why: `${p.title}.`, result: line.result, by: `${byName(ctx.data, rec.by)}, at ${fmtTime(rec.at, d0)}. Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}.` })

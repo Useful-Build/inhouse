@@ -3,17 +3,28 @@
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
-import type { TodayItem } from '../../shared/contract/today.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import type { Card } from './view.ts'
 
 /** The fixed text for "what was done": nothing, at Watch. */
 export const DONE_TEXT = 'Nothing done yet'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+/** A stored key as one of the kinds, or null for a key from before the kinds were enforced. */
+const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS, key) ? key as ProblemKey : null)
 
-/** `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). */
-export function toProblem(item: TodayItem, currency: string, createdAtMs: number): Problem {
+/**
+ * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
+ * clock note. The band, the rule, the clock note and the facts row come from fixed tables (shared/today-cards.ts),
+ * never from the model's words; a key from before the kinds were enforced has no rule.
+ */
+export function toProblem(item: TodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
+  const kind = kindOf(item.key)
+  const found = item.found.map(([label, value]) => [label, value] as [string, string])
+  const facts = factsOf(found)
   return {
     id: item.id,
     sev: item.sev,
@@ -23,10 +34,15 @@ export function toProblem(item: TodayItem, currency: string, createdAtMs: number
     logos: ['shopify'],
     cost,
     costNote: item.cost === null ? '' : item.costNote,
+    band: bandOf(item),
+    ...(kind === null ? {} : { rule: PROBLEM_KINDS[kind].rule }),
+    // A key from before the kinds says when it started.
+    due: dueOf(kind === null ? 'started' : PROBLEM_KINDS[kind].due, item.since?.ms ?? null, nowMs),
     next: item.next,
     doneText: DONE_TEXT,
     trace: item.routineRun,
-    found: item.found.map(([label, value]) => [label, value] as [string, string]),
+    found,
+    ...(facts === undefined ? {} : { facts }),
     sources: item.sources.map(s => ({ n: s.n, logo: 'shopify', name: 'Shopify', text: s.text })),
     draft: { title: item.next, lines: [], cta: 'Approve' },
     draftedAt: instant(createdAtMs),

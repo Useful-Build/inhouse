@@ -2,6 +2,14 @@
 import { z } from 'zod'
 import { InstantSchema, MoneySchema, PairSchema, ProseSchema } from './common.ts'
 
+/**
+ * How soon a Today card needs a person: now, today or this week. Derived in code from the card's kind and severity
+ * (shared/today-cards.ts `bandOf`), never model text.
+ */
+export const BANDS = ['now', 'today', 'week'] as const
+export const BandSchema = z.enum(BANDS)
+export type Band = z.infer<typeof BandSchema>
+
 export const ProblemSourceSchema = z.object({ n: z.string(), logo: z.string().optional(), icon: z.string().optional(), name: z.string(), text: z.string() })
 export type ProblemSource = z.infer<typeof ProblemSourceSchema>
 
@@ -61,6 +69,12 @@ export const ProblemSchema = z.object({
   /** The money at stake, shown on the card ("$1,190"). */
   cost: MoneySchema,
   costNote: z.string(),
+  /** Today's band (see `BANDS`). Today's items carry it; Approvals and the demo's drafts don't need it. */
+  band: BandSchema.optional(),
+  /** The card back's "The rule": the fixed definition of the card's kind (shared/contract/today.ts `PROBLEM_KINDS`). */
+  rule: z.string().optional(),
+  /** The card's clock note, a short time phrase ("Waiting 5 days"), or null when the check gave no start time. */
+  due: z.string().nullable().optional(),
   next: z.string(),
   review: z.string().optional(),
   /**

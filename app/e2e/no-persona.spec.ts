@@ -10,12 +10,17 @@ import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
 import { phoneOn } from './support/frozen-390.js'
 
-const SCENARIOS = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'] as const
+const SCENARIOS = [
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+] as const
 // The 390 size is the frozen phone check (decision 0031): it runs with PHONE=1.
 const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }].filter(s => phoneOn || s.width >= 600)
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
+/** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
+const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'
 
 const SETTINGS: [string, string][] = [
   ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
@@ -131,8 +136,8 @@ for (const size of SIZES) {
         test.setTimeout(240_000)
         await start(page, fx, size, scenario)
         const main = page.getByRole('main')
-        // On day one and while loading the agent has no notifications and no Library files yet.
-        const noData = dayOne(scenario) || scenario === 'Loading'
+        // On day one, before the first check and while loading the agent has no notifications and no Library files yet.
+        const noData = nothingYet(scenario)
 
         // Bell.
         await page.getByRole('button', { name: 'Notifications' }).click()
@@ -207,7 +212,7 @@ for (const size of SIZES) {
         await go(page, '#/activity')
         await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
         const rows = main.locator('button[data-activity-row]')
-        expect(await rows.count() > 0 || dayOne(scenario) || scenario === 'Loading', 'Activity lists rows').toBe(true)
+        expect(await rows.count() > 0 || noData, 'Activity lists rows').toBe(true)
         const nRows = await rows.count()
         // How many sheets showed their steps: a sheet whose steps never render would pass the loop alone.
         let stepsShown = 0

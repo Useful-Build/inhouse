@@ -274,7 +274,7 @@ const otherLines = [
   line('library.deleted', { fileIds: FileIdsSchema }),
   line('library.restored', { fileIds: FileIdsSchema }),
   /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
-  line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined']).nullable() }),
+  line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined', 'done']).nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
   /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
   line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),

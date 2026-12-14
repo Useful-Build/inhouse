@@ -18,7 +18,8 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodaySummarySchema } from '../../../shared/contract/today'
+import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummarySchema } from '../../../shared/contract/today'
+import { PickCardSchema, PicksSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
@@ -56,11 +57,26 @@ export const TodaySummaryReadSchema: z.ZodType<TodaySummary> = z.object({
   refunds: z.object(S.refunds.unwrap().shape).nullable(),
 })
 
+const SCENE = TodaySceneSchema.shape
+/**
+ * The scenes' fields as the client reads them, unknown keys dropped at every level (as above), each defaulting to
+ * nothing to show when it is missing: a tab on this build reading a server from before them (a rollback) still opens Today.
+ */
+const TodaySceneRead = {
+  handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
+  previous: SCENE.previous.default([]),
+  progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)) }).nullable().default(null),
+  receipt: z.array(z.object(TodayReceiptRowSchema.shape)).nullable().default(null),
+  skippedTool: SCENE.skippedTool.default(null),
+  picks: z.object({ ...PicksSchema.shape, sets: z.array(z.array(z.object(PickCardSchema.shape)).min(1).max(5)).min(1) }).nullable().default(null),
+}
+
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
   summary: TodaySummaryReadSchema.nullable(),
+  ...TodaySceneRead,
 })
 
 /** What each route answers with. */

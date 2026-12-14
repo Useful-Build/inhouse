@@ -15,7 +15,7 @@ import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
 import { hasDraft, skillMaker } from '../state/derive'
-import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
+import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
 import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
@@ -363,7 +363,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return Promise.resolve()
   }
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
-  preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
+  preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions(), scenesReady]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const page = await (await this.loadEngine()).getChat(id, cursor)

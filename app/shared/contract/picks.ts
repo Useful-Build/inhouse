@@ -1,0 +1,57 @@
+// The day's picked questions (New Task's card fan, and the clear day's "Worth a look"): the card shape the server
+// serves on `GET /api/today` and the client draws, and the fixed kinds a morning check's lead may take. The question
+// text never comes from the model: each lead kind's question is fixed in shared/picks.ts.
+import { z } from 'zod'
+
+/**
+ * A card's kind: a question about one tool (`lead`, its logo and the tool's name as the tag), a question on a topic
+ * (`topic`: its icon, the topic as the tag; also Shopify's questions when Shopify is the only tool, so one logo isn't on
+ * every card), a routine to set up, a tool to connect, or a tool to reconnect or resume (`fix`).
+ */
+export const PICK_KINDS = ['lead', 'topic', 'routine', 'connect', 'fix'] as const
+export type PickKind = (typeof PICK_KINDS)[number]
+
+/**
+ * A topic card's glyph: stock, orders, sales, refunds, customers, your brand, setup, about Inhouse, writing. These name
+ * the design's own line drawings for the card tile, not Material Symbols icons.
+ */
+export const PICK_ICONS = ['box', 'truck', 'trend', 'return', 'people', 'user', 'list', 'spark', 'pen'] as const
+export type PickIcon = (typeof PICK_ICONS)[number]
+
+/**
+ * What a morning check may find worth a look (Shopify's, until the check reads other tools): its kinds are fixed, as
+ * the problem kinds are, so every card is a question the agent can answer.
+ */
+export const LEAD_KINDS = ['sales-change', 'sell-out-soon', 'orders-waiting', 'refunds-rising', 'slow-stock', 'late-deliveries', 'order-value', 'repeat-customers'] as const
+export type LeadKind = (typeof LEAD_KINDS)[number]
+
+export const PickCardSchema = z.strictObject({
+  /** Stable for the card's text: `lead:<kind>`, `starter:<tool>:<n>`, `topic:<name>`, `routine:<name>`, `connect:<tool>`, `fix:<tool>`. */
+  id: z.string().min(1),
+  kind: z.enum(PICK_KINDS),
+  /** The tool it reads, connects or fixes (`shopify`); null for a question that needs no tool. */
+  tool: z.string().nullable(),
+  /** The small label beside the tile ("Shopify", "Stock", "Routine", "Connect"). */
+  tag: z.string().min(1),
+  /** What a click puts in the composer (`connect` and `fix` open Tools instead). */
+  question: z.string().min(1),
+  /** One short line under it: a figure the check read, or what the question reads. */
+  fact: z.string(),
+  /** About how long the answer takes, in whole minutes (0: under a minute); null for a routine, `connect` and `fix`. */
+  minutes: z.number().int().nonnegative().nullable(),
+  /** A `topic` card's icon; null for the others (a tool's logo, or the routine's own icon). */
+  icon: z.enum(PICK_ICONS).nullable(),
+  /** A routine's schedule as its card shows it ("Every Monday, 8:00"); null for the others. */
+  schedule: z.string().nullable(),
+})
+export type PickCard = z.infer<typeof PickCardSchema>
+
+/**
+ * The day's picks: the first set is today's five, the rest are what Shuffle deals in turn. Built once from a run of the
+ * morning check (`fromRun`, its slot key), so it changes once a day, never on a refresh.
+ */
+export const PicksSchema = z.strictObject({
+  sets: z.array(z.array(PickCardSchema).min(1).max(5)).min(1),
+  fromRun: z.string().min(1),
+})
+export type Picks = z.infer<typeof PicksSchema>

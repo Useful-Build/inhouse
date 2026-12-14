@@ -46,7 +46,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly now: () => number
   protected s: Slices = {
     me: null, members: [], membersNext: null, audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
   protected readonly origin: string
@@ -154,7 +154,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build()
     this.dataCache.set(this.s, data)
     this.lastBuilt = { s: this.s, data }
@@ -176,6 +176,7 @@ export class HttpAgentReads extends HttpAgentBase {
       skills: this.s.skills,
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,
+      todayScene: this.s.todayScene,
       activity: splitActivity(this.s.activity, this.now(), { timeZone: this.s.state.settings['g:tz'] ?? deviceTimeZone(), locale: 'en-US' }),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
       models: this.s.modelList,
@@ -545,7 +546,8 @@ export class HttpAgentReads extends HttpAgentBase {
       // the page never stays loading.
       const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
       if (today === null) return
-      this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary })
+      const { handled, previous, progress, receipt, skippedTool, picks } = today
+      this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary, todayScene: { handled, previous, progress, receipt, skippedTool, picks } })
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
@@ -554,13 +556,15 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one). */
+  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one).
+   *  The handled list keeps in step: an item back on Today or brought back (an Undo) leaves it; the others carry their record as it is now. */
   protected withToday(s: Slices, problems: Problem[], aside: Record<string, TodayAside>): Slices {
     const listed = new Set(problems.map(p => p.id))
     const setAside: Record<string, SetAsideRecord> = {}
     for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, at: r.at, by: r.by, loggedAt: r.loggedAt }
     const asideStash = Object.fromEntries(Object.entries(s.asideStash).filter(([id]) => id in setAside))
-    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside } }
+    const handled = s.todayScene.handled.flatMap(h => (listed.has(h.item.id) || aside[h.item.id]?.reason === null ? [] : [{ ...h, aside: aside[h.item.id] ?? h.aside }]))
+    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside }, todayScene: { ...s.todayScene, handled } }
   }
 
   /** Route 60. */
