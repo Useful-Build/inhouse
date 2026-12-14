@@ -93,7 +93,7 @@ describe('the demo walks the connect flow to Connected', () => {
     live('mcp:kestreldesk')
   })
 
-  test('a catalog tool from its row: its own sign-in details, and Connected (untrusted: an Admin trusts it on its page)', async () => {
+  test('a catalog tool made to receive store data: Connected offers trust ticked, still untrusted until Done, which trusts it', async () => {
     useUi.setState({ connectKey: '', connectEntry: 'mailchimp' })
     await show()
     // A catalog row's Connect checks the tool's own address as it opens, so the dialog is at the sign-in's Continue.
@@ -102,9 +102,38 @@ describe('the demo walks the connect flow to Connected', () => {
     await press('Continue to Mailchimp')
     const done = await connected()
     expect(done.querySelector('h2')?.textContent).toBe('Mailchimp is connected')
-    expect(done.textContent).not.toContain('trusted')
+    const offer = done.querySelector('[data-connect-trust]')!
+    expect(offer.getAttribute('data-connect-trust')).toBe('on')
+    expect(offer.textContent).toContain("Trust Mailchimp with your other tools' data")
+    expect(offer.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true')
+    // Ticked is an offer, never trust: nothing is saved until the Admin leaves by a button.
     live('mcp:mailchimp')
     expect(agent.read().tools.details['mcp:mailchimp']?.connection).toMatchObject({ trusted: false, logo: 'mailchimp' })
+    await press('Done')
+    await vi.waitFor(() => expect(agent.read().tools.details['mcp:mailchimp']?.connection).toMatchObject({ trusted: true }))
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test('unticked, Done leaves it untrusted; a catalog tool not made for store data, and a tool by address, offer no trust', async () => {
+    useUi.setState({ connectKey: '', connectEntry: 'customerio' })
+    await show()
+    await press('Continue to Customer.io')
+    const done = await connected()
+    await act(async () => { done.querySelector<HTMLButtonElement>('[data-connect-trust] [role="checkbox"]')!.click() })
+    expect(done.querySelector('[data-connect-trust]')?.getAttribute('data-connect-trust')).toBe('off')
+    await press('Done')
+    expect(useUi.getState().page).toBe('apps')
+    expect(agent.read().tools.details['mcp:customerio']?.connection).toMatchObject({ trusted: false })
+
+    for (const key of ['notion', '']) {
+      await act(async () => root.unmount()); root = createRoot(host)
+      useUi.setState({ page: 'connect', connectKey: '', connectEntry: key })
+      await show()
+      if (key === '') { await fill('https://mcp.kestreldesk.com/mcp'); await press('Check the address') }
+      await press(key === '' ? 'Continue to Kestreldesk' : 'Continue to Notion')
+      expect((await connected()).querySelector('[data-connect-trust]')).toBeNull()
+    }
+    expect(agent.read().tools.details['mcp:notion']?.connection).toMatchObject({ trusted: false })
   })
 
   test('the sample\'s refused address: its sign-in comes back turned away, said beside the sign-in with what to do, and nothing connects', async () => {

@@ -11,7 +11,8 @@ export interface AboutOnConnect {
 
 /**
  * Drafting through route 178 and saving through route 163, at the connection's revision as it stands (`current`). A stale
- * one reads the connection again (`reread`), so Done's next try is at the revision there now.
+ * one reads the connection again (`reread`), so Done's next try is at the revision there now; a saved one hands back
+ * the connection as saved the same way.
  */
 export function aboutOnConnect(current: () => ConnectionDetail, reread: (c: ConnectionDetail) => void): AboutOnConnect {
   return {
@@ -19,7 +20,8 @@ export function aboutOnConnect(current: () => ConnectionDetail, reread: (c: Conn
     save: async about => {
       const c = current()
       try {
-        await agent.connections.update(c.id, { ifRev: c.rev, about })
+        // The saved connection carries its new revision, so a save after this one (the trust offer) goes at it.
+        reread(await agent.connections.update(c.id, { ifRev: c.rev, about }))
         return null
       } catch (e) {
         if (!(e instanceof AgentError && e.code === 'conflict')) return "We couldn't save that. Try again."

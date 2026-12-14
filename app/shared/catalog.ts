@@ -20,7 +20,8 @@
 //   vendor's other addresses for the same server (`alsoAt`) are refused `not_approved` ("isn't available yet") at the
 //   Address step (hub/connections/detect.ts) and at a sign-in's start (hub/oauth/flow.ts), before anyone signs in at
 //   the vendor. Taken out once the work is done.
-// Every catalog connection starts untrusted (the leak guard is on); an Admin can trust it on the connect review.
+// Every catalog connection starts untrusted (the leak guard is on); trust is only ever an Admin's own click, on the
+// connect's last step for an entry that receives store data (`receivesStoreData`) or on the tool page.
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
@@ -173,6 +174,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     closed: "Its registration takes only return addresses on Square's allowlist (docs read 2026-12-09), so ours is refused (live test, no_client). Square's MCP allowlist request form, linked from its docs, adds each return address: deferred until a client needs Square (Wasim, 2026-12-09).",
   },
 ]
+
+/**
+ * The entries whose job is to receive the store's data (an email or messaging tool): the connect's last step offers to
+ * trust them with other tools' data already ticked, and the Admin's Done confirms it (Wasim, 2026-12-14). A list of its
+ * own, not a field on each entry, so it stays out of the first page's bundle (the entries load with every tool logo).
+ */
+const RECEIVES_STORE_DATA: readonly CatalogKey[] = ['klaviyo', 'mailchimp', 'customerio']
+export const receivesStoreData = (e: CatalogEntry): boolean => RECEIVES_STORE_DATA.includes(e.key)
 
 /** The entry for a catalog key, or null for any other string (a key from a chat or a link is never trusted as one). */
 export function catalogEntry(key: string): CatalogEntry | null {

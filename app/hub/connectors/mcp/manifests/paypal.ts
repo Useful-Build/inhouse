@@ -1,9 +1,25 @@
 // PayPal's hosted MCP server, a catalog entry: its sign-in facts, source and proof are its entry in shared/catalog.ts.
-// No tool is classed yet, so every tool is a `write` (Off on connect) until the review classes the list a live sign-in reads.
-import type { McpManifest } from './types'
+// Classes reviewed 2026-12-14 from https://developer.paypal.com/ai-tools/agent-tools/ (last updated 2026-10-29; its MCP
+// page, https://developer.paypal.com/tools/mcp-server/, says the remote server offers the whole catalog), with the three
+// gift-card tools only the remote server has. `send` for what reaches a customer (an invoice, a reminder); `destructive`
+// for money given back or spent, and for what can't be undone (a refund, an accepted claim, a cancel, a cart checked
+// out); every other change a `write`. A tool the page doesn't name asks (connections/defaults.ts).
+import { classes, type McpManifest } from './types'
 
 export const PAYPAL_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.paypal.com/mcp',
   settings: {},
-  tools: {},
+  tools: classes({
+    read: [
+      'list_product', 'show_product_details', 'list_disputes', 'get_dispute', 'list_invoices', 'get_invoice', 'get_order',
+      'get_refund', 'get_merchant_insights', 'list_transaction', 'get_shipment_tracking', 'list_subscription_plans',
+      'show_subscription_details', 'show_subscription_plan_details', 'search_product',
+    ],
+    write: [
+      'create_product', 'create_invoice', 'generate_invoice_qr_code', 'create_order', 'pay_order', 'create_shipment_tracking',
+      'update_shipment_tracking', 'create_subscription', 'create_subscription_plan', 'update_subscription', 'create_cart',
+    ],
+    send: ['send_invoice', 'send_invoice_reminder'],
+    destructive: ['accept_dispute_claim', 'cancel_sent_invoice', 'create_refund', 'cancel_subscription', 'checkout_cart'],
+  }),
 }

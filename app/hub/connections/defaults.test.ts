@@ -3,7 +3,8 @@
 //  1. a manifest's write, send or destructive tool starts On (Always allow), or a tool the manifest doesn't name does;
 //  2. an address's tool without `readOnlyHint === true` starts On (a missing or false hint is a write), or any tool a
 //     server offers starts Blocked while the cap has room (the agent locked out of a legitimate tool);
-//  2b. a manifest that classes no tool (a catalog entry) is read as "every tool is a write": no read, and none confirmable;
+//  2b. a manifest that classes no tool (an entry not reviewed yet) is read as "every tool is a write": no read, and none
+//      confirmable; or a reviewed catalog manifest leaves its vendor's reads asking for want of a hint;
 //  3. more than 100 reads: which ones start On depends on list order, or the cap is passed (the confirm would refuse);
 //  4. the confirm takes `read` for a tool a manifest classes otherwise (or doesn't name);
 //  5. defaults apply twice: after connect, a refresh's new or changed tool starts On by itself (only a tool the reviewed
@@ -18,6 +19,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import type { ToolClass } from '../index/contract'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import { classOf, manifestOf } from './defaults'
 import { readToolsOf } from './read'
 import { preparedRecord, withCredential, type ConnectionRecord } from './record'
@@ -97,6 +99,15 @@ describe('defaults on connect', () => {
     const as = (name: string) => { const t = r.tools.find(x => x.name === name)!; return confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode: 'read' }] }, m) }
     expect(as('list_accounts').ok).toBe(true)
     expect(as('feedback')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+  })
+
+  it('a reviewed catalog manifest starts its vendor\'s reads Always allow even with no hint, and its writes ask whatever they say of themselves', async () => {
+    const stripe = { ...STRIPE_MANIFEST, endpoint: ENDPOINT }
+    const r = await stored(fresh(), [tool('stripe_api_read'), tool('get_stripe_account_info', false), tool('stripe_api_write', true), tool('send_money', true), tool('stripe_new_tool', true)])
+    expect(modes(applied(r, stripe).record)).toEqual({ stripe_api_read: 'read', get_stripe_account_info: 'read', stripe_api_write: 'ask', send_money: 'ask', stripe_new_tool: 'ask' })
+    expect(Object.fromEntries(toolsOf(r, stripe).tools.map(t => [t.name, t.class]))).toEqual({
+      stripe_api_read: 'read', get_stripe_account_info: 'read', stripe_api_write: 'destructive', send_money: 'send', stripe_new_tool: 'write',
+    })
   })
 
   test.prop([fc.integer({ min: 101, max: 140 }), fc.integer({ min: 0, max: 30 }), fc.integer()], { numRuns: 40 })(

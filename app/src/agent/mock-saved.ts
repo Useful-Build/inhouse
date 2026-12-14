@@ -28,11 +28,14 @@ const recOf = <T,>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> =>
 const flagsOf = (v: unknown) => recOf(v, (x): x is true => x === true)
 const hasStrs = (o: unknown, keys: string[]): o is Rec => isRec(o) && keys.every(k => str(o[k]))
 
-/** What an earlier visit connected in the demo: the Tools list's rows (shown at once) and the connections themselves (loaded with their module). */
-export interface SavedConnections { rows: Record<string, ToolDetail>; made: Record<string, Made> }
+/**
+ * What an earlier visit connected in the demo: the Tools list's rows (shown at once) and the connections themselves (loaded
+ * with their module), and the sample's connections it removed.
+ */
+export interface SavedConnections { rows: Record<string, ToolDetail>; made: Record<string, Made>; removed: string[] }
 /** The saved connections, only the ones whose pieces agree with their id; anything else is left out, with a line in the console. */
 export function readSavedConnections(): SavedConnections {
-  const none: SavedConnections = { rows: {}, made: {} }
+  const none: SavedConnections = { rows: {}, made: {}, removed: [] }
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(CONNECTIONS_KEY) ?? 'null')
     if (!isRec(raw) || raw.v !== 1 || !isRec(raw.rows) || !isRec(raw.made)) return none
@@ -44,7 +47,9 @@ export function readSavedConnections(): SavedConnections {
       made[id] = m as unknown as Made
       rows[id] = row as unknown as ToolDetail
     }
-    return { rows, made }
+    // Saved before a remove was possible: nothing removed.
+    const removed = isArr(raw.removed) ? raw.removed.filter(str).filter(id => !Object.hasOwn(rows, id)) : []
+    return { rows, made, removed }
   } catch (e) { console.warn('Inhouse demo: could not read the saved connections.', e); return none }
 }
 
