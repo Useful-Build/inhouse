@@ -22,6 +22,8 @@ import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
+import { sendSystemNotice } from '../../notify-slack/send.ts'
+import { noticeReader } from '../../notices/read.ts'
 
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
@@ -193,6 +195,33 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     await asks(h).deliver(id)
     expect(updates().map(e => e.type === 'action.updated' && e.state)).toEqual(['waiting', 'denied'])
     expect(notices).toHaveBeenCalledTimes(2)
+  }))
+
+  it("the bell's notices that said a card waited turn read once it is answered, and the bells read their list again", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await action(h, turnId, chat)
+    const other = await action(h, turnId, chat, 2)
+    const notice = async (key: string, kind: 'approval_waiting' | 'approval_lapsed' | 'needs_check', actionId: string) =>
+      expect(await sendSystemNotice(env, { key, source: 'approvals', kind, to: { members: [ASKER] }, link: { kind: 'approval', id: actionId } }, { nowMs: h.clock.now })).toMatchObject({ ok: true })
+    await notice(`approval-waiting:${id}`, 'approval_waiting', id)
+    await notice(`lapsed:${id}:1`, 'approval_lapsed', id)
+    await notice(`lapsed:${other}:1`, 'approval_lapsed', other)
+    const unread = async () => (await noticeReader({ db }).list({ id: ASKER, admin: false })).rows.filter(r => r.unread === 1).length
+    const notices = vi.spyOn(h.core, 'changed')
+    // Still waiting: nothing is read.
+    await asks(h).deliver(id)
+    expect(await unread()).toBe(3)
+    expect(notices.mock.calls).not.toContainEqual([['notifications'], null])
+    const row = (await rowOf(db, id))!
+    await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
+    await asks(h).deliver(id)
+    // Its two are read; the other card's, still waiting, is not.
+    expect(await unread()).toBe(1)
+    expect(notices.mock.calls).toContainEqual([['notifications'], null])
+    // A pass with nothing new to read tells no bell.
+    notices.mockClear()
+    await asks(h).deliver(id)
+    expect(notices).not.toHaveBeenCalled()
   }))
 
   it('changed() schedules the deliver task now', () => inAgent(async h => {

@@ -480,6 +480,12 @@ export class MockActions {
       .sort((a, b) => b.askedAt.ms - a.askedAt.ms)
   }
   get(id: string): ActionCard { return this.view(this.find(id)) }
+  /** Whether this card still waits (an answer or a check), as the bell reads it while it draws: never settled here. Null for a card this viewer lacks. */
+  waits(id: string): boolean | null {
+    // An Admin answers the Member's Larkdesk card as its admins twin (the demo keeps one row per view).
+    const row = this.present().find(r => r.card.id === (this.h.role() === 'admin' && id === raw.closeTicket.memberId ? raw.closeTicket.adminId : id))
+    return row ? row.card.state === 'waiting' || row.card.state === NEEDS_CHECK : null
+  }
 
   answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): ActionCard {
     const row = this.settled(this.find(id))
@@ -681,6 +687,8 @@ export class MockActions {
     if (!this.h.shown()) return []
     return this.asked.filter(r => !open || r.q.state === 'open').map(r => r.q).sort((a, b) => a.askedAt.ms - b.askedAt.ms)
   }
+  /** The questions the agent asked in a chat (not the seeded ones), whatever their state, oldest first: each has its own bell notice. */
+  chatAsked(): Question[] { return this.questions(false).filter(isChatAsked) }
   askInChat(chatId: string, card = false): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question, or a card of several (mock-chat-question.ts)
     const q = chatQuestion(this.asked.length, chatId, this.h.now(), card); this.asked.push({ q })
     return { type: 'question', questionId: q.id }

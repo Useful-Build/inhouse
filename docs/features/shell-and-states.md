@@ -426,8 +426,29 @@ Notifications
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
             say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
-            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`)
-  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable)
+            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`). A notice is never taken out of the
+            bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
+            (each turns read for everyone it reached, and its count and "waiting" mark go at once, with no reload or
+            reopening the pop-up: the server marks it at the source and tells the open bells to read their list again):
+            - "A question is waiting": appears when the agent asks a question (to the person asked, or every admin for a
+              question asked of the admins); turns read and stops waiting once the question is answered anywhere (its
+              chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
+            - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
+              waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
+              expired); "A send needs a check": once it's resolved. Each card change reaches the deliver task
+              (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
+            - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
+              closed", "An approval expired"): appears when it happens and turns read only when opened or by Mark all
+              as read
+            The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
+            card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
+  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+            e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
+            one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
+            server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
+            src/agent/mock.questions-ceiling.test.ts (the demo)
+  Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
+            card is answered
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown
