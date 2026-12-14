@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { Slot } from 'radix-ui'
 import { cn } from '@/lib/utils'
 import { Avatar as UiAvatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button as UiButton } from '@/components/ui/button'
@@ -285,8 +286,8 @@ function Logo({ k, size }: { k: string; size: number }) {
 
 const logoTileVariants = cva('flex flex-none items-center justify-center border', {
   variants: {
-    /** xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), stack 24px (the opening composer's stack of tools), md 32px (a setup row), source 36px (a Today card's back), lg 46px (a tool row), xl 64px (a tool page). */
-    size: { xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', stack: 'size-6 rounded-sm', md: 'size-8 rounded-md', source: 'size-9 rounded-lg', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
+    /** xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), pick 22px with a 13px mark (New Task's idea cards), stack 24px (the opening composer's stack of tools), md 32px (a setup row), source 36px (a Today card's back), lg 46px (a tool row), xl 64px (a tool page). */
+    size: { xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', pick: 'size-5.5 rounded-sm', stack: 'size-6 rounded-sm', md: 'size-8 rounded-md', source: 'size-9 rounded-lg', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
     /** A round tile (the composer's stack of tools). */
     round: { true: 'rounded-full', false: '' },
     /** `logo` holds a mark; `count` is the "+N" after a stack of them (the composer's tools), at the same size. */
@@ -294,7 +295,7 @@ const logoTileVariants = cva('flex flex-none items-center justify-center border'
   },
   defaultVariants: { size: 'lg', round: false, tone: 'logo' },
 })
-const LOGO_SIZE = { xs: 12, sm: 14, stack: 16, md: 16, source: 20, lg: 22, xl: 30 } as const
+const LOGO_SIZE = { xs: 12, sm: 14, pick: 13, stack: 16, md: 16, source: 20, lg: 22, xl: 30 } as const
 
 /**
  * Light tile holding a logo. Every logo sits on one, at any size (an 18px chip in a line of text up to the 64px tile),
@@ -317,14 +318,20 @@ export function LogoCount({ n, size, className, ...rest }: Omit<ComponentProps<'
 const cardFaceVariants = cva('bg-card text-card-foreground', {
   variants: {
     /** `today-slab`: Today's ring cards and New Task's cards, a lit top edge fading into the card colour over a deep shadow. */
-    variant: { 'today-slab': 'bg-slab shadow-slab' },
+    variant: { 'today-slab': 'bg-slab' },
+    /** Lifted off the page (a card under the pointer or being dragged): a deeper shadow and a brighter edge. */
+    lifted: { false: 'shadow-slab', true: 'shadow-slab-lift' },
   },
-  defaultVariants: { variant: 'today-slab' },
+  defaultVariants: { variant: 'today-slab', lifted: false },
 })
 
-/** A card's face: its fill and shadow only. The card sets its own size, radius, padding and layout. */
-export function CardFace({ variant, className, ...rest }: ComponentProps<'div'> & VariantProps<typeof cardFaceVariants>) {
-  return <div data-card-face={variant ?? 'today-slab'} className={cn(cardFaceVariants({ variant }), className)} {...rest} />
+/**
+ * A card's face: its fill and shadow only. The card sets its own size, radius, padding and layout. `asChild` puts the face
+ * on the one child (a card that is itself a button), so its shadow sits on the element that clips the card's corners.
+ */
+export function CardFace({ variant, lifted, asChild = false, className, ...rest }: ComponentProps<'div'> & VariantProps<typeof cardFaceVariants> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : 'div'
+  return <Comp data-card-face={variant ?? 'today-slab'} className={cn(cardFaceVariants({ variant, lifted }), className)} {...rest} />
 }
 
 /** A small round dot. Color it with a token class (`className="bg-warning"`). */

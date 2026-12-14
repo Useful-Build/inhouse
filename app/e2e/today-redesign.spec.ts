@@ -220,7 +220,7 @@ test('Approvals: Needs your answer, Needs your approval and Waiting on your team
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('New task: blank task shows three questions and the routine; Search is 20px; the keys show on hover and keyboard focus only', async ({ fx, page }) => {
+test('New task: blank task shows the day\'s five ideas; Search is 20px; the keys show on hover and keyboard focus only', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('things need you today')
   const side = page.getByRole('complementary', { name: 'Sidebar' })
@@ -244,8 +244,7 @@ test('New task: blank task shows three questions and the routine; Search is 20px
 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
-  const cards = page.locator('main [data-prompt-card]')
-  await expect(cards).toHaveCount(3)
-  for (const text of await cards.allInnerTexts()) expect(SHOPIFY_POOL.some(q => text.includes(q)), text).toBe(true)
-  await expect(page.locator('main [data-prompt-routine]')).toContainText(ROUTINE)
+  // On a computer the card fan (e2e/new-task-fan.spec.ts covers it): the day's four questions and a routine.
+  await expect(page.locator('main [data-pick-card]')).toHaveCount(5)
+  await expect(page.locator('main [data-pick-card="routine"]')).toHaveCount(1)
 })

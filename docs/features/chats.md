@@ -583,19 +583,65 @@ Chat: near and at the spending cap (S-45)
 
 Chat: empty chat tool status
   Path:     New Task with no messages
-  Selector: copy and action under "What should we work on today?" (`[data-new-task]`): the title, 8px, its line, 24px,
-            the composer, 20px, the sample questions, one group with fixed gaps resting a little above the middle (the
-            free height splits 2:3 above and below it), so it stays in the Skyspace cove's light at any window height
+  Selector: copy and action under "What should we work on today?" (`[data-new-task]`). On a computer the approved board
+            (NewTaskFinal): the title (32px, 1.15, -0.028em), 12px, its line (15px), 26px, the composer, 22px, the ideas
+            (`[data-pick-label]`, the fan, the hint), one group centred in the room under the top bar (60px more at its
+            foot, as the board centres it under its 38px header), in an 880px column. On the phone the title, 8px, its
+            line, 24px, the composer, 20px, the sample questions, the free height split 2:3 (decision 0031, frozen)
   Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
             them up to four ("I can work in Shopify, Klaviyo and Gorgias."), else the first three and "and N more of
-            your tools.", where "N more" is a link that opens Tools (`workInLine`). If
-            tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
-            offers Manage tools. Connect tools is only for when no tools have been connected.
-  Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, e2e/conversation.spec.ts (five tools: three
-            named and "2 more" opens Tools)
-  Gaps:     the cards still come from `src/state/sample-questions.ts`; the day's picked set the server now stores with
-            each morning check and serves on `GET /api/today` (`picks`, see the Today area's "the day's picks") is read
-            once the New Task redesign lands
+            your tools.", where "N more" is a link that opens Tools (`workInLine`). On a computer, with no tools
+            connected: "No tools are connected yet. Connect tools"; connected and none readable: "I can't read any of
+            your tools right now. Manage tools", each link inline and underlined (no outline button, no logos in the
+            line); while the tools are read, no line (its height kept); if that read fails, no line. On the phone, tools
+            that exist but can't be read use the composer menu's message and offer Manage tools; Connect tools is only
+            for when no tools have been connected
+  Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, src/state/new-task-ideas.test.ts,
+            e2e/conversation.spec.ts (five tools: three named and "2 more" opens Tools), e2e/new-task-fan.spec.ts
+
+Chat: New Task's ideas (the card fan)
+  Path:     New Task with no messages, on a computer -> under the composer
+  Selector: the label row `[data-pick-label]` (sparkle, bold label, muted note, Shuffle "Shuffle, show other ideas" with
+            more than one set; the row is 30px either way), the fan `[data-pick-fan]` (each card `[data-pick-card=<kind>]` in a `[data-pick-slot]`), the hint
+            `[data-pick-hint]` (`aria-live="polite"`); src/screens/chat/PickFan.tsx, the set from
+            src/state/new-task-ideas.ts (`newTaskIdeas`), the cards from src/state/new-task-sets.ts, the texts from
+            shared/picks.ts; the fan and its cards load on demand (src/screens/chat/fan-chunk.ts, read ahead at idle),
+            not with Today
+  Expected: the state from its real trigger (HANDOFF-newtask §6): picks (readable tools and route 57's `picks`: "For you ·
+            Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set asking
+            about a tool paused or disconnected since is left out, and with none left the starter set shows), starter
+            (readable tools, no picks yet: "Your own picks come after the first check", each tool's template whose fact
+            says what it reads, and a routine), Shopify only ("Picked from your store this week", topic tiles instead of
+            one logo five times, the composer's Shopify logo alone), none ("To get started · No tools needed for these",
+            Connect Shopify in the middle, no routine), unreadable ("While your tools are off · These work without
+            them", Reconnect <tool> first with when its login failed, or Resume <tool> when paused, no routine), paused
+            (the paused notice over the composer, `role="status"`; the label row and cards at 42%, `inert`; hint "The ideas
+            come back when an Admin resumes the agent."; a lost connection or another notice over the composer fades them
+            the same way; the hint itself stays readable). While the tools are read, or the fan's code loads: the title
+            and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
+            `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
+            face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
+            the fact (12.5px), a divider, the time and a round arrow. Hover lifts a card 14px and straightens it, the
+            arrow turns primary. Click, Enter or Space puts the question in the composer, focused, the caret at the end
+            ("In the composer. Edit it, then send."; the routine: "... Send it and we set up the routine together.");
+            a drag (pointer capture, 6px threshold) above -110px lights the composer (brand border and ring) and a drop
+            there shrinks the card into the box, fills it and deals the card back; elsewhere it springs back. Typing
+            your own words fades the label row and fan to 38%; clearing brings them back. Shuffle gathers and deals the
+            next set 60ms apart. Connect and Fix open Tools (Fix at the tool's page) and never drag. A card never sends
+            by itself. Each card is one button named "<tag>: <question>"; a card
+            reached by the keyboard sits over its neighbours. Reduced motion: no deal, lift, drag tilt or
+            absorb. The empty list of chats offers the same set's 3 strongest questions as chips
+  Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
+            set fits the fan, picks that outlive their tools, strongest-first and an empty set), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
+            shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
+            Shuffle, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
+            the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
+            `-shopify`, `-none`, `-unreadable`, `-paused`)
+  Gaps:     Send turns the blank page into the chat (the first send opens it), so the board's "Asked. The answer opens
+            in a new chat." line has no page to show on; the hint copy for a lost connection and for other notices is
+            this build's ("The ideas come back when the connection does.", "... when the agent can answer again."); no
+            spec drives the spending-limit or connection-lost fade (no demo scenario shows those notices on a blank
+            New Task); Today's no-card scenes read the same picks in their own build
 
 Chat: New Task's composer
   Path:     New Task with no messages -> composer
@@ -1019,8 +1065,8 @@ Chat: steps, sources and the answer's own cards
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
             one-tap approve; both open the review window), and once approved the card shows the approved line, with no Undo
             (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
-            Today and blank New Task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
-            from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
+            Today and blank New Task (with its composer, the card fan on a computer or the stacked prompt cards on the
+            phone, all in place from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,

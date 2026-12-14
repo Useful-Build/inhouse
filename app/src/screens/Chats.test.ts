@@ -32,7 +32,8 @@ afterEach(() => { vi.restoreAllMocks() })
 const since = { iso: '2026-06-01T10:00:00.000Z', ms: Date.parse('2026-06-01T10:00:00Z') }
 const tool = (name: string): ToolDetail => ({ name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', since })
 const NONE = 'No tools are connected yet.'
-const UNREADABLE = "Your Inhouse agent can&#x27;t read any of your tools right now."
+// On a computer the line under New Task's title says it in the agent's own voice, the link to Tools inline.
+const UNREADABLE = "I can&#x27;t read any of your tools right now."
 
 function blankChat(states: ('readable' | 'paused' | 'disconnected')[]) {
   const data = agent.read()
