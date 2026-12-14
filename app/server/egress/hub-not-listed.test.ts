@@ -92,7 +92,7 @@ describe("a tool listed cut reads as Inhouse's words, never the server's", () =>
 })
 
 describe('the tools/list log line says whether the connect\'s read answered it', () => {
-  it('connect_hit: true after a connect in the same turn, false for the next list and without a turn cache; absent on other methods', async () => {
+  it('connect_hit: true for every list after a connect in the same turn, false without a turn cache; absent on other methods', async () => {
     const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
     const INIT = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }
     const r = route(() => ({ ok: true, value: [NOTES] }), { turnCache: new HubTurnCache() })
@@ -100,7 +100,7 @@ describe('the tools/list log line says whether the connect\'s read answered it',
     await handleHub(rpc(LIST), GRANT, r.deps)
     await handleHub(rpc(LIST), GRANT, r.deps)
     await callTool(r.deps, 'notes_search')
-    expect(r.logs.map(l => [l.method, l.connect_hit])).toEqual([['initialize', undefined], ['tools/list', true], ['tools/list', false], ['tools/call', undefined]])
+    expect(r.logs.map(l => [l.method, l.connect_hit])).toEqual([['initialize', undefined], ['tools/list', true], ['tools/list', true], ['tools/call', undefined]])
     expect(r.logs[1]).toEqual({ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: true })
     const bare = route(() => ({ ok: true, value: [NOTES] }))
     await handleHub(rpc(LIST), GRANT, bare.deps)

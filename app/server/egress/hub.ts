@@ -35,9 +35,10 @@
 // included) once the "listed now" check found it, are kept in this isolate for the turn, 5 minutes at most, keyed by the
 // grant's turn, run, member and switched-off connections (and the tool's name): a tool or connection turned off
 // mid-turn can still be called until then. The argument check and the proposals leg's admission run on every call.
-// The list a connect's `initialize` read is kept the same way for the next `tools/list` of that turn, which takes it
-// (one connect reads the hub's list once, and any later list reads it now), apart from the rest and capped small, as
-// each is a whole list and one whose `tools/list` never comes here is never taken.
+// The list a connect's `initialize` read is kept the same way for every `tools/list` of that turn and person, apart from
+// the rest and capped small, as each is a whole list: the CLI's own list right after the connect and the runner's baseline
+// read once the CLI is up (runner/src/server/kept-tools.ts) both get the list the connect read, so a fresh turn reads the
+// hub's list once, and the baseline is what the CLI was given. A reconnect reads the list again and replaces it.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
@@ -73,7 +74,7 @@ export type HubEgressLog = {
   code: HubLogCode
   ms: number
   turnId: string
-  /** `tools/list` only: answered from the list its connect read in this isolate (true), or from a new hub read (false). */
+  /** `tools/list` only: answered from the list its turn's connect read in this isolate (true), or from a new hub read (false). */
   connect_hit?: boolean
 }
 const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit']
@@ -107,9 +108,9 @@ export const HUB_TURN_CACHE_MS = 5 * 60_000
 /** The most entries one isolate keeps; past it the expired go first, then the oldest. */
 export const HUB_TURN_CACHE_MAX = 4096
 /**
- * The most connect reads one isolate keeps (each a whole tool list, waiting for its `tools/list`). One whose list never
- * comes (the connect died, or its list went to another isolate) is dropped once expired, on the next connect, or as the
- * oldest past this cap; the list it was kept for then reads the hub, as any list does.
+ * The most connect reads one isolate keeps (each a whole tool list, served to its turn's `tools/list`). One is dropped
+ * once expired, on the next connect, or as the oldest past this cap; a list it was kept for then reads the hub, as any
+ * list does.
  */
 export const CONNECT_READS_KEEP_MAX = 64
 
@@ -146,7 +147,7 @@ export class HubTurnCache {
     }
   }
 
-  /** A connect's read, for its `tools/list` (`takeConnect`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
+  /** A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
   keepConnect(key: string, value: unknown, now: number): void {
     // Only the truly old go here: one from a clock that went back is judged when its list takes it, like any lookup.
     for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.#connects.delete(k)
@@ -158,11 +159,13 @@ export class HubTurnCache {
     }
   }
 
-  /** The connect's read, once: it is gone after. */
-  takeConnect(key: string, now: number): { value: unknown } | undefined {
+  /** The connect's read while it is fresh; one too old (or from the clock's future) is forgotten, as `get` does. */
+  connectRead(key: string, now: number): { value: unknown } | undefined {
     const e = this.#connects.get(key)
+    if (e === undefined) return undefined
+    if (fresh(e.at, now)) return { value: e.value }
     this.#connects.delete(key)
-    return e !== undefined && fresh(e.at, now) ? { value: e.value } : undefined
+    return undefined
   }
 
   get size(): number {
@@ -498,8 +501,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: grant.requestId ?? deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}),
     ...(off.length > 0 ? { connectionsOff: [...off] } : {}),
   })
-  // What a connect's `initialize` read, for the `tools/list` that follows it in the same turn: taken once, so every
-  // other list still reads now.
+  // What a connect's `initialize` read, for every `tools/list` of the same turn, run, person, acting member and
+  // switched-off set (the key is the grant's, checked against the run token before this handler runs).
   const connectKey = turnKey(grant, JSON.stringify(['connect', acting]))
   /** The hub's read list, read now; or the error answer (already logged) when it can't be read. */
   const listNow = async (): Promise<{ tools: ListedInfo[] } | { failed: Response }> => {
@@ -530,8 +533,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // A hub that can't list its tools now is a failed connect, not a server with none: the CLI reports a server
       // whose `tools/list` fails as connected with no tools, so the run would go on without them, and the runner's tools
       // check (runner/src/session/core.ts `serversDown`) sees only the connect. So connecting reads the list as
-      // `tools/list` does, and the CLI's `tools/list` right after it is answered from this read (the turn cache) rather
-      // than reading it again. An empty list (a brand with nothing connected) connects; no store set up connects with
+      // `tools/list` does, and the turn's lists after it (the CLI's, then the runner's baseline) are answered from this
+      // read (the turn cache) rather than reading it again. An empty list (a brand with nothing connected) connects; no store set up connects with
       // nothing kept, so its `tools/list` still fails as it always has.
       const listed = await listNow()
       if ('failed' in listed) return listed.failed
@@ -541,7 +544,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       return done('ok', rpcResult(id, {}))
     case 'tools/list': {
       // No pagination: the hub's list is short, and a `cursor` is ignored.
-      const kept = cache?.takeConnect(connectKey, deps.now())
+      const kept = cache?.connectRead(connectKey, deps.now())
       connectHit = kept !== undefined
       const listed = kept !== undefined ? { tools: kept.value as ListedInfo[] } : await listNow()
       if ('failed' in listed) return listed.failed
