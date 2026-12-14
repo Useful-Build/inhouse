@@ -169,8 +169,29 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // revision too, so the connection is read again (the trust switch then saves at the new one).
   const onRead = useCallback((id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setRereadConn(n => n + 1) } }, [])
 
-  // The name and what it's for, edited in place of the title (an Admin's, at the revision read).
+  // The name and what it's for, edited in place of the title (an Admin's, at the revision read). `draft`: opened by
+  // "Draft it", with the model's line in the field (route 178); nothing is saved until Save changes.
   const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<{ at: 'drafting' } | { at: 'ready'; about: string } | null>(null)
+  // The draft asked last: the pencil, Cancel or a save moves it on, so a draft answered after the Admin moved on (to
+  // their own words, or away) is dropped instead of opening the form again over them.
+  const drafted = useRef(0)
+  async function draftAbout(): Promise<void> {
+    const asked = ++drafted.current
+    setDraft({ at: 'drafting' })
+    try {
+      const about = await agent.connections.draftAbout(connection.id)
+      if (!alive.current || asked !== drafted.current) return
+      setDraft({ at: 'ready', about }); setEditing(true)
+    } catch {
+      // Any failure reads the same to the Admin, who can write the line themselves.
+      if (!alive.current || asked !== drafted.current) return
+      setDraft(null)
+      showToast("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+    }
+  }
+  const startEditing = () => { drafted.current++; setDraft(null); setEditing(true) }
+  const stopEditing = () => { drafted.current++; setEditing(false); setDraft(null) }
   async function saveDetails(nm: string, ab: string): Promise<string | null> {
     if (conn === null) return "We couldn't save that. Try again."
     try {
@@ -180,7 +201,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       return e instanceof AgentError && e.code === 'conflict' ? 'Someone changed this tool meanwhile. Check it and save again.' : "We couldn't save that. Try again."
     }
     if (!alive.current) return null
-    setEditing(false); setRereadConn(n => n + 1)
+    stopEditing(); setRereadConn(n => n + 1)
     showToast('Changes saved.')
     return null
   }
@@ -306,13 +327,20 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       {editing && conn !== null ? (
         <div className="mt-4 flex items-start gap-4">
           <ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />
-          <EditDetails name={conn.name} about={conn.about} onSave={saveDetails} onCancel={() => setEditing(false)} />
+          <EditDetails name={conn.name} about={conn.about} draft={draft?.at === 'ready' ? draft.about : undefined} onSave={saveDetails} onCancel={stopEditing} />
         </div>
       ) : (
-        <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
+        <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : who === 'admin' && conn !== null && conn.about === '' && live ? (
+            <span data-no-about className="flex flex-wrap items-center gap-2.5">
+              <span className="text-muted-foreground">No line on what it's for yet.</span>
+              <Button variant="soft" size="sm" className="h-6.5 gap-1.25 rounded-full pr-2.5 pl-2" disabled={draft !== null} onClick={() => { void draftAbout() }}>
+                {draft?.at === 'drafting' ? <><Spinner aria-hidden="true" />Drafting</> : <><Icon name="spark" size={12} className="text-brand" />Draft it</>}
+              </Button>
+            </span>
+          ) : undefined}
           leading={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
           tag={who === 'admin' && conn !== null
-            ? <span className="flex items-center gap-1">{tag}<IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={() => setEditing(true)} /></span>
+            ? <span className="flex items-center gap-1">{tag}<IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={startEditing} /></span>
             : tag}
           actions={live && !paused ? (
             <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
