@@ -9,7 +9,9 @@ Chat: ask a question
   Path:     Today or a chat -> composer -> Send
   Selector: composer field, Send, Stop
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
-            was changed; Send is off while the field is empty
+            was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
+            square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
+            it keeps its look
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -64,7 +66,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
-            reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
+            reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
+            mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
@@ -109,7 +112,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
-            src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
             src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
             a same-revision read never undoes it; a refusal puts the card back),
@@ -226,21 +229,31 @@ Chat: helpers in the thread (#1797, version A with the spark)
             still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
             their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
             don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
-            times.
+            times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
+            gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
+            same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
             the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
             keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
-            are worked out from them in their own chunk, outside Today's first load.
+            are worked out from them in their own chunk, outside Today's first load. A chat opened after the turn ended
+            (a reload, another tab) draws the same steps row: the server keeps each helper's name and kind with its
+            `Agent` step's trace record and its end as a record of its own, so the trace's step carries `helper` (name,
+            kind, how and when it ended) and the stored answer's steps summary its helper counts ("Worked for 46s · 3
+            helpers, 1 didn't finish" in the first frame); opening the row lists the rows in their final states (the demo
+            keeps its turns' helpers with their run, so a reload's trace has them too).
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
             server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
-            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
+            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
+            the helpers kept with the trace), shared/contract/trace.test.ts (a step's helper),
+            src/agent/mock.helpers-reload.test.ts (the demo's summary and trace after a reload),
             shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
-            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
+            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words; a working helper's seconds with the browser's clock ahead, behind and on a replay), src/state/frame-clock.test.ts,
             e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
-  Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the
-            stored trace keeps the helper steps but not the helper's name or kind, so history can't draw the rows yet.
+  Gaps:     a stopped or failed turn opened after it ended (a reload, another tab) says "Worked for 46s · 3 helpers"
+            and its unfinished helpers read Stopped: the saved trace doesn't say how the turn ended, so it never says
+            "Stopped · 3 helpers" or Didn't finish for them.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."

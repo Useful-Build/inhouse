@@ -2,4 +2,10 @@
 // the demo's, so they say the same. Plain code with type imports only: the demo client's first load holds no zod.
 import type { StepsSummary, Trace } from './contract/trace.ts'
 
-export const stepsSummaryOf = (t: Trace): StepsSummary => ({ count: t.steps.filter(s => s.kind !== 'root').length, durationMs: t.durationMs })
+export function stepsSummaryOf(t: Trace): StepsSummary {
+  const helpers = t.steps.flatMap(s => (s.helper === undefined ? [] : [s.helper]))
+  return {
+    count: t.steps.filter(s => s.kind !== 'root').length, durationMs: t.durationMs,
+    ...(helpers.length > 0 ? { helpers: { count: helpers.length, failed: helpers.filter(h => h.ended?.outcome === 'failed').length } } : {}),
+  }
+}

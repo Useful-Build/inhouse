@@ -93,11 +93,27 @@ describe("a connection's description is captured as its own", () => {
       { route: 'hub', tool: null, accountId: 'mcp:desk' },
       { route: 'hub', tool: null, accountId: 'mcp:crm' },
     ])
-    expect(seen[1]!.body).toBe(JSON.stringify([listedTool(NOTES)]))
+    expect(seen[1]!.body).toBe(JSON.stringify({ tools: [listedTool(NOTES)], descriptions: [NOTES.description] }))
     expect(await store.ownTokens('mcp:notes', ['fern.desc@example.com'])).toEqual(new Set(['fern.desc@example.com']))
     expect(await store.anyTainted(['fern.desc@example.com'])).toBe(true)
     const own = await egress(f.hub, recording(store, []), call('notes_search', { q: 'fern.desc@example.com' }), store)
     expect(await isRefused(own.res)).toBe(false)
+    expect(f.calls).toEqual(['notes_search'])
+  })
+
+  // A connection's description is quoted JSON-encoded inside our words, so an escape sits right before the id.
+  it.each([
+    ['a newline', 'Search notes.\nfern.desc@example.com'],
+    ['a tab', 'Search notes.\tfern.desc@example.com'],
+    ['a carriage return', 'Search notes.\r\nfern.desc@example.com'],
+    ['a quote', 'Search notes for "fern.desc@example.com".'],
+    ['a backslash', 'Search notes in C:\\fern.desc@example.com'],
+  ])("an id after %s in one connection's description is refused toward another untrusted connection", async (_what, description) => {
+    const store = await freshStore()
+    const f = fakeHub(() => [{ ...NOTES, description }, DESK])
+    expect((await egress(f.hub, recording(store, []), LIST, store)).res.status).toBe(200)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('desk_find', { q: 'fern.desc@example.com' }), store)).res)).toBe(true)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('notes_search', { q: 'fern.desc@example.com' }), store)).res)).toBe(false)
     expect(f.calls).toEqual(['notes_search'])
   })
 

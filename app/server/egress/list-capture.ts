@@ -50,8 +50,13 @@ export class ListCaptureMemo {
   }
 }
 
-/** One `tools/list` entry as answered, and the connection whose text it carries (none: the brand's own tool). */
-export type ListEntry = { accountId?: string; entry: unknown }
+/**
+ * One `tools/list` entry as answered, the connection whose text it carries (none: the brand's own tool), and the tool's
+ * description as its server wrote it. The answer quotes a connection's description JSON-encoded inside our words, so
+ * the capture reads that leaf with its escapes in place (`\nfern@...` gives `nfern@...`); the raw description beside
+ * it gives the id as it is.
+ */
+export type ListEntry = { accountId?: string; entry: unknown; description: string }
 
 /** What the capture did, for the span: tokens written, whether every part was already captured, the store's time. */
 export type ListCaptureOutcome = {
@@ -68,27 +73,27 @@ const sha256 = async (text: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('')
 
 /**
- * Captures each connection's part of a list (its entries as JSON) under that connection's account, skipping a part the
+ * Captures each connection's part of a list (its entries and raw descriptions as JSON) under that connection's account, skipping a part the
  * memo already holds. A part past the capture's token limit is left out; any other failure throws (the caller fails
  * the answer closed).
  */
 export async function captureListParts(
   entries: readonly ListEntry[], captureTaint: CaptureTaint, memo: ListCaptureMemo | undefined, now: () => number,
 ): Promise<ListCaptureOutcome> {
-  const parts = new Map<string | null, unknown[]>()
+  const parts = new Map<string | null, ListEntry[]>()
   for (const e of entries) {
     const key = e.accountId ?? null
     const list = parts.get(key)
-    if (list) list.push(e.entry)
-    else parts.set(key, [e.entry])
+    if (list) list.push(e)
+    else parts.set(key, [e])
   }
   const dropped = new Set<string | null>()
   const leftOut: ListCaptureOutcome['leftOut'] = []
   let tokens = 0
   let storeMs = 0
   let memoHit = true
-  for (const [accountId, tools] of parts) {
-    const text = JSON.stringify(tools)
+  for (const [accountId, part] of parts) {
+    const text = JSON.stringify({ tools: part.map(e => e.entry), descriptions: part.map(e => e.description) })
     const key = JSON.stringify([accountId, await sha256(text)])
     if (memo?.has(key, now())) continue
     memoHit = false
@@ -100,7 +105,7 @@ export async function captureListParts(
     } catch (err) {
       if (!(err instanceof TaintOverflowError)) throw err
       dropped.add(accountId)
-      leftOut.push({ accountId, tools: tools.length })
+      leftOut.push({ accountId, tools: part.length })
     } finally {
       storeMs += Math.max(0, now() - since)
     }
