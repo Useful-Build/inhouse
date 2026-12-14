@@ -16,7 +16,7 @@ import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, AccountSummary, HubResult, SignInState } from '../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, connectedLines, turnPromptDeps, turnSystemPrompt } from './connected.ts'
-import type { TurnPromptDeps } from './connected.ts'
+import type { PromptConnection, TurnPromptDeps } from './connected.ts'
 import { SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { NO_ACTIONS_LINE, actingLine } from './actions.ts'
 import { teamRoutineTurn } from './routines/common.ts'
@@ -163,6 +163,19 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
     expect(await textOf(d, 't_1')).toBe(
       B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}\n${CH('#ops')}`))
     expect(d.gateway!.listAccounts).toHaveBeenCalledWith({ kind: 'server', job: 'prompt.turn', requestId: 't_1' })
+  })
+
+  it('names no tool switched off for the message: not as a connected app, not as a connection', async () => {
+    const notes: PromptConnection = { slug: 'notes', name: 'Notes desk', about: '', trusted: true, reads: 2, writes: 0 }
+    const accounts = async () => ({ ok: true as const, value: [account('mcp:teamslack'), account('shopify:store')] })
+    const on = await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }) }), 't_1')
+    expect(on).toContain('Shopify')
+    expect(on).toContain('Notes desk')
+    const off = await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }), off: new Set(['shopify:store', 'mcp:notes']) }), 't_1')
+    expect(off).not.toContain('Shopify')
+    expect(off).not.toContain('Notes desk')
+    // Control: another tool switched off leaves these named as before.
+    expect(await textOf(deps(accounts, { connections: async () => ({ list: [notes], dropped: 0 }), off: new Set(['mcp:other']) }), 't_1')).toBe(on)
   })
 
   it('omits the channel line without the delivery binding', async () => {
@@ -431,6 +444,30 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p.text.includes('you may post to')).toBe(h === 'ok' && ops.includes('slack.channel.post'))
   })
 
+  it('a built-in tool switched off for the message takes its write operations and its channel line with it', async () => {
+    quiet()
+    const both: Op[] = ['shopify.order.tag_add', 'slack.channel.post']
+    const withOff = (off: string[]) => {
+      const channels = vi.fn(async () => ['ops'])
+      return { channels, deps: { ...depsFor('ok', async () => both), channels, off: new Set(off) } }
+    }
+    const shopOff = withOff(['shopify:store'])
+    const p1 = await turnSystemPrompt(shopOff.deps, 't_off1')
+    expect(p1.text).not.toContain('`shopify_order_tag_add`')
+    expect(p1.text).toContain('`slack_channel_post`')
+    expect(p1.actions).toBe(true)
+    const slackOff = withOff(['mcp:teamslack'])
+    const p2 = await turnSystemPrompt(slackOff.deps, 't_off2')
+    expect(p2.text).toContain('`shopify_order_tag_add`')
+    expect(p2.text).not.toContain('`slack_channel_post`')
+    expect(p2.text).not.toContain('#ops')
+    expect(slackOff.channels).not.toHaveBeenCalled()
+    const allOff = withOff(['shopify:store', 'mcp:teamslack'])
+    const p3 = await turnSystemPrompt(allOff.deps, 't_off3')
+    expect(p3.actions).toBe(false)
+    expect(p3.text).not.toMatch(CLAIM)
+  })
+
   test.prop([hub])('a failed operations read names none: logged loud, no claim, no `actions`', async h => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -502,6 +539,13 @@ describe('v6: no team line; member_find and its names are data', () => {
   it('the builder reads no members: its deps are the accounts, the channels, the operations and (v7) the connections only', () => {
     const d = turnPromptDeps({ DB: {} as D1Database }, null)
     expect(Object.keys(d).sort()).toEqual(['channels', 'connections', 'delivery', 'gateway', 'operations'])
+  })
+
+  it("the run's switched-off tools reach the builder as `off`; none switched off adds nothing", () => {
+    const run = { ownerId: 'u_1', chatId: 'c_1' }
+    expect(turnPromptDeps({ DB: {} as D1Database }, { ...run, connectionsOff: ['shopify:store', 'mcp:notes'] }).off).toEqual(new Set(['shopify:store', 'mcp:notes']))
+    expect('off' in turnPromptDeps({ DB: {} as D1Database }, { ...run, connectionsOff: [] })).toBe(false)
+    expect('off' in turnPromptDeps({ DB: {} as D1Database }, run)).toBe(false)
   })
 
   it('no path carries a team line', async () => {
