@@ -1,5 +1,8 @@
 // Google's Workspace servers list their tools to anyone but sign in for calls, so connecting one by address must ask
-// for a sign-in and never say it's connected before an account signs in (#1910). Uses Google Drive's official address
+// for a sign-in and never say it's connected before an account signs in (#1910). Google's login server takes no app
+// registration from Inhouse, so the sign-in starts with the team's own app: "Register an app at <name>" (at
+// accounts.google.com), then its ID and secret, then the sign-in. Either that or a plain "Sign in at" is the ask.
+// Uses Google Drive's official address
 // (developers.google.com/workspace/guides/configure-mcp-servers), stops at the sign-in (nothing is signed in), closes
 // the dialog, and removes any unfinished entry it left, so Tools ends as it started.
 // qa-interval: 500
@@ -27,7 +30,7 @@ try {
   });
 
   await qa.step("It asks for a sign-in, never says connected", async () => {
-    const signIn = pg.getByRole("heading", { name: /^Sign in at / });
+    const signIn = pg.getByRole("heading", { name: /^(Sign in at|Register an app at) / });
     const refused = pg.getByRole("alert").filter({ hasText: /couldn.t check that address/i });
     for (let i = 0; i < 30 && !(await signIn.count()) && !(await refused.count()) && new URL(pg.url()).origin === ORIGIN; i++) await qa.hold(500);
     const dialogText = (await pg.getByRole("dialog").first().innerText().catch(() => "")).replace(/\s+/g, " ");
