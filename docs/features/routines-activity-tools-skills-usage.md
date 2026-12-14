@@ -1180,7 +1180,8 @@ Skills: list
             data is deleted); a suggestion's Create (shown to anyone who can chat) opens a new chat holding
             `Create a skill that <its description>`; the product lists the six built-ins (PDF, Word, Spreadsheet,
             Slides, Skill Creator and About Inhouse, which answers questions about Inhouse itself and loads only for
-            those), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            those; it names every page under `src/screens/` and every one-click catalog server, the closed ones as not
+            available yet, so a new page or server fails its test until the skill says it), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with the file's own `description` as its line (the engine's bundled
             `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
             it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
@@ -1189,7 +1190,7 @@ Skills: list
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
             S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
-            server/skills/built-in.test.ts, build-support/skills.test.ts
+            server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
 
 Skills: a skill's page
   Path:     Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
