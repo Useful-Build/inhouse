@@ -83,11 +83,14 @@ export const TodayProgressSourceSchema = z.strictObject({
 })
 export type TodayProgressSource = z.infer<typeof TodayProgressSourceSchema>
 
-/** The check that is running now: when it started, its sources in reading order, and how many problems it found so far. */
+/**
+ * The check that is running now: when it started, its sources in reading order, and how many problems it found so far
+ * (null when the check can't say until it ends: the store check returns its finds all at once).
+ */
 export const TodayProgressSchema = z.strictObject({
   startedAt: InstantSchema,
   sources: z.array(TodayProgressSourceSchema),
-  found: z.number().int().nonnegative(),
+  found: z.number().int().nonnegative().nullable(),
 })
 export type TodayProgress = z.infer<typeof TodayProgressSchema>
 
