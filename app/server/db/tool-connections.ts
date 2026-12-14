@@ -249,7 +249,7 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
  * guard left its tools out of the agent's list (too many ids to capture), `false` when a later list was captured whole.
  * Written only where it changes, so a list left out on every turn costs a read and no write. Not a fact of the hub's, so
  * neither `rev` nor `req_id` moves: the sync's ordering never reads it. Never on a removed row: its tombstone cleared the
- * mark, so the same name connected again starts unmarked (#1909), even when a list kept from before the remove comes late.
+ * mark, so the same name connected again starts unmarked, even when a list kept from before the remove comes late.
  */
 export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<string, boolean>): Promise<void> {
   if (seen.size === 0) return
