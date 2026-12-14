@@ -4,11 +4,12 @@
 //  - it closes while words are in the field, a card is attached, a menu is open or files sit over the field;
 //  - a blank New Task's box (held open) closes at all;
 //  - the box isn't the board's 56px pill, 110px open or 146px with a card chip, or the rows over the field don't add
-//    their height on top of the open box.
+//    their height on top of the open box;
+//  - the placeholder or the open tools label ran under the model picker when its name is longer than the board's "Fast".
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs'
-import { composerHeight, composerOpen, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
+import { composerHeight, composerOpen, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
 
 const params = { numRuns: runs('default') }
 const holds = fc.record({ held: fc.boolean(), focused: fc.boolean(), draft: fc.string({ unit: fc.constantFrom(' ', '\n', '\t', 'a', 'é') }), about: fc.boolean(), busy: fc.boolean() })
@@ -55,5 +56,18 @@ describe('composerHeight', () => {
       // A real row (an attached card, a file) is taller than the 2px the open box spares: it adds its whole height.
       if (above >= 2) expect(composerHeight(true, above + 1) - h).toBe(1)
     }
+  })
+})
+
+describe('flexRoom', () => {
+  test.prop([fc.integer({ min: 1, max: 300 })], params)('the field at rest and the open tools stack both end clear of the model, whatever its width', model => {
+    const { fieldRest, toolsEnd } = flexRoom(model)
+    // The model's left edge: 8px in at rest, 10px open, past Send and Dictate (36px each, 4px apart) and its own width.
+    expect(fieldRest).toBe(8 + 36 + 4 + 36 + 4 + model + 2)
+    expect(toolsEnd).toBe(10 + 36 + 4 + 36 + 4 + model + 4)
+  })
+
+  test('with no model picker, the room ends at Dictate', () => {
+    expect(flexRoom(0)).toEqual({ fieldRest: 86, toolsEnd: 90 })
   })
 })
