@@ -20,9 +20,9 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   word: { changedOn: '2026-12-04', sha256: 'db6e3860e23aa432bb6514a50c1176204948d0c845b2bdfc2ef7edf1e18771f2' },
   spreadsheet: { changedOn: '2026-12-04', sha256: '9890f2ca8c82c24c5849f032af5e06c797e1d606b1806b95e3d7197d922530d9' },
   slides: { changedOn: '2026-12-11', sha256: 'b6f601ce68666241d8a4786b6cfd1fda239d4666975ea17d53e74a0bf28202b4' },
-  'skill-creator': { changedOn: '2026-12-14', sha256: '2319d119ffe4c7847b3debffab08496b43940601228b012855715e3709746059' },
+  'skill-creator': { changedOn: '2026-12-14', sha256: 'bd644778f1651a954eaf207d7646a3da4fb4b638d8897b18cb46f16a68d8e31a' },
   'about-inhouse': { changedOn: '2026-12-08', sha256: '6b019c2c00fc5568d966a9995c0d922ff4a169c7930969a5d1646581edf8d01f' },
-  'skill-scanner': { changedOn: '2026-12-14', sha256: 'e005305c571f668e2616fe778ec340d06bede7695efbde5e0653a978c6d6956f' },
+  'skill-scanner': { changedOn: '2026-12-14', sha256: '1a634072372d2b2d15d33722b751ee72a7e70a326a27c92353437a38bd6d735b' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */
