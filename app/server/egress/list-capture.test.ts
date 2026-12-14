@@ -255,14 +255,16 @@ describe("the copy's mark on a connection whose tools are left out", () => {
     expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([0, 0])
   })
 
-  it('a part the memo serves writes nothing, and a connection the copy has no row for is no error', async () => {
+  it('a part the memo serves counts as fit: it clears a mark an overflow left in between, and a connection the copy has no row for is no error', async () => {
     const store = await freshStore()
     const memo = new ListCaptureMemo()
     await list([SHOPIFY, NOTES, DESK], store, memo)
     expect(await mark('mcp:notes')).toBe(0)
-    await db.prepare("UPDATE tool_connections SET tools_left_out = 1 WHERE account_id = 'mcp:notes'").run()
-    const { logs } = await list([SHOPIFY, NOTES, DESK], store, memo)
+    // An overflow in between (more tools unblocked), then the same part again (blocked back): the memo serves it.
+    await list([SHOPIFY, BIG, DESK], store, memo)
     expect(await mark('mcp:notes')).toBe(1)
+    const { logs } = await list([SHOPIFY, NOTES, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(0)
     expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
   })
 

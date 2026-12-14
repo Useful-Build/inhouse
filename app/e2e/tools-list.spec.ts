@@ -52,11 +52,10 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
   await expect(row(page, 'mcp:ledgerline')).toBeVisible()
-  // Confirmed, the demo keeps its sample tools and says so.
+  // Confirmed, it's gone from the list, as the hub's route 171 does it (#1909: the demo removes sample tools too).
   await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Remove, Ledgerline' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(page.getByText("Removing a tool isn't available in this demo.")).toBeVisible()
-  await expect(row(page, 'mcp:ledgerline')).toBeVisible()
+  await expect(row(page, 'mcp:ledgerline')).toHaveCount(0)
 })
 
 test('the search filters both sections, and a section with nothing left has no heading', async ({ page }) => {

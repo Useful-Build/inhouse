@@ -248,12 +248,13 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
  * What the egress saw of each connection's part of the hub's `tools/list` (egress/list-capture.ts): `true` when the leak
  * guard left its tools out of the agent's list (too many ids to capture), `false` when a later list was captured whole.
  * Written only where it changes, so a list left out on every turn costs a read and no write. Not a fact of the hub's, so
- * neither `rev` nor `req_id` moves: the sync's ordering never reads it.
+ * neither `rev` nor `req_id` moves: the sync's ordering never reads it. Never on a removed row: its tombstone cleared the
+ * mark, so the same name connected again starts unmarked (#1909), even when a list kept from before the remove comes late.
  */
 export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<string, boolean>): Promise<void> {
   if (seen.size === 0) return
   await runBatch(db, [...seen].map(([accountId, leftOut]) =>
-    stmt('UPDATE tool_connections SET tools_left_out = ? WHERE account_id = ? AND tools_left_out <> ?', bit(leftOut), accountId, bit(leftOut))))
+    stmt('UPDATE tool_connections SET tools_left_out = ? WHERE account_id = ? AND removed IS NULL AND tools_left_out <> ?', bit(leftOut), accountId, bit(leftOut))))
 }
 
 /**
@@ -299,7 +300,7 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 }
 
 /**
- * A tombstone: `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
+ * A tombstone, which clears the egress's left-out mark (its tools are gone with it): `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
  * list was read before a prepare never tombstones the row the prepare wrote); `removed` (route 171) on any row not
  * already removed and older than the hub's tombstone (`generation`), raising the row to it, so an older remove never
  * tombstones a newer prepare's row.
@@ -307,13 +308,13 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number, generation = 0): Stmt {
   if (kind === 'absent') {
     return stmt(
-      `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, req_id = ?, rev = rev + 1
+      `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, tools_left_out = 0, req_id = ?, rev = rev + 1
        WHERE account_id = ? AND removed IS NULL AND synced_at_ms <= ?`,
       kind, nowMs, stamp, accountId, readAtMs ?? nowMs,
     )
   }
   return stmt(
-    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, generation = max(generation, ?), req_id = ?, rev = rev + 1
+    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, tools_left_out = 0, generation = max(generation, ?), req_id = ?, rev = rev + 1
      WHERE account_id = ? AND removed IS NOT 'removed' AND (? = 0 OR generation < ?)`,
     kind, nowMs, generation, stamp, accountId, generation, generation,
   )
