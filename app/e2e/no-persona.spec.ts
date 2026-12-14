@@ -339,8 +339,12 @@ for (const size of SIZES) {
  *  the tools and the model are in it, and their buttons aren't in the row. */
 async function composerMenus(page: Page, where: string, phone: boolean) {
   const box = page.locator('[data-composer]')
+  // Today's composer opens (and shows its tools) once its field has focus; a chat's is always open.
+  const into = () => phone ? Promise.resolve() : box.getByRole('textbox').focus()
+  await into()
   for (const name of [/^Tools read/, /^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)
   for (const name of phone ? [/^Attach/] : [/^Attach/, /^Tools read/, /^Model/]) {
+    await into()
     await box.getByRole('button', { name }).click()
     const menu = page.getByRole('menu')
     await expect(menu).toHaveCount(1)

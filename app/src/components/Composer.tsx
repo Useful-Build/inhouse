@@ -2,8 +2,11 @@
 // In a chat it also queues a message while the answer streams, shows "Editing" while a sent question is changed, and
 // becomes the agent's waiting question (ComposerQuestion.tsx): its options above the field, the field its "Something else…".
 // On a phone both boxes keep attach and send: the tools and the model move into "+", the logo stack and dictate leave (M27).
+// On a computer, Today and a blank New Task use the box that opens (`flex`): a slim pill at rest that grows, in one
+// bottom-anchored morph, into the full box with the tools stack on focus, words in the field or an attached card. It's
+// the same elements restyled, so New Task's first send turns it into the chat's box without losing focus.
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ChangeEvent, ClipboardEvent, DragEvent, ReactElement } from 'react'
+import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
 import { focusAtEnd } from '../lib/focus-field'
@@ -26,6 +29,7 @@ import { ToolTile } from './ToolTile'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
+import { composerHeight, composerOpen } from './composer-open'
 
 // A question waiting in the chat turns the composer into it (ComposerQuestion.tsx). It loads when a chat's composer
 // first shows, outside Today's first load.
@@ -72,6 +76,44 @@ const BAR = 'relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foregroun
 // InputGroupAddon's own click handler would focus the first <input> in the group, which here is the hidden file input.
 const ADDON = { onClick: undefined } as const
 
+// The box that opens (`flex`), from the approved board: a 56px pill at rest (+ 40px filled, the field on one line, the
+// model, dictate and send on the right), open 110px (+ 34px outlined, the tools stack beside it, the field 44px tall
+// 52px above the foot). Every part sits at its own place and moves there with the box (index.css `composer-morph`).
+// The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
+const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 pb-24 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
+const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-chat-column' } as const
+const FLEX_FIELD = 'absolute m-0 block min-h-0 resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
+const FLEX_FIELD_AT = { open: 'right-3.5 bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'right-34 bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
+// The button row: no box of its own, so each button is placed from the composer's foot and sides.
+const FLEX_BAR = 'absolute inset-x-0 bottom-0 m-0 h-0 overflow-visible p-0'
+const FLEX_PLUS = 'absolute flex items-center justify-center rounded-full border text-foreground-3 hover:bg-fill-hover composer-morph'
+const FLEX_PLUS_AT = { open: 'bottom-2 left-3 size-8.5 border-border', rest: 'bottom-1.75 left-2 size-10 border-transparent' } as const
+const FLEX_TOOLS = 'absolute bottom-2.75 left-13.5 h-8 gap-2.5 pr-2 pl-1.5 composer-morph'
+// The right group (model, dictate, send) on a 40px line 7px (rest) or 8px (open) up from the foot, 4px apart.
+const FLEX_MODEL_AT = { open: 'right-22.5 bottom-2.75', rest: 'right-22 bottom-2.5' } as const
+const FLEX_DICTATE_AT = { open: 'right-12.5 bottom-2.5', rest: 'right-12 bottom-2.25' } as const
+// Send off is the board's quiet fill with faint ink.
+const FLEX_SEND = 'absolute composer-morph disabled:text-faint'
+const FLEX_SEND_AT = { open: 'right-2.5 bottom-2.5', rest: 'right-2 bottom-2.25' } as const
+
+/** The box that opens, and what the page wants from it. Today and a blank New Task, on a computer only. */
+export type ComposerFlex = {
+  /** Kept open (a blank New Task): no pill, and focus leaving or Escape doesn't close it. */
+  open?: boolean
+  /** An attached card's title, as a chip over the field ("About: ..."). Attaching one opens the box and focuses the field. */
+  about?: string | null
+  /** The chip's remove button was pressed, or the question was sent: the page drops the card. */
+  onClearAbout?: () => void
+  /** The box opened or closed, so the page can make room. */
+  onOpen?: (open: boolean) => void
+  /** A question was sent from the box (after it went). */
+  onSend?: (text: string) => void
+  /** Which tools' logos show when open: the ones the agent reads (`all`, the default when it reads any), Shopify's only, or none. */
+  tools?: 'all' | 'shopify' | 'none'
+  /** A card is dragged over the box (New Task): it lights up to take it. */
+  glow?: boolean
+}
+
 // Phase 1 limits on files a person adds. A file over them shows why and isn't added.
 const MAX_FILES = 10
 const MAX_MB = 50
@@ -98,7 +140,7 @@ const AUTO_SIZE = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'co
 
 
 /** `docked`: Today's composer at the foot of the page (cards above it), so its menus open upward as a chat's do. */
-export function Composer({ variant, showToolsLabel, docked = false }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean }) {
+export function Composer({ variant, showToolsLabel, docked = false, flex }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean; flex?: ComposerFlex }) {
   const ctx = useCtx()
   const { data } = ctx
   // The tools the agent can read now (built-in, then connected by address): the tools menu lists these, each with its
@@ -126,6 +168,10 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const { patch, ask, go, stopRun, queueMessage, cancelEdit, sendEdit, switchTool } = useUi.getState()
   // A phone's box, Today's and a chat's: the tools and the model sit in "+", no logo stack or dictate (M27).
   const slim = phone
+  // The box that opens, on a computer only (the phone keeps its box, decision 0031).
+  const fx = slim ? undefined : flex
+  const flexOn = fx !== undefined
+  const about = fx?.about ?? null
   const editNote = useId()
   const toolsHead = useId()
   // The field's top edge fades once it scrolls (over 8 lines), so a cut line reads as more above (M12).
@@ -168,6 +214,40 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
     patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
   }
   const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })
+  // While the models are read there is nothing to say (U-03): Send waits, and no "No model yet" bar flashes.
+  const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
+  // The box that opens: focus anywhere in it (its menus too, which React reaches through their portals), and the rows over
+  // the field, measured whenever one comes, goes or changes, so the box grows by exactly their height.
+  const groupRef = useRef<HTMLDivElement>(null)
+  const [focused, setFocused] = useState(false)
+  const [above, setAbove] = useState(0)
+  const open = fx !== undefined && composerOpen({ held: fx.open === true, focused, draft, about: !!about, busy: pop !== null || dragging || dictation.phase !== 'idle' || above > 0 })
+  useLayoutEffect(() => {
+    const box = groupRef.current
+    if (!flexOn || !box) return
+    let h = 0
+    for (const row of box.querySelectorAll<HTMLElement>(':scope > [data-align="block-start"]')) {
+      const cs = getComputedStyle(row)
+      h += row.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)
+    }
+    setAbove(h)
+  }, [flexOn, about, atts, rejectedIn, dictation.phase, dictation.error, noModel])
+  const toldOpen = useRef(false)
+  const onOpenChange = fx?.onOpen
+  useEffect(() => {
+    if (open === toldOpen.current) return
+    toldOpen.current = open
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
+  // A card attached from the page: the caret goes after the question the page put in the field.
+  useEffect(() => { if (about && inputRef.current) focusAtEnd(inputRef.current) }, [about])
+  /** A click on the box's own ground (not a button or the field) puts the caret in the field, as the field's padding would. */
+  const focusFromBox = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as Element
+    // Clicks in a menu reach here through its portal; they aren't on the box.
+    if (!e.currentTarget.contains(t) || t.closest('button, a, input, textarea')) return
+    inputRef.current?.focus()
+  }
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
   /** Files from the picker, a paste or a drop: the ones within the limits are added, the rest say why. */
   const takeFiles = (files: File[]) => {
@@ -210,7 +290,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
 
   // No field-sizing: measure the field (its CSS max-height caps it at 8 lines), again when the window resizes or rotates.
   useLayoutEffect(() => {
-    if (AUTO_SIZE) return
+    // The box that opens keeps its field at the board's fixed heights (it scrolls past two lines).
+    if (AUTO_SIZE || flexOn) return
     const fit = () => {
       const el = inputRef.current
       if (!el) return
@@ -220,7 +301,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [draft])
+  }, [draft, flexOn])
 
   // A drag that ends anywhere (dropped elsewhere, Escape, the window losing focus) clears the drop state. (App keeps
   // a file dropped outside the composer from opening in the browser.)
@@ -241,8 +322,6 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   // Stubs say what they are (M36).
   const demoStubs = showComposerDemoStubs(demo !== null)
   const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info', ms: 4000 })
-  // While the models are read there is nothing to say (U-03): Send waits, and no "No model yet" bar flashes.
-  const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
   const canSend = !!draft.trim() && !noModel && !modelsLoading
   const send = () => {
     if (!canSend || dictation.phase === 'transcribing') return
@@ -253,14 +332,25 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
     // waits above the box for its turn.
     if (editing) sendEdit()
     else if (running) queueMessage()
-    else void ask(draft, { fromComposer: true })
+    else {
+      void ask(draft, { fromComposer: true })
+      if (fx === undefined) return
+      fx.onSend?.(draft.trim())
+      fx.onClearAbout?.()
+      // Sent: the box closes, unless the page keeps it open (New Task, whose box becomes the chat's).
+      if (fx.open !== true) { inputRef.current?.blur(); setFocused(false) }
+    }
   }
 
   // What the agent can read now (not paused, not disconnected, none on day one), less what's switched off for this chat.
   // The count agrees with Tools and the tool pages (M17).
   const onTools = TOOL_KEYS.filter(k => !toolOff[k])
-  const logosOn = onTools.slice(0, MAX_LOGOS)
-  const moreCount = onTools.length - logosOn.length
+  // The box that opens shows the stack only open, and only for the tools the page names (none when nothing is read).
+  const flexTools = fx?.tools ?? (TOOL_KEYS.length === 0 ? 'none' : 'all')
+  const shownTools = flexTools === 'shopify' ? onTools.filter(k => k === 'shopify') : onTools
+  const toolsHidden = flexOn && (!open || flexTools === 'none')
+  const logosOn = shownTools.slice(0, MAX_LOGOS)
+  const moreCount = shownTools.length - logosOn.length
   // Tools switched off for this chat and tools the agent can't read (paused, disconnected) are different things: the
   // label says one or the other, never a count that mixes them.
   // Where an order, product or customer can come from: the tools that hold them and that the agent can read now.
@@ -314,12 +404,26 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
 
   const side = below ? 'bottom' : 'top'
   const menuProps = { side, sideOffset: 8, collisionPadding: 16 } as const
-  const onOpen = (name: Exclude<Pop, null>) => (open: boolean) => setPop(open ? name : p => (p === name ? null : p))
+  const onOpen = (name: Exclude<Pop, null>) => (shown: boolean) => setPop(shown ? name : p => (p === name ? null : p))
+  // The box that opens: where each part sits, at rest or open, and the box's height (the rows over the field included).
+  const at = open ? 'open' : 'rest'
+  const boxHeight = composerHeight(open, above)
+  const flexStyle = flexOn ? { height: boxHeight } : undefined
 
   return (
-    <InputGroup data-composer data-dragging={dragging || undefined}
-      className={cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
-        dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
+    <InputGroup ref={groupRef} data-composer data-composer-flex={flexOn ? at : undefined} data-dragging={dragging || undefined} style={flexStyle}
+      className={flexOn
+        ? cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], open ? 'rounded-composer-open' : 'rounded-composer-pill',
+          fx.glow
+            ? 'border-brand shadow-composer-glow has-[[data-slot=input-group-control]:focus]:border-brand has-[[data-slot=input-group-control]:focus]:shadow-composer-glow'
+            : cn(focused ? 'border-border-strong' : 'border-input', open ? 'shadow-float' : 'shadow-card',
+              'has-[[data-slot=input-group-control]:focus]:border-border-strong has-[[data-slot=input-group-control]:focus]:shadow-float'),
+          dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')
+        : cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
+          dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
+      onClick={flexOn ? focusFromBox : undefined}
+      onFocus={flexOn ? () => setFocused(true) : undefined}
+      onBlur={flexOn ? e => { if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return; setFocused(false) } : undefined}
       onDragEnter={e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDragging(true) }}
       onDragOver={e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
       onDragLeave={e => { if (!hasFiles(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) }}
@@ -385,6 +489,19 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           )}
         </InputGroupAddon>
       )}
+      {flexOn && about && (
+        // The card the question is about, right over the field. Removing it takes its question out too.
+        <InputGroupAddon align="block-start" data-composer-about className="mb-2.5 h-7 cursor-default p-0 font-normal" {...ADDON}>
+          <span className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-composer-chip bg-brand-tint pr-1 pl-2.5 text-chip font-medium text-brand-text">
+            <Icon name="link" size={12} />
+            <span className="ellipsis min-w-0">About: {about}</span>
+            <button type="button" aria-label="Remove the card from this question" className="flex size-5.5 flex-none items-center justify-center rounded-sm hover:bg-brand/12"
+              onClick={() => { setDraft(''); fx.onClearAbout?.(); inputRef.current?.focus() }}>
+              <Icon name="close" size={11} />
+            </button>
+          </span>
+        </InputGroupAddon>
+      )}
       <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => setDraft(e.target.value)} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
         aria-describedby={editing ? editNote : undefined} aria-keyshortcuts={answering ? 'ArrowUp' : undefined}
         // The server takes at most this many characters of own words (ComposerQuestion.tsx says so past it).
@@ -393,6 +510,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         onKeyDown={e => {
           // Escape leaves editing, the old question untouched.
           if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); cancelEdit(); return }
+          // Escape leaves the box that opens: it closes when the field is empty and no card is attached.
+          if (e.key === 'Escape' && flexOn && fx.open !== true && dictation.phase === 'idle') { e.currentTarget.blur(); return }
           if (answering && question.current?.key(e)) return
           // Safari ends an IME composition with a keydown of keyCode 229 and isComposing false: that Enter isn't a send.
           if (e.key !== 'Enter' || e.shiftKey || touch || e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -400,9 +519,10 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         }}
         placeholder={answering ? 'Something else…' : variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'}
         aria-label={answering ? 'Something else: your own answer' : variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
-        className={cn(FIELD, 'max-h-composer-input resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)')} />
+        className={flexOn ? cn(FLEX_FIELD, FLEX_FIELD_AT[at])
+          : cn(FIELD, 'max-h-composer-input resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)')} />
 
-      <InputGroupAddon align="block-end" className={BAR} {...ADDON}>
+      <InputGroupAddon align="block-end" className={flexOn ? cn(FLEX_BAR, 'cursor-default font-normal text-foreground') : BAR} {...ADDON}>
         <input ref={fileRef} type="file" multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e: ChangeEvent<HTMLInputElement>) => {
           takeFiles(Array.from(e.target.files ?? []))
           e.target.value = ''
@@ -410,8 +530,10 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         <DropdownMenu modal={false} open={pop === 'attach'} onOpenChange={onOpen('attach')}>
           <Tip label="Attach">
             <DropdownMenuTrigger asChild>
-              <InputGroupButton variant={null} size="icon-sm" aria-label={slim ? 'Attach, tools and model' : 'Attach'} className={cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
-                <Icon name="add" size={20} />
+              <InputGroupButton variant={null} size="icon-sm" aria-label={slim ? 'Attach, tools and model' : 'Attach'} className={flexOn
+                ? cn(FLEX_PLUS, FLEX_PLUS_AT[at], pop === 'attach' ? 'bg-fill-hover' : open ? 'bg-transparent' : 'bg-fill')
+                : cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
+                <Icon name="add" size={flexOn ? 17 : 20} />
               </InputGroupButton>
             </DropdownMenuTrigger>
           </Tip>
@@ -456,13 +578,17 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           <Tip label="Tools">
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label={toolsName ? `Tools read in this task: ${toolsName}` : 'Tools read in this task'}
-                className={cn('flex h-8.5 min-w-0 items-center gap-2.5 rounded-full pr-2.5 pl-1.5 hover:bg-accent', pop === 'tools' && 'bg-accent')}>
+                // Hidden in the pill (and with no tools to show): out of reach, so focus and a screen reader skip it.
+                inert={toolsHidden || undefined} aria-hidden={toolsHidden || undefined} tabIndex={toolsHidden ? -1 : undefined}
+                className={cn('flex min-w-0 items-center rounded-full hover:bg-accent', flexOn
+                  ? cn(FLEX_TOOLS, toolsHidden ? 'pointer-events-none translate-y-2 opacity-0' : 'translate-y-0 opacity-100')
+                  : 'h-8.5 gap-2.5 pr-2.5 pl-1.5', pop === 'tools' && 'bg-accent')}>
                 <span className="flex flex-none">
                   {logosOn.map(k => (
-                    <ToolTile key={k} k={k} detail={toolDetail(data, k)} round className="-mr-1.25" />
+                    <ToolTile key={k} k={k} detail={toolDetail(data, k)} round size={flexOn ? 'stack' : 'sm'} className={flexOn ? 'ring-2 ring-card not-first:-ml-1.5' : '-mr-1.25'} />
                   ))}
                   {moreCount > 0 && (
-                    <LogoCount n={moreCount} size="sm" data-testid="tools-more" className="ml-1.75" />
+                    <LogoCount n={moreCount} size={flexOn ? 'stack' : 'sm'} data-testid="tools-more" className={flexOn ? '-ml-1.5 text-stack-count ring-2 ring-card' : 'ml-1.75'} />
                   )}
                 </span>
                 {/* The label gives way first when the row is tight (768px), so Send stays inside the box (M13). */}
@@ -474,12 +600,14 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
             {toolItems}
           </DropdownMenuContent>
         </DropdownMenu>}
-        <div className="min-w-0 flex-1" />
+        <div className={flexOn ? 'hidden' : 'min-w-0 flex-1'} />
         {!slim && modes.length > 0 && <DropdownMenu modal={false} open={pop === 'model'} onOpenChange={onOpen('model')}>
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label={`Model: ${modelLabel}`}
-              className={cn('flex h-8 flex-none items-center gap-1 rounded-full pr-2 pl-3 text-sm whitespace-nowrap text-foreground-2 hover:bg-accent', pop === 'model' && 'bg-accent')}>
-              {modelLabel}<Icon name="expand_more" size={17} className="text-muted-foreground" />
+              className={cn('flex flex-none items-center rounded-full text-sm whitespace-nowrap hover:bg-accent', flexOn
+                ? cn('absolute h-8.5 gap-0.75 pr-2 pl-2.5 text-foreground-3 composer-morph', FLEX_MODEL_AT[at])
+                : 'h-8 gap-1 pr-2 pl-3 text-foreground-2', pop === 'model' && 'bg-accent')}>
+              {modelLabel}{flexOn ? <Icon name="expand_more" size={13} /> : <Icon name="expand_more" size={17} className="text-muted-foreground" />}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent {...menuProps} align="end" alignOffset={-46} className={cn(MENU, phone ? 'w-menu-mode-phone' : 'w-menu-mode')}>
@@ -491,8 +619,10 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           <Tip label={dictation.phase === 'recording' ? 'Stop dictating' : 'Dictate'}>
             <button type="button" aria-label={dictation.phase === 'recording' ? 'Stop dictating' : dictation.phase === 'transcribing' ? 'Transcribing' : 'Dictate'}
               disabled={dictation.phase === 'transcribing'} onClick={dictation.toggle}
-              className={cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
-              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={19} fill={dictation.phase === 'recording'} />
+              className={flexOn
+                ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-3 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
+                : cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
+              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 17 : 19} fill={dictation.phase === 'recording'} />
             </button>
           </Tip>
         )}
@@ -506,13 +636,13 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           </Tip>
         )}
         {running ? (
-          <InputGroupButton variant={null} size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={cn(SEND, STOP)}>
+          <InputGroupButton variant={null} size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at]), STOP)}>
             <Icon name="stop" size={19} weight={400} fill />
           </InputGroupButton>
         ) : (
           <Tip label={noModel ? NO_MODEL_YET : null}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
-              <Icon name="arrow_upward" size={19} weight={400} />
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at]))}>
+              <Icon name="arrow_upward" size={flexOn ? 16 : 19} weight={400} />
             </InputGroupButton>
           </Tip>
         )}
@@ -555,7 +685,16 @@ function AttachRow({ icon, title, sub }: { icon: string; title: string; sub: str
  * with attach and Send as quiet circles. No draft, no tools and no placeholder: none of the saved session shows until
  * the member is known (state/store-session.ts).
  */
-export function ComposerFrame({ variant }: { variant: 'today' | 'chat' }) {
+export function ComposerFrame({ variant, flex = false }: { variant: 'today' | 'chat'; flex?: boolean }) {
+  // New Task's box that opens is held open: the frame is that 110px box, with + and Send where they'll be.
+  if (flex && !window.matchMedia(PHONE_QUERY).matches) {
+    return (
+      <InputGroup aria-hidden="true" data-composer-frame className={cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], 'h-27.5 rounded-composer-open border-input shadow-float')}>
+        <span className={cn('absolute rounded-full border', FLEX_PLUS_AT.open)} />
+        <span className={cn('absolute size-9 rounded-full bg-fill-strong', FLEX_SEND_AT.open)} />
+      </InputGroup>
+    )
+  }
   return (
     <InputGroup aria-hidden="true" data-composer-frame className={cn(BOX, VARIANT_BOX[variant])}>
       <div className={FIELD}>{'\u00a0'}</div>
