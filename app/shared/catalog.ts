@@ -20,10 +20,8 @@
 //   vendor's other addresses for the same server (`alsoAt`) are refused `not_approved` ("isn't available yet") at the
 //   Address step (hub/connections/detect.ts) and at a sign-in's start (hub/oauth/flow.ts), before anyone signs in at
 //   the vendor. Taken out once the work is done.
-// - `receivesStoreData`: the tool's job is to receive the store's data (an email or messaging tool), so the connect's
-//   last step offers to trust it with other tools' data already ticked; the Admin's Done confirms it (Wasim, 2026-12-14).
-// Every catalog connection starts untrusted (the leak guard is on); trust is only ever an Admin's own click, there or on
-// the tool page.
+// Every catalog connection starts untrusted (the leak guard is on); trust is only ever an Admin's own click, on the
+// connect's last step for an entry that receives store data (`receivesStoreData`) or on the tool page.
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
@@ -54,8 +52,6 @@ export type CatalogEntry = {
   closed?: string
   /** The vendor's other addresses for this same server (another region, an older transport), from its docs: closed too. */
   alsoAt?: readonly string[]
-  /** Its job is to receive the store's data: the connect offers trust ticked, for the Admin to confirm or untick. */
-  receivesStoreData?: true
 }
 
 /** The card line on a brand-wide connection whose sign-in is one person's view. */
@@ -70,7 +66,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     signIn: { issuer: 'https://mcp.klaviyo.com', authorize: 'https://mcp.klaviyo.com/authorize', token: 'https://mcp.klaviyo.com/token', registration: 'https://mcp.klaviyo.com/register' },
     client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false,
     source: { url: 'https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server', read: READ, note: 'Owner, Admin or Manager role only.' },
-    proven: null, receivesStoreData: true,
+    proven: null,
   },
   {
     key: 'notion', name: 'Notion', line: 'Pages, databases and comments in your workspace.',
@@ -122,7 +118,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     signIn: { issuer: 'https://oauth.mailchimp.com', authorize: 'https://oauth.mailchimp.com/oauth2/authorize', token: 'https://oauth.mailchimp.com/oauth2/token', registration: 'https://oauth.mailchimp.com/oauth2/register' },
     client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false,
     source: { url: 'https://mailchimp.com/developer/mcp', read: READ },
-    proven: null, receivesStoreData: true,
+    proven: null,
   },
   {
     key: 'gorgias', name: 'Gorgias', line: 'Tickets, macros, rules and customers.',
@@ -166,7 +162,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     signIn: { issuer: 'https://mcp.customer.io', authorize: 'https://mcp.customer.io/oauth2/authorize', token: 'https://mcp.customer.io/oauth2/token', registration: 'https://mcp.customer.io/oauth2/register' },
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
     source: { url: 'https://docs.customer.io/ai/mcp/get-started/', read: READ, note: 'An account admin turns it on first, in Settings > AI.' },
-    proven: null, receivesStoreData: true,
+    proven: null,
   },
   {
     key: 'square', name: 'Square', line: 'Orders, payments, catalog and customers.',
@@ -178,6 +174,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     closed: "Its registration takes only return addresses on Square's allowlist (docs read 2026-12-09), so ours is refused (live test, no_client). Square's MCP allowlist request form, linked from its docs, adds each return address: deferred until a client needs Square (Wasim, 2026-12-09).",
   },
 ]
+
+/**
+ * The entries whose job is to receive the store's data (an email or messaging tool): the connect's last step offers to
+ * trust them with other tools' data already ticked, and the Admin's Done confirms it (Wasim, 2026-12-14). A list of its
+ * own, not a field on each entry, so it stays out of the first page's bundle (the entries load with every tool logo).
+ */
+const RECEIVES_STORE_DATA: readonly CatalogKey[] = ['klaviyo', 'mailchimp', 'customerio']
+export const receivesStoreData = (e: CatalogEntry): boolean => RECEIVES_STORE_DATA.includes(e.key)
 
 /** The entry for a catalog key, or null for any other string (a key from a chat or a link is never trusted as one). */
 export function catalogEntry(key: string): CatalogEntry | null {

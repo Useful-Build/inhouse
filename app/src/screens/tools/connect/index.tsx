@@ -13,7 +13,7 @@ import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
 import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
-import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
@@ -600,7 +600,7 @@ export function ConnectTool() {
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
   // Offered once, on the first connect this dialog made, and only while the tool isn't trusted.
-  const offersTrust = known?.receivesStoreData === true && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
+  const offersTrust = known !== null && receivesStoreData(known) && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
   const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
   const who_ = conn === null && (
     <>
