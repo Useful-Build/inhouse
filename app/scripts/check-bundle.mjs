@@ -51,8 +51,8 @@
 // refresh frame (the shell's fallback draws the page it will show, not the Library's look) and the composer's red
 // Stop token load with Today, at 312.2 KB in CI. Measured plus ~1 KB; the fleet's final PR re-measures it.
 // Raised to 316 while the same fleet's last wave lands (the bell's read marks, the server's not-read mark and the
-// tool pages' notices measure 312.4 to 312.7 KB each on their own). The fleet's final PR tightens it to the measured
-// size plus 1 KB.
+// tool pages' notices measure 312.4 to 312.7 KB each on their own). Tightened to 315 by the fleet's final PR: the whole
+// fleet measured 313.7 KB in CI, plus 1 KB (rounded up to the whole KB).
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -61,7 +61,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 316)
+const budgetKb = Number(process.env.BUDGET_KB ?? 315)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

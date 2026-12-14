@@ -1,8 +1,9 @@
 // Connected: the check, what the agent can use now and how each kind of tool is set, from the counts the confirm left.
 // The full levels stay on the tool page (Review each tool); Try it in a task opens a new task about the tool.
 // A connection with no line on what it's for gets one drafted here from its tools (route 178), in a field the Admin can
-// change. The draft is the tool's server's words made into a sentence, so it's saved (route 163) only when Done confirms
-// it; a draft that fails or is slow leaves the field empty, and Done never waits for it.
+// change. The draft is the tool's server's words made into a sentence, so it's saved (route 163) only when the Admin
+// leaves by a button (Done, Try it in a task or Review each tool), first; a draft that fails or is slow leaves the field
+// empty, and no button waits for it.
 // A tool made to receive store data offers trust here, ticked: whichever button the Admin leaves by saves it first (the
 // controller's `trust`), and closing the dialog leaves the tool untrusted.
 import { useEffect, useRef, useState } from 'react'
@@ -64,14 +65,15 @@ export function ConnectedStep({ heading, name, counts, personal, about, trust, o
     ).finally(() => { if (alive.current) setDrafting(false) })
   }, [about])
   const bad = about !== null ? aboutProblem(line.trim()) : null
-  const done = () => {
-    if (about === null || line.trim() === '') { onDone(); return }
+  // Whichever button the Admin leaves by saves the line first, so the words they see are never dropped.
+  const leave = (then: () => void) => {
+    if (about === null || line.trim() === '') { then(); return }
     if (bad !== null || saving) return
     setSaving(true); setFailed(null)
     void about.save(line.trim()).then(why => {
       if (!alive.current) return
       // Saved: the step is free again, so a trust save that fails after it leaves the buttons usable.
-      if (why === null) { setSaving(false); onDone(); return }
+      if (why === null) { setSaving(false); then(); return }
       setSaving(false); setFailed(why)
     })
   }
@@ -100,10 +102,10 @@ export function ConnectedStep({ heading, name, counts, personal, about, trust, o
         </div>
       )}
       {trust !== null && <TrustRow name={name} trust={trust} />}
-      <Button variant="link" className="mt-3.5 px-0" disabled={saving || trust?.saving} onClick={onReview}>Review each tool</Button>
+      <Button variant="link" className="mt-3.5 px-0" disabled={saving || bad !== null || trust?.saving} onClick={() => leave(onReview)}>Review each tool</Button>
       <div className="mt-5 flex flex-wrap gap-2.5 *:flex-1">
-        <Button variant="outline" size="lg" disabled={saving || trust?.saving} onClick={onTry}>Try it in a task</Button>
-        <Button size="lg" disabled={saving || bad !== null || trust?.saving} onClick={done}><BusyLabel busy={saving} idle="Done" doing="Saving" /></Button>
+        <Button variant="outline" size="lg" disabled={saving || bad !== null || trust?.saving} onClick={() => leave(onTry)}>Try it in a task</Button>
+        <Button size="lg" disabled={saving || bad !== null || trust?.saving} onClick={() => leave(onDone)}><BusyLabel busy={saving} idle="Done" doing="Saving" /></Button>
       </div>
     </div>
   )

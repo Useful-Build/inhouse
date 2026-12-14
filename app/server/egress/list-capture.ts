@@ -101,7 +101,11 @@ export async function captureListParts(
   for (const [accountId, part] of parts) {
     const text = JSON.stringify({ tools: part.map(e => e.entry), descriptions: part.map(e => e.description) })
     const key = JSON.stringify([accountId, await sha256(text)])
-    if (memo?.has(key, now())) continue
+    // A part the memo serves fit when it was captured, so it fits now: it clears a mark an overflow in between left.
+    if (memo?.has(key, now())) {
+      if (accountId !== null) fit.push(accountId)
+      continue
+    }
     memoHit = false
     const since = now()
     try {

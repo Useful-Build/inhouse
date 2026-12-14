@@ -13,6 +13,7 @@ import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
+import { recordToolsLeftOut } from '../../db/tool-connections.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
@@ -429,6 +430,22 @@ describe('a name used again inherits nothing of the removed connection', () => {
     expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
     expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
     await mark([])
+  })
+
+  it('171 clears "Too many tools": a list kept from before the remove can\'t mark the tombstone, and the name added again starts unmarked', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await recordToolsLeftOut(db, new Map([[id, true]]))
+    expect(await row(id)).toMatchObject({ tools_left_out: 1 })
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    expect(await row(id)).toMatchObject({ removed: 'removed', tools_left_out: 0 })
+    // A turn's kept list (it outlives the remove by up to 5 minutes) overflows again: the removed row takes no mark.
+    await recordToolsLeftOut(db, new Map([[id, true]]))
+    expect(await row(id)).toMatchObject({ tools_left_out: 0 })
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await row(id)).toMatchObject({ tools_left_out: 0 })
   })
 
   /** One action on `accountId` in `state`, written directly; an approved one holds a use at its approved revision. */

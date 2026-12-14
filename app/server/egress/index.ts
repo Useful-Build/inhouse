@@ -140,7 +140,7 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
 /**
  * Marks in the copy which connections' tools this list left out and which fit again, so the Tools page can tell the
  * team. After the answer (`waitUntil`): the mark is for people, not the agent, so it never holds a list up. A part the
- * memo served isn't marked: it fit when captured, and the mark was cleared then.
+ * memo served counts as fit; the write lands only where the mark changes, so a served part costs a read.
  */
 function recordLeftOut(d: EgressDeps, got: Pick<Awaited<ReturnType<typeof captureListParts>>, 'leftOut' | 'fit'>): void {
   const seen = new Map<string, boolean>(got.fit.map(id => [id, false]))

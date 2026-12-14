@@ -184,7 +184,8 @@ test('Runs: a sample task that finished since it was last opened shows its dot; 
   await start(page, fx)
   const FRIDAY = "What to feature in Friday's email"
   const fridayRow = side(page).getByRole('button', { name: FRIDAY, exact: true })
-  const friday = side(page).locator('[data-chat-row]', { has: fridayRow })
+  // `has` reads from the row itself, so its button is found from the page, not from the sidebar inside the row.
+  const friday = side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: FRIDAY, exact: true }) })
   await expect(fridayRow).toHaveAccessibleDescription('Finished, not read yet')
   await expect(friday.locator('[data-unread]')).toBeVisible()
   await openSide(page, FRIDAY)

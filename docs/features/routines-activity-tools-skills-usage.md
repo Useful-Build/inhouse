@@ -284,8 +284,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             descriptions, capped, as data it's told not to follow; its answer must pass the line's own schema and carry
             no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
             "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
-            saved until Done, which saves the field through route 163 ("We couldn't save that. Try again." keeps the
-            dialog) and then the trust offer; a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
+            saved until the Admin leaves by a button (Done, Try it in a task or Review each tool), which saves the field
+            first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
@@ -524,7 +524,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
             permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
-            draft shown and saved only on Done, an edited line, one the line can't hold, a failed draft, a slow one with
+            draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
             server/api/tool-connections/draft-about.test.ts (route 178: who may draft, what the model reads and its caps,
             the output check with a property, no link or bare address, a failed, refused or slow model as `unavailable` with

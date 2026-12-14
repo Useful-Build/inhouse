@@ -559,7 +559,7 @@ describe('the about line on connect', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
-  test('the drafted line shows in the field, marked as drafted, and is saved only when Done confirms it', async () => {
+  test('the drafted line shows in the field, marked as drafted, and is saved only when the Admin leaves by a button (Done here)', async () => {
     fake.draftAbout.mockResolvedValue(DRAFT)
     fake.update.mockResolvedValue(conn({ state: 'live', rev: 4, about: DRAFT }))
     await connecting()
@@ -571,13 +571,24 @@ describe('the about line on connect', () => {
     expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: DRAFT })
     expect(useUi.getState().page).toBe('apps')
   })
+  test('Try it in a task saves the line first, then opens the task; a line that fails to save keeps the dialog', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockRejectedValueOnce(new AgentError('unavailable', 'Down.')).mockResolvedValue(conn({ state: 'live', rev: 4, about: DRAFT }))
+    await connecting()
+    await press('Try it in a task')
+    expect(step('connected').textContent).toContain("We couldn't save that. Try again.")
+    expect(useUi.getState().page).toBe('connect')
+    await press('Try it in a task')
+    expect(fake.update).toHaveBeenLastCalledWith('mcp:kestreldesk', { ifRev: 4, about: DRAFT })
+    expect(useUi.getState().page).not.toBe('connect')
+  })
   test('a changed line drops the drafted mark and saves as changed; one the line can\'t hold holds Done until it\'s fixed', async () => {
     fake.draftAbout.mockResolvedValue(DRAFT)
     fake.update.mockResolvedValue(conn({ state: 'live', rev: 4 }))
     await connecting()
     await type('Tickets <and> replies')
     expect(page().querySelector('#connected-about-problem')?.textContent).toContain('160 at most')
-    expect(button('Done')?.disabled).toBe(true)
+    expect(['Done', 'Try it in a task', 'Review each tool'].map(n => button(n)?.disabled)).toEqual([true, true, true])
     await type('Tickets and replies ')
     expect(hint()).toBe('Your Inhouse agent reads this to pick the right tool.')
     await press('Done')
