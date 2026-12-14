@@ -116,6 +116,35 @@ describe('the check on the `none` path: it lists, and calls nothing', () => {
     expect(refusedWith(await check(w, id))).toBe('unreachable')
     expect(JSON.stringify(w.raw(id))).toBe(before)
   })
+
+  it('a live open connection stores the refreshed list and advances fetchedAtMs even within the TTL floor', async () => {
+    const { w, fx } = world()
+    const endpoint = `${MODERN}/changing/mcp`
+    const id = await prep(w, 'openlive', binding(endpoint))
+    const { confirmConnectionTools, listConnectionTools } = await import('./gateway')
+    const initial = await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })
+    expect(initial.ok).toBe(true)
+    if (!initial.ok) return
+    const confirmed = await confirmConnectionTools(w.deps(), server, {
+      actor: firstAdmin,
+      accountId: id,
+      generation: initial.value.generation,
+      ifRev: initial.value.policyRev,
+      tools: initial.value.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: t.start ?? 'off' })),
+    })
+    expect(confirmed.ok).toBe(true)
+    const beforeMs = initial.value.list!.fetchedAtMs
+    const beforeHashes = initial.value.tools.map(t => [t.name, t.defHash])
+    // Only 1 s later (well under both TTL and readFloorMs): the server's tools change, and Check now stores them.
+    w.clock.ms += 1_000
+    expect(fx.modern.setToolsVersion(endpoint, 2)).toBe(true)
+    expect(await check(w, id)).toMatchObject({ ok: true })
+    const stored = await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id, stored: true })
+    expect(stored.ok).toBe(true)
+    if (!stored.ok) return
+    expect(stored.value.tools.map(t => [t.name, t.defHash])).not.toEqual(beforeHashes)
+    expect(stored.value.list!.fetchedAtMs).toBe(beforeMs + 1_000)
+  })
 })
 
 describe('the check with a credential', () => {

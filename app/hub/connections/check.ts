@@ -156,8 +156,11 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
-  // A connection with no credential has no call to refuse a paused or unlisted one: ask its object first, so nothing leaves.
-  if (view.path === 'none') {
+  // A live open connection stores its refreshed list through checkListOp (same as credentialed connections), so Check now
+  // updates the stored tools and fetchedAt timestamp unconditionally. An unconfirmed open connection keeps the read-only
+  // anonymous listing so a failed probe leaves nothing in its record.
+  const anonymousOnly = view.path === 'none' && view.state !== 'live'
+  if (anonymousOnly) {
     const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}, as))
     if (!gate.ok) return gate
   }
@@ -168,5 +171,5 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
     if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
     return listingOfHubError(op.error)
   }
-  return runCheck(view.path === 'none' ? anonymous : credentialed)
+  return runCheck(anonymousOnly ? anonymous : credentialed)
 }

@@ -7,11 +7,12 @@
 //  - it runs paragraphs together, or leaves blank lines and stray spaces where the marks were;
 //  - it reads a lone "\n" a vendor wrote on purpose (`joined with "\n"`) as escaped JSON and breaks the line there;
 //  - it loops forever on a mark it rewrites into another mark, or reads a long line once per mark in it.
+// A search's marks (`marked`): the parts don't join back to the text, or a searched word isn't marked, or other text is.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
 import { DEEP, doublingRatio } from '../../../shared/testing/wall-clock.ts'
-import { readableText, toolTitle } from './tool-text'
+import { marked, readableText, toolTitle } from './tool-text'
 
 /** The marks readableText promises to take out, each as a test on its result. */
 const LEFT: readonly [string, (s: string) => boolean][] = [
@@ -133,5 +134,25 @@ describe('toolTitle', () => {
   })
   test.prop([fc.stringMatching(/^[A-Za-z0-9_.-]{1,30}$/), fc.option(vendorText)], { numRuns: runs('default') })('a tool with a name (as tool names are written) is never untitled', (name, title) => {
     expect(toolTitle({ name, title }).trim()).not.toBe('')
+  })
+})
+
+describe('marked', () => {
+  const word = fc.constantFrom('camp', 'a', 'Send', 'zz')
+  test.prop([fc.string({ maxLength: 60 }).map(t => `${t} Campaign send`), fc.array(word, { maxLength: 3 })], { numRuns: runs('default') })(
+    'joins back to the text, and marks exactly the letters inside a searched word, case ignored', (text, ws) => {
+      const words = ws.map(w => w.toLowerCase())
+      const parts = marked(text, words)
+      expect(parts.map(p => p.text).join('')).toBe(text)
+      const low = text.toLowerCase()
+      if (low.length !== text.length) return
+      const want = [...text].map((_, i) => words.some(w => { for (let j = Math.max(0, i - w.length + 1); j <= i; j++) if (low.startsWith(w, j)) return true; return false }))
+      expect(parts.flatMap(p => [...p.text].map(() => p.hit))).toEqual(want)
+    })
+  it('marks every place a word is, and nothing with no words', () => {
+    expect(marked('Get campaign messages for a Campaign', ['campaign'])).toEqual([
+      { text: 'Get ', hit: false }, { text: 'campaign', hit: true }, { text: ' messages for a ', hit: false }, { text: 'Campaign', hit: true },
+    ])
+    expect(marked('Get campaigns', [])).toEqual([{ text: 'Get campaigns', hit: false }])
   })
 })

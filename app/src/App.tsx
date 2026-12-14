@@ -28,7 +28,7 @@ import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
-import { GooDefs, Page as PageBox, SkyspaceBackground } from './ui'
+import { Button, GooDefs, Icon, Page as PageBox, SkyspaceBackground, Window } from './ui'
 import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
@@ -55,8 +55,14 @@ const Routines = lazyRoute(routinesChunk, m => m.Routines)
 const Activity = lazyRoute(activityChunk, m => m.Activity)
 const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
-// Connecting a tool (an Admin's dialog over the Tools page). Loads on first use; Today's first load never carries it.
-const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
+// Connecting a tool (an Admin's dialog over the Tools page). Today's first load never carries it; idle prefetch and hover warm it.
+const connectChunk = chunk(() => import('./screens/tools/connect'))
+const ConnectTool = lazyRoute(connectChunk, m => m.ConnectTool)
+const warmConnections = () => agent.connections.warm?.() ?? Promise.resolve()
+const warmConnect = () => Promise.allSettled([connectChunk.load(), warmConnections()])
+const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()])
+/** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
+const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -64,7 +70,7 @@ const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 /** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
 const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
-  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
+  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, connectChunk.load, warmConnections, skillsChunk.load,
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
@@ -76,7 +82,7 @@ const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
 const Settings = lazyRoute(settingsChunk, m => m.Settings)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
-  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: toolsChunk.load, skills: skillsChunk.load,
+  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load,
   library: libraryChunk.load, settings: settingsChunk.load,
 })
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
@@ -121,13 +127,25 @@ const closeProblem = () => useUi.getState().closeProblem()
 const closeHelp = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
+function ConnectFallback() {
+  const close = () => useUi.getState().go('apps')
+  return (
+    <Window onClose={close} label="Connect a tool" size="connect" keepTrigger>
+      <div data-connect-dialog className="relative flex min-h-48 items-center justify-center px-7 pt-7 pb-6 text-sm text-muted-foreground">
+        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={close}><Icon name="close" size={18} /></Button>
+        Opening…
+      </div>
+    </Window>
+  )
+}
+
 /**
  * The Tools list, with the connect dialog over it on the connect route. One screen for both, so opening and closing the
  * dialog keeps the list as it was (its scroll, its search, and focus back on the button that opened it).
  */
 function ToolsWithConnect() {
   const connecting = useUi(s => s.page === 'connect')
-  return <><Tools />{connecting && <Suspense fallback={null}><ConnectTool /></Suspense>}</>
+  return <><Tools />{connecting && <Suspense fallback={<ConnectFallback />}><ConnectTool /></Suspense>}</>
 }
 
 const SCREENS: Record<Page, React.ComponentType> = {
@@ -286,7 +304,11 @@ if (connectReturn) {
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
   // The dialog says what the return did itself (it opens on the connection), so only a return elsewhere gets the toast.
-  if (!refused && !(toDialog && fromChat === null)) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  if (!refused && !(toDialog && fromChat === null)) {
+    const { text, error } = connectReturn
+    if (text !== null) useUi.getState().showToast(text, { key: 'connect-return' })
+    else if (error !== null) void returnWordsChunk.load().then(m => useUi.getState().showToast(m.returnLine(error), { icon: 'error', key: 'connect-return' }))
+  }
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)

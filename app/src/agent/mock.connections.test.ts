@@ -8,6 +8,9 @@
 //  - a Member reads a connection (its tools, as route 168, they read), or a scenario that has no tools connected (the first day, the morning check still reading, the hub
 //    unable to answer) still lists or answers one;
 //  - the changed tool isn't hidden in the snapshot the page reads, or the page's notice has nothing to count.
+//  - from the tool's page, a check, a new name or a replaced app doesn't take in the demo (the page and the list disagree, a
+//    stale revision is taken), a replaced app keeps the old login or drops the tools' levels, or its Sign in again doesn't
+//    bring the tool back; or a Member takes any of those steps.
 import { describe, expect, it, vi } from 'vitest'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
@@ -100,13 +103,55 @@ describe('the connect flow in the demo', () => {
     expect(a.read().tools.details[m.id]?.connection).toMatchObject({ state: 'live', trusted: true })
   })
 
-  it('a name the sample or a live connection already holds is refused, an unfinished one is resumed, and a key is not offered', async () => {
+  it('a name the sample or a live connection already holds is refused, an unfinished one is resumed, and a key connection waits for its key', async () => {
     const a = new MockAgent()
     const input = await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk')
     await expect(a.connections.prepare(input)).rejects.toMatchObject({ code: 'invalid' })
     const first = await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })
     expect((await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })).id).toBe(first.id)
-    await expect(a.connections.prepare({ ...input, slug: 'keydesk', binding: { transport: 'https', path: 'key', destinations: input.binding.destinations, settings: {} } })).rejects.toMatchObject({ code: 'unavailable' })
+    // A key in place of the sign-in (Use an API key instead): it waits for its key, which the demo takes unread.
+    const keyed = await a.connections.prepare({ ...input, slug: 'keydesk', binding: { transport: 'https', path: 'key', destinations: input.binding.destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} } })
+    expect(keyed).toMatchObject({ path: 'key', state: 'waiting_key' })
+    await a.connections.giveCredential(keyed.id, { kind: 'key', key: 'demo-key' })
+    expect(await a.connections.read(keyed.id)).toMatchObject({ state: 'needs_review' })
+    expect(JSON.stringify(await a.connections.read(keyed.id))).not.toContain('demo-key')
+    await expect(a.connections.prepare({ ...input, slug: 'opendesk', binding: { transport: 'https', path: 'none', destinations: input.binding.destinations, settings: {} } })).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('GitHub needs the team\'s own app: the first app is turned away, a second one signs in; a sign-in that waits moves to a key only at the generation read', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.detect('https://api.githubcopilot.com/mcp/')
+    expect(d).toMatchObject({ outcome: 'signin_needs_app', redirectUri: 'https://brand.inhouse.example/api/connect/callback' })
+    expect(d.scopes).toContain('repo')
+    const signin = { transport: 'https' as const, path: 'signin' as const, destinations: d.destinations, settings: {} }
+    const m = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', binding: signin })
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret' })
+    await a.connections.startSignIn(m.id)
+    expect((await a.connections.read(m.id)).state).toBe('waiting_signin')
+    const { takeReturnRefusal } = await import('../screens/tools/connect/pending')
+    expect(takeReturnRefusal('github')).toMatchObject({ code: 'client_fault' })
+    expect(JSON.stringify(await a.connections.read(m.id))).not.toContain('demo-secret')
+    // The move to a key: a stale generation is a conflict, another address or a key back to a sign-in is refused.
+    const key = { ...signin, path: 'key' as const, key: { header: 'Authorization', prefix: 'Bearer ' } }
+    const at = (await a.connections.read(m.id)).generation
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: key })).rejects.toMatchObject({ code: 'conflict' })
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: { ...key, destinations: { ...d.destinations, mcp: 'https://elsewhere.example.com/mcp' } } })).rejects.toMatchObject({ code: 'invalid' })
+    const moved = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: key })
+    expect(moved).toMatchObject({ id: m.id, path: 'key', state: 'waiting_key', generation: at + 1 })
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
+    await a.connections.giveCredential(m.id, { kind: 'key', key: 'demo-key' })
+    expect((await a.connections.read(m.id)).state).toBe('needs_review')
+  })
+
+  it('a second app given after a turned-away one signs in', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.detect('https://api.githubcopilot.com/mcp/')
+    const m = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', binding: { transport: 'https', path: 'signin', destinations: d.destinations, settings: {} } })
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret' })
+    await a.connections.startSignIn(m.id)
+    await a.connections.giveCredential(m.id, { kind: 'client', clientId: 'demo-id', clientSecret: 'demo-secret-2' })
+    await a.connections.startSignIn(m.id)
+    expect((await a.connections.read(m.id)).state).toBe('needs_review')
   })
 
   it('the Tools list tells its listeners, and Reset demo takes the connection and its row away', async () => {
@@ -293,5 +338,66 @@ describe('which scenarios have them', () => {
     }
     expect(notice('Normal')).toMatchObject({ who: 'Inhouse', unread: false, link: { to: 'tool', key: LARK } })
     expect(notice('Tool disconnected')).toBeUndefined()
+  })
+})
+
+describe('the tools read as the tool page asks for it', () => {
+  it('a brief read carries no input schema and is never stale; one tool is read whole', async () => {
+    const a = new MockAgent()
+    const whole = await a.connections.tools(LARK)
+    const brief = await a.connections.tools(LARK, { stored: true, brief: true })
+    expect(brief.stale).toBe(false)
+    expect(brief.tools.every(t => t.inputSchema === undefined)).toBe(true)
+    expect(brief.tools.map(t => t.name)).toEqual(whole.tools.map(t => t.name))
+    expect(await a.connections.tool(LARK, 'search_tickets')).toEqual(whole.tools.find(t => t.name === 'search_tickets'))
+    expect((await a.connections.tool(LARK, 'search_tickets'))!.inputSchema).toBeDefined()
+    expect(await a.connections.tool(LARK, 'no_such_tool')).toBeNull()
+  })
+})
+
+describe('the tool page\'s own steps in the demo', () => {
+  it('Larkdesk names its app (an ID only) and when it signed in; a check stamps its list now and lists the same tools', async () => {
+    const a = new MockAgent()
+    const d = await a.connections.read(LARK)
+    expect(d.clientId).toBe('lkd-app-4f7c2a9e81d3')
+    expect(d.signedInAt?.ms).toBeLessThan(d.list!.fetchedAt.ms)
+    const before = await a.connections.tools(LARK)
+    expect(await a.connections.check(LARK)).toEqual({ listed: before.tools.length })
+    const after = await a.connections.tools(LARK)
+    expect(after.tools).toEqual(before.tools)
+    expect(after.list!.fetchedAt.ms).toBeGreaterThan(before.list!.fetchedAt.ms)
+    // The list's row keeps what the sample said of it: the changed tool still counts, and the scope a call asked for.
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'live', changed: 1, stepUp: true })
+  })
+  it('a new name and what it\'s for take at the revision read, on the page and in the list; a stale revision is a conflict', async () => {
+    const a = new MockAgent()
+    const { rev } = await a.connections.read(LARK)
+    const e = await a.connections.update(LARK, { ifRev: rev + 1, name: 'Lark' }).then(() => null, (x: unknown) => x)
+    expect((e as InstanceType<typeof AgentError>).code).toBe('conflict')
+    expect(await a.connections.update(LARK, { ifRev: rev, name: 'Lark', about: 'Tickets' })).toMatchObject({ name: 'Lark', about: 'Tickets' })
+    expect(a.read().tools.details[LARK]).toMatchObject({ name: 'Lark', desc: 'Tickets' })
+  })
+  it('a replaced app ends the login (Sign in again) and keeps every tool\'s level; the demo\'s sign-in brings it back live', async () => {
+    const a = new MockAgent()
+    const before = await a.connections.tools(LARK)
+    await a.connections.giveCredential(LARK, { kind: 'client', clientId: 'lkd-app-new', clientSecret: 'not-kept' })
+    const d = await a.connections.read(LARK)
+    expect(d).toMatchObject({ state: 'sign_in_again', clientId: 'lkd-app-new' })
+    expect(JSON.stringify(d)).not.toContain('not-kept')
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'sign_in_again' })
+    expect(a.read().tools.details[LARK]?.connection?.stepUp).toBeUndefined()
+    expect((await a.connections.tools(LARK)).tools).toEqual(before.tools)
+    await a.connections.startSignIn(LARK)
+    const back = await a.connections.read(LARK)
+    expect(back.state).toBe('live')
+    expect(back.signedInAt!.ms).toBeGreaterThan(d.signedInAt!.ms)
+    expect((await a.connections.tools(LARK)).tools).toEqual(before.tools)
+  })
+  it('a Member is refused each of them', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    for (const call of [() => a.connections.check(LARK), () => a.connections.update(LARK, { ifRev: 4, name: 'Lark' }), () => a.connections.giveCredential(LARK, { kind: 'client', clientId: 'x', clientSecret: null })]) {
+      expect(await call().then(() => null, (x: unknown) => x)).toBeInstanceOf(AgentError)
+    }
   })
 })

@@ -55,12 +55,12 @@ export class MockAgentRecords extends MockAgentCore {
   /**
    * An Admin walks the connect flow in the demo on sample data (mock-connections.ts): an address is found, the sign-in is skipped
    * (nothing is asked of the tool and no page opens), its tools come back and the first connect takes the safe defaults, and the
-   * tool joins the Tools list until Reset demo. A connection the sample holds (and a key) keeps the demo's style of refusal: no
-   * sign-in starts and no key is sent or kept, with no notice (the screen says it). A Member reads only the tools, as route 168
+   * tool joins the Tools list until Reset demo. GitHub's address needs the team's own app, whose first one the demo turns away; a
+   * key is taken unread. A connection the sample holds keeps the demo's style of refusal: no sign-in starts and no key is
+   * sent or kept, with no notice (the screen says it). A Member reads only the tools, as route 168
    * lets them, and is refused every step, as the product's matrix refuses one.
    */
   readonly connections: ConnectionsClient = (() => {
-    const refuseStep = (words: string) => (): Promise<never> => this.rejected('unavailable', words, false)
     const load = this.demoConnections.bind(this)
     // The Admin's own steps: refused for a Member; an AgentError the mock raises (a name taken, a stale revision) is the screen's to say.
     const step = <T,>(run: (c: MockConnections) => T): Promise<T> =>
@@ -73,9 +73,12 @@ export class MockAgentRecords extends MockAgentCore {
       startSignIn: id => step(c => c.startSignIn(id)).then(
         s => s ?? this.rejected('unavailable', "Signing in isn't available in this demo.", false),
       ),
-      giveCredential: refuseStep("Saving a key isn't available in this demo."),
+      giveCredential: (id, input) => step(c => c.giveCredential(id, input)),
+      update: (id, input) => step(c => c.update(id, input)),
+      check: id => step(c => c.check(id)),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
-      tools: id => load().then(c => c.tools(id)),
+      tools: (id, view) => load().then(c => c.tools(id, view)),
+      tool: (id, name) => load().then(c => c.tool(id, name)),
       // As Disconnect: the demo keeps its sample tools, and says so.
       remove: () => this.rejected('unavailable', "Removing a tool isn't available in this demo.", true),
     }
@@ -87,6 +90,7 @@ export class MockAgentRecords extends MockAgentCore {
     const resets = this.resets
     return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
       listed: id => this.read().tools.details[id]?.connection !== undefined,
+      row: id => this.read().tools.details[id],
       now: () => this.stamp().at,
       restored: () => this.savedConnections.made,
       publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },

@@ -5,7 +5,7 @@ import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { CONNECTION_TOOLS_MAX } from '../../../../shared/contract/connection-limits'
 import type { ToolRefusal } from '../../../../shared/contract/connections'
-import type { VendorError } from '../../../../shared/vendor-error'
+import type { ErrorReason } from '../../../../shared/contract/common'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
 
@@ -21,7 +21,7 @@ export interface Notice {
   said?: string
 }
 
-const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for their MCP details."
+const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for its connection address."
 const LATER = 'Try again in a moment.'
 
 /**
@@ -30,7 +30,7 @@ const LATER = 'Try again in a moment.'
  */
 const ADVICE_SIGNED_IN: Partial<Record<ConnectReasonCode, string>> = {
   list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
-  server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+  server_refused: 'Check that your account at the tool may connect to Inhouse (some tools need an admin to turn it on), then try again.',
   version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
 }
 
@@ -52,7 +52,10 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
 
 /** The steps a list is read at once the person has signed in: the sign-in's return reads `ADVICE_SIGNED_IN` too. */
 const SIGNED_IN: ReadonlySet<Where> = new Set<Where>(['tools', 'confirm', 'load'])
-const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
+/** The steps that only read: a timeout or a 5xx there saved nothing, so the client's "We couldn't save that" would be wrong. */
+const READS: ReadonlySet<Where> = new Set<Where>(['detect', 'tools', 'load'])
+const NOT_REACHED = "We couldn't reach Inhouse. Try again in a moment."
+export const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
   (signedIn ? ADVICE_SIGNED_IN[reason] : undefined) ?? ADVICE[reason] ?? null
 
 const TITLE: Record<Where, string> = {
@@ -67,6 +70,27 @@ const ofReason = (reason: ConnectReasonCode, at: Where): Notice => {
   return { title: calm ?? TITLE[at], text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason, ...(calm !== undefined ? { calm: true as const } : {}) }
 }
 
+const ASK_TEAM = "Ask the tool's team, or check its docs for another way to connect."
+/**
+ * A hub refusal no plain reason says, named by the hub's own code (the server's `connectionFailure`): one sentence and what
+ * to do (wait and try again, fix something, or ask the tool's team). An older server sends none of these, and the code's
+ * own line shows.
+ */
+const HUB_REASON: Partial<Record<ErrorReason, { text: string, advice: string }>> = {
+  paused: { text: 'This tool is paused.', advice: "Resume it on the tool's page, then try again." },
+  not_configured: { text: "This tool isn't fully set up in Inhouse yet.", advice: 'Ask the Inhouse team to finish setting it up.' },
+  definition_changed: { text: 'This tool changed while you were working on it.', advice: 'Read it again and try once more.' },
+  scope_mismatch: { text: "The tool didn't give Inhouse all the permissions it needs.", advice: 'Sign in again and allow everything it asks for.' },
+  key_unavailable: { text: "Inhouse couldn't open the tool's saved sign-in just now.", advice: LATER },
+  write_refused: { text: "Changes to this tool can't be made right now.", advice: LATER },
+  state_invalid: { text: 'That sign-in expired before it finished.', advice: 'Sign in again.' },
+  workspace_mismatch: { text: "That's a different workspace from the one this tool is connected to.", advice: 'Sign in again with the right workspace.' },
+  needs_key: { text: 'The tool needs a new key.', advice: "Add a new key on the tool's page." },
+  needs_input: { text: "The tool asked for something Inhouse can't give it.", advice: ASK_TEAM },
+  leak: { text: "We stopped this so one tool's data wouldn't go to another.", advice: "Check the tool's address, or ask the Inhouse team." },
+  client_fault: { text: "The tool's login server turned Inhouse away.", advice: ASK_TEAM },
+}
+
 /** One fixed sentence for the codes that carry no reason. */
 function byCode(e: AgentError, at: Where): string {
   switch (e.code) {
@@ -78,6 +102,7 @@ function byCode(e: AgentError, at: Where): string {
       : at === 'prepare'
         ? "We couldn't set that up. Check the name and the address, then try again."
         : "That isn't allowed. Check it and try again."
+    case 'unavailable': return READS.has(at) ? NOT_REACHED : e.message
     default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
   }
 }
@@ -92,6 +117,8 @@ export function noticeOf(error: unknown, at: Where): Notice {
     const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "This deployment doesn't carry that connector." : "That part isn't ready yet."
     return { title, text, advice: null, reason: null }
   }
+  const hub = reason !== undefined ? HUB_REASON[reason] : undefined
+  if (hub !== undefined) return { title, ...hub, reason: null }
   return { title, text: byCode(error, at), advice: null, reason: null }
 }
 
@@ -138,25 +165,3 @@ export const refusalText = (why: ToolRefusal | null | undefined): string => (why
  */
 export const notStoredText = (n: number): string =>
   `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools, fewer when their descriptions and inputs are long.`
-
-const SIGN_IN_AGAIN = 'Try signing in again.'
-/** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show on the page. */
-const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: string }> = {
-  connect_refused: name => ({ text: `${name} didn't finish the sign-in. It may have been cancelled on ${name}'s page.`, advice: SIGN_IN_AGAIN }),
-  scope_mismatch: name => ({ text: `${name} gave Inhouse different permissions than the ones it needs.`, advice: `Sign in again and allow what ${name} asks for.` }),
-  workspace_mismatch: () => ({ text: "That's a different workspace from the one this tool is connected to.", advice: SIGN_IN_AGAIN }),
-  state_invalid: () => ({ text: 'That sign-in link expired before it came back.', advice: SIGN_IN_AGAIN }),
-  connect_stale: () => ({ text: 'Something changed here while you signed in.', advice: SIGN_IN_AGAIN }),
-}
-
-/**
- * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect dialog): the tool's name, why
- * from the fixed lists (a listed reason first), and what to do next. A code or reason off the lists reads as a plain failure.
- */
-export function returnNoticeOf(code: string, reason: string | null, name: string, vendor: VendorError | null = null): Notice {
-  const title = `${name} didn't connect`
-  const said = vendor === null ? {} : { said: `${name} said: ${vendor.error}${vendor.description !== null ? ` (${vendor.description})` : ''}` }
-  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: adviceOf(reason, true) ?? SIGN_IN_AGAIN, reason, ...said }
-  const line = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
-  return { title, ...line, reason: null, ...said }
-}

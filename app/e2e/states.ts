@@ -360,7 +360,7 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
     },
   },
-  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read your custom tools"),
+  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),
 ]
 
 /** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */

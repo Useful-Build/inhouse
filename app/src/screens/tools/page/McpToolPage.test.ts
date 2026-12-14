@@ -18,13 +18,14 @@
 //    another revision than the one read (after a level saved, too), or isn't read again after.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
@@ -39,7 +40,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential },
   },
   demo: null,
   now: () => Date.now(),
@@ -85,7 +86,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   sessionStorage.clear()
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -103,13 +104,13 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
   const { detail, connection } = detailFor(c, opts.name)
-  await act(async () => root.render(createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection }))))
   await flush()
 }
 /** Renders another tool's page into the same root, as a click on a link to it does (the route keeps the page, the props change). */
 const showTool = async (id: `mcp:${string}`, name: string, c: Parameters<typeof detailFor>[0] = {}) => {
   const { detail, connection } = detailFor({ id, ...c }, name)
-  await act(async () => root.render(createElement(McpToolPage, { toolKey: id, detail, connection })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: id, detail, connection }))))
   await flush()
 }
 const text = () => host.textContent ?? ''
@@ -187,6 +188,23 @@ describe('an Admin', () => {
     await show({ state: 'waiting_key', path: 'key' })
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
     expect(button('Continue connecting')).toBeDefined()
+  })
+  test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
+    const { takeNeedsApp } = await import('../connect/pending')
+    fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'no_client' }))
+    await show({ state: 'waiting_signin' })
+    await press('Sign in to Kestrel Desk')
+    expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+    expect(fake.toast).not.toHaveBeenCalled()
+    expect(fake.leave).not.toHaveBeenCalled()
+    expect(takeNeedsApp('kestreldesk')).toBe(true)
+    // The control: a refusal the dialog can't fix stays a toast on this page, and marks nothing for the dialog.
+    fake.go.mockReset()
+    fake.startSignIn.mockRejectedValue(new AgentError('unavailable', 'x'))
+    await press('Sign in to Kestrel Desk')
+    expect(fake.go).not.toHaveBeenCalled()
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+    expect(takeNeedsApp('kestreldesk')).toBe(false)
   })
   test('reads the connection, and has Pause access and Disconnect on a connected tool', async () => {
     await show({ state: 'live' })
@@ -270,6 +288,18 @@ describe('the Permissions tab', () => {
     tool('export_all', { hidden: 'rejected', mode: 'new', confirmedHash: null }),
   ])
 
+  test("tools that couldn't be read say so with Retry, never Reload; Retry reads them again in place", async () => {
+    fake.ui!.toolTab = 'permissions'
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValue(tools())
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its tools. Try again in a moment.")
+    expect(text()).not.toContain('Reload')
+    expect(host.querySelector('[data-permissions]')).toBeNull()
+    await press('Retry')
+    expect(fake.tools).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('[data-permissions]')).not.toBeNull()
+  })
   test('tools the server listed past what a connection holds are counted under the groups', async () => {
     fake.tools.mockResolvedValue({ ...tools(), notStored: 47 })
     await show({ state: 'live' })
@@ -316,6 +346,8 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'ask' as const } : t))))
     await setLevel('Permission for Read tickets', 'Needs approval')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'list_tickets', defHash: hash(12), mode: 'ask' }] })
+    // One save, one read of the tools (as stored, the save just wrote them), and the connection read again for its revision.
+    expect([fake.tools.mock.calls.length, fake.tools.mock.calls[1], fake.read.mock.calls.length]).toEqual([2, ['mcp:kestreldesk', { stored: true, brief: true }], 2])
     expect(fake.toast).toHaveBeenCalledWith('Read tickets needs approval. Your Inhouse agent asks before each use.')
     expect(permRow('list_tickets')!.getAttribute('data-level')).toBe('approve')
     expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('mixed')
@@ -455,7 +487,7 @@ describe('the Permissions tab', () => {
     fake.me = { name: 'Max', can: MEMBER }
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live' })
-    expect(fake.tools).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(fake.tools).toHaveBeenCalledWith('mcp:kestreldesk', { stored: true, brief: true })
     expect(fake.read).not.toHaveBeenCalled()
     await openTab('Permissions')
     expect(host.textContent).toContain('An admin chooses when your Inhouse agent can use each tool in Kestrel Desk.')
@@ -497,6 +529,31 @@ describe('an Admin and the connect dialog', () => {
     await press('Pause access')
     await act(async () => { await Promise.resolve() })
     expect(fake.toast).toHaveBeenCalledWith(expect.stringMatching(/^Access paused/), expect.anything())
+  })
+  test('Pause access and Disconnect say what is on their way until it settles, and neither can be pressed again meanwhile', async () => {
+    await show({ state: 'live' })
+    let settle!: () => void
+    fake.setToolPaused.mockReturnValueOnce(new Promise<void>(r => { settle = r }))
+    await press('Pause access')
+    expect(button('Pausing')?.disabled).toBe(true)
+    expect(button('Disconnect')?.disabled).toBe(true)
+    await act(async () => { settle() }); await flush()
+    expect(button('Pause access')?.disabled).toBe(false)
+    expect(fake.setToolPaused).toHaveBeenCalledTimes(1)
+    fake.toast.mockReset()
+
+    let fail!: (e: unknown) => void
+    fake.disconnectTool.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    await press('Disconnect')
+    const confirm = [...document.body.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find(b => b.textContent === 'Disconnect') as HTMLButtonElement
+    await act(async () => { confirm.click() }); await flush()
+    expect(button('Disconnecting')?.disabled).toBe(true)
+    expect(button('Pause access')?.disabled).toBe(true)
+    // A refusal is told by the agent's own notice (client.test.ts holds one for every code): the page only comes back.
+    await act(async () => { fail(new AgentError('unavailable', 'x')) }); await flush()
+    expect(button('Disconnect')?.disabled).toBe(false)
+    expect(fake.disconnectTool).toHaveBeenCalledTimes(1)
+    expect(fake.toast).not.toHaveBeenCalled()
   })
   test('a tool that needs nothing says nothing: connected, no notice', async () => {
     await show({ state: 'live' })

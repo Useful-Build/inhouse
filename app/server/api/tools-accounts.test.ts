@@ -204,15 +204,23 @@ describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
     const tool = (name: string, hidden: 'changed' | null) => ({ name, hubName: `${s}_${name}`, defHash: 'b'.repeat(64), mode: 'read', hidden })
     const summary = {
       accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false,
-      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)], owner: null,
+      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)], owner: null, iconDue: true,
     }
     await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
       VALUES (?, ?, 'Billing', 'Invoices', 'https', 'key', 'live', 1, 0, 0, 1, 1, 1, 'r')`).bind(id, s).run()
-    const connect = { listConnections: async () => ({ ok: true, value: [summary] }) }
+    const iconsAsked: string[] = []
+    const connect = {
+      listConnections: async () => ({ ok: true, value: [summary] }),
+      refreshConnectionIcon: async (_scope: unknown, req: { accountId: string }) => { iconsAsked.push(req.accountId); return { ok: true, value: { refreshed: true, icon: null } } },
+    }
     const h = toolsHandlers(() => ({ gateway: hub().gateway, accounts: toolsAccounts(stores.connectors, stores.permissions), connections: toolsConnectionsOf({ HUB_CONNECT: connect }, stores.toolConnections) }))
     const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
-    const res = await h.listTools(call(stores, p, 'GET', '/api/tools', {}))
+    const after: Promise<unknown>[] = []
+    const res = await h.listTools({ ...call(stores, p, 'GET', '/api/tools', {}), ctx: { waitUntil: (w: Promise<unknown>) => { after.push(w) } } as unknown as ExecutionContext })
     expect(res.status).toBe(200)
+    // The connection has no logo and the hub says an icon is due: the hub is asked for one after the answer, never before it.
+    await Promise.all(after)
+    expect(iconsAsked).toEqual([id])
     const details = ((await res.json()) as { details: Record<string, unknown> }).details
     expect(details[id]).toMatchObject({ name: 'Billing', desc: 'Invoices', paused: false, connection: { id, state: 'needs_key', path: 'key', trusted: false, changed: 2 } })
     expect(await stores.toolConnections.get(id)).toMatchObject({ state: 'needs_key', trusted: 0, admin_may_sign_in: 0, policy_rev: 2, name: 'Billing' })

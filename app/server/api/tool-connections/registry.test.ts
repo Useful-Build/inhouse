@@ -252,7 +252,7 @@ describe('the routes (failure 3)', () => {
       ['invalid_args', 'invalid arguments: destination_address', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
       ['not_built', 'not built yet: connector', 503, { code: 'unavailable', reason: 'not_built' }],
       ['connect_stale', 'stale: generation', 409, { code: 'conflict' }],
-      ['upstream_unavailable', 'x', 503, { code: 'unavailable' }],
+      ['upstream_unavailable', 'x', 503, { code: 'unavailable', reason: 'unreachable' }],
       ['internal', 'secret detail', 500, { code: 'unknown' }],
     ]
     for (const [code, message, status, error] of cases) {
@@ -298,6 +298,23 @@ describe('the routes (failure 3)', () => {
     for (const id of ['mcp:nobodyhere', 'slack:workspace', 'mcp:Bad', 'mcp:shopify:x']) {
       const r = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id } }))
       expect(r.status, id).toBe(404)
+    }
+  })
+
+  it('162: when its login began and the hand-registered app\'s client ID, as the hub says; neither when the hub holds none', async () => {
+    const f = fakeHub()
+    const s = slug()
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ' }))
+    const read = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
+    const body = await json(read)
+    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ' })
+    expect(ConnectionDetailSchema.safeParse(body).success).toBe(true)
+    for (const none of [{}, { signedInAtMs: null, clientId: null }]) {
+      f.held.set(`mcp:${s}`, view(s, { state: 'waiting_signin', path: 'signin', ...none }))
+      const bare = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
+      expect(bare).not.toHaveProperty('signedInAt')
+      expect(bare).not.toHaveProperty('clientId')
     }
   })
 

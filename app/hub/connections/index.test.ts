@@ -102,6 +102,33 @@ describe('prepare, list, remove', () => {
     expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
   })
 
+  it('a sign-in with no working login moves to an API key at the same endpoint; a live login, another endpoint or a key back to a sign-in is refused', async () => {
+    const w = world()
+    const id = 'mcp:forge'
+    const d = signinDestinations('std')
+    const signin = { transport: 'https' as const, path: 'signin' as const, destinations: d, settings: {} }
+    const key = (mcp = d.mcp): ConnectionBindingInput => ({ transport: 'https', path: 'key', destinations: { ...d, mcp }, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} })
+    const rebind = (b: ConnectionBindingInput, generation: number) => prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'forge', binding: b, rebind: { generation } })
+    expect(await prep(w, 'forge', signin)).toMatchObject({ ok: true, value: { generation: 1, state: 'waiting_signin' } })
+    // Live: the login works, so it is never dropped for a key.
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'live' })
+    expect(await rebind(key(), 1)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(w.raw(id)).toMatchObject({ generation: 1, state: 'live', binding: { path: 'signin' } })
+    // Its login lost (Sign in again): the key path, a new generation, waiting for its key, with what it held revoked.
+    const client = { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'sign_in_again', client })
+    const revoked: unknown[] = []
+    w.hooks.revoke = async x => { revoked.push(x.captured.client); return true }
+    expect(await rebind(key(`${d.mcp}2`), 1)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    const moved = await rebind(key(), 1)
+    expect(moved).toMatchObject({ ok: true, value: { accountId: id, generation: 2, state: 'waiting_key', path: 'key' } })
+    expect(w.raw(id)).toMatchObject({ generation: 2, client: null, token: null, binding: { path: 'key', key: { header: 'Authorization', prefix: 'Bearer ' } } })
+    expect(revoked).toEqual([client])
+    // A key never moves back to a sign-in here.
+    expect(await rebind(signin, 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(w.raw(id)).toMatchObject({ generation: 2, binding: { path: 'key' } })
+  })
+
   it('new sign-in details move a sign-in connection to a new generation under the same slug; anything else is refused', async () => {
     const w = world()
     const id = 'mcp:notes'
@@ -204,6 +231,61 @@ describe('prepare, list, remove', () => {
     await vi.waitFor(() => expect(started.length).toBe(3))
     release.resolve()
     expect((await p).ok).toBe(true)
+  })
+
+  it('`only` asks that one object beside the index, never after it, and answers its entry as the full read does', async () => {
+    const w = world()
+    for (const s of ['aa', 'bb', 'cc']) await prep(w, s)
+    const full = await listConnections(w.deps(), server)
+    w.calls.length = 0
+    const index = deferred()
+    const summaryAsked = deferred()
+    w.around = async (_a, method, call) => {
+      if (method === 'indexList') await index.promise
+      if (method === 'connectionSummary') summaryAsked.resolve()
+      return call()
+    }
+    const p = listConnections(w.deps(), server, { only: 'mcp:bb' })
+    // Asked while the index read is still held: a read that waited on the index would never get here.
+    await summaryAsked.promise
+    index.resolve()
+    expect(await p).toEqual({ ok: true, value: full.ok ? full.value.filter(c => c.accountId === 'mcp:bb') : [] })
+    expect([...w.calls].sort()).toEqual([`${INDEX_OBJECT}.indexList`, 'mcp:bb.connectionSummary'])
+  })
+
+  it('`only` answers nothing for a connection the index does not list, the index\'s refusal as it is, and refuses a malformed id', async () => {
+    const w = world()
+    await prep(w, 'aa')
+    await prep(w, 'bb')
+    // A record the index doesn't list (a prepare that stopped after its record, before the index): the full read leaves it out too.
+    await w.core(INDEX_OBJECT).indexRemove('mcp:bb', null)
+    const full = await listConnections(w.deps(), server)
+    expect(full.ok && full.value.map(c => c.accountId)).toEqual(['mcp:aa'])
+    expect(await listConnections(w.deps(), server, { only: 'mcp:bb' })).toEqual({ ok: true, value: [] })
+
+    w.around = async (_a, method, call) => {
+      if (method === 'indexList') return { ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never
+      if (method === 'connectionSummary') throw new Error('object unreachable')
+      return call()
+    }
+    // The summary asked beside it threw; the index's answer is the one returned, and nothing rejects unhandled.
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual({ ok: false, error: { code: 'rate_limited', message: 'rate limited' } })
+    w.around = (_a, _m, call) => call()
+    for (const only of ['shopify:main', 'mcp:', 42]) {
+      expect(await listConnections(w.deps(), server, { only } as never)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa', extra: true } as never)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
+  it('`only` names its object unreadable as the full read does', async () => {
+    const w = world()
+    await prep(w, 'aa')
+    w.around = async (_a, method, call) => {
+      if (method === 'connectionSummary') throw new Error('object unreachable')
+      return call()
+    }
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual(await listConnections(w.deps(), server))
+    expect(await listConnections(w.deps(), server, { only: 'mcp:aa' })).toEqual({ ok: true, value: [{ accountId: 'mcp:aa', unreadable: 'internal' }] })
   })
 })
 

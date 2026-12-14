@@ -11,7 +11,8 @@ import { fc, test } from '@fast-check/vitest'
 import type { CallerScope, ConnectionActor, DetectResult, HubError, HubResult } from '../../../hub/index/contract.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons.ts'
-import { checkConnection, detectConnection, reasonOf } from './detect.ts'
+import { checkConnection, detectConnection } from './detect.ts'
+import { reasonOf } from './kit.ts'
 
 const T = 1_800_000_000_000
 const REASONS = Object.keys(CONNECT_REASON_TEXT)

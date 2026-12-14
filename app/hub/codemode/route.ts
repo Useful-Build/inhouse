@@ -54,7 +54,9 @@ export const runKey = (scope: ToolContext['scope']): string => (scope.kind === '
  */
 async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Record<string, string | number>): Promise<HubResult<never> | null> {
   const quiet = { ...logFields, calls: 0, bytes: 0, ms: 0 }
-  // The run's cap first: a call the day refuses still counts toward its run, which can't matter once the day is out.
+  // The run's cap first, and the day's only once the run's let the script through: run together, a run past its cap
+  // would still use up the brand's day. A call the day refuses still counts toward its run, which can't matter once the
+  // day is out.
   const perRun = await codemode.bumpCounter(runKey(ctx.scope), RUN_CAP, RUN_CAP_TTL_MS)
   if (!perRun.ok) return perRun
   if (!perRun.value.ok) {
@@ -117,7 +119,7 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const carried = out.carried ?? 'unknown'
     const sources = [...new Set([...api.sources, ...(carried === 'unknown' ? [] : carried)])].sort()
     // Our fields only: the tool, the hash, counts and the outcome (never the code, arguments, a result or a connection).
-    log('hub_codemode', { tool: 'code_run', codeHash, calls: out.calls, bytes: out.bytes, outcome: out.outcome, ms: out.ms })
+    log('hub_codemode', { tool: 'code_run', codeHash, calls: out.calls, bytes: out.bytes, outcome: out.outcome, ms: out.ms, ...(out.cold !== undefined ? { cold: out.cold } : {}) })
     const body = out.outcome === 'ok' ? { result: out.result } : { error: out.error }
     if (sources.length === 0 && carried !== 'unknown') return ok({ ...body, calls: out.calls, ms: out.ms })
     return ok({ outside: true, sources, ...(carried === 'unknown' ? { earlierRuns: 'unknown' } : {}), note: OUTSIDE_SCRIPT_NOTE, ...body, calls: out.calls, ms: out.ms })

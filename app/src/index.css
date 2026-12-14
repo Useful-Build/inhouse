@@ -182,6 +182,7 @@
   --app-window-max: 88vh;
   --app-window-max-lg: 90vh;
   --app-window-max-wide: 80vh;  /* under top-window-wide, so a long one still ends above the screen's foot */
+  --app-window-steps-h: min(620px, 90vh);  /* the connect window's steps (rail and pane), as tall at every step */
 
   /* stacking layers, lowest first. A window's scrim sits one below its window. Windows, sheets, menus and the toast
    * stack portal to body, so z-toast floats over all of them. The demo switches render inside the app root (an isolated
@@ -437,6 +438,7 @@
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
   --spacing-window-max-wide: var(--app-window-max-wide);
+  --spacing-window-steps: var(--app-window-steps-h);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
   --z-index-composer: var(--app-z-composer);
@@ -577,6 +579,9 @@
  * but it (paint containment makes it the containing block even for a fixed figure), so a hostile figure can't cover the
  * app's controls (src/screens/chat/markdown/diagram.tsx). */
 @utility figure-box { contain: paint; overflow: clip; }
+/* A row of a very long list (a tool's Permissions): the browser skips its layout and paint until it's near the screen,
+ * sized meanwhile as the last time it was drawn (a row's usual height before that). */
+@utility skip-offscreen { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
 /* Text sitting straight on the dotted page gets a page-coloured soft patch. */
 @utility on-page { background: var(--background); box-shadow: 0 0 10px 8px var(--background); border-radius: 8px; }
 @utility page { position: relative; margin: 0 auto; padding: 24px var(--app-pad-x) 56px; box-sizing: border-box; }

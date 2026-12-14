@@ -8,13 +8,15 @@ import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
   AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
-  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
+  ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
+  ListToolsRequest,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
 import { log } from '../index/log'
-import { connectionsIndexFor, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { connectionsIndexFor, envRecord, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
 import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
@@ -103,6 +105,8 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
     hooks: methodHooks,
     send: guardedSender({ destinations: () => null, upstream: () => upstreamFor(env), resolvePublic, bound: false }),
     resolvePublic,
+    connectReturn: () => (env as Env & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
+    policies: async () => enabledPolicies(await envRecord(env)),
   }
 }
 
@@ -190,7 +194,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>> {
     return answered(this.env, async () => G.checkConnection(await connectionDeps(this.env), scope, req))
   }
-  async listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>> {
+  async listConnectionTools(scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>> {
     return answered(this.env, async () => G.listConnectionTools(await connectionDeps(this.env), scope, req))
   }
   async confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {
@@ -202,11 +206,18 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>> {
     return answered(this.env, async () => G.removeConnection(await connectionDeps(this.env), scope, req))
   }
-  async listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
-    return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope))
+  async listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
+    return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope, options))
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
     return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
+  }
+  async refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
+    return answered(this.env, async () => G.refreshConnectionIcon(await connectionDeps(this.env), scope, req))
+  }
+  /** Not `answered`: an icon's bytes don't belong in the test hook's bounded list of answers. */
+  async connectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>> {
+    return guarded(this.env, async () => G.connectionIcon(await connectionDeps(this.env), scope, req))
   }
   /**
    * TEST BUILD ONLY (contract.ts `testFakes`): refused with `not_configured` outside the test bundle whatever the scope,

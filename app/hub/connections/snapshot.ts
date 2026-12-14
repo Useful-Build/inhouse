@@ -41,7 +41,6 @@ import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { failureOf, listingOfHubError } from './listing'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
@@ -571,7 +570,7 @@ type Budget = { bytes: number; ms: number }
 async function refreshNow(ctx: RefreshCtx, budget?: Budget): Promise<Refresh> {
   const start = ctx.read()
   if (!start) return { record: null, stored: false }
-  const res = await ctx.call(budget ? { kind: 'list', budget } : { kind: 'list' })
+  const res = await ctx.call(budget ? { kind: 'list', budget } : { kind: 'list', shared: true })
   if (budget) {
     // A script's refresh: its bytes are reported, and a failure is never recorded (it may be the script's own budget).
     const bytes = res.ok ? (res.value.kind === 'list' ? (res.value.bytes ?? 0) : 0) : (res.bytes ?? 0)
@@ -652,23 +651,6 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
 }
 
 // ---------- the operations inside the connection's object (hooks.ts objectOps) ----------
-
-/**
- * Route 168 (inside the object): refreshed first when stale, then the stored snapshot, less the tools the manifest
- * hides under the policies on now (a tool stored while a policy showed it is gone the moment the policy is off).
- */
-export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionTools>> {
-  const manifests = await loadManifests()
-  const policies = (await ctx.policies?.()) ?? []
-  const { record: r } = await refreshIfStale(ctx, { forRead: true })
-  if (!r) return err('unknown_tool')
-  // Never listed whole in this generation, and its last list failed: that failure is the answer. An empty snapshot
-  // would read as "the server offers no tools", hiding why (a sign-in kept on an unsure first list, flow.ts `UNSURE`).
-  // A refused sign-in (`connect_refused`, or `client_fault` kept on one with no login) is no list failure: no tools yet.
-  if (r.list === null && r.lastError !== null && r.lastError.code !== 'connect_refused' && !(r.token === null && r.lastError.code === 'client_fault')) return failureOf(listingOfHubError(hubError(r.lastError.code)))
-  const manifest = manifestOf(r, manifests)
-  return ok(toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest))
-}
 
 const ConfirmOpSchema = z.strictObject({
   generation: z.int().min(1),
@@ -772,7 +754,7 @@ export function withDefaults(r: ConnectionRecord, req: DefaultsOp, manifest: Mcp
   if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
   if (req.ifRev !== r.policyRev) return { ok: false, code: 'connect_stale', detail: 'rev' }
   if (r.tools.some(t => t.confirmedHash !== null)) return { ok: false, code: 'invalid_args', detail: 'confirmed' }
-  // The review saw the tools shown now (snapshot.ts `snapshotToolsOp`), so the defaults are of exactly those.
+  // The review saw the tools shown now (tools-read.ts `snapshotToolsOp`), so the defaults are of exactly those.
   const starts = startsOf(shownOf(r, hiddenNow).tools, manifest)
   // A tool that came or went since the review: the list is read again.
   if (starts.size !== req.tools.length || req.tools.some(t => !starts.has(t.name))) return { ok: false, code: 'connect_stale', detail: 'tools' }

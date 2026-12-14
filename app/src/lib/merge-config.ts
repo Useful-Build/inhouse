@@ -18,8 +18,8 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'activity-panel',
         'window-sm', 'window-md', 'window-lg', 'window-xl', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
       spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'today-rest', 'chat-empty-top',
-        'viewer-image', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
-        'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'list-cap',
+        'viewer-image', 'card-name', 'card-meta', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
+        'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'window-steps', 'list-cap',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
       color: ['done', 'destructive-solid', 'on-destructive', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule'],

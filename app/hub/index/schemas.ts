@@ -271,6 +271,8 @@ export const DetectResultSchema = z.strictObject({
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
+  redirectUri: address.optional(),
+  scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/)).max(40).optional(),
 })
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 
@@ -323,6 +325,11 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
+export const ConnectionIconRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, hash: z.string().regex(/^[0-9a-f]{16}$/) })
+/** `listConnectionTools`: `stored`, the snapshot as it is stored now (no list first); `tool`, that one tool only. */
+export const ListToolsRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, stored: z.literal(true).optional(), tool: ServerToolNameSchema.optional() })
+/** `listConnections`' options: `only` narrows the read to that one connection. */
+export const ListConnectionsOptionsSchema = z.strictObject({ only: ConnectionAccountIdSchema.optional() })
 export const UpdateConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   accountId: ConnectionAccountIdSchema,
@@ -355,6 +362,8 @@ export const ConnectionViewSchema = z.strictObject({
   lastError: z.strictObject({ code: HubErrorCodeSchema, atMs: z.int().nonnegative() }).nullable().optional(),
   stepUp: z.array(z.string().min(1).max(200)).max(40).optional(),
   lastReadAtMs: z.int().nonnegative().nullable().optional(),
+  signedInAtMs: z.int().nonnegative().nullable().optional(),
+  clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).nullable().optional(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
@@ -384,6 +393,7 @@ export const ConnectionToolsSchema = z.strictObject({
   manifest: z.boolean(),
   tools: z.array(ConnectionToolSchema).max(CONNECTION_CAPS.snapshotTools),
   notStored: z.int().min(0),
+  stale: z.boolean().optional(),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
@@ -411,6 +421,8 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
     hidden: ConnectionToolHiddenSchema.nullable(),
     added: z.literal(true).optional(),
   })).max(CONNECTION_CAPS.snapshotTools),
+  icon: z.string().regex(/^[0-9a-f]{16}$/).optional(),
+  iconDue: z.literal(true).optional(),
 })
 export const WriteToolInfoSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,

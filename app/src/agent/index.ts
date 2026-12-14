@@ -18,4 +18,6 @@ export const agent: AgentClient = client.agent
 export const demo: DemoControls | null = client.demo
 /** Now as epoch ms: the demo clock in the demo, the real clock in the product. */
 export const now = entry.now
+/** Where a connected tool's own icon loads from (client-entry.ts `connectionIconSrc`). */
+export const connectionIconSrc = (id: string, hash: string): string => client.connectionIconSrc(id, hash)
 export * from './types'

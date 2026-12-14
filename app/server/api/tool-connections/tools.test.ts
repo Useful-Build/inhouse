@@ -70,8 +70,8 @@ beforeAll(async () => {
   member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
 })
 
-const call = (hub: Gateway, p: Principal, init: { method: string; body?: unknown; id?: string }) => {
-  const { c } = ctx(stores, p, { method: init.method, path: '', params: { id: init.id ?? 'mcp:helpdesk' }, ...(init.body !== undefined ? { body: init.body } : {}), nowMs: T })
+const call = (hub: Gateway, p: Principal, init: { method: string; body?: unknown; id?: string; query?: string }) => {
+  const { c } = ctx(stores, p, { method: init.method, path: init.query ?? '', params: { id: init.id ?? 'mcp:helpdesk' }, ...(init.body !== undefined ? { body: init.body } : {}), nowMs: T })
   return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof listConnectionTools>[0]
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>
@@ -243,5 +243,44 @@ describe('a hub refusal (failure 3 and 4)', () => {
     }
     expect(await reasonOf('connect refused by the provider: list_unreadable')).toEqual([400, { error: { code: 'invalid', reason: 'list_unreadable' } }])
     expect(await reasonOf('connect refused by the provider: sk_test_canary')).toEqual([500, { error: { code: 'unknown' } }])
+  })
+})
+
+describe('route 168 read as stored, brief, or one tool', () => {
+  const asked = (f: ReturnType<typeof fakeHub>) => f.calls.map(c => { const { actor: _actor, ...rest } = c.req as Record<string, unknown>; return rest })
+
+  it('`stored` asks the hub for the stored snapshot and answers its `stale`; without it neither is there', async () => {
+    const f = fakeHub({ tools: { ok: true, value: { ...snapshot, stale: true } } })
+    const r = await listConnectionTools(call(f.hub, member, { method: 'GET', query: '?stored=1' }))
+    expect(r.status).toBe(200)
+    expect((await json(r)).stale).toBe(true)
+    expect(asked(f)).toEqual([{ accountId: 'mcp:helpdesk', stored: true }])
+    const plain = fakeHub()
+    expect(await json(await listConnectionTools(call(plain.hub, member, { method: 'GET' })))).not.toHaveProperty('stale')
+    expect(asked(plain)).toEqual([{ accountId: 'mcp:helpdesk' }])
+  })
+
+  it('`brief` leaves every input schema out and nothing else; the plain answer keeps them', async () => {
+    const whole = await json(await listConnectionTools(call(fakeHub().hub, member, { method: 'GET' })))
+    const brief = await json(await listConnectionTools(call(fakeHub().hub, member, { method: 'GET', query: '?brief=1' })))
+    expect(brief.tools.every((t: object) => !('inputSchema' in t))).toBe(true)
+    expect(brief).toEqual({ ...whole, tools: whole.tools.map(({ inputSchema: _schema, ...t }: { inputSchema: unknown }) => t) })
+    expect(ConnectionToolsAnswerSchema.safeParse(brief).success).toBe(true)
+  })
+
+  it('`tool` asks the hub for that one tool, whole', async () => {
+    const f = fakeHub({ tools: { ok: true, value: { ...snapshot, tools: [snapshot.tools[0]!], stale: false } } })
+    const r = await json(await listConnectionTools(call(f.hub, member, { method: 'GET', query: '?stored=1&tool=notes_read' })))
+    expect(asked(f)).toEqual([{ accountId: 'mcp:helpdesk', stored: true, tool: 'notes_read' }])
+    expect(r.tools).toHaveLength(1)
+    expect(r.tools[0].inputSchema).toEqual(snapshot.tools[0]!.inputSchema)
+  })
+
+  it('a query it does not know, or a value it does not take, is refused before the hub is asked', async () => {
+    const f = fakeHub()
+    for (const query of ['?stored=0', '?brief=true', '?tool=', '?tool=bad%20name', '?fresh=1', '?stored=1&other=1']) {
+      expect((await listConnectionTools(call(f.hub, member, { method: 'GET', query }))).status, query).toBe(400)
+    }
+    expect(f.calls).toEqual([])
   })
 })

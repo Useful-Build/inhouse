@@ -117,12 +117,17 @@ export const HubConnectionSchema = z.object({
    * alone (the connection keeps its initials), because the logo is cosmetic and the connection must still list.
    */
   destinations: z.object({ mcp: z.string().nullable() }).nullable().optional().catch(null),
+  /** The tool's own icon's hash and whether it is a month old (route 176). Cosmetic: a shape we can't read is no icon. */
+  icon: z.string().regex(/^[0-9a-f]{16}$/).optional().catch(undefined),
+  iconDue: z.literal(true).optional().catch(undefined),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
-  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored.
-  .transform(({ destinations, ...c }): typeof c & { logo?: LogoKey } => {
+  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored. The
+  // bundled logo wins over a fetched icon, which is then dropped.
+  .transform(({ destinations, icon, iconDue, ...c }): typeof c & { logo?: LogoKey; icon?: string; iconDue?: true } => {
     const logo = knownLogoForEndpoint(destinations?.mcp)
-    return logo === null ? c : { ...c, logo }
+    if (logo !== null) return { ...c, logo }
+    return { ...c, ...(icon === undefined ? {} : { icon }), ...(iconDue === undefined ? {} : { iconDue }) }
   })
 export type HubConnection = z.infer<typeof HubConnectionSchema>
 
@@ -153,7 +158,7 @@ export interface SyncDeps {
   log(e: Record<string, unknown>): void
   extend?: SyncExtension
   /**
-   * One connection's account id: the hub's list is read as always, but only this connection is written, and only it can be
+   * One connection's account id: the hub is asked for that connection alone, only it is written, and only it can be
    * tombstoned. The routes that change a connection's tools or trust (164, 169) use it, so the copy the prompt reads is
    * current when they answer, and a turn that starts next sees it. Every ordering rule is the full sync's.
    */
@@ -480,7 +485,8 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const askedAtMs = d.now()
   let raw: unknown
   try {
-    raw = await settledAnswer(d.hub.listConnections(scope))
+    // `only` lets the hub ask that one object; a hub from before the option ignores it, and the filter below still holds.
+    raw = await settledAnswer(d.only === undefined ? d.hub.listConnections(scope) : d.hub.listConnections(scope, { only: d.only }))
   } catch {
     // Not logged here: the caller logs the answer's code once (route 70's `tool_connections_unreadable`).
     return { ok: false, code: 'upstream_unavailable' }
@@ -514,9 +520,13 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   // The freshness stamp: after the hub answered.
   const nowMs = d.now()
 
-  const rows = new Map((await all<ToolConnectionRow>(d.db, stmt('SELECT * FROM tool_connections'))).map(r => [r.account_id, r] as const))
+  const [rowList, toolList] = await Promise.all([
+    all<ToolConnectionRow>(d.db, stmt('SELECT * FROM tool_connections')),
+    all<ToolRow>(d.db, stmt('SELECT * FROM tool_connection_tools ORDER BY account_id, name')),
+  ])
+  const rows = new Map(rowList.map(r => [r.account_id, r] as const))
   const toolRows = new Map<string, ToolRow[]>()
-  for (const t of await all<ToolRow>(d.db, stmt('SELECT * FROM tool_connection_tools ORDER BY account_id, name'))) {
+  for (const t of toolList) {
     const list = toolRows.get(t.account_id) ?? []
     list.push(t)
     toolRows.set(t.account_id, list)

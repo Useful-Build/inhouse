@@ -66,7 +66,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 }
 async function paste(page: Page, address: string) {
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
 }
 /** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {
@@ -187,7 +187,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByLabel('Header name', { exact: true }).fill('X-Api-Key')
   await page.getByLabel('Before the key', { exact: true }).fill('')
   await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
-  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save key and connect', exact: true }).click()
   // A first connect takes the defaults by itself: no review between the key and Connected.
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   const slug = slugOf(name)

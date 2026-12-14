@@ -44,6 +44,9 @@
 // so the budget stays at 308: measured plus 1 KB.
 // Raised to 310 on 2026-12-13 (UI polish 2, Wasim's OK): the sidebar rows' marks (the Needs you pill, the
 // finished-not-read dot and the browser's record of it) load with Today, at 309.0 KB in CI. Measured plus 1 KB.
+// Raised to 312 on 2026-12-13 (Wasim's standing OK for the Connectors and tools milestone): tool icons in chat and
+// composer plus the connect dialog fallback frame, idle/hover warmConnections, and chat ConnectBody bfcache restore
+// add ~1.5 KB to Today's initial load on top of main's 309.0 KB (~310.5 KB in CI). Measured plus ~1.5 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -52,7 +55,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 310)
+const budgetKb = Number(process.env.BUDGET_KB ?? 312)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

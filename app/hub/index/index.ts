@@ -14,7 +14,7 @@
 // `__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1'`; wrangler.hub.jsonc defines it "false", so esbuild drops it.
 import { homeObject } from '../../shared/home-region'
 import { tracing, WorkerEntrypoint } from 'cloudflare:workers'
-import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
+import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ListToolsResult, ReadGateway as ReadApi, ServerGateway as ServerApi } from './contract'
 import { err } from './errors'
 import { log } from './log'
 import { AccountIdSchema, CallerScopeSchema, ListToolsOptionsSchema, ToolNameSchema } from './schemas'
@@ -89,8 +89,8 @@ async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>, scope?: unk
 const offOf = (scope: CallerScope): ReadonlySet<string> => new Set(scope.kind === 'run' ? scope.connectionsOff ?? [] : [])
 
 export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
-  async listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>> {
-    return guarded(this.env, async () => {
+  async listTools(scope: CallerScope, options?: CallToolOptions): Promise<ListToolsResult> {
+    return guarded(this.env, async (): Promise<ListToolsResult> => {
       const parsedScope = CallerScopeSchema.safeParse(scope)
       if (!parsedScope.success) return err('invalid_args', 'scope')
       // `name` only (the egress's per-call check); any other option is refused, never ignored.
@@ -103,7 +103,13 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // The connections as the run's acting member: someone else's personal connection is never listed.
       const acting = parsedScope.data.actingMemberId
       const off = offOf(parsedScope.data)
-      return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env), acting, off), off }, name === undefined ? { scope } : { name, scope }) }
+      const connections = connectionReads(await connectionDeps(this.env), acting, off)
+      const deps = { ...(await readyGatewayDeps(this.env)), connections, off }
+      const value = await listReadyTools(deps, name === undefined ? { scope } : { name, scope })
+      // The per-call check found nothing: why, when the name is a connection's read tool the hub can speak of.
+      if (name === undefined || value.length > 0 || deps.registry.tools.has(name)) return { ok: true, value }
+      const notListed = await connections.whyNotListed(name)
+      return { ok: true, value, ...(notListed ? { notListed } : {}) }
     }, scope)
   }
 

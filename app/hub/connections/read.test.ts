@@ -9,9 +9,11 @@
 //  - a known server's `plain_tools` setting dropped from a credentialed list or call;
 //  - a late list failure landing on a newer stored list, or a call's grace taken from a newer list's `ttlMs`;
 //  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it;
+//  - one connection's object that never answers holding up the whole list (and so every turn's tools), or its timer
+//    left running after the others answered;
 //  - a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
 //    own budget) cut at the display cap.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -19,6 +21,7 @@ import type { Upstream } from '../oauth/http'
 import * as G from './gateway'
 import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { objectOps } from './hooks'
+import { LIST_DEADLINE_MS } from './list-budget'
 import { connectionReads, readToolsOf, slugOfName } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
@@ -228,6 +231,78 @@ describe('the per-call check asks one object', () => {
       return call()
     }
     expect(await names()).toEqual(['beta_notes_search'])
+  })
+
+  it('a connection whose object never answers is skipped at the deadline and logged; the per-call check still waits for it', async () => {
+    await prepare('alpha', `${MODERN}/open/mcp`)
+    await prepare('beta', `${MODERN}/open/mcp`)
+    await confirm('alpha', { notes_search: 'read' })
+    await confirm('beta', { notes_search: 'read' })
+    const hung = deferred()
+    w.around = async (accountId, method, call) => (accountId === 'mcp:alpha' && method === 'connectionOp' ? hung.promise.then(call) : call())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      let settled = false
+      const listed = names().finally(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(LIST_DEADLINE_MS - 1)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await listed).toEqual(['beta_notes_search'])
+      expect(spy.mock.calls.map(c => String(c[0]))).toEqual([
+        '{"event":"hub_internal","accountId":"mcp:alpha","code":"connection_read_skipped_timeout"}',
+        // The list's one timing line names the connection that held it up: the skipped one, at the deadline.
+        `{"event":"hub_connection_list","accountId":"mcp:alpha","ms":${LIST_DEADLINE_MS},"connections":2}`,
+      ])
+      // beta answered inside the deadline and its timer went with it; alpha's went when the deadline fired.
+      expect(vi.getTimerCount()).toBe(0)
+      // The per-call check for alpha's own tool has no deadline: it waits for the object, then lists the tool.
+      spy.mockClear()
+      let one = false
+      const perCall = names('alpha_notes_search').finally(() => {
+        one = true
+      })
+      await vi.advanceTimersByTimeAsync(LIST_DEADLINE_MS * 2)
+      expect(one).toBe(false)
+      hung.resolve()
+      expect(await perCall).toEqual(['alpha_notes_search'])
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('one timing line per list names the slowest connection, its ms and the count; the per-call check logs none', async () => {
+    await prepare('alpha', `${MODERN}/open/mcp`)
+    await prepare('beta', `${MODERN}/open/mcp`)
+    await prepare('gamma', `${MODERN}/open/mcp`)
+    for (const s of ['alpha', 'beta', 'gamma']) await confirm(s, { notes_search: 'read' })
+    const late: Record<string, number> = { 'mcp:alpha': 120, 'mcp:beta': 700, 'mcp:gamma': 40 }
+    w.around = async (accountId, method, call) => {
+      const ms = method === 'connectionOp' ? late[accountId] : undefined
+      if (ms !== undefined) await new Promise(r => setTimeout(r, ms))
+      return call()
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const listed = names()
+      await vi.advanceTimersByTimeAsync(700)
+      expect(await listed).toEqual(['alpha_notes_search', 'beta_notes_search', 'gamma_notes_search'])
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>)
+      expect(lines).toEqual([{ event: 'hub_connection_list', accountId: 'mcp:beta', ms: 700, connections: 3 }])
+      spy.mockClear()
+      const one = names('gamma_notes_search')
+      await vi.advanceTimersByTimeAsync(40)
+      expect(await one).toEqual(['gamma_notes_search'])
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('slugOfName: our names only, never a reserved slug', () => {

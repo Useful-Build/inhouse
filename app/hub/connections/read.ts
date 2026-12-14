@@ -38,19 +38,20 @@ import { settledAnswer } from '../../shared/rpc-answer'
 import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, REFUSED_ARG, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
-import { callable, callFresh } from './snapshot'
+import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
-import { withinListRoom } from './list-budget'
+import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
-import type { ConnectionState } from '../index/contract'
+import type { ConnectionState, ToolNotListedWhy } from '../index/contract'
 
 /** The two operations inside a connection's object (hooks.ts `objectOps`). */
 export const READ_TOOLS = 'readTools'
 export const READ_CALL = 'readCall'
+export const WHY_NOT_LISTED = 'whyNotListed'
 
 /** The states whose confirmed read tools are listed (see the module header). */
 const LISTED_STATES: ReadonlySet<ConnectionState> = new Set(['live', 'unavailable'])
@@ -70,6 +71,29 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
   return { accountId: r.accountId, trusted: r.trusted, tools }
 }
 
+/**
+ * Why a read tool the record holds by this name isn't listed now, or null: listed, or never one of its read tools (a
+ * made-up name gets no reason). The connection's own state comes first,
+ * since nothing of it runs until that is fixed; then a tool the server no longer lists, on a connection that lists the rest.
+ */
+export function whyNotListedOf(r: ConnectionRecord, hubName: string): ToolNotListedWhy | null {
+  const tool = r.tools.find(t => t.hubName === hubName)
+  if (!tool || tool.mode !== 'read' || readToolsOf(r).tools.some(t => t.hubName === hubName)) return null
+  if (r.paused) return 'paused'
+  if (r.state === 'sign_in_again' || r.state === 'needs_key') return r.state
+  return tool.hidden === 'gone' && LISTED_STATES.has(r.state) ? 'tool_gone' : null
+}
+
+const WhyNotListedSchema = z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME) })
+
+/** Inside the object (past its owner check, so someone else's personal connection never gets here): `whyNotListedOf`. */
+export async function whyNotListedOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<ToolNotListedWhy | null>> {
+  const parsed = WhyNotListedSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
+  const r = await shownNow(ctx)
+  return ok(r ? whyNotListedOf(r, parsed.data.hubName) : null)
+}
+
 /** The slug a name of ours starts with, or null when the name can't be one of a connection's tools. */
 export function slugOfName(name: string): string | null {
   if (!HUB_TOOL_NAME.test(name)) return null
@@ -80,10 +104,26 @@ export function slugOfName(name: string): string | null {
   return slug
 }
 
-/** Inside the object: the record's listable read tools (no upstream request). */
+/**
+ * A stored list old enough to be read again is refreshed in the background: the same refresh a call makes first
+ * (snapshot.ts `refreshIfStale`, through connectionCall, so pause, the fence and the destination rule hold), started
+ * when a run's tools are listed rather than in front of its first call. Not waited on: the listing answers the stored
+ * snapshot as before, and a call that comes while it runs joins it. A failure is recorded on the record as any
+ * refresh's is, and holds the next one off for the usual 30 s.
+ */
+export function warmList(ctx: ObjectOpContext): void {
+  const r = ctx.read()
+  if (!r || r.list === null || readToolsOf(r).tools.length === 0 || !shouldRefreshForRead(r, ctx.now())) return
+  refreshIfStale(ctx, { forRead: true }).catch(() => log('hub_internal', { accountId: ctx.accountId, code: 'warm_list_failed' }))
+}
+
+/** Inside the object: the record's listable read tools, as stored (no upstream request is waited on: `warmList`). */
 export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
   const r = await shownNow(ctx)
-  return r ? ok(readToolsOf(r)) : err('unknown_tool')
+  if (!r) return err('unknown_tool')
+  const set = readToolsOf(r)
+  if (set.tools.length > 0) warmList(ctx)
+  return ok(set)
 }
 
 const ReadCallSchema = z.strictObject({
@@ -157,19 +197,25 @@ const ReadSetSchema = z.strictObject({
 })
 const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
+const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
 
 /**
  * One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it), or
- * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly).
+ * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly). In the whole list
+ * (`deadline`), an object that hasn't answered by LIST_DEADLINE_MS is skipped the same way; the per-call check for one
+ * name waits, since that call can't go on without its answer.
  */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined): Promise<ReadSet | null> {
-  let code: HubErrorCode | 'shape' = 'internal'
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null> {
+  let code: HubErrorCode | 'shape' | 'timeout' = 'internal'
   try {
-    const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
-    if (r.ok) {
+    const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
+    const r = deadline ? await beforeListDeadline(answer) : await answer
+    if (r === LIST_TIMED_OUT) {
+      code = 'timeout'
+    } else if (r.ok) {
       const set = ReadSetSchema.safeParse(r.value)
       if (set.success && set.data.accountId === accountId) return set.data
       code = 'shape'
@@ -191,7 +237,7 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
  * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
  * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): ConnectionReads {
+export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): Required<ConnectionReads> {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -212,7 +258,13 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
         return []
       }
-      const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as)))
+      const asked = listed.value.filter(e => !off.has(e.accountId))
+      const started = Date.now()
+      const timed = await Promise.all(asked.map(async e => ({ accountId: e.accountId, set: await readSetOf(deps, e.accountId, as, true), ms: Date.now() - started })))
+      const sets = timed.map(t => t.set)
+      // One line per list naming the connection that held it up longest (a skipped one included), never one per connection.
+      const slowest = timed.reduce<(typeof timed)[number] | null>((a, t) => (a === null || t.ms > a.ms ? t : a), null)
+      if (slowest !== null) log('hub_connection_list', { accountId: slowest.accountId, ms: slowest.ms, connections: asked.length, ...(requestId !== undefined ? { requestId } : {}) })
       // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
       return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
     },
@@ -229,6 +281,27 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
       }
       const answer = ReadAnswerSchema.safeParse(r.value)
       return answer.success ? ok(answer.data) : err('internal', 'read_answer')
+    },
+    // The per-call check found nothing: why, from the one object the name's slug names. Null for anything it can't
+    // say (no such read tool, a connection switched off for the message, someone else's, or an object that can't answer).
+    async whyNotListed(name) {
+      const slug = slugOfName(name)
+      if (slug === null || off.has(`mcp:${slug}`)) return null
+      const accountId = `mcp:${slug}`
+      let r: HubResult<unknown>
+      try {
+        r = await settledAnswer(deps.object(accountId).connectionOp(accountId, WHY_NOT_LISTED, { hubName: name }, as))
+      } catch {
+        log('hub_internal', { accountId, code: 'why_not_listed_unreadable' })
+        return null
+      }
+      if (!r.ok) return null
+      const why = WhyAnswerSchema.safeParse(r.value)
+      if (!why.success) {
+        log('hub_internal', { accountId, code: 'why_not_listed_answer' })
+        return null
+      }
+      return why.data === null ? null : { why: why.data, source: accountId }
     },
     // a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.

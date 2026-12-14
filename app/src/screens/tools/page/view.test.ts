@@ -1,11 +1,12 @@
 // What a tool connected by address says, over every state, role and path the hub can answer. Ways it could break:
 //  - a Member is offered a button that does anything;
 //  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong one, or one that says nothing about what to do;
-//  - a connected tool with nothing wrong says something (the quiet page), or a state's status text is another state's.
+//  - a connected tool with nothing wrong says something (the quiet page), or a state's status text is another state's;
+//  - a check counts a tool that didn't change, misses one added, gone or redefined, or says so in the wrong words.
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  failedWhy, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
+  checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -43,6 +44,10 @@ describe('the status by the name', () => {
     expect(say('admin', 'waiting_signin')).toBe('Being connected')
     expect(say('member', 'waiting_signin')).toBe('Being connected')
     expect(say('admin', 'waiting_key', 'key')).toBe('Being connected')
+  })
+  test('a paused tool tells only an Admin to resume it; a Member is told who can', () => {
+    expect(pausedText('admin', 'Kestrel Desk')).toBe('Access is paused. Resume it and you can ask about Kestrel Desk again.')
+    expect(pausedText('member', 'Kestrel Desk')).toBe('Access is paused. An admin can resume it.')
   })
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that stopped working', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
@@ -137,5 +142,26 @@ describe('the tile', () => {
     expect(initialsOf('ledgerline')).toBe('LE')
     expect(initialsOf('  ')).toBe('')
     expect(initialsOf('Help desk of Fernhill')).toBe('HD')
+  })
+})
+
+describe('a check of the tools, and when it signed in', () => {
+  const t = (name: string, defHash: string, hidden: 'gone' | 'changed' | null = null) => ({ name, defHash, hidden })
+  test('counts each tool added, gone or redefined once, and nothing that stayed the same', () => {
+    const before = [t('a', '1'), t('b', '1'), t('c', '1'), t('d', '1', 'gone')]
+    expect(toolsChanged(before, before)).toBe(0)
+    expect(toolsChanged(before, [t('a', '1'), t('b', '2'), t('e', '1'), t('d', '1', 'gone')])).toBe(3)
+    // A tool that left the list counts once, as it goes; one held `changed` at the same text is no change.
+    expect(toolsChanged(before, [t('a', '1'), t('b', '1'), t('c', '1', 'gone'), t('d', '1', 'gone')])).toBe(1)
+    expect(toolsChanged(before, [t('a', '1', 'changed'), t('b', '1'), t('c', '1')])).toBe(0)
+  })
+  test('says what came of it', () => {
+    expect(checkedWords(0)).toBe('Checked just now. No changes.')
+    expect(checkedWords(1)).toBe('Checked just now. One tool changed.')
+    expect(checkedWords(4)).toBe('Checked just now. 4 tools changed.')
+  })
+  test('when a sign-in began reads in the Sign-in line\'s sentence', () => {
+    expect(signedInWhen('today', '9:41 AM')).toBe('today at 9:41 AM')
+    expect(signedInWhen('Dec 2', '9:41 AM')).toBe('on Dec 2 at 9:41 AM')
   })
 })

@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { CONNECTION_NAME } from '../catalog.ts'
-import { CONNECTION_TOOLS_MAX } from './connection-limits.ts'
+import { CONNECTION_TOOLS_MAX, DETECT_SCOPES_MAX, SCOPE_TOKEN } from './connection-limits.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -76,9 +76,16 @@ export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema
 
 // ---- Route 160: `POST /api/tools/connections/detect` ----
 export const DetectInputSchema = z.object({ url: McpAddressSchema }).strict()
+/** The most scopes detect names, and one scope's longest spelling (the hub's `MAX_SCOPES` and `SCOPE_TOKEN`). */
+export { DETECT_SCOPES_MAX }
+/** A scope as the login server spells it (connection-limits.ts, which the connect page reads without zod). */
+export const ScopeTokenSchema = z.string().regex(SCOPE_TOKEN)
 /**
  * `reason`: one of the fixed codes (`app/shared/connect-reasons.ts` says each in words) when it refuses.
  * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host: the id route 161 takes, never made from a name.
+ * Only on `signin_needs_app` (absent from an older hub): `redirectUri`, the return address the team's app is registered
+ * with, and `scopes`, what the sign-in will ask for. The scopes are the server's own words: shown as plain text, never
+ * as markup or a link.
  */
 export const DetectAnswerSchema = z.object({
   outcome: DetectOutcomeSchema,
@@ -86,6 +93,8 @@ export const DetectAnswerSchema = z.object({
   era: ConnectionEraSchema.nullable(),
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
+  redirectUri: AddressSchema.optional(),
+  scopes: z.array(ScopeTokenSchema).max(DETECT_SCOPES_MAX).optional(),
 })
 export type DetectAnswer = z.infer<typeof DetectAnswerSchema>
 
@@ -140,6 +149,10 @@ export const ConnectionDetailSchema = z.object({
   list: ListFreshnessSchema.nullable(),
   /** The reader's own personal connection ("Only you"). Absent: everyone's. */
   personal: z.literal(true).optional(),
+  /** When its current login began (a sign-in again over a live login keeps it). Absent: never signed in, or an older hub. */
+  signedInAt: InstantSchema.optional(),
+  /** The hand-registered app's client ID (route 166's `client`), never its secret. Absent: no app registered by hand. */
+  clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).optional(),
 })
 export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>
 
@@ -150,6 +163,7 @@ export const UpdateConnectionInputSchema = z.object({
   about: ConnectionAboutSchema.optional(),
   settings: SettingsSchema.optional(),
 }).strict()
+export type UpdateConnectionInput = z.infer<typeof UpdateConnectionInputSchema>
 
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
@@ -172,6 +186,7 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 
 // ---- Route 167: `POST /api/tools/connections/:id/check` ----
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
+export type ConnectionCheckResult = z.infer<typeof ConnectionCheckResultSchema>
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----
 /** The most tools one connection stores (connection-limits.ts, which the connect page reads without zod). */
@@ -186,7 +201,8 @@ export const ConnectionToolSchema = z.object({
   hubName: HubToolNameSchema,
   title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
   description: z.string().max(TOOL_TEXT_MAX.description),
-  inputSchema: z.record(z.string(), z.unknown()),
+  /** Absent in a brief answer (`?brief=1`): the tool's own read (`?tool=`) carries it. */
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
   defHash: DefHashSchema,
   mode: ConnectionToolModeSchema,
   confirmedHash: DefHashSchema.nullable(),
@@ -211,7 +227,14 @@ export const ConnectionToolsAnswerSchema = z.object({
   tools: z.array(ConnectionToolSchema).max(CONNECTION_TOOLS_MAX),
   /** How many tools the server listed past what one connection stores (they aren't shown or usable). Absent from an older hub. */
   notStored: z.number().int().min(0).optional(),
+  /** Only on a stored read (`?stored=1`): the list is old enough that a read without it lists the server again. */
+  stale: z.boolean().optional(),
 })
+/**
+ * Route 168's query. `stored`: the snapshot as it is stored, at once, with `stale`. `brief`: no tool carries its
+ * `inputSchema`. `tool`: that one tool only (none when the connection doesn't hold it).
+ */
+export const ConnectionToolsQuerySchema = z.object({ stored: z.literal('1').optional(), brief: z.literal('1').optional(), tool: ServerToolNameSchema.optional() }).strict()
 export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 
 // ---- Route 169: `PUT /api/tools/connections/:id/tools` ----

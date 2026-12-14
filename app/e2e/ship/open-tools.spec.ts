@@ -154,7 +154,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await who.getByRole('radio', { name: 'Just me', exact: true }).click()
   await expect(page.locator('[data-step="address"]')).toContainText('Only your tasks and routines can use it.')
   await shot(page, 'S3-address')
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
 
   // Step 2: it answers with no sign-in. Named before it is saved, so the run never meets a name taken before.
   const signin = page.locator('[data-step="signin"]')

@@ -81,10 +81,20 @@ export const SVG_PREVIEW_HEADERS = {
   'X-DNS-Prefetch-Control': 'off',
 } as const
 
+/**
+ * A connected tool's icon (route 176): the photo's sandbox CSP and `nosniff` (the type is the one its bytes proved, never
+ * guessed), and kept a year: the icon's hash is in its address, so a new icon is a new address and this one never changes.
+ */
+export const ICON_RESPONSE_HEADERS = {
+  'Content-Security-Policy': PHOTO_RESPONSE_HEADERS['Content-Security-Policy'],
+  'Cache-Control': 'private, max-age=31536000, immutable',
+  'X-Content-Type-Options': 'nosniff',
+} as const
+
 /** The only values a handler may put in place of the site's CSP and `no-store` (`keepPhotoHeaders`). */
 const KEPT_VALUES: Record<string, readonly string[]> = {
   'Content-Security-Policy': [PHOTO_RESPONSE_HEADERS['Content-Security-Policy'], HTML_PREVIEW_HEADERS['Content-Security-Policy'], SVG_PREVIEW_HEADERS['Content-Security-Policy']],
-  'Cache-Control': [PHOTO_RESPONSE_HEADERS['Cache-Control'], FILE_RESPONSE_HEADERS['Cache-Control']],
+  'Cache-Control': [PHOTO_RESPONSE_HEADERS['Cache-Control'], FILE_RESPONSE_HEADERS['Cache-Control'], ICON_RESPONSE_HEADERS['Cache-Control']],
 }
 
 /**

@@ -143,9 +143,24 @@ export type ScriptProposal = { tool: string; args: unknown }
  */
 export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
+/**
+ * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
+ * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
+ * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ */
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListed = { why: ToolNotListedWhy; source: string }
+
+/**
+ * `listTools`'s answer. `notListed`: only with `options.name`, an empty list and a reason the hub knows. A field a reader
+ * may ignore: a Worker deployed before it reads the empty list alone, and one reading it from a hub without it falls back
+ * to its own words.
+ */
+export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed } | { ok: false; error: HubError }
+
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
-  listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>>
+  listTools(scope: CallerScope, options?: CallToolOptions): Promise<ListToolsResult>
   callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>>
 }
 
@@ -217,8 +232,13 @@ export interface ConnectGateway {
   setConnectionCredential(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
   /** Route 167: the connection check, with the credential the record holds. */
   checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
-  /** Route 168: the stored snapshot, never a live list. */
-  listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
+  /**
+   * Route 168: the stored snapshot, never a live list. A stale one is listed again first, unless `stored`: then it is
+   * answered as it stands with `stale` (whether a read without `stored` would list again now), so a page can show it at
+   * once and ask again. A connection never listed is listed first either way. `tool`: that one tool only (none when
+   * the snapshot doesn't hold it). A hub from before either refuses the request (`invalid_args`): deploy the hub first.
+   */
+  listConnectionTools(scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>>
   /** Route 169: each tool by name, hash and generation, with `ifRev`. */
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
@@ -231,13 +251,26 @@ export interface ConnectGateway {
   /**
    * The sync's read: every connection the index lists, each tool by name and hash only. One whose object
    * can't be read is named (`unreadable`), never left out; one whose object holds no record is gone and left out.
+   * `options.only`: that one connection's entry only (or none, when the index doesn't list it), so no other object is
+   * asked. A hub from before the option ignores it and lists every connection, so a caller filters the answer itself.
    */
-  listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>>
+  listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>>
   /**
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
    */
   listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>>
+  /**
+   * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
+   * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the
+   * product listed it for (a personal connection answers its owner only). `icon`: the hash kept now, or null.
+   */
+  refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>>
+  /**
+   * The icon a summary's `icon` named, by its hash; a hash that isn't the current one is `unknown_tool`. `actor`: who asks
+   * (a Member who may see the tool too); a personal connection answers its owner only.
+   */
+  connectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>>
 }
 
 // ---- Connections by address ----
@@ -249,13 +282,8 @@ export interface ConnectGateway {
  */
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
-/**
- * A cut tool's description in a list of every connection's tools (`listTools`, `listWriteTools`): its connection didn't
- * fit in the room one answer keeps for them all (connections/list-budget.ts), so the tool is listed by its name and ids
- * with these words and an open schema (`{ type: 'object' }`), never left out. Our words, in place of the server's.
- */
-export const LIST_CUT_DESCRIPTION =
-  "Only this tool's name is listed: this brand's connected tools are too large to list in full together, so its description and input schema were left out. Switching off tools or connections that aren't needed makes room."
+/** A cut tool's description (shared/list-cut.ts, where the product Worker reads it too). */
+export { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
 
 /**
  * The product's connections sync job (server/db/tool-connections.ts), beside a turn's start and on the sweep: the one
@@ -306,8 +334,13 @@ export type DetectOutcome = 'open' | 'signin' | 'signin_needs_app' | 'key' | 'bl
 /**
  * `reason`: one of the fixed codes when the outcome refuses (`blocked`, `not_mcp`), else null. Never a body.
  * `connector`: only on `not_mcp`, the id of the built connector this deployment carries whose `hosts` list the address's host, else null.
+ * Only on `signin_needs_app`, what the team's own app is registered with: `redirectUri`, the hub's return address (absent when
+ * none is configured), and `scopes`, the scopes the sign-in will ask (the server's own tokens, at most 40, each at most 200).
  */
-export type DetectResult = { outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations; connector: string | null }
+export type DetectResult = {
+  outcome: DetectOutcome; reason: string | null; era: ConnectionEra | null; destinations: ConnectionDestinations; connector: string | null
+  redirectUri?: string; scopes?: string[]
+}
 
 /** Where a key goes on the request: a header name and a prefix (`Bearer `). */
 export type ConnectionKeyPlace = { header: string; prefix: string }
@@ -375,6 +408,13 @@ export type ConnectionView = {
   stepUp?: string[]
   /** When a read last succeeded; null or absent: never read. */
   lastReadAtMs?: number | null
+  /** When its current login began (a sign-in again over a live login keeps it); null or absent: never signed in. */
+  signedInAtMs?: number | null
+  /**
+   * The hand-registered app's client ID (route 166's `client`), never its secret. Null or absent: no app registered by
+   * hand, or one saved before the ID was kept beside it.
+   */
+  clientId?: string | null
 }
 
 /**
@@ -431,7 +471,8 @@ export type ConnectionTool = {
  * Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. `notStored`: how
  * many tools the server listed past the snapshot cap (none of their text is kept).
  */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number }
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number; /** Only on a `stored` read. */ stale?: boolean }
+export type ListToolsRequest = { actor: ConnectionActor; accountId: string; stored?: true; tool?: string }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {
@@ -453,7 +494,14 @@ export type DefaultsApplied = { policyRev: number; read: number; ask: number; of
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
   tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
+  /** The tool's own icon's hash (`connectionIcon`), when one is kept. Absent: none yet, none found, or a hub from before icons. */
+  icon?: string
+  /** An icon should be fetched now (`refreshConnectionIcon`): none tried yet, or the last try or the kept icon is old enough. */
+  iconDue?: true
 }
+
+/** A connection's icon as the product serves it: the type its bytes proved and the bytes as base64. */
+export type ConnectionIconAnswer = { type: 'png' | 'jpeg' | 'webp' | 'gif' | 'ico'; data: string }
 
 /** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why. */
 export type ConnectionListEntry = ConnectionSummary | { accountId: string; unreadable: HubErrorCode }

@@ -11,19 +11,21 @@
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
+  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
+  ListToolsRequest,
 } from '../index/contract'
 import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
-  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
-  SetTrustedRequestSchema, UpdateConnectionRequestSchema,
+  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionIconRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, ListConnectionsOptionsSchema, ListToolsRequestSchema, PrepareConnectionRequestSchema,
+  SetCredentialRequestSchema, SetTrustedRequestSchema, UpdateConnectionRequestSchema,
 } from '../index/schemas'
 import type { Registry } from '../registry/registry'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { bindingRefusal, type ResolvePublic } from './destinations'
+import { loadManifests, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
 import type { BuiltConnector } from './connector-gate'
 import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
@@ -69,6 +71,10 @@ export type ConnectionGatewayDeps = {
   send: GuardedSend
   /** The DNS half of the address check (destinations.ts). */
   resolvePublic: ResolvePublic
+  /** The hub's `CONNECT_REDIRECT_URI`, raw (oauth/flow.ts `returnAddress` validates it), for detect's answer. Absent: none. */
+  connectReturn?: () => unknown
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`), for detect's scopes. Absent: none. */
+  policies?: () => Promise<readonly string[]> | readonly string[]
 }
 
 const serverScope = (scope: unknown): boolean => {
@@ -102,6 +108,8 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     if ((binding.path === 'key') !== (binding.key !== undefined)) return err('invalid_args', 'key')
     const bad = bindingRefusal(binding.destinations)
     if (bad) return err('invalid_args', `destination_${bad.refusal}`)
+    // A reviewed server whose manifest pins workspace or OAuth scopes (Slack, Xero) must sign in, never accept a bearer key.
+    if (binding.path === 'key' && requiresSignIn(manifestFor(binding.destinations.mcp, await loadManifests()))) return err('invalid_args', 'key_not_allowed')
   }
   const accountId = `mcp:${slug}`
   // A soft check first, so a full brand writes nothing; the index's own transaction is the hard one.
@@ -243,18 +251,23 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and read
  * after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
  * included, takes the summary as it is, so a slow server never holds a turn up.
+ *
+ * `options.only`: one connection, for a route that just changed it. Its summary is asked beside the index rather than
+ * after it, since each object call crosses to wherever the objects live; the summary counts only when the index lists
+ * it, exactly as the full read would have answered for that connection, and no other object is asked.
  */
-export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
+export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
-  const listed = await settledAnswer(deps.index().indexList())
-  if (!listed.ok) return listed
+  const parsed = ListConnectionsOptionsSchema.safeParse(options ?? {})
+  if (!parsed.success) return err('invalid_args', 'options')
+  const only = parsed.data.only
   const recovers = scope.kind === 'server' && scope.job === SYNC_JOB
-  const read = async (accountId: string): Promise<ConnectionListEntry | null> => {
+  const summaryOf = async (accountId: string): Promise<HubResult<ConnectionSummary>> => settledAnswer(deps.object(accountId).connectionSummary(accountId))
+  const read = async (accountId: string, asked: Promise<HubResult<ConnectionSummary>>): Promise<ConnectionListEntry | null> => {
     try {
-      const object = deps.object(accountId)
-      const s = await settledAnswer(object.connectionSummary(accountId))
+      const s = await asked
       if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
-        const again = await recoveredSummary(object, accountId, s.value.owner)
+        const again = await recoveredSummary(deps.object(accountId), accountId, s.value.owner)
         if (again !== null) return again
       }
       if (s.ok) return s.value
@@ -266,13 +279,27 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
       return { accountId, unreadable: 'internal' }
     }
   }
-  const out = await Promise.all(listed.value.map(e => read(e.accountId)))
+  if (only !== undefined) {
+    const early = summaryOf(only)
+    // Settled here, so an answer the index makes unused can never reject unhandled.
+    early.catch(() => {})
+    const listed = await settledAnswer(deps.index().indexList())
+    if (!listed.ok) return listed
+    if (!listed.value.some(e => e.accountId === only)) return ok([])
+    const entry = await read(only, early)
+    return ok(entry === null ? [] : [entry])
+  }
+  const listed = await settledAnswer(deps.index().indexList())
+  if (!listed.ok) return listed
+  const out = await Promise.all(listed.value.map(e => read(e.accountId, summaryOf(e.accountId))))
   return ok(out.filter((e): e is ConnectionListEntry => e !== null))
 }
 
 /**
  * A connection's summary after its recovery list (`listConnections`), or null when nothing was stored: the summary
- * read before stands. A failure is logged by its code and never makes the connection unreadable.
+ * read before stands. A failure is logged by its code and never makes the connection unreadable. The recovery answers
+ * the summary it stored (recover.ts), so no second call crosses to the object; an object that answers without one (a
+ * version from before it did) is asked for it, as before.
  */
 async function recoveredSummary(object: ConnectionObjectStub, accountId: string, owner: string | null): Promise<ConnectionSummary | null> {
   try {
@@ -281,7 +308,9 @@ async function recoveredSummary(object: ConnectionObjectStub, accountId: string,
       log('hub_internal', { accountId, code: `connection_recover_${recovered.error.code}` })
       return null
     }
-    if (!(recovered.value as { refreshed: boolean }).refreshed) return null
+    const value = recovered.value as { refreshed: boolean; summary?: ConnectionSummary }
+    if (!value.refreshed) return null
+    if (value.summary !== undefined) return value.summary
     const again = await settledAnswer(object.connectionSummary(accountId))
     return again.ok ? again.value : null
   } catch {
@@ -318,8 +347,8 @@ export async function checkConnection(deps: ConnectionGatewayDeps, scope: Caller
   return r.ok ? deps.hooks.checkConnection({ deps }, r.req) : r.error
 }
 
-export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req)
+export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>> {
+  const r = refusal(scope, ListToolsRequestSchema, req)
   return r.ok ? deps.hooks.listConnectionTools({ deps }, r.req) : r.error
 }
 
@@ -331,6 +360,18 @@ export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope:
 export async function applyConnectionDefaults(deps: ConnectionGatewayDeps, scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
   const r = refusal(scope, ApplyDefaultsRequestSchema, req)
   return r.ok ? deps.hooks.applyConnectionDefaults({ deps }, r.req) : r.error
+}
+
+/** The tool's own icon fetched when due (connections/icon.ts), in the background: no person waits on it. */
+export async function refreshConnectionIcon(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
+  return r.ok ? deps.hooks.refreshConnectionIcon({ deps }, r.req) : r.error
+}
+
+/** The kept icon by its hash (connections/icon.ts), for the product's icon route. */
+export async function connectionIcon(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>> {
+  const r = refusal(scope, ConnectionIconRequestSchema, req)
+  return r.ok ? deps.hooks.connectionIcon({ deps }, r.req) : r.error
 }
 
 /**

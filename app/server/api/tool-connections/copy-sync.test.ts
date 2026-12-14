@@ -54,12 +54,17 @@ const toolsOf = (s: string): HubTool[] => [
 function fakeHub() {
   const held = new Map<string, Held>()
   const state: { listFails?: 'throw' | 'refused' | 'unreadable' } = {}
+  /** Each list read's options, in order (`undefined`: every connection). */
+  const listAsked: ({ only?: string } | undefined)[] = []
   const hub = {
-    async listConnections(_scope: CallerScope): Promise<HubResult<never>> {
+    // As the hub: `only` answers that one connection, or none.
+    async listConnections(_scope: CallerScope, options?: { only?: string }): Promise<HubResult<never>> {
+      listAsked.push(options)
       if (state.listFails === 'throw') throw new Error('hub unreachable')
       if (state.listFails === 'refused') return { ok: false, error: { code: 'upstream_unavailable', message: 'down' } }
       if (state.listFails === 'unreadable') return { ok: true, value: 'not a list' as never }
-      return { ok: true, value: [...held.values()].map(h => ({ ...h.view, tools: h.tools })) as never }
+      const listed = [...held.values()].filter(h => options?.only === undefined || h.view.accountId === options.only)
+      return { ok: true, value: listed.map(h => ({ ...h.view, tools: h.tools })) as never }
     },
     async getConnection(_scope: CallerScope, req: { accountId: string }): Promise<HubResult<ConnectionView>> {
       const h = held.get(req.accountId)
@@ -103,7 +108,7 @@ function fakeHub() {
       return { ok: true, value: { revoked: true, generation } }
     },
   }
-  return { hub, held, state }
+  return { hub, held, state, listAsked }
 }
 
 let firstAdmin: Principal
@@ -210,6 +215,20 @@ describe('route 169: a confirmed tool is in the prompt at once (failure 1)', () 
     const bBefore = await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(idB).first()
     expect((await confirm(f, idA, 1, WRITE_ON)).status).toBe(200)
     expect(await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(idB).first()).toEqual(bBefore)
+  })
+
+  it('the confirm\'s copy asks the hub for the confirmed connection alone, so no other connection\'s object is read', async () => {
+    const f = fakeHub()
+    const [a, b] = [slug(), slug()]
+    const idA = await seed(f, a)
+    f.held.set(`mcp:${b}`, { view: viewOf(b), tools: toolsOf(b) })
+    f.listAsked.length = 0
+    expect((await confirm(f, idA, 1, WRITE_ON)).status).toBe(200)
+    expect(f.listAsked).toEqual([{ only: idA }])
+    expect(await toolRows(idA)).toEqual([
+      { name: 'notes_read', mode: 'read', hidden: null, generation: 1 },
+      { name: 'notes_write', mode: 'write', hidden: null, generation: 1 },
+    ])
   })
 })
 

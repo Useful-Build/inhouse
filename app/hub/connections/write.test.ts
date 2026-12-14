@@ -14,7 +14,8 @@ import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, isWriteMode, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { binding, ConnWorld, firstAdmin, run, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, run, server } from './testing/kit'
+import { LIST_DEADLINE_MS } from './list-budget'
 import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
 
 // The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
@@ -701,6 +702,32 @@ describe('listWriteTools (N46)', () => {
     const res = await G.listWriteTools(w.deps(), server)
     expect(res.ok).toBe(true)
     if (res.ok) expect(res.value.map(t => t.accountId)).toEqual([id1])
+  })
+
+  it('skips a connection whose object never answers at the deadline, logs it, and leaves no timer behind', async () => {
+    const id1 = await prepareAndConfirm(MODERN_OPEN, { slug: 'healthy' })
+    const id2 = await prepareAndConfirm(LEGACY_OPEN, { slug: 'hung' })
+    const hung = deferred()
+    w.around = async (accountId, method, fn) => (accountId === id2 && method === 'connectionOp' ? hung.promise.then(fn) : fn())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      let settled = false
+      const listed = G.listWriteTools(w.deps(), server).finally(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(LIST_DEADLINE_MS - 1)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      const res = await listed
+      expect(res.ok && res.value.map(t => t.accountId)).toEqual([id1])
+      expect(spy.mock.calls.map(c => String(c[0]))).toEqual([`{"event":"hub_internal","accountId":"${id2}","code":"write_tools_timeout"}`])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      hung.resolve()
+      spy.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {

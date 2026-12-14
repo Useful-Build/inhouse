@@ -11,29 +11,36 @@ import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConn
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
+import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
-import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
+import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
-import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, Waiting, useStepFocus } from './ConnectDialog'
+import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, useStepFocus } from './ConnectDialog'
 import { ConnectedStep } from './ConnectedStep'
-import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, SignInChange } from './FoundStep'
+import { ConnectorBody, Details, OpenBody, SignInChange } from './FoundStep'
+import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow } from './StepViews'
+import type { Frame, Link } from './StepViews'
+import { CLIENT_FAULT, appInfoOf, forgetApp, readApp, rememberApp, useAppSteps } from './app-flow'
 import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
 import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  personalSlugOf, slugOfName, stepOfState,
+  DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  personalSlugOf, slugOfName, stepOfState, firstConnect,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeReturnRefusal } from './pending'
-import type { ChatConnect } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal } from './pending'
+import type { ChatConnect, ReturnRefusal } from './pending'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason } from './words'
+import { returnNoticeOf } from './return-words'
+import { lostOf } from '../page/states'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -44,23 +51,16 @@ const sameAddress = (a: string, b: string): boolean => {
   try { return new URL(a).href === new URL(b).href } catch { return false }
 }
 
-
 /** The chat card this page connects for: an address card's, at the bare page before it has a slug or at the slug it got. */
 function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }) | null {
   const c = readChatConnect()
   return c !== null && c.kind === 'address' && c.slug === connectKey ? c : null
 }
 
-const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'Something went wrong. Try again.', advice: null, reason: null }
+/** Said while a confirm is on its way: it finishes, and answers a chat's card, even if the dialog is closed. */
+const CARRIES_ON = <p data-carries-on className="mt-1.5 text-sm text-pretty text-foreground-3">You can close this. Setting up carries on.</p>
 
-/** Back from the tool's sign-in page can restore this page as it was (the browser's back-forward cache): stop waiting then. */
-function useStopOnRestore(stop: () => void) {
-  useEffect(() => {
-    const on = (e: PageTransitionEvent) => { if (e.persisted) stop() }
-    window.addEventListener('pageshow', on)
-    return () => window.removeEventListener('pageshow', on)
-  })
-}
+const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'Something went wrong. Try again.', advice: null, reason: null }
 
 export function ConnectTool() {
   const connectKey = useUi(s => s.connectKey)
@@ -94,17 +94,18 @@ export function ConnectTool() {
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   // On connect: the levels the Admin picked in the review (levels.ts `Picks`); what the rows show is what Confirm sends.
   const [picks, setPicks] = useState<Picks>({})
-  const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
+  // `gone`: the connection opened isn't there, so trying again can't help (the page offers a new connect instead).
+  const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice; gone?: true } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
+  // The team's own app steps and an API key in place of a sign-in (app-flow.ts `useAppSteps`).
+  const app = useAppSteps(n => setNotice({ at: 'signin', n }))
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
   // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
   const [defaultsSent, setDefaultsSent] = useState<string | null>(null)
   // A live connection whose tools changed or grew (the tool page's "Review the change"): it opens at the review again, with those tools in the lists.
   const [rereview, setRereview] = useState(false)
-  // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
-  const [needsApp, setNeedsApp] = useState(false)
   // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
-  // and whether that login server takes no Inhouse app by itself (what `needsApp` becomes once they're confirmed).
+  // and whether that login server takes no Inhouse app by itself (what `app.needsApp` becomes once they're confirmed).
   const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
@@ -116,7 +117,7 @@ export function ConnectTool() {
   // The tools a first connect's defaults were last sent for (connection and list generation): sent once on their own, then by Try again.
   const autoFor = useRef<string | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useStopOnRestore(() => { setBusy(null); leaving.current = false })
+  useResetOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
   useEffect(() => {
     if (card.current !== null) rememberChatConnect(card.current)
@@ -127,10 +128,19 @@ export function ConnectTool() {
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
 
+  /**
+   * A sign-in that came back refused, said beside the sign-in step. A login server with no registration that turned the
+   * client away turned the team's own app away (one it registered itself the hub drops, and registers again): step 2.
+   */
+  const showRefusal = (c: ConnectionDetail, refused: ReturnRefusal) => {
+    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null)) app.refuse(c, refused.vendor ?? null)
+    else setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
+  }
+
   const resetFlow = () => {
     seq.current++
     connRef.current = null
-    setNeedsApp(false)
+    app.clear()
     setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
@@ -163,6 +173,7 @@ export function ConnectTool() {
     setConn(c); setNotice(null)
     go('connect', { connectKey: c.slug })
     const at = stepOfState(c.state)
+    if (at !== 'signin') { forgetApp(); app.setKeyInstead(false) }
     if (at === 'review' || at === 'connected') void loadTools(c)
     else setBusy(null)
   }
@@ -171,7 +182,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); app.clear(); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -180,16 +191,24 @@ export function ConnectTool() {
       // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
       const refused = takeReturnRefusal(slug)
       const at = stepOfState(c.state)
+      // The team's own app this tab saved for it before the sign-in: the sign-in step can offer to change it.
+      const kept = at === 'signin' && c.transport === 'https' && c.path === 'signin' ? readApp(slug) : null
+      if (kept !== null) { app.setOwn(true); app.setInfo(kept.info) }
+      // The tool page's sign-in was refused for want of a registered app: open at the app's ID and secret, not at a Sign in that is refused again.
+      if (takeNeedsApp(slug) && at === 'signin') app.ask('paste')
       if (refused !== null) {
-        const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
         // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
         // refusal is a toast instead (App.tsx held it back for this page), never silent.
-        if (at === 'signin') setNotice({ at: 'signin', n })
-        else useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
+        if (at === 'signin') showRefusal(c, refused)
+        else {
+          const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
+          useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
+        }
       }
       if (at === 'review' || at === 'connected') await loadTools(c)
-    } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
-    finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
+    } catch (e) {
+      if (alive.current && mine === seq.current) setNotice({ at: 'page', n: noticeOf(e, 'load'), ...(e instanceof AgentError && e.code === NOT_FOUND ? { gone: true as const } : {}) })
+    } finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
   }
 
   useEffect(() => {
@@ -212,7 +231,8 @@ export function ConnectTool() {
       const found = { url: a.url, detect: d }
       // A catalog tool's address carries its own name; any other address is named from its host.
       const nm = catalogEntryFor(a.url)?.name ?? (nameOfHost(hostOf(a.url)) || 'Tool')
-      setChecked(found); setName(nm); setAbout(''); setNeedsApp(kind === 'app')
+      setChecked(found); setName(nm); setAbout(''); app.clear()
+      if (kind === 'app') { app.ask('register'); app.setInfo(appInfoOf(d)) }
       // An address that needs no sign-in goes straight to its tools; if its name can't be saved, the step opens to fix it.
       if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
     } catch (e) { if (alive.current) say('address', e, 'detect') }
@@ -290,6 +310,9 @@ export function ConnectTool() {
       // The demo skips the sign-in: nothing is asked of the tool and no page opens. The connection moves on to its tools, as it does on a return.
       if (demo !== null) {
         await agent.connections.startSignIn(c.id)
+        // The demo's refused sign-ins come back as a real refused return would: said beside the sign-in step.
+        const refused = takeReturnRefusal(c.slug)
+        if (refused !== null) { if (alive.current) showRefusal(c, refused); return false }
         const next = await agent.connections.read(c.id)
         if (alive.current) enter(next)
         return true
@@ -298,7 +321,7 @@ export function ConnectTool() {
       return true // on its way: stay still
     } catch (e) {
       forgetPending(); forgetDialogReturn()
-      if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
+      if (alive.current) { if (needsClient(e)) app.ask('paste'); say('signin', e, 'signin') }
       return false
     }
   }
@@ -344,7 +367,8 @@ export function ConnectTool() {
       })
       if (!alive.current) return
       connRef.current = next
-      setConn(next); setRenewed(null); setNotice(null); setNeedsApp(r.needsApp)
+      setConn(next); setRenewed(null); setNotice(null)
+      if (r.needsApp) app.ask('paste'); else app.setNeedsApp(false)
     } catch (e) { if (alive.current) say('signin', e, 'prepare') }
     finally { if (alive.current) setBusy(b => (b === 'prepare' ? null : b)) }
   }
@@ -358,11 +382,13 @@ export function ConnectTool() {
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
     }
-    setBusy('credential')
+    setBusy('credential'); setNotice(null)
     try {
       await agent.connections.giveCredential(c.id, { kind: 'client', clientId, clientSecret })
-      if (alive.current) setNeedsApp(false)
+      if (alive.current) { app.setNeedsApp(false); app.setRefused(null) }
     } catch (e) { if (alive.current) { say('signin', e, 'credential'); setBusy(null) } return }
+    // The ID (never the secret) and what step 1 showed, so a refused return comes back to step 2 with the ID kept.
+    rememberApp(c.slug, clientId, app.info)
     if (!(await beginSignIn(c))) setBusy(null)
   }
 
@@ -374,8 +400,11 @@ export function ConnectTool() {
       if (c === null) return
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
+    } else if (app.keyInstead && c.transport === 'https' && c.path === 'signin') {
+      c = await moveToKey(c)
+      if (c === null) return
     }
-    setBusy('credential')
+    setBusy('credential'); setNotice(null)
     try {
       await agent.connections.giveCredential(c.id, { kind: 'key', key })
       void agent.retry('tools')
@@ -383,6 +412,29 @@ export function ConnectTool() {
       if (alive.current) enter(now)
     } catch (e) { if (alive.current) say('signin', e, 'credential') }
     finally { if (alive.current) setBusy(b => (b === 'credential' ? null : b)) }
+  }
+
+  /**
+   * Use an API key instead, on a sign-in connection no login works for: the same connection moves to the key path at the
+   * generation read (the hub drops whatever the sign-in held, and keeps the tools' levels). Null when refused (told).
+   */
+  async function moveToKey(c: ConnectionDetail): Promise<ConnectionDetail | null> {
+    if (c.transport !== 'https' || c.destinations === null) return null
+    setBusy('prepare'); setNotice(null)
+    try {
+      const next = await agent.connections.prepare({
+        slug: c.slug, name: c.name, about: c.about, rebind: { generation: c.generation },
+        binding: { transport: 'https', path: 'key', destinations: c.destinations, key: { header: place.header.trim(), prefix: place.prefix }, settings: c.settings },
+        ...(c.personal ? { personal: true } : {}),
+      })
+      if (!alive.current) return null
+      connRef.current = next
+      setConn(next); app.clear(); forgetApp()
+      return next
+    } catch (e) {
+      if (alive.current) { say('signin', e, 'prepare'); setBusy(null) }
+      return null
+    }
   }
 
   /** A tool with no MCP server that detect found a built connector for: prepares it by that connector's id; a refusal is told in the step. */
@@ -442,7 +494,8 @@ export function ConnectTool() {
       const at = { generation: snap.generation, ifRev: snap.rev }
       await agent.connections.confirmTools(conn.id, { ...at, ...body })
       const now = await agent.connections.read(conn.id)
-      if (!alive.current) return
+      // Closed while it finished: nothing is left to show, but a chat's card still waits on this connect, so it's answered all the same.
+      if (!alive.current) { if (now.state === 'live') { void agent.retry('tools'); answerCard(now, counts) } return }
       connRef.current = now
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
@@ -489,8 +542,8 @@ export function ConnectTool() {
   // ---- what the dialog shows ----
   const kind: Found | null = conn !== null
     // A built connector takes a key and has its tools reviewed, as a key server does; its choice card is only before it is prepared.
-    ? (conn.transport === 'connector' || conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
-    : checked !== null ? foundOf(checked.detect) : null
+    ? (conn.transport === 'connector' || conn.path === 'key' || app.keyInstead ? 'key' : conn.path === 'none' ? 'open' : app.needsApp ? 'app' : 'signin')
+    : checked !== null ? (app.keyInstead ? 'key' : foundOf(checked.detect)) : null
   // Signing in, saving its key or app, setting it up, or telling why that was refused: the view stays Sign in. A try left half-way by an earlier one is prepared
   // as the same connection (the hub's old state: signed in, reading its tools), and must not show for a moment before the browser leaves.
   const settingUp = busy === 'signin' || busy === 'credential' || busy === 'prepare' || notice?.at === 'signin'
@@ -516,8 +569,13 @@ export function ConnectTool() {
         <View step="address">
           <Head mark={<IconMark icon="add_link" />} title="Connect a tool" />
           {notice?.at === 'page'
-            ? <><NoticeCard notice={notice.n} host={null} /><Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button></>
-            : <p role="status" className="mt-4 text-sm text-muted-foreground">Opening the connection.</p>}
+            ? <>
+                <NoticeCard notice={notice.n} host={null} />
+                {notice.gone === true
+                  ? <Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button>
+                  : <Button className="mt-6 w-full" size="lg" disabled={working} onClick={() => { void load(connectKey) }}>Try again</Button>}
+              </>
+            : <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Opening the connection.</p>}
         </View>
       </ConnectWindow>
     )
@@ -534,7 +592,7 @@ export function ConnectTool() {
   const moved = checked !== null ? movedTo(checked.url, checked.detect.destinations.mcp) : null
   // Before the connection exists its name and about line must be savable: the first action saves them.
   const held = working || (conn === null && checked !== null && !detailsOk(name, about))
-  const here = (id: StepId) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} /> : null)
+  const here = (id: StepId, flush?: boolean) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} flush={flush} /> : null)
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
   const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
@@ -570,7 +628,7 @@ export function ConnectTool() {
     return (
       <ConnectWindow label="Connect a tool by address" onClose={close}>
         <View step="address">
-          <Head heading={heading} mark={<IconMark icon="add_link" />} title="Connect a tool by address" sub="Paste its MCP server address. Inhouse finds out how it signs in." />
+          <Head heading={heading} mark={<IconMark icon="add_link" />} title="Connect a tool by address" sub="Paste the tool's connection address (it often ends in /mcp)." />
           {fromChatLine}
           <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} checking={busy === 'detect'}
             host={asked.ok ? hostOf(asked.url) : null} error={addressError}>{who_}</AddressStep>
@@ -582,28 +640,61 @@ export function ConnectTool() {
 
   const nm = shownName ?? name
   if (step === 'signin') {
-    // On its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands.
-    if (busy === 'signin' && demo === null) {
+    // A connection that worked and lost its login or its key is renewed here, not found: it says what is asked of the Admin now.
+    const lost = conn !== null ? lostOf(conn.state) : null
+    const renew = lost === 'login' ? 'signin' : lost === 'key' && !app.keyInstead ? 'key' : null
+    const title = busy === 'signin' && demo === null ? `Waiting for ${nm}` : renew === 'signin' ? `Sign in to ${nm} again` : renew === 'key' ? `Add a new key for ${nm}` : `Connect ${nm}`
+    // The address line shows for a pasted address (a catalog tool is named by its row), with Change while nothing is prepared.
+    const changeable = conn === null && checked !== null
+    const steps = (kind === 'signin' || kind === 'app' || kind === 'key') && renewed === null && (kind !== 'key' || mcpHost !== null || builtKey)
+    if (steps) {
+      const sub = foundSub({ name: nm, kind, renew, keyInstead: app.keyInstead, leaving: busy === 'signin' && demo === null, loginHost, line: known?.line ?? null })
+      const facts = <FoundFacts address={mcp !== null && (entry === null || fromChat !== null) && !builtKey ? mcp : null} moved={conn === null ? moved : null} busy={working}
+        onChangeAddress={changeable ? () => { setChecked(null); setNotice(null); app.clear() } : undefined}
+        name={conn?.name ?? name} about={conn?.about ?? about} onName={changeable ? (n, a) => { setName(n); setAbout(a) } : undefined} />
+      const frame: Frame = { mark, title, sub, heading, onClose: close, facts }
+      const notice_ = notice?.at === 'signin' && <>{here('signin', true)}{notice.n.reason === REASON_SIGNIN_CHANGED && conn !== null && conn.transport === 'https' && conn.path === 'signin' && (
+        <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>)}</>
+      const whoRow = conn === null && (
+        <WhoRow value={who} onChange={setWho}>{known?.seesAsOne === true && who === 'everyone' && <p className="mt-2 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}</WhoRow>
+      )
+      // An API key in place of the sign-in, while no login works for it: before it's prepared, or while it waits for its
+      // (first or next) sign-in. Never on a live one, never for a built connector, and never for a sign-in-only server (Slack, Xero).
+      const keyable = !builtKey && !isSignInOnlyEndpoint(mcp) && (conn === null ? checked !== null : conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin')
+      const toKey: Link | null = keyable && (kind === 'signin' || kind === 'app') ? { label: 'Use an API key instead', onClick: () => { app.setKeyInstead(true); setNotice(null) } } : null
+      // Signs in with the team's own app and still waits for that sign-in: the app can be pasted again (a new one replaces it).
+      const changeApp: Link | null = app.own && conn !== null && conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin'
+        ? { label: 'Change the app', onClick: () => { app.ask('paste'); app.setRefused(readApp(conn.slug)?.id ?? null); setNotice(null) } } : null
       return (
-        <ConnectWindow label={`Waiting for ${nm}`} onClose={close}>
-          <View step="signin">
-            <Head heading={heading} mark={mark} title={`Waiting for ${nm}`} sub={`Sign in at ${nm}. Your password stays with ${nm}.`} />
-            <Waiting name={nm} host={loginHost} />
+        <ConnectWindow steps label={title} onClose={close}>
+          <View step="signin" fill>
+            {kind === 'key'
+              ? <KeyView frame={frame} name={nm} host={builtKey ? null : mcpHost} busy={held} instead={app.keyInstead}
+                  place={conn === null || app.keyInstead ? place : undefined} onPlace={conn === null || app.keyInstead ? setPlace : undefined}
+                  back={app.keyInstead ? { label: 'Sign in instead', onClick: () => { app.setKeyInstead(false); setNotice(null) } } : null}
+                  onSave={k => { void saveKey(k) }} notice={notice_} top={fromChatLine}>{whoRow}</KeyView>
+              : kind === 'app' && app.step === 'paste'
+                ? <PasteView key={app.refused === null ? 'paste' : 'refused'} frame={frame} name={nm} host={loginHost} keptId={app.refused ?? ''} refused={app.refused !== null} busy={held}
+                    // Back to step 1 while it can show something: what detect said, or a connection not prepared yet.
+                    back={app.info !== null || conn === null ? { label: 'Back', onClick: () => { app.setStep('register'); setNotice(null) } } : null}
+                    alt={toKey} onSave={(id, secret) => { void saveApp(id, secret) }} notice={notice_} top={fromChatLine}>{whoRow}</PasteView>
+              : kind === 'app'
+                ? <RegisterView frame={frame} name={nm} host={loginHost} redirectUri={app.info?.redirectUri ?? null} scopes={app.info?.scopes ?? []} busy={held}
+                    alt={toKey} onNext={() => { app.setStep('paste'); setNotice(null) }} notice={notice_} top={fromChatLine} />
+              : <SignInView frame={frame} name={nm} host={loginHost} scopes={app.own ? app.info?.scopes ?? [] : []} busy={held} waiting={busy === 'signin' && demo === null}
+                  back={changeApp} alt={toKey} onSignIn={() => { void signIn() }} notice={notice_} top={fromChatLine}>
+                  {whoRow}
+                  {demo !== null && <p data-demo-signin className="mt-4 text-sm text-pretty text-foreground-3">This is a demo, so Continue skips the sign-in and connects sample data.</p>}
+                </SignInView>}
           </View>
         </ConnectWindow>
       )
     }
-    const sub = kind === 'key' ? `Found it. ${nm} connects with an API key.`
-      : kind === 'app' ? `Found it. ${nm} needs an app registered at its login server.`
-      : kind === 'open' ? `Found it. ${nm} needs no sign-in.`
-      : kind === 'connector' ? null
-      : known !== null ? known.line : `Found it. ${nm} signs in with your ${nm} account.`
-    // The address line shows for a pasted address (a catalog tool is named by its row), with Change while nothing is prepared.
-    const changeable = conn === null && checked !== null
+    const sub = kind === 'open' ? `Found it. ${nm} needs no sign-in.` : kind === 'connector' ? null : `${nm} signs in with your ${nm} account.`
     return (
-      <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+      <ConnectWindow label={title} onClose={close}>
         <View step="signin">
-          <Head heading={heading} mark={mark} title={`Connect ${nm}`} sub={sub} />
+          <Head heading={heading} mark={mark} title={title} sub={sub} />
           {fromChatLine}
           {mcp !== null && (entry === null || fromChat !== null) && !builtKey && <AddressLine address={mcp} busy={working} onChange={changeable ? () => { setChecked(null); setNotice(null) } : undefined} />}
           {conn === null && moved !== null && (
@@ -611,27 +702,15 @@ export function ConnectTool() {
               That address moved to <span className="font-mono text-foreground">{shortAddress(moved)}</span>, so that's the one Inhouse will use.
             </p>
           )}
-          {(kind === 'signin' || kind === 'app') && renewed === null && <PromiseBox reads={null} />}
+          {renewed !== null && <PromiseBox reads={null} />}
           {checked !== null && conn === null && !(kind === 'open' && working) && (
             <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}
           {kind === 'open' && checked !== null && conn === null && !working && (
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }}>{who_}</OpenBody>
           )}
-          {kind === 'signin' && renewed === null && <SignInBody name={nm} host={loginHost} busy={held} onSignIn={() => { void signIn() }}>{who_}</SignInBody>}
-          {kind === 'signin' && renewed === null && demo !== null && (
-            <p data-demo-signin className="mt-1.5 text-center text-sm text-pretty text-foreground-3">This is a demo, so Continue skips the sign-in and connects sample data.</p>
-          )}
           {renewed !== null && conn !== null && conn.destinations !== null && (
             <SignInChange changes={signInChanges(conn.destinations, renewed.destinations)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
-          )}
-          {notice?.at === 'signin' && notice.n.reason === REASON_SIGNIN_CHANGED && renewed === null && conn !== null && conn.transport === 'https' && conn.path === 'signin' && (
-            <Button className="mt-3 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>
-          )}
-          {kind === 'app' && renewed === null && <AppBody name={nm} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }}>{who_}</AppBody>}
-          {kind === 'key' && (mcpHost !== null || builtKey) && (
-            <KeyBody name={nm} host={builtKey ? null : mcpHost} busy={held}
-              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }}>{who_}</KeyBody>
           )}
           {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }}>{who_}</ConnectorBody>}
           {here('signin')}
@@ -658,6 +737,7 @@ export function ConnectTool() {
             : <>
                 <PromiseBox reads={null} />
                 <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Setting up its tools.</p>
+                {busy === 'confirm' && CARRIES_ON}
               </>}
         </View>
       </ConnectWindow>
@@ -665,15 +745,18 @@ export function ConnectTool() {
   }
 
   if (step === 'review') {
+    // Tools confirmed before (a change since, or a sign-in again): their changes are reviewed, nothing new is connected.
+    const reviewTitle = rereview || (snap !== null && !firstConnect(snap.tools)) ? `Review changes to ${nm}` : `Connect ${nm}`
     return (
-      <ConnectWindow label={`Connect ${nm}`} wide onClose={close}>
+      <ConnectWindow label={reviewTitle} wide onClose={close}>
         <View step="review">
-          <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
+          <Head heading={heading} mark={mark} title={reviewTitle} />
           {snap !== null && snap.tools.length > 0
             ? <ToolReview name={nm} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
                 takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-4 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-4 text-sm text-pretty text-muted-foreground">{nm} offers no tools we can list.</p> : null}
+          {busy === 'confirm' && CARRIES_ON}
           {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
           {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-4 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}

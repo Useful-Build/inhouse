@@ -393,13 +393,15 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
   variants: {
     /**
      * sm 420px (a question, a short notice, set lower on the screen), connect 460px (connecting a tool), md 600px (Help),
-     * lg 960px (the file viewer), wide 960px set lower for a short window (the review window), xl 1120px (the trace).
+     * lg 960px (the file viewer), steps 960 by 620px (the connect window's steps), wide 960px set lower for a short window
+     * (the review window), xl 1120px (the trace).
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
       connect: 'top-window max-h-window-max w-window-connect',
       md: 'top-window max-h-window-max w-window-md',
       lg: 'top-window-lg max-h-window-max-lg w-window-lg',
+      steps: 'top-window-lg h-window-steps max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
     },
@@ -416,12 +418,14 @@ const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', confirm:
  * the file viewer too); `className` only places or sizes its insides. It opens with focus on the window itself, so Close
  * shows no focus ring or tooltip until someone tabs to it.
  */
-export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus }: {
+export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus, keepTrigger }: {
   onClose: () => void; label: string; className?: string; children: ReactNode
   /** CSS selector, inside the window, of what gets focus first. Default: the window itself. */
   initialFocus?: string
   /** On close, focus this instead of what opened the window (return null to use the opener). */
   closeFocus?: () => HTMLElement | null
+  /** A placeholder frame (Suspense fallback) leaves the saved opener for the real window that replaces it. */
+  keepTrigger?: boolean
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
   const before = useRef<HTMLElement | null>(null)
@@ -435,12 +439,12 @@ export function Window({ onClose, label, size, layer, className, children, initi
         // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn).
         overlayProps={{ className: cn(NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
-          before.current = claimTrigger()
+          if (!keepTrigger) before.current = claimTrigger()
           e.preventDefault()
           const first = initialFocus ? content.current?.querySelector<HTMLElement>(initialFocus) : null
           ;(first ?? content.current)?.focus()
         }}
-        onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(closeFocus?.() ?? before.current) }}
+        onCloseAutoFocus={e => { e.preventDefault(); if (!keepTrigger) restoreFocus(closeFocus?.() ?? before.current) }}
         // Escape stays with the screens (App closes overlays, the Library steps back one layer at a time), as before Radix.
         // Closing here too would close two layers on one press.
         onEscapeKeyDown={e => e.preventDefault()}

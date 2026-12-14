@@ -21,6 +21,7 @@ vi.mock('./leave', () => ({ leaveFor: leave }))
 const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ConnectTool } = await import('./index')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }) })
 
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
-const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
+const show = async () => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(ConnectTool)))); await flush() }
 const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 /** The demo's connections load with their first call (a chunk of their own), so a button may come a moment after the click before it. */
 const press = async (name: string) => {
@@ -80,14 +81,14 @@ describe('the demo walks the connect flow to Connected', () => {
     await show()
     expect(document.body.textContent).not.toContain("isn't part of this demo")
     await fill('https://mcp.kestreldesk.com/mcp')
-    await press('Continue')
+    await press('Check the address')
     expect((await shown('[data-demo-signin]')).textContent).toBe('This is a demo, so Continue skips the sign-in and connects sample data.')
     await press('Continue to Kestreldesk')
     const done = await connected()
     expect(done.querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
     expect(done.textContent).toContain('Your Inhouse agent can use 6 Kestreldesk tools, for the whole team.')
     expect(done.querySelector('[data-row="read"]')?.textContent).toContain('3 tools readAllowed')
-    expect(done.querySelector('[data-row="ask"]')?.textContent).toContain('3 tools make changesAsk each time')
+    expect(done.querySelector('[data-row="ask"]')?.textContent).toContain('3 tools ask firstAsk each time')
     expect(done.querySelector('[data-row="write"]')).toBeNull()
     live('mcp:kestreldesk')
   })
@@ -106,6 +107,21 @@ describe('the demo walks the connect flow to Connected', () => {
     expect(agent.read().tools.details['mcp:mailchimp']?.connection).toMatchObject({ trusted: false, logo: 'mailchimp' })
   })
 
+  test('the sample\'s refused address: its sign-in comes back turned away, said beside the sign-in with what to do, and nothing connects', async () => {
+    await show()
+    await fill('https://mcp.stillwater.example/mcp')
+    await press('Check the address')
+    await press('Continue to Stillwater')
+    const notice = await shown('[data-connect-notice]')
+    expect(notice.textContent).toContain("Stillwater didn't connect")
+    expect(notice.textContent).toContain("We couldn't reach Stillwater.")
+    expect(notice.textContent).toContain('Wait a minute, then sign in again.')
+    expect(document.body.querySelector('[data-connected]')).toBeNull()
+    expect(agent.read().tools.details['mcp:stillwater']?.connection).toMatchObject({ state: 'waiting_signin' })
+    expect(asked).not.toHaveBeenCalled()
+    expect(leave).not.toHaveBeenCalled()
+  })
+
   test("the sample's unfinished Ledgerline, opened from its row's Continue, finishes the same way", async () => {
     useUi.setState({ connectKey: 'ledgerline', connectEntry: '' })
     await show()
@@ -118,7 +134,7 @@ describe('the demo walks the connect flow to Connected', () => {
   test('the new tool is in the Tools list until Reset demo, and a name the sample holds is told, not connected', async () => {
     await show()
     await fill('https://mcp.kestreldesk.com/mcp')
-    await press('Continue')
+    await press('Check the address')
     await press('Continue to Kestreldesk')
     await connected()
     live('mcp:kestreldesk')
@@ -129,7 +145,7 @@ describe('the demo walks the connect flow to Connected', () => {
     useUi.setState({ connectKey: '', connectEntry: '' })
     await show()
     await fill('https://mcp.larkdesk.com/mcp')
-    await press('Continue')
+    await press('Check the address')
     await press('Continue to Larkdesk')
     expect((await shown('[data-connect-notice]')).textContent).toContain("We couldn't set it up")
     expect(document.body.querySelector('[data-connected]')).toBeNull()

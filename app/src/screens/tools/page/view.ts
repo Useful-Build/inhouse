@@ -2,6 +2,7 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
+import type { ConnectionToolsAnswer } from '../../../../shared/contract/connections'
 import { connectReasonText } from '../../../../shared/connect-reasons'
 import { STATE } from './states'
 
@@ -43,6 +44,11 @@ export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'last
   if (s.worked) return paused ? 'Access paused' : 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
+}
+
+/** The line under a paused tool's header: only the one who may resume it is told to, anyone else who does. */
+export function pausedText(who: Who, name: string): string {
+  return who === 'admin' ? `Access is paused. Resume it and you can ask about ${name} again.` : 'Access is paused. An admin can resume it.'
 }
 
 /** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
@@ -136,3 +142,28 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
     ? { title: 'Trusted', text: `Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to ${name}. Its scripts can read from ${name} too.` }
     : { title: 'Not trusted', text: `Your Inhouse agent won't send what it reads in your other tools to ${name}, and its scripts can't read from ${name}. It still uses what ${name} gives it.` }
 }
+
+/** Whether `a` was read after a change `b` hasn't seen (a newer generation, or the same one at a later revision). */
+export const laterThan = (a: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>, b: Pick<ConnectionToolsAnswer, 'generation' | 'rev'>): boolean =>
+  a.generation > b.generation || (a.generation === b.generation && a.rev > b.rev)
+
+/**
+ * How many tools a check changed: tools listed before and not now, now and not before, or listed both times with another
+ * definition. A tool that left the list (`gone`) counts as not listed.
+ */
+export function toolsChanged(before: readonly Pick<ConnectionToolsAnswer['tools'][number], 'name' | 'defHash' | 'hidden'>[], after: typeof before): number {
+  const listed = (ts: typeof before) => new Map(ts.filter(t => t.hidden !== 'gone').map(t => [t.name, t.defHash]))
+  const a = listed(before)
+  const b = listed(after)
+  let n = 0
+  for (const [name, hash] of a) if (b.get(name) !== hash) n++
+  for (const name of b.keys()) if (!a.has(name)) n++
+  return n
+}
+
+/** When a sign-in began, in a sentence after "Signed in at <host>": "today at 9:41 AM", "on Dec 2 at 9:41 AM". */
+export const signedInWhen = (day: string, time: string): string => `${day === 'today' ? 'today' : `on ${day}`} at ${time}`
+
+/** What a finished check says: no baseline, no change, or how many tools changed. */
+export const checkedWords = (changed: number | null): string =>
+  changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`

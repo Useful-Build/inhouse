@@ -103,8 +103,11 @@ export type TaintSource =
   /** `accountId`: an `/actions/` answer that carries a connected tool's own answer to a switch write (egress/actions.ts). */
   | { route: 'mcp'; accountId?: string }
   | { route: 'files'; contentType: string }
-/** Captures high-signal tokens from a result before it goes back to the container; throws when it can't (fail closed). */
-export type CaptureTaint = (body: string, source: TaintSource) => Promise<void>
+/**
+ * Captures high-signal tokens from a result before it goes back to the container; throws when it can't (fail closed).
+ * Resolves to the token count when the store reports one (for the capture's span).
+ */
+export type CaptureTaint = (body: string, source: TaintSource) => Promise<number | void>
 
 /** A result with more tokens than its read may hold: the read fails closed with this plain reason. */
 export class TaintOverflowError extends Error {

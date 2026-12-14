@@ -13,4 +13,5 @@ export default {
   demo: null,
   now: () => Date.now(),
   timeZone: () => agent.getSnapshot().settings['g:tz'] ?? DEFAULT_TIME_ZONE,
+  connectionIconSrc: (id, hash) => `/api/tools/connections/${encodeURIComponent(id)}/icon/${hash}`,
 } satisfies ClientEntry

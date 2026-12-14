@@ -10,7 +10,9 @@ import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { AgentError } from '../../../agent/types'
 import type { ErrorReason } from '../../../agent/types'
 import { ToolRefusalSchema } from '../../../../shared/contract/connections'
-import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText, returnNoticeOf } from './words'
+import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText } from './words'
+import { RETURN_WORDS, returnLine, returnNoticeOf } from './return-words'
+import { ConnectOutcomeSchema } from '../../../../shared/contract/audit'
 import type { Where } from './words'
 
 const WHERE: Where[] = ['detect', 'prepare', 'signin', 'credential', 'confirm', 'load', 'tools', 'connector']
@@ -41,10 +43,10 @@ describe('a reason on the fixed list', () => {
     }
   })
   test("a list that fails once signed in says what to try there, never to check the address; before a sign-in it still points at the address", () => {
-    const CHECK = "Check the address against the tool's docs, or ask its team for their MCP details."
+    const CHECK = "Check the address against the tool's docs, or ask its team for its connection address."
     const signedIn = {
       list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
-      server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+      server_refused: 'Check that your account at the tool may connect to Inhouse (some tools need an admin to turn it on), then try again.',
       version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
     } as const
     for (const [reason, advice] of Object.entries(signedIn) as [keyof typeof signedIn, string][]) {
@@ -85,6 +87,11 @@ describe('a refusal with no reason', () => {
     expect(noticeOf('a string', 'detect').text).toBe('Something went wrong. Try again.')
     expect(noticeOf(null, 'signin').reason).toBeNull()
   })
+  test("a read that times out or gets a 5xx says Inhouse wasn't reached, never that something wasn't saved; a write keeps the client's line", () => {
+    const unavailable = new AgentError('unavailable', "We couldn't save that. Try again in a moment.")
+    for (const at of ['detect', 'tools', 'load'] as const) expect(noticeOf(unavailable, at).text, at).toBe("We couldn't reach Inhouse. Try again in a moment.")
+    for (const at of ['prepare', 'signin', 'credential', 'confirm', 'connector'] as const) expect(noticeOf(unavailable, at).text, at).toBe("We couldn't save that. Try again in a moment.")
+  })
   test('each step has its own title', () => {
     expect(new Set(WHERE.map(w => noticeOf(null, w).title)).size).toBe(WHERE.length)
   })
@@ -98,6 +105,48 @@ describe('a sign-in that came back refused', () => {
     const odd = returnNoticeOf('made_up', 'made_up_too', 'Airtable')
     expect(odd).toMatchObject({ text: 'Something went wrong while signing in.', reason: null })
     expect(JSON.stringify(odd)).not.toContain('made_up')
+  })
+  test('every outcome but ok has its own sentence and a next step, in the dialog and in the toast (the control: an off-list code reads as the plain line)', () => {
+    const outcomes = ConnectOutcomeSchema.options.filter(o => o !== 'ok')
+    const plain = returnNoticeOf('made_up', null, 'Airtable').text
+    const texts = outcomes.map(code => {
+      expect(Object.hasOwn(RETURN_WORDS, code), `${code} has no sentence`).toBe(true)
+      const n = returnNoticeOf(code, null, 'Airtable')
+      expect(n.text, code).not.toBe(plain)
+      expect(n.advice?.length ?? 0, code).toBeGreaterThan(10)
+      expect(`${n.title} ${n.text} ${n.advice ?? ''}`, code).not.toMatch(/[—–!_]/)
+      const line = returnLine({ code, reason: null })
+      expect(line, code).toMatch(/^[A-Z]/)
+      expect(line, code).toContain(n.advice!.replaceAll('Airtable', 'the tool'))
+      return n.text
+    })
+    expect(new Set(texts).size).toBe(outcomes.length)
+    expect(Object.keys(RETURN_WORDS).sort()).toEqual([...outcomes].sort())
+  })
+  test('says what to do for the codes a person retries into: wait, fix something, or ask the team', () => {
+    expect(returnNoticeOf('upstream_unavailable', null, 'Notion')).toMatchObject({ text: "We couldn't reach Notion.", advice: 'Wait a minute, then sign in again.' })
+    expect(returnNoticeOf('needs_key', null, 'Notion').advice).toBe("Add a new key on the tool's page.")
+    expect(returnNoticeOf('client_fault', null, 'Notion')).toMatchObject({ text: "Notion's login server turned Inhouse away.", advice: "Ask the tool's team, or check its docs for another way to connect." })
+    expect(returnLine({ code: 'connect_refused', reason: null })).toBe("The tool didn't finish the sign-in. It may have been cancelled on the tool's page. Try signing in again.")
+    expect(returnLine({ code: 'connect_refused', reason: 'list_unreadable' })).toBe(`${CONNECT_REASON_TEXT.list_unreadable} Try again in a moment. If it keeps failing, the tool's team needs to fix its list.`)
+    expect(returnLine({ code: 'unknown', reason: null })).toBe('Something went wrong while signing in. Try signing in again.')
+  })
+})
+
+describe("a connection route's hub refusal the server names by the hub's code", () => {
+  const HUB_REASONS = ['paused', 'not_configured', 'definition_changed', 'scope_mismatch', 'key_unavailable', 'write_refused', 'state_invalid', 'workspace_mismatch', 'needs_key', 'needs_input', 'leak', 'client_fault'] as const
+  test('each has its own sentence and a next step at every step, never the server\'s words (the control: no reason keeps the code\'s line)', () => {
+    for (const at of WHERE) {
+      const texts = HUB_REASONS.map(reason => {
+        const n = noticeOf(new AgentError('unknown', 'Server said: leak', { reason }), at)
+        expect(n.advice?.length ?? 0, `${at} ${reason}`).toBeGreaterThan(10)
+        expect(`${n.text} ${n.advice ?? ''}`).not.toMatch(/[—–!]|Server said/)
+        return n.text
+      })
+      expect(new Set(texts).size, at).toBe(HUB_REASONS.length)
+    }
+    expect(noticeOf(new AgentError('conflict', 'x', { reason: 'paused' }), 'confirm')).toMatchObject({ text: 'This tool is paused.', advice: "Resume it on the tool's page, then try again." })
+    expect(noticeOf(new AgentError('conflict', 'x'), 'load').text).toBe('Someone changed this first. Read it again and try once more.')
   })
 })
 
@@ -139,5 +188,24 @@ describe('a tool the hub left out', () => {
   test('the tools past what a connection holds are counted, one or many', () => {
     expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
     expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+  })
+})
+
+describe('plain words', () => {
+  // The words a person reads never lean on protocol names: "MCP" appears only as the gloss after a plain phrase, and
+  // scopes, token or sign-out addresses, registration and login servers are said as what they mean to the person.
+  const JARGON = [/\bMCP\b(?! server\))(?!\))/, /\bscopes?\b/i, /\btoken address/i, /\bregistration\b/i, /\bsign-out address/i, /\bOAuth\b/, /\bclient_/, /\b[a-z]+_[a-z_]+\b/]
+  const plain = (s: string | null | undefined, why: string) => { for (const j of JARGON) expect(s ?? '', `${why}: ${j}`).not.toMatch(j) }
+
+  test('every fixed sentence, title and piece of advice at every step, and every sign-in return, is in plain words', () => {
+    for (const reason of REASONS) plain(CONNECT_REASON_TEXT[reason], reason)
+    for (const at of WHERE) for (const reason of REASONS) {
+      const n = noticeOf(new AgentError('invalid', 'x', { reason }), at)
+      plain(n.title, `${at} ${reason} title`); plain(n.text, `${at} ${reason} text`); plain(n.advice, `${at} ${reason} advice`)
+    }
+    for (const [code, line] of Object.entries(RETURN_WORDS)) { const l = line('Kestreldesk'); plain(l.text, code); plain(l.advice, code) }
+    // The control: the check catches the words it is there for.
+    expect(() => plain('Paste the MCP token address and its scopes.', 'control')).toThrow()
+    expect(CONNECT_REASON_TEXT.not_mcp).toContain('(an MCP server)')
   })
 })

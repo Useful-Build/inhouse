@@ -75,7 +75,9 @@ import { ConnectionActorSchema } from '../index/schemas'
 import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
-import { jsonObject, MAX_SCOPES, McpFetchRefused, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
+import { jsonObject, MAX_SCOPES, McpFetchRefused, scopesFrom, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, withOfflineAccess, type McpCredential, type Upstream } from './http'
+// Detect reads the same scope rules (connections/detect.ts), so they live beside the scope tokens.
+export { scopesFrom, withOfflineAccess } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs, renewalKey } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -368,15 +370,6 @@ export function clientIdPage(c: ReturnConfig): string | null {
 
 // ---------- small rules ----------
 
-/**
- * `offline_access` added to the scopes asked when the login server's metadata lists it and some scope is asked (the
- * client SDK's `determineScope` rule): asked alone it could narrow a grant to just it. Never past 40.
- */
-export function withOfflineAccess(scopes: readonly string[], serverScopes: unknown): string[] {
-  const listed = Array.isArray(serverScopes) && serverScopes.includes(OFFLINE_ACCESS)
-  return listed && scopes.length > 0 && scopes.length < MAX_SCOPES && !scopes.includes(OFFLINE_ACCESS) ? [...scopes, OFFLINE_ACCESS] : [...scopes]
-}
-const OFFLINE_ACCESS = 'offline_access'
 
 /**
  * The scopes a sign-in asks: the server's (`scopesFrom`) and the ones a call was refused for (record.ts `stepUp`), at
@@ -387,10 +380,6 @@ export function withStepUpScopes(server: readonly string[], stepUp: readonly str
   return scopeTokens([...server.slice(0, MAX_SCOPES - step.length), ...step])
 }
 
-/** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
-export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
-  return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
-}
 
 /** The `iss` rule on a return (success or error): null when it may go on. */
 export function issRefusal(item: Pick<ConnectionSignInItem, 'issuer' | 'issSupported'>, iss: readonly string[] | null): HubResult<never> | null {
@@ -1030,7 +1019,8 @@ function endedHere(ctx: Pick<CredentialForContext, 'update'>, r: ConnectionRecor
 /**
  * `afterCall`, first: the server answered 401 to a login that holds no refresh token (revoked, or expired before it
  * said), so nothing renews it and the login ends, as a refused key does (key.ts `endKeyAfter`). A login with a refresh
- * token is left as it is: the call renewed it once already and sent again (call.ts `connectionCall`). One synchronous commit under the call's fence; broken fence, nothing written.
+ * token is left as it is here: the call renewed it once already and sent again, and a refusal of that renewed token
+ * ended the login there (`endRenewedLogin`). One synchronous commit under the call's fence; broken fence, nothing written.
  */
 export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'commit'>): void {
   const r = ctx.record
@@ -1038,6 +1028,24 @@ export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 
   if (ctx.result.ok || ctx.result.error.code !== 'credentials_rejected') return
   if (ctx.commit(x => (x.token === null || x.refresh !== null ? x : loginEnded(x))) === null) return
   log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
+}
+
+/**
+ * The server refused the token renewed for this very call too (call.ts `renewingOn401`, sending a list or handshake
+ * again): the grant renews but the server no longer takes it (it ended the session at its end), so no renewal brings
+ * the login back and it ends (`sign_in_again`), rather than each list failing and the tool reading as a server that
+ * isn't answering. Only while the record still holds that token: another renewal or a new sign-in meanwhile is left
+ * alone. Under the call's fence, synchronously; broken fence, nothing written.
+ */
+export function endRenewedLogin(commit: (change: (r: ConnectionRecord) => ConnectionRecord) => ConnectionRecord | null, refused: Envelope): void {
+  let ended = false
+  const saved = commit(x => {
+    if (x.binding.path !== 'signin' || x.token === null || !sameEnvelope(x.token, refused)) return x
+    ended = true
+    return loginEnded(x)
+  })
+  if (saved === null || !ended) return
+  log('signin_grant', { accountId: saved.accountId, code: 'credentials_rejected', generation: saved.generation, state: 'sign_in_again' })
 }
 
 /** The access token for a call, renewed first when it is expired or about to be, or the server just refused it. Never logged or answered. */

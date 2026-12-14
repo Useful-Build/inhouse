@@ -265,8 +265,8 @@ describe('freshness (N43)', () => {
     later(LIST_TTL.callFloorMs)
     expect(await freshRead('notes_read')).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(3)
-    // One whole list (its probe, then every page) before each call.
-    expect(count(url, 'server/discover')).toBe(discovers + 2)
+    // One whole list (every page) before each call, on the era the first list found: no new probe.
+    expect([count(url, 'tools/list'), count(url, 'server/discover')]).toEqual([lists + 4, discovers])
   })
 
   it('a token holds only briefly, and only for a list at least as new as it names: a late one or a future one is refused', async () => {

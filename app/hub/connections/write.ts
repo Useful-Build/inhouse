@@ -28,7 +28,7 @@ import { callable } from './snapshot'
 import { shownNow } from './defaults'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
-import { withinListRoom } from './list-budget'
+import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
 export const WRITE_TOOLS = 'writeTools'
@@ -133,15 +133,20 @@ export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<Writ
 
 /**
  * Gateway hook (`methodHooks.listWriteTools`): every confirmed `write` tool across all live, unpaused connections.
- * Never calls upstream; skips missing or broken connections without failing the list.
+ * Never calls upstream; skips missing, broken or hung connections without failing the list.
  */
 export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>> {
   const listed = await settledAnswer(ctx.deps.index().indexList())
   if (!listed.ok) return listed
   const readOne = async (accountId: string): Promise<WriteToolInfo[]> => {
     try {
-      // As the run's acting member: someone else's personal connection answers `unknown_tool`, left out quietly.
-      const answer = await settledAnswer(ctx.deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as))
+      // As the run's acting member: someone else's personal connection answers `unknown_tool`, left out quietly. One
+      // that hasn't answered by the list's deadline is left out too (list-budget.ts LIST_DEADLINE_MS).
+      const answer = await beforeListDeadline(settledAnswer(ctx.deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as)))
+      if (answer === LIST_TIMED_OUT) {
+        log('hub_internal', { accountId, code: 'write_tools_timeout' })
+        return []
+      }
       if (!answer.ok) {
         if (answer.error.code !== 'unknown_tool' && answer.error.code !== 'not_configured') {
           log('hub_internal', { accountId, code: `write_tools_${answer.error.code}` })

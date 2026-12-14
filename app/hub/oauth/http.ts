@@ -12,6 +12,19 @@ export const MAX_SCOPES = 40
 export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
 /** Scope tokens (RFC 6749 section 3.3) only, deduplicated, the first 40: anything else a server sent is dropped. */
 export const scopeTokens = (from: readonly string[]): string[] => [...new Set(from.filter(s => SCOPE_TOKEN.test(s)))].slice(0, MAX_SCOPES)
+/** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40: the challenge's when it names any, else the resource metadata's. */
+export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
+  return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
+}
+/**
+ * `offline_access` added to the scopes asked when the login server's metadata lists it and some scope is asked (the
+ * client SDK's `determineScope` rule): asked alone it could narrow a grant to just it. Never past 40.
+ */
+export function withOfflineAccess(scopes: readonly string[], serverScopes: unknown): string[] {
+  const listed = Array.isArray(serverScopes) && serverScopes.includes(OFFLINE_ACCESS)
+  return listed && scopes.length > 0 && scopes.length < MAX_SCOPES && !scopes.includes(OFFLINE_ACCESS) ? [...scopes, OFFLINE_ACCESS] : [...scopes]
+}
+const OFFLINE_ACCESS = 'offline_access'
 /**
  * The `scope` a `WWW-Authenticate` challenge names (RFC 6750 section 3), quoted or bare, split on spaces. Parsed here, not
  * with the MCP SDK: this module loads in the server's tests too (through `connections/record.ts`), where the SDK isn't.
@@ -249,6 +262,11 @@ export type WireEvent = {
   overBudget?: 'bytes' | 'time'
   /** Answer bytes read for this request (a script's reads are charged these, before any shaping). */
   bytes?: number
+  /** The answer carried a JSON-RPC result or error for this request's own id (the server read and answered the request). */
+  answered?: true
+  /** For a sent request: when it started, in ms since the operation's first request, and how long until its answer settled. */
+  atMs?: number
+  ms?: number
 }
 
 export type McpFetchOptions = {
@@ -287,6 +305,12 @@ export function legacyOnly(supported: unknown): boolean {
 const LEGACY_PROBE_STATUSES = new Set([400, 404, 405, 406, 415, 422])
 /** A probe refused for its credential, or by a 2025 server that checks one before it looks at the method: not yet a verdict. */
 export const AUTH_PROBE_STATUSES: ReadonlySet<number> = new Set([401, 403])
+/**
+ * What a server answers a request on a session it no longer holds: 404 (2025-11-25 transports, "Session Management" 4),
+ * and 400 or 401 from servers that check the session before anything else. Only with no JSON-RPC answer to the request's
+ * own id (`WireEvent.answered`) does one mean the request never ran.
+ */
+export const SESSION_GONE_STATUSES: ReadonlySet<number> = new Set([400, 401, 404])
 /** Answer headers the SDK may read; everything else (Location, Set-Cookie, ...) stays here. */
 const PASSED_HEADERS = ['content-type', 'mcp-session-id', 'www-authenticate', 'retry-after']
 
@@ -369,9 +393,12 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     const onOuter = () => controller.abort(outer?.reason)
     if (outer?.aborted) onOuter()
     outer?.addEventListener('abort', onOuter, { once: true })
+    const sentAt = Date.now()
+    event.atMs = sentAt - startedAt
     const done = () => {
       clearTimeout(timer)
       outer?.removeEventListener('abort', onOuter)
+      event.ms ??= Date.now() - sentAt
     }
 
     event.fate = 'sent'
@@ -408,6 +435,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
      */
     const note = (m: Record<string, unknown>): boolean => {
       const mine = m.id === id && id !== null
+      if (mine && ('result' in m || 'error' in m)) event.answered = true
       const error = typeof m.error === 'object' && m.error !== null ? (m.error as { code?: unknown; data?: unknown }) : null
       if (error && typeof error.code === 'number' && (mine || m.id === null || m.id === undefined)) {
         event.rpcCode = error.code
@@ -423,7 +451,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     /** Once the answer is known (JSON read whole, or the matching stream event): may the legacy handshake follow? */
     const decide = () => {
       if (modernSeen) return
-      if (res.status === 404 && sessionSent) handshakeOk = true
+      if (SESSION_GONE_STATUSES.has(res.status) && sessionSent && event.answered !== true) handshakeOk = true
       // A probe read as "a 2025 server" (2026-07-28 streamable-http "Backward Compatibility"): one of the statuses a
       // 2025 server refuses an unknown request with, or an in-band JSON-RPC error over JSON or an event stream.
       // Never a 408 or 429 (the SDK's classifier reads both as legacy: an outage isn't a verdict). A 401 or 403 licenses

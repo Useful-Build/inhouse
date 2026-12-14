@@ -171,7 +171,7 @@ Tools: list and pages
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
             first words) and "Remove, <name>"
   Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
-            login or key was lost) and the Slack channel row, whose line is "Chat with your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            login or key was lost) and the Slack channel row, whose line is "Talk to your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
             so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now;
             the search reads the channel row by the line it shows.
@@ -192,11 +192,15 @@ Tools: list and pages
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo says "Removing a tool isn't
             available in this demo."). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
-            (`[data-connections-unreadable]`: "We couldn't read your custom tools, so they aren't listed here. Reload to
-            try again."); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
+            (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
+            reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
             alike; connected tools with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
-            Resume brings it all back; nothing on Tools sends a request until a button is pressed: a tool offered shows
+            Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
+            "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
+            neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,
+            `src/agent/http/client.test.ts`); a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
+            about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
             back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
@@ -301,7 +305,26 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Notion's, Klaviyo's and Linear's are). A sign-in names the login page's host first, in the words and on the
             button, before anyone leaves; Sign in prepares the connection and goes to the address route 165 gave only
             when it is https and its host is the one the step named (else a plain failure, and no id is left in the
-            session); a login server that takes no Inhouse app asks for a Client ID and secret first. A sign-in refused
+            session). A sign-in, the team's own app and a key open in the steps window (`Window size="steps"`,
+            `[data-connect-steps]`): the steps and the facts (address with Change, Called with Edit, what it reads and
+            asks) on the left rail (`[data-steps-rail]`, `[data-rail-step]` with `aria-current="step"`), the step's
+            fields on the right, and Back, a quiet other way and the main button in the footer. A login server that
+            takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps: Register an app at it,
+            with the hub's exact callback address to copy (`[data-redirect-address]`, the hub's `CONNECT_REDIRECT_URI`
+            on the detect answer) and what signing in asks for, in words (`[data-scopes]`: the strongest permission
+            and how many more, with See all in a popover; a permission the table doesn't know shows as the server
+            spelled it, as text), then Paste its ID and secret (Client ID and a write-only Client secret, with "Where
+            to find it": GitHub's own places for GitHub). The secret never comes back; this tab keeps only the app's
+            ID for the steps below. When the login server turns that app away at the sign-in (`client_fault` on a
+            sign-in with no registration), the dialog opens again on step 2 saying the server didn't accept that app,
+            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. While
+            it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
+            footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
+            lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
+            back. A key on a prepared sign-in moves the same connection to the key path at the generation read (route
+            161 with `rebind`; the hub refuses it for a live login, another address or a key going back to a sign-in),
+            then the key goes to the credential route. A notice shows our words and the time only: its reason code
+            and the login server's own error are in Copy details. A sign-in refused
             because the tool's sign-in details changed (`signin_changed`) offers "Review the new sign-in details": the
             address is asked again with no login, and only a sign-in at the same address is shown, part by part beside
             what was confirmed (`[data-signin-change]`, Was and Now, alone in the step; an address spelled another way,
@@ -316,7 +339,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
             that needs no sign-in goes straight to its tools. On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
-            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. The defaults are each
+            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
+            being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
+            that lands after the dialog closed still answers a chat's connect card, once, also when the dialog is opened
+            again at the now-live connection. A read that times out or gets a 5xx (checking the address, reading the
+            tools, opening a connection) says "We couldn't reach Inhouse. Try again in a moment."; a write keeps the
+            client's "We couldn't save that. Try again in a moment." A link to a connection the dialog can't open says
+            why with "Try again" (the line while it opens has a spinner); only one that isn't there ("We can't find that
+            connection. It may have been removed.") offers "Connect a tool" instead. The defaults are each
             tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
             Blocked only where the hub starts it so). No connect sets "Trust with other tools' data" (one rule for the
             dialog and a chat card's connect: an Admin trusts a tool on its page), and "Members can use changes" stays
@@ -351,8 +381,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             and isn't a conflict; after a first connect's defaults the dialog stays the slim "<name> is signed in" screen
             through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
             last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
-            ("<n> tools read" Allowed, "<n> tools make changes" Ask each time or Always allowed, "<n> tools are
-            blocked" Blocked; a kind with none has no row). The defaults
+            ("<n> tools read" Allowed, "<n> tools ask first" Ask each time, "<n> tools make changes on their own"
+            Always allowed, "<n> tools are blocked" Blocked; a kind with none has no row). The address step's button
+            is "Check the address"; a connection that lost its login opens the dialog as "Sign in to <name> again",
+            one that needs a new key as "Add a new key for <name>" (neither says "Found it"), and a review of tools
+            confirmed before is "Review changes to <name>". The defaults
             send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
@@ -447,9 +480,22 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             carried to the hub, a name used again inheriting no mark and no tokens), ConnectTool.test.ts ("a sign-in
             whose details changed is reviewed in place"); src/screens/tools/connect/ConnectTool.test.ts ("tools the hub
             left out are named with why, apart from the lists, and never sent; a tool that is gone is in no list"),
-            src/screens/tools/connect/words.test.ts (each reason's sentence), server/api/tool-connections/tools.test.ts
-            (route 168 carries the reason and the count)
-  Gaps:     no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
+            src/screens/tools/connect/words.test.ts (each reason's sentence; "plain words": no protocol names on the
+            screen), server/api/tool-connections/tools.test.ts (route 168 carries the reason and the count);
+            the team's own app and a key instead: ConnectTool.test.ts ("the team's own app and an API key instead": the
+            callback address and Copy, the permissions and See all with a hostile one as text, the refused app's step 2
+            with the ID kept and the secret focused, Change the app, the key in place of a new or waiting sign-in at the
+            generation read, never for a key or a built connector), demo-app.test.ts (the demo's GitHub from the
+            address to Connected), mock.connections.test.ts (the demo's turned-away first app and the move to a key),
+            scope-words.test.ts, flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
+            hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
+            sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
+            mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
+            permissions, Use an API key instead, then step 2)
+  Gaps:     after Use an API key instead moves a sign-in to a key, the only way back to a sign-in is to remove the tool
+            and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
+            tab or a new session asks for the ID again); no e2e drives a refused app or a key instead through the
+            screen (unit and hub tests only); no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
             through the screen (hub and unit tests only); a tool the server adds after connect shows on the tool's page
             as any Needs approval tool, with no "New" tag there (route 168 carries `added`; the connect review opens for
             it and Activity has one line, with no bell notice; only a changed one counts in `connection.changed`); a
@@ -592,7 +638,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
-            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Not now, a Member, the demo, settled
+            src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, the demo, settled
             cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to
@@ -659,9 +705,19 @@ only)
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
             connect dialog over the Tools list instead (`#/tools/connect/<slug>`), whose Sign in step says "<name> didn't connect", why (the
-            listed reason's sentence, or the code's own line: "<name> didn't finish the sign-in. It may have been
-            cancelled on <name>'s page.", "<name> gave Inhouse different permissions than the ones it needs.") and what
-            to do, with "Continue to <name>" right there; when the login server sent the person back with its own error,
+            listed reason's sentence, or the code's own line: every callback code but `ok` has one, with its next step
+            (wait and sign in again, fix something, or ask the tool's team), e.g. "<name> didn't finish the sign-in. It
+            may have been cancelled on <name>'s page.", "We couldn't reach <name>." with "Wait a minute, then sign in
+            again.", "<name>'s login server turned Inhouse away." with "Ask the tool's team, or check its docs for
+            another way to connect."; `app/src/screens/tools/connect/return-words.ts`, and a code off the list reads
+            "Something went wrong while signing in.") and what to do, with "Continue to <name>" right there; a refused
+            return that lands anywhere else gets one toast from the same lines, naming "the tool" (loaded on demand,
+            outside the first load). The demo turns away one sign-in, at `https://mcp.stillwater.example/mcp`
+            (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
+            routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
+            `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
+            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
@@ -695,8 +751,15 @@ only)
             tool's row saying why in the review's own sentence; `[data-not-stored]` under the groups when the server
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
             still being set up has no tabs: its page is the Overview
-  Expected: a known address (Slack or an exact catalog endpoint) wears its vendor logo on the row and the page; an
-            unknown, look-alike or prefix address keeps the initials; the address never reaches the browser, only the
+  Expected: a known address (Slack or an exact catalog endpoint) wears its vendor logo on the row and the page; any
+            other address wears the tool's own icon once the hub has one (an icon its server hands over inside its
+            handshake, kept from the connection's own list with no fetch, as GitHub's does; else its server's declared
+            icon, its site's favicon, or its sign-in's host's favicon unless that host is a shared sign-in service;
+            `connection.icon`, a hash served from our origin by route 176, never the tool's site; a paused connection is
+            never contacted for one), else
+            the initials, which also show while it loads and stay when it fails (never a broken image); the Tools list
+            asks the hub for a missing icon in the background, so a tool already connected gets one without reconnecting;
+            a look-alike or prefix address never earns the vendor logo; the address never reaches the browser, only the
             logo key (`connection.logo`; a key the build doesn't know reads as none, and a hub `destinations` we can't
             read costs the logo only); status sits by the name and the page says one thing at a time; a connected tool
             with nothing wrong says nothing. An Admin's buttons open the connect dialog (the sign-in and the key are
@@ -718,7 +781,8 @@ only)
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as one slim line
             (`[data-tool-setup="signin"]`: "Sign-in not finished. <name> connects as soon as someone signs in." with
-            "Sign in to <name>", whose return opens the connect dialog), a key still to give as "Finish connecting <name>"
+            "Sign in to <name>", whose return opens the connect dialog; a login server that takes no Inhouse app by
+            itself opens the connect dialog at its registered-app card instead of a toast), a key still to give as "Finish connecting <name>"
             with "Continue connecting", and one signed in but not finished as "<name> is signed in" with "Finish
             connecting", each to the connect dialog, and Connected -> "Review each tool" there lands on this page's Permissions tab. A link to a
             connection when the tools by address couldn't be read shows the page's failure and Try again, never "That
@@ -733,7 +797,8 @@ only)
             brand's people see of it (Stage 1 M4-U2b, D3: see "Tools: tools connected by address in the demo" below). A
             tool a reviewed manifest classes destructive says "This tool can delete things." under its name on its row
             (`[data-destructive]`), as in the connect review. Permissions (Claude's connector layout in our own
-            `ui-base` parts): each tool is at one of three levels, Always allow (runs without asking), Needs approval
+            `ui-base` parts; tools that couldn't be read say "Couldn't load its tools. Try again in a moment." with
+            Retry, which reads them again in place): each tool is at one of three levels, Always allow (runs without asking), Needs approval
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
@@ -749,7 +814,11 @@ only)
             for review or hidden since the connection changed shows its tag and can't be set here (the connect dialog reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
-            Members for it) with the levels as words and no menu; route 169 stays an Admin's. Approvals' words follow
+            Members for it) with the levels as words and no menu; route 169 stays an Admin's. The page reads the
+            tools as the hub stores them (`?stored=1&brief=1`: at once, without input schemas), and when that list is
+            old it asks again in the background and shows the newer one; a row reads its own input schema when it
+            opens (`?tool=`), with "Loading what it can be given…", a "Try again" on failure, and "This tool changed
+            after the page loaded. Reload the page to see what it can be given now." for a changed one. Approvals' words follow
             the levels: "Always allow runs it, Needs approval shows them its card". The Sign-in line reads "Signed in at
             <login host>" from the review on (`needs_review`, as the "<name> is signed in" card says), and "Not signed
             in yet" only before the sign-in; a key path's "API key" line reads "Saved" from the review on the same way.
@@ -760,6 +829,28 @@ only)
             trusting without a question, reads the connection again after either answer, and a stale revision says
             "Someone changed this tool meanwhile. The page shows how it is now."; a Member gets the words and no switch.
             This is the place the leak guard's refusal ("Mark <tool> as trusted on its Tools page") points to.
+            An Admin's pencil beside the title ("Edit name and what it's for") swaps the header for the name and "What
+            it's for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
+            changes and Cancel; an unchanged form just closes): it saves through route 163 at the revision the page
+            read, toasts "Changes saved." and reads the connection again; a stale revision says "Someone changed this
+            tool meanwhile. Check it and save again.". The Sign-in line ends with when it signed in ("Signed in at
+            <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
+            hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
+            and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
+            until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
+            the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
+            when no tool was ever confirmed), keeping its tools and levels. A live tool shows an Admin "Tools checked"
+            (`[data-tools-checked]`) with "Check now" (route 167): "Checking <name>'s tools" while it runs, then
+            "Checked just now. No changes." or "N tools changed." with Review (the connect dialog's review); a failure
+            reads "<name> isn't answering. Try again in a moment." or "We couldn't check its tools. Try again.". A
+            Member sees none of the pencil, the App row, Replace app or Check now. Permissions with more than six read and
+            write tools gets a search that stays at the top as the tab scrolls (`[data-permission-search]`:
+            "Search N tools", a count "N of M tools", a clear button): it matches every word against a tool's name and
+            plain description, marks the matches, filters Not used too, and with none says "No tools in <name> match
+            “<words>”." with Clear search; while searching a group's menu reads "For N matches" and sets only the
+            matching tools ("Sets the N matching read-only tools only. The other X stay as they are."). Past 60 rows
+            a group's rows skip layout and paint while off screen (`content-visibility: auto`).
   Covered:  e2e/real/tool-permissions-ui.spec.ts (the Permissions tab on a live tool: an Admin sets one tool and the
             group turns Mixed, sets a group, Always allow on the writes asks first, each read back from route 168; a
             Member reads the levels with no menu and route 169 refuses them; axe and screenshots in light and dark),
@@ -780,7 +871,18 @@ only)
             hidden rows, a failed and a partial save, a saved change whose
             read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
-            the initials), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps
+            the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
+            keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
+            for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
+            hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
+            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
+            none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
+            Cancel; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
+            hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
+            generation, tools and levels kept, the old login gone, the next sign-in's client), registry.test.ts in
+            server/api/tool-connections (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts
+            (routes 163 and 167), view.test.ts and levels.test.ts in src/screens/tools/page (what changed, the
+            signed-in words, the search's match and scope words; properties), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps
             only known keys), src/screens/tools/page/mcp-row.test.ts (the row's mark), server/api/tools.test.ts (route C
             carries `logo`, never the address), server/db/tool-connections.test.ts (the logo is carried, never stored;
             an unreadable `destinations` costs only the logo), e2e/real/members-approve-ui.spec.ts (S-40: the switch
@@ -789,15 +891,20 @@ only)
             demotion or removal after the route's check refuses the write), shared/contract/settings-table.test.ts (the
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts
-  Gaps:     the tab isn't in the address (a reload opens Overview); the groups don't fold; no e2e or visual baseline
-            shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials); "Signed in as"
+  Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline
+            shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials; Ledgerline wears
+            the demo's one fetched icon); a server's declared icon addresses are read from a handshake with no credential, so a
+            server that answers nothing before sign-in gets a favicon, or the icon it hands over inline, only; the chat's step rows keep the neutral tile
+            for a fetched icon (they draw logos by key); "Signed in as"
             (no route carries the login's account name); the key's "Replace key" on a live connection (the connect dialog takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", but the live page has no button to sign in from there (the connect dialog takes a sign-in only while
-            it waits)
+            again to allow this", with a "Sign in again" button beside it for an Admin; an app saved before the hub
+            kept its Client ID shows no App row until it's replaced; Replace app drops the old login without revoking
+            it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
+            measures the off-screen rows
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
@@ -818,15 +925,19 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             Admin connects a tool by the same dialog on sample data ("Tools: connect a tool by address" above; a Member's
             steps are refused). A script's work shows
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
-            them; Tool disconnected says "We couldn't read your custom tools, so they aren't listed here. Reload to try
-            again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
+            them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read.
+            The page's own steps work on Larkdesk for an Admin: its Sign-in line says when it signed in (11 days ago)
+            and its App row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
+            what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
+            its Permissions. Once one of these changes Larkdesk the demo keeps its copy (until Reset demo), and from then
+            on its levels and trust save too
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
-            scenarios have them)
+            scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)
   Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Running a script"; the demo's "Close Maya

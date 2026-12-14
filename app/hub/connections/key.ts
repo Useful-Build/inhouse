@@ -28,9 +28,12 @@
 // - Who may give a key is the product's access matrix (an Admin); a key may be replaced in any state.
 //
 // The hand-registered app (`kind: 'client'`, a sign-in connection only): its id and secret go into
-// the `client` envelope's `app` slot (oauth/flow.ts `StoredClientsSchema`), beside any dynamic registration, which is kept.
-// It is taken only while the connection waits for a login (`waiting_signin` or `sign_in_again`), so it never changes a login
-// that works, and it is not checked (only a sign-in can use it: `no_client` or a refused exchange says so then).
+// the `client` envelope's `app` slot (oauth/flow.ts `StoredClientsSchema`), beside any dynamic registration, which is kept,
+// and its id alone in the clear (`appClientId`, so an Admin's page names the app). It is not checked (only a sign-in can use
+// it: `no_client` or a refused exchange says so then). It may replace the app of a connection that holds a login: that
+// login was granted to the old app, so it ends there (both tokens dropped, a new generation, so no renewal or pinned write
+// of the old login lands) and the connection waits for a sign-in with the new app: `sign_in_again` once any tool was
+// confirmed, else `waiting_signin`. Its tools and their confirms stay, as after any lost login.
 //
 // A disconnect drops the app too. `withoutCredential` (record.ts) sets `client: null`, and that stays. A
 // disconnect is the answer to a leaked or doubted credential, and a client secret is one: keeping it behind a "disconnected"
@@ -41,7 +44,7 @@ import type { HubErrorCode, HubResult, ConnectionState } from '../index/contract
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
 import { ConnectionActorSchema, ConnectionCredentialSchema, ConnectionKeyPlaceSchema } from '../index/schemas'
-import { open, sameEnvelope, seal } from '../crypto/envelope'
+import { open, sameEnvelope, seal, type Envelope } from '../crypto/envelope'
 import type { KeyRing } from '../crypto/keyring'
 import { EraCache, sdkListTools } from '../connectors/mcp/sdk'
 import { mcpUpstream, NO_CLIENTS, storedClients, type StoredClients } from '../oauth/flow'
@@ -51,7 +54,7 @@ import { checkedList, listingOfSdk, runCheck, withCheckedList } from './check'
 import type { Listing } from './listing'
 import { validKey } from './connector-gate'
 import type { AfterCallContext, CredentialForContext, MethodHookContext, ObjectOpContext } from './hooks'
-import { ENVELOPE_CT_MAX, withCredential, type ConnectionRecord } from './record'
+import { ENVELOPE_CT_MAX, confirmHolds, withCredential, type ConnectionRecord } from './record'
 import { stateAfter, type ListRead } from './snapshot'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
@@ -84,7 +87,16 @@ export function keyCredential(place: { header: string; prefix: string }, key: st
   return validCredential(credential) ? credential : null
 }
 
-const waitsForLogin = (r: Pick<ConnectionRecord, 'state'>) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
+/**
+ * The new app saved: a new generation. A login it held was the old app's, so it goes, and the connection waits for a
+ * sign-in: "Sign in again" once a tool was confirmed (its tools and levels stay), else its first sign-in. The stored list
+ * stays, as when a login ends (oauth/flow.ts `loginEnded`): nothing reads it until the next sign-in stores its own.
+ */
+export function withApp(r: ConnectionRecord, sealed: Envelope, clientId: string): ConnectionRecord {
+  const held = r.token !== null || r.refresh !== null
+  const state: ConnectionState = !held ? r.state : r.tools.some(confirmHolds) ? 'sign_in_again' : 'waiting_signin'
+  return { ...withCredential(r, 'client', sealed, state), ...(held ? { token: null, refresh: null, list: r.list } : {}), appClientId: clientId }
+}
 
 // ---------- the `credentialFor` hook ----------
 
@@ -277,11 +289,10 @@ function connectorRefusal(code: HubErrorCode): HubResult<never> {
   }
 }
 
-/** The hand-registered app: sealed beside any registration, saved while the connection waits for a login. */
+/** The hand-registered app: sealed beside any registration. A login held under the old app ends (the module header). */
 async function setApp(ctx: ObjectOpContext, r0: ConnectionRecord, app: Extract<ConnectionCredential, { kind: 'client' }>): Promise<Saved> {
   const b = r0.binding
   if (b.transport !== 'https' || b.path !== 'signin') return err('invalid_args', 'path')
-  if (!waitsForLogin(r0)) return err('invalid_args', 'state')
   const ringResult = await sealingRing(ctx)
   if (!ringResult.ok) return ringResult
   const held: StoredClients | null = r0.client === null ? NO_CLIENTS : await storedClients(ringResult.value, r0)
@@ -291,7 +302,7 @@ async function setApp(ctx: ObjectOpContext, r0: ConnectionRecord, app: Extract<C
   if (sealed.ct.length > ENVELOPE_CT_MAX) return err('invalid_args', 'client')
   const fence = { generation: r0.generation, policyRev: r0.policyRev, state: r0.state }
   // Held to the record the registration was read from: a login that finished, a disconnect or a rebind meanwhile wins.
-  const saved = ctx.commit(fence, r => (sameEnvelope(r.client, r0.client) ? withCredential(r, 'client', sealed, r.state) : r))
+  const saved = ctx.commit(fence, r => (sameEnvelope(r.client, r0.client) ? withApp(r, sealed, app.clientId) : r))
   if (!saved || saved.client !== sealed) return err('connect_stale')
   log('signin_grant', { accountId: r0.accountId, code: 'client', generation: saved.generation, kid: sealed.kid, state: saved.state })
   return ok({ state: saved.state })
