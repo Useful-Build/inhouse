@@ -324,7 +324,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     if (this.created.has(id)) return Promise.resolve()
     if (chats.some(c => c.id === id)) return Promise.resolve()
     this.created.add(id)
-    this.createdInfo.set(id, { title: chat.title.slice(0, 200) || 'New task', at: instantOf(demoNow(this.startedAt).getTime()) })
+    this.createdInfo.set(id, { title: chat.title.slice(0, 200) || 'New Task', at: instantOf(demoNow(this.startedAt).getTime()) })
     // A write changes the snapshot's identity (the contract), so a React reader of `getSnapshot` sees the new chat. Saved
     // like any write: a refused save takes the chat back, and `commit` already told the person.
     const before = this.state

@@ -1,4 +1,4 @@
-// The ⌘K palette's filter tabs (desktop): it opens on All with New task selected and lists Actions, Pages and the three
+// The ⌘K palette's filter tabs (desktop): it opens on All with New Task selected and lists Actions, Pages and the three
 // newest tasks (settings only once you type); Tab and Shift+Tab move between the tabs with focus kept in the field, a
 // click works too, each tab lists its own kind, the empty state names the tab, the list never cuts a row, and closing
 // and reopening starts on All again. Screenshots in light and dark go to the test's output.
@@ -42,9 +42,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(input(page)).toBeFocused()
     await expect(input(page)).toHaveAttribute('placeholder', 'Search pages, tasks and settings')
 
-    // All: Actions, Pages, then Recent tasks last, three of them, each with a short age. New task is selected.
+    // All: Actions, Pages, then Recent tasks last, three of them, each with a short age. New Task is selected.
     await onTab(page, 'All')
-    await expect(options(page).first()).toHaveAccessibleName(/^New task/)
+    await expect(options(page).first()).toHaveAccessibleName(/^New Task/)
     await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
     const groups = await palette(page).locator('[cmdk-group-heading]').allTextContents()
     expect(groups).toEqual(['Actions', 'Pages', 'Recent tasks'])
@@ -100,7 +100,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Tab')
     await onTab(page, 'All')
 
-    // Closing and reopening starts over: All, an empty field, New task selected.
+    // Closing and reopening starts over: All, an empty field, New Task selected.
     await page.keyboard.press('Tab')
     await page.keyboard.type('xyz')
     await page.keyboard.press('Escape')
@@ -109,6 +109,6 @@ for (const scheme of ['light', 'dark'] as const) {
     await onTab(page, 'All')
     await expect(input(page)).toHaveValue('')
     await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
-    await expect(options(page).first()).toHaveAccessibleName(/^New task/)
+    await expect(options(page).first()).toHaveAccessibleName(/^New Task/)
   })
 }

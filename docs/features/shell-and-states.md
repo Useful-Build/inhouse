@@ -261,7 +261,7 @@ Navigation: palette and shortcuts
   Path:     Cmd+K or Search -> type
   Selector: palette (dialog "Search", 640px), its field "Search pages, tasks and settings" with a Cmd+K chip, tablist
             "Filter" (All, Pages, Tasks, Settings, Actions), the footer's key hints; shortcuts Cmd+Shift+O, Cmd+\
-  Expected: it opens on All with New task selected and lists Actions (New task with its key chips, the theme switch,
+  Expected: it opens on All with New Task selected and lists Actions (New Task with its key chips, the theme switch,
             Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
             short age: "2h", "Yesterday"); settings pages and older tasks join All once you type; Tab and Shift+Tab move
             between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
@@ -286,10 +286,10 @@ Sidebar
   Path:     sidebar -> collapse
   Selector: separator "Resize sidebar" on its right edge (desktop, full sidebar); the head: the mark with "Inhouse" on
             its line and the brand name under it, then buttons "Search" (`⌘K` / `Ctrl+K`, our drawn 20px glyph) and
-            "Notifications" (the bell, with its count badge and pop-up); the soft button "New task" (`[data-new-chat]`,
+            "Notifications" (the bell, with its count badge and pop-up); the soft button "New Task" (`[data-new-chat]`,
             its `⌘⇧O` chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on
             it) above nav "Main": Today, Approvals (count), Library, then group "Your agent" (Routines, Tools, Skills,
-            Activity); Recent tasks; rail: New task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            Activity); Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
             "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
             with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
@@ -313,11 +313,11 @@ Sidebar
             at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail); the bell carries the same badge with its unread count ("9+" above nine, none at zero) and keeps the name "Notifications, <n> unread",
             and the row is named "Approvals, <n> waiting" (the badge and dot are only drawn);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
-            is the same rows on a card, never quiet; "+ New task" is a full-width soft button (card fill, hairline) above
+            is the same rows on a card, never quiet; "+ New Task" is a full-width soft button (card fill, hairline) above
             Today and is selected (`aria-current="page"`, the selected fill) on a blank new task; Search and the bell sit
             in the head (the bell is no longer in the top bar); Search opens the command palette (rail and phone drawer too; on a phone it closes the drawer first); ⌘⇧O and ⌘\
             work while typing in the composer, and the old chat keeps its draft; deleting the last task focuses New
-            task; on a phone a task page's top bar has a New task icon (44px, chat pages only); two nav sections, the
+            task; on a phone a task page's top bar has a New Task icon (44px, chat pages only); two nav sections, the
             second labelled and announced as a group; no team card, no Tools/Skills/Usage list at the bottom; the
             collapse button sits in the sidebar's bottom row beside the account row (desktop only; the top bar has
             none), and on the rail above the avatar; no button opens a team window; the rail shows group 1, a divider,
@@ -336,14 +336,14 @@ Sidebar
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
             questions, read at start, on focus, on `action.updated` and after each answer, and shown even while the
             stage locks the row (`src/shell/asks-count.ts`)
-  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New task keys on hover and focus only),
+  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New Task keys on hover and focus only),
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
             foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
             state change redraw no other row, a rename redraws its own; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
             read that keeps the count),
-            e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
+            e2e/navigation-phone.spec.ts (drawer New Task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
             src/state/pane-width.test.ts (the resize: hover line and cursor, drag, its widest, the keys, a reload, Home
@@ -571,7 +571,7 @@ Memory across reloads
             forgotten by the next save; drafts of a chat that was deleted stay saved until Sign out
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
-e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New task); the specs below run only with
+e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New Task); the specs below run only with
 PHONE=1
   Path:     every page at 390x844
   Selector: sidebar, composer, menus, toasts

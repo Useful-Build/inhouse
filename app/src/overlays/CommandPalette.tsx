@@ -70,7 +70,7 @@ export function CommandPalette() {
           back?.focus()
         }}>
         <DialogTitle className="sr-only">Search</DialogTitle>
-        {/* Mounted only while open, so each opening starts on All with an empty search and New task selected. */}
+        {/* Mounted only while open, so each opening starts on All with an empty search and New Task selected. */}
         <Palette run={run} close={() => patch({ palette: false })} />
       </DialogContent>
     </Dialog>
@@ -96,8 +96,8 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
   const draw = (kind: 'actions' | 'pages' | 'settings', heading?: string): ReactNode => {
     if (kind === 'actions') return (
       <CommandGroup key={kind} heading={heading} className={GROUP}>
-        <CommandItem value="action:new-chat" keywords={['New task']} className={ROW} onSelect={() => run(() => newChat())}>
-          {icon('add')}<span className="flex-1">New task</span>
+        <CommandItem value="action:new-chat" keywords={['New Task']} className={ROW} onSelect={() => run(() => newChat())}>
+          {icon('add')}<span className="flex-1">New Task</span>
           <span className="flex gap-1">{SHORTCUTS.newChat.keys.map(k => <Kbd key={k}>{k}</Kbd>)}</span>
         </CommandItem>
         <CommandItem value="action:theme" keywords={[theme, 'Theme', 'Dark', 'Light']} className={ROW} onSelect={() => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark'))}>

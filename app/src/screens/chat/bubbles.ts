@@ -1,6 +1,6 @@
 // Chat bubbles, option B (U-02, Wasim's pick 2026-12-03; mockups in verify/stage1-build/chat-bubbles-mockups.html). While a
-// turn is live every part draws in its own place, in order: each text part as a quiet note bubble, each card where it came.
-// When the turn ends the last text part (with a table just before it) steps up into the answer card (the same element as
+// turn is live every part draws in its own place, in order: each text part in the answer card's look, each card where it
+// came. When the turn ends the last text part (with a table just before it) becomes the answer card (the same element as
 // the first of them, so it never moves), and the notes
 // before it fold into the steps row ("Worked for 1m 28s": the answer card stands alone, and the
 // row keeps the steps the note led to reachable). Cards stay where they came: a draft or an action card is never pulled into the answer
@@ -88,9 +88,10 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
 }
 
 /**
- * Whether a live turn's newest stored text part draws as the answer card (it may be the answer): only while it is still
- * the newest thing the run said. A step after it, a block of live words after it, or a live state since (a tool call the
- * model has started to write, or its next model call) makes it a note.
+ * Whether a live turn's newest stored text part may be the answer: only while it is still the newest thing the run said.
+ * A step after it, a block of live words after it, or a live state since (a tool call the model has started to write, or
+ * its next model call) makes it a note. Notes now wear the answer card's look too (Chats.tsx `NOTE`), so this no longer
+ * changes how the part looks; it keeps the two roles named apart.
  */
 export function mayBeAnswer(v: Pick<ChatView, 'writing'> | undefined, live: LiveKind): boolean {
   return v?.writing === true && live === null

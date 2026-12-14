@@ -139,7 +139,7 @@ test('Chats: New chat right after asking leaves the new chat empty, and the old 
   await start(page, fx, 'Normal', '#/today', true)
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Why did refunds jump this week?')
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'New task' }).click()
+  await page.getByRole('button', { name: 'New Task' }).click()
 
   await page.clock.runFor(3000)
   await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()

@@ -148,7 +148,7 @@ test('Chats: there is no Chats item in the nav; New task and Recent tasks stay',
   await start(fx)
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Chats' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: 'New task' })).toBeVisible()
+  await expect(side(page).getByRole('button', { name: 'New Task' })).toBeVisible()
   await expect(side(page).getByText('Recent tasks')).toBeVisible()
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })

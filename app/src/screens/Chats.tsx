@@ -118,13 +118,12 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
-/** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
+/** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
-/** A live turn's text part: a quiet bubble, no fill and a hairline, softer words. The newest one, while nothing has
- *  come after it (bubbles.ts `mayBeAnswer`), may be the answer: it draws as the answer card from its first word, so a
- *  turn that ends on it changes nothing but the card's finished parts; one a later step or tool call follows eases back
- *  to a note (same element). */
-const NOTE = 'box-border flex max-w-full min-w-0 flex-col self-start rounded-3xl border border-border py-3 text-foreground-2'
+/** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
+ *  wears the answer card's look from its first word, so nothing changes colour while the turn runs or when it ends; at
+ *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked of the answer on 2026-12-11). */
+const NOTE = CARD
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */

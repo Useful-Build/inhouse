@@ -70,7 +70,7 @@ test('a reload of a chat\'s address in a browser that was signed in paints the s
   try {
     await page.reload()
     await sampler.more(HELD_FRAMES)
-    // Nothing in the frame acts: a click on New task opens no new task.
+    // Nothing in the frame acts: a click on New Task opens no new task.
     await page.locator('#sidebar [data-new-chat]').click({ force: true })
     expect(new URL(page.url()).hash).toBe(`#/chats/${id}`)
     await sampler.phase('released')

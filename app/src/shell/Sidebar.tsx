@@ -36,7 +36,7 @@ function Bell({ rail, className }: { rail?: boolean; className?: string }) {
 
 /**
  * The sidebar has no surface of its own on desktop: it sits on the page's wall behind one hairline (App's `side-rule`).
- * Its header holds the mark and name, then Search and the bell; under it, New task as a soft button. A hovered row takes
+ * Its header holds the mark and name, then Search and the bell; under it, New Task as a soft button. A hovered row takes
  * the sidebar's hover step and the selected row (a page, the open task, the account row) a soft fill one step stronger
  * (NavItem's `side`). The other rows wait a step quieter until the pointer or the keyboard is in the sidebar
  * (`group/side`, NavItem's and ChatRow's `hush`). The phone drawer is the same rows on a card, never quiet (no hover).
@@ -66,7 +66,7 @@ export function Sidebar() {
     return () => { delete document.documentElement.dataset.side }
   }, [side])
   const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
-  // A blank new chat is New task's page: the button is selected.
+  // A blank new chat is New Task's page: the button is selected.
   const newChatOpen = page === 'chats' && !chatList && fresh
   // Whether the rows go on under the account row: then a divider shows between them, so the last row seen isn't cut
   // by nothing. Read after every render (a chat added) and when the sidebar's height changes.
@@ -154,8 +154,8 @@ export function Sidebar() {
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
         <InhouseMark size={22} />
       </span>
-      {/* New task first, as in the full sidebar; Search and the bell under it. */}
-      <IconButton data-new-chat icon="add" label="New task" shortcut={SHORTCUTS.newChat} size={20} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className={cn('mt-1.75 ml-1', newChatOpen && 'bg-fill-hover')} />
+      {/* New Task first, as in the full sidebar; Search and the bell under it. */}
+      <IconButton data-new-chat icon="add" label="New Task" shortcut={SHORTCUTS.newChat} size={20} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className={cn('mt-1.75 ml-1', newChatOpen && 'bg-fill-hover')} />
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
       <Bell rail className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
@@ -198,13 +198,13 @@ export function Sidebar() {
           <div className="-mt-1.5 h-lh truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
         </div>
 
-        {/* New task: a soft button, full width; its 1px border plus 9px puts the glyph on the nav icons' axis. Its keys show
+        {/* New Task: a soft button, full width; its 1px border plus 9px puts the glyph on the nav icons' axis. Its keys show
             only while the pointer is on it or a keyboard focus ring is (`group/new`). */}
         <button type="button" data-new-chat aria-current={newChatOpen ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} onClick={() => newChat()}
           className={cn('group/new mt-3 mb-2 flex h-9 w-full flex-none items-center gap-2.75 rounded-lg border border-border px-2.25 text-left text-base font-book text-foreground transition-colors',
             newChatOpen ? 'bg-fill-hover' : 'bg-card hover:bg-accent', phone && TAP)}>
           <span className="flex w-5 flex-none justify-center"><Icon name="add" size={20} /></span>
-          <span className="min-w-0 flex-1 truncate">New task</span>
+          <span className="min-w-0 flex-1 truncate">New Task</span>
           {!phone && (
             <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
               {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}

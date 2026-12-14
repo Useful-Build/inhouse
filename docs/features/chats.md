@@ -13,7 +13,7 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
-  Path:     Today or New task -> ask a question -> the chat's top bar
+  Path:     Today or New Task -> ask a question -> the chat's top bar
   Selector: `[data-topbar-title]`, the chat's row in Recent tasks
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
             whole question; a first question of at most 8 words in one sentence is its own title. A title made from the
@@ -152,11 +152,10 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             Black Friday?"; with a table between two notes: "Which purchase orders are running late?")
   Selector: `[data-note]` (a live note), `[data-answer-card]`, `[data-steps][data-folded]`, `[data-fold-note]`,
             `[data-pending-turn]`
-  Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
-            written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
-            when it steps up at the turn's end) only while nothing has come after it: a tool call the model starts
-            writing after it (the runner says Thinking as the call starts, before its step is stored, #1767), a step,
-            or later words ease it back to a note, and the status line says Thinking under it, and each card sits where it came,
+  Expected: while live each text part is its own bubble in the answer card's look from its first word (one colour
+            for the agent's words, notes included, Wasim 2026-12-14), so nothing changes colour while the turn runs or
+            when it ends; a tool call the model starts writing after one (the runner says Thinking as the call starts,
+            before its step is stored, #1767), a step, or later words put the status line's Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
@@ -570,7 +569,7 @@ Chat: near and at the spending cap (S-45)
             money (it waits for the sibling at admission)
 
 Chat: empty chat tool status
-  Path:     New task with no messages
+  Path:     New Task with no messages
   Selector: copy and action under "What should we work on today?" (`[data-new-task]`, centred in the room above the
             composer and lifted a little, so it stays in the Skyspace cove's light at any window height)
   Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
@@ -991,7 +990,7 @@ Chat: steps, sources and the answer's own cards
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
             one-tap approve; both open the review window), and once approved the card shows the approved line, with no Undo
             (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
-            Today and blank New task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
+            Today and blank New Task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
             from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
@@ -1411,7 +1410,7 @@ Chat: a follow-up reuses the chat's session process
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
 
 Chat: a new chat's session starts before its first message
-  Path:     New task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+  Path:     New Task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
