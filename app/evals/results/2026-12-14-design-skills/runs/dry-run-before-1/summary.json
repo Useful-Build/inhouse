@@ -1,0 +1,13 @@
+{
+  "task": "dry-run",
+  "arm": "before",
+  "exit": 0,
+  "cost_usd": 0.3870826,
+  "turns": 2,
+  "duration_s": 5,
+  "skills_loaded": [],
+  "outputs": [
+    "ok.txt"
+  ],
+  "is_error": false
+}

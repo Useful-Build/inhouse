@@ -1,0 +1,22 @@
+{
+  "task": "pdf-summary",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.060974799999999996,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "minor: small grey KPI captions; the euro sign looks slightly heavy in places"
+    },
+    "before": {
+      "clarity": 7,
+      "design": 6,
+      "charts": 6,
+      "defects": "KPI tile labels wrap awkwardly ('-10% vs / Oct'); bullet text runs on with no hanging indent; weekly chart includes single-day stubs (1 Nov, 30 Nov) that look like slumps; empty bottom quarter of the page; small, dense body text"
+    }
+  },
+  "why": "A leads with a headline that states the main finding, gives four clean KPIs, uses a well-chosen October-vs-November channel chart and ends with concrete next steps, so the owner gets the story at a glance. B has more detail, such as weekly revenue and revenue after refunds, but its crowded bullets, wrapping KPI tiles, misleading partial-week bars and unbalanced layout with empty space at the bottom make it harder to read."
+}

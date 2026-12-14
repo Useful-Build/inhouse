@@ -29,6 +29,7 @@ import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
+import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
@@ -385,6 +386,8 @@ export class Asks {
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions'], null)
       this.p.core.approvalChanged(row)
     }
+    // The bell's notices that said this card waited turn read once it doesn't: every pass, so a retry finishes one that failed.
+    if (await settleActionNotices(db, row, now)) this.p.core.changed(['notifications'], null)
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
       turnLive: id => this.turnLiveNow(id),

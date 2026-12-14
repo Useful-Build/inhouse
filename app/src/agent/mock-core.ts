@@ -512,7 +512,7 @@ export class MockAgentCore {
       paused: () => this.state.paused !== null,
       membersApprove: () => membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
-      handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
+      handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, actionId: u.actionId, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
       followedUp: () => { this.approvalsListeners.forEach(l => l()) },
       resumed: (chatId, reply) => { void this.loadEngine().then(e => e.resume(chatId, reply)) },
@@ -571,7 +571,10 @@ export class MockAgentCore {
       j.endWhere(chatIds, 'cancelled', { notify, excludeChatIds: excluded })
     }).finally(() => { this.deferChatEnded-- })
   }
-  /** Bumped when a question is answered or the saved ones are taken back: "A question is waiting" follows what still waits. */
+  /**
+   * Bumped when a question is asked or answered, a card is answered, resolved or withdrawn, or the saved ones are taken
+   * back: the bell's notices for what waits on this person follow what still waits.
+   */
   protected questionsRev = 0
   /** The approvals a Pause sent back (mock-actions.ts), newest first: each one's bell notice. In memory, like the cards. */
   protected sentBack: readonly SentBack[] = []

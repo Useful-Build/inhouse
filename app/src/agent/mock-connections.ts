@@ -170,12 +170,18 @@ export class MockConnections {
 
   /**
    * Route 161's rebind, as the hub takes it for one made here: a sign-in waiting for its login moves to an API key at the
-   * same address (Use an API key instead), at the generation read; anything else is refused.
+   * same address (Use an API key instead), and one still waiting for its key goes back to the sign-in, at the generation
+   * read; anything else is refused.
    */
   private rebind(id: string, input: PrepareConnectionInput): ConnectionDetail {
     const m = this.madeFor(id)
     if (input.rebind?.generation !== m.detail.generation) throw new AgentError('conflict', 'Someone changed this first.')
     const b = input.binding
+    if (b.transport === 'https' && b.path === 'signin' && m.detail.path === 'key' && m.detail.state === STATE.waiting_key && b.destinations.mcp === m.detail.destinations?.mcp) {
+      m.detail = { ...m.detail, path: 'signin', generation: m.detail.generation + 1, rev: m.detail.rev + 1, state: STATE.waiting_signin }
+      this.publish(m)
+      return this.read(id)
+    }
     if (b.transport !== 'https' || b.path !== 'key' || m.detail.path !== 'signin' || m.detail.state !== STATE.waiting_signin || b.destinations.mcp !== m.detail.destinations?.mcp) {
       throw new AgentError('invalid', "That isn't allowed. Check it and try again.")
     }

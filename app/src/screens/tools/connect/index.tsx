@@ -33,7 +33,7 @@ import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
   DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  personalSlugOf, slugOfName, stepOfState, firstConnect,
+  personalSlugOf, slugOfName, stepOfState, firstConnect, backToSignIn,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
@@ -395,6 +395,7 @@ export function ConnectTool() {
 
   async function saveKey(key: string): Promise<void> {
     let c = conn
+    let movedFrom: ConnectionDetail | null = null // the sign-in "Use an API key instead" moved (`backToSignIn`)
     if (c === null) {
       if (checked === null) return
       c = await prepare(checked, name, about, 'key')
@@ -402,6 +403,7 @@ export function ConnectTool() {
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
     } else if (app.keyInstead && c.transport === 'https' && c.path === 'signin') {
+      movedFrom = c
       c = await moveToKey(c)
       if (c === null) return
     }
@@ -411,8 +413,11 @@ export function ConnectTool() {
       void agent.retry('tools')
       const now = await agent.connections.read(c.id)
       if (alive.current) enter(now)
-    } catch (e) { if (alive.current) say('signin', e, 'credential') }
-    finally { if (alive.current) setBusy(b => (b === 'credential' ? null : b)) }
+    } catch (e) {
+      const back = movedFrom === null ? null : backToSignIn(movedFrom, c)
+      if (back !== null) await agent.connections.prepare(back).then(n => { if (alive.current) { connRef.current = n; setConn(n) } }, (err: unknown) => console.error('Inhouse: a refused key could not move the tool back to its sign-in.', err))
+      if (alive.current) say('signin', e, 'credential')
+    } finally { if (alive.current) setBusy(b => (b === 'credential' ? null : b)) }
   }
 
   /**
