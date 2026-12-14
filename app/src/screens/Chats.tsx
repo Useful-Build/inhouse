@@ -493,7 +493,13 @@ function Thread() {
         </div>
       )}
       {ctx.agent.paused !== null && (
-        <div className={noteRow}><Icon name="pause" size={16} className="flex-none" /><span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span></div>
+        <div className={noteRow}>
+          {/* Beside the fan, the board's own mark: two filled bars. */}
+          {fan
+            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="flex-none"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            : <Icon name="pause" size={16} className="flex-none" />}
+          <span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span>
+        </div>
       )}
       {notice && (
         <div className={noteRow}><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
