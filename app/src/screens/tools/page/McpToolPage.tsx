@@ -33,7 +33,7 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { LIBRARY_NOTE, STEP_UP_WORDS, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import { APP_ID_UNSHOWN, LIBRARY_NOTE, STEP_UP_WORDS, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -240,10 +240,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </span>
       ) : signedIn])
       // The app registered by hand that the sign-in uses: its ID (never its secret), and a way to replace it.
-      if (conn.clientId !== undefined && who === 'admin') {
+      const appRow = who === 'admin' ? appRowOf(conn, holdsCredential) : null
+      if (appRow !== null) {
         info.push(['App', (
           <span key="app" className={SPLIT}>
-            <span data-client-id className="min-w-0 font-mono text-sm wrap-anywhere">{conn.clientId}</span>
+            {appRow === 'unshown'
+              ? <span data-client-id-unshown className="min-w-0 text-sm text-pretty">{APP_ID_UNSHOWN}</span>
+              : <span data-client-id className="min-w-0 font-mono text-sm wrap-anywhere">{appRow.clientId}</span>}
             <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>Replace app</Button>
           </span>
         )])

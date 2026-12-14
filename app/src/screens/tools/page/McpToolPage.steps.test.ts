@@ -158,11 +158,20 @@ describe('the app a sign-in uses, and when it signed in', () => {
   })
   test('a sign-in through no app of ours has no App row; a sign-in from an earlier day says its day', async () => {
     const earlier = NOW - 9 * 86_400_000
-    fake.read.mockResolvedValue(detailOf({ state: 'live', signedInAt: { iso: new Date(earlier).toISOString(), ms: earlier } }))
+    // A login server that registers Inhouse itself: no app of the team's is involved.
+    fake.read.mockResolvedValue(detailOf({ state: 'live', destinations: { ...SIGNIN, registration: 'https://auth.kestreldesk.com/register' }, signedInAt: { iso: new Date(earlier).toISOString(), ms: earlier } }))
     await show({ state: 'live' })
     expect(text()).toMatch(/Signed in at auth\.kestreldesk\.com on \w{3} \d{1,2} at \d{1,2}:\d{2}/)
     expect(host.querySelector('[data-client-id]')).toBeNull()
     expect(button('Replace app')).toBeUndefined()
+  })
+  test('an app saved before the hub kept its ID: the App row says so and still offers Replace app', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'sign_in_again', signedInAt: SIGNED }))
+    await show({ state: 'sign_in_again' })
+    expect(host.querySelector('[data-client-id]')).toBeNull()
+    expect(host.querySelector('[data-client-id-unshown]')?.textContent).toBe("Its ID isn't shown here.")
+    await press('Replace app')
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
   })
   test('a Member sees no app, no sign-in line and nothing to change: the connection is not read', async () => {
     fake.me = { name: 'Max', can: MEMBER }

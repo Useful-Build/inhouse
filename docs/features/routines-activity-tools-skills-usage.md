@@ -841,7 +841,9 @@ only)
             tool meanwhile. Check it and save again.". The Sign-in line ends with when it signed in ("Signed in at
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
-            and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            and "Replace app" (view.ts `appRowOf`); an app saved before the hub kept its Client ID (a login server with no
+            registration that has signed in, unless the catalog says it signs in through our ID page alone) shows
+            "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
             empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
             until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
@@ -906,8 +908,10 @@ only)
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", with a "Sign in again" button beside it for an Admin; an app saved before the hub
-            kept its Client ID shows no App row until it's replaced; Replace app drops the old login without revoking
+            again to allow this", with a "Sign in again" button beside it for an Admin; a login server with no
+            registration that signs in through our ID page and isn't in the catalog as such also shows "Its ID isn't
+            shown here." with Replace app (the page can't tell it from an app saved before the hub kept its ID);
+            Replace app drops the old login without revoking
             it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
             measures the off-screen rows
 
