@@ -22,6 +22,7 @@ const { AgentError } = await import('./types')
 
 const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
+const TIDE = 'mcp:tidewell'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
 describe('a tool the sample holds keeps its setup', () => {
@@ -230,13 +231,13 @@ describe('the Admin\'s step is a refusing stub', () => {
 })
 
 describe('the tools connected by address, as an Admin reads them', () => {
-  it('the list holds both, in no `connected` list, with a summary that says what the page reads', async () => {
+  it('the list holds all three, in no `connected` list, with a summary that says what the page reads', async () => {
     const a = new MockAgent()
     const t = a.read().tools
-    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([LARK, LEDGER])
+    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([LARK, LEDGER, TIDE])
     expect(t.connected.some(k => k.startsWith('mcp:'))).toBe(false)
     expect(t.connectionsUnreadable).toBeUndefined()
-    for (const id of [LARK, LEDGER]) {
+    for (const id of [LARK, LEDGER, TIDE]) {
       const summary = t.details[id]!.connection!
       const read = await a.connections.read(id)
       const hidden = (await a.connections.tools(id)).tools.filter(x => x.hidden === 'changed').length
@@ -261,6 +262,19 @@ describe('the tools connected by address, as an Admin reads them', () => {
       expect(hosts.length).toBeGreaterThan(0)
       expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
     }
+  })
+  it('Tidewell is live with its tools left out of the agent\'s list: the row says so, and its page reads five tools an Admin can block', async () => {
+    const a = new MockAgent()
+    expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ state: 'live', changed: 0, leftOut: true })
+    expect(a.read().tools.details[LARK]!.connection).not.toHaveProperty('leftOut')
+    const tide = await a.connections.tools(TIDE)
+    expect(tide.tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['find_tickets', 'read', null], ['get_ticket', 'read', null], ['get_requester', 'read', null], ['list_macros', 'read', null], ['search_articles', 'read', null]])
+    const hosts = Object.values((await a.connections.read(TIDE)).destinations!).flat().filter((x): x is string => typeof x === 'string').map(x => new URL(x).hostname)
+    expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
+    // Renaming it or Check now keeps the notice: nothing listed its tools again.
+    await a.connections.update(TIDE, { ifRev: (await a.connections.read(TIDE)).rev, name: 'Tidewell desk' })
+    await a.connections.check(TIDE)
+    expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ leftOut: true })
   })
   it('a connection that isn\'t listed is not found; a Member is refused the connection and reads its tools', async () => {
     const a = new MockAgent()
@@ -334,7 +348,7 @@ describe('which scenarios have them', () => {
     for (const scenario of ['Normal', 'Cap reached'] as const) {
       const a = new MockAgent()
       a.setDemo({ scenario })
-      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(2)
+      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(3)
       expect((await a.connections.read(LARK)).state, scenario).toBe('live')
     }
     for (const scenario of ['First day', 'Loading', 'Tool disconnected'] as const) {

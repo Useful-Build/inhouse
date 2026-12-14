@@ -64,6 +64,11 @@ export type ListCaptureOutcome = {
   kept: unknown[]
   /** One per part left out for holding too many tokens. */
   leftOut: { accountId: string | null; tools: number }[]
+  /**
+   * The connections whose part was captured whole now (not served by the memo): their tools are offered again, so a
+   * left-out mark the copy holds for them can go.
+   */
+  fit: string[]
   tokens: number
   memoHit: boolean
   storeMs: number
@@ -89,6 +94,7 @@ export async function captureListParts(
   }
   const dropped = new Set<string | null>()
   const leftOut: ListCaptureOutcome['leftOut'] = []
+  const fit: string[] = []
   let tokens = 0
   let storeMs = 0
   let memoHit = true
@@ -102,6 +108,7 @@ export async function captureListParts(
       const n = await captureTaint(text, { route: 'hub', tool: null, ...(accountId !== null ? { accountId } : {}) })
       if (typeof n === 'number') tokens += n
       memo?.add(key, now())
+      if (accountId !== null) fit.push(accountId)
     } catch (err) {
       if (!(err instanceof TaintOverflowError)) throw err
       dropped.add(accountId)
@@ -111,5 +118,5 @@ export async function captureListParts(
     }
   }
   const kept = entries.filter(e => !dropped.has(e.accountId ?? null)).map(e => e.entry)
-  return { kept, leftOut, tokens, memoHit, storeMs }
+  return { kept, leftOut, fit, tokens, memoHit, storeMs }
 }

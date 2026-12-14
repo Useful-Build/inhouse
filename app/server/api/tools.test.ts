@@ -341,6 +341,15 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
     id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, owner: null, ...over,
   })
+  it('carries the copy\'s tools left out to the connection\'s detail, and a detail without it has none', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true, paused: false }), runtime('mcp:notes', { paused: false })] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ leftOut: true })
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('leftOut')
+    // A paused one lists nothing, so its mark can't clear: "Access paused" stands alone.
+    const paused = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true, paused: true })] })
+    expect(paused.details['mcp:desk']!.connection).not.toHaveProperty('leftOut')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
   it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {
     const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [
       runtime('mcp:desk', { lastError: 'unreachable', stepUp: true, lastReadAtMs: NOW - MIN }), runtime('mcp:notes'),
@@ -356,8 +365,8 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
       accountId: 'mcp:desk', slug: 'desk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
       state: 'waiting_signin', list: null, tools: [], owner: null, ...over,
     })
-    const run = async (over: Record<string, unknown>) => {
-      const store = { sync: async () => ({ ok: true as const, listed: [{ hub: HubConnectionSchema.parse(hub(over)), text: { name: 'Desk', about: '' } }] }) }
+    const run = async (over: Record<string, unknown>, toolsLeftOut = false) => {
+      const store = { sync: async () => ({ ok: true as const, listed: [{ hub: HubConnectionSchema.parse(hub(over)), text: { name: 'Desk', about: '' }, toolsLeftOut }] }) }
       const r = await toolsConnectionsOf({}, store as never).sync({ requestId: 'r', now: () => NOW })
       if (!r.ok) throw new Error('sync failed')
       return r.listed[0]!
@@ -365,6 +374,8 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(await run({ lastError: { code: 'upstream_unavailable', atMs: 5 }, stepUp: ['read:orders'], lastReadAtMs: 9 })).toMatchObject({ lastError: 'unreachable', stepUp: true, lastReadAtMs: 9 })
     const plain = await run({ lastError: null, stepUp: [], lastReadAtMs: null })
     expect(plain).not.toHaveProperty('lastError'); expect(plain).not.toHaveProperty('stepUp'); expect(plain).not.toHaveProperty('lastReadAtMs')
+    expect(plain).not.toHaveProperty('toolsLeftOut')
+    expect(await run({}, true)).toMatchObject({ toolsLeftOut: true })
     const odd = await run({ lastError: 'x', stepUp: 'y', lastReadAtMs: 'z' })
     expect(odd).toMatchObject({ id: 'mcp:desk', name: 'Desk' })
     expect(odd).not.toHaveProperty('lastError')

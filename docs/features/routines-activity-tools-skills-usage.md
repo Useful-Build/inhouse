@@ -997,9 +997,36 @@ only)
             it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
             measures the off-screen rows
 
+Tools: a connection's tools left out of the agent's list (too much to check at once)
+  Path:     Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
+  Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` (warning tag) and the one
+            notice `[data-tool-notice]`
+  Expected: when one connection's part of the hub's `tools/list` holds more ids than one leak-guard capture checks,
+            the egress leaves that connection's tools out of the agent's list (every other connection's stay) and marks
+            it in the product's copy (`tool_connections.tools_left_out`, migration 0910; written after the answer, only
+            where it changes; a failed write is logged `egress_list_left_out_unrecorded` and the list is still answered).
+            A later list of that connection captured whole clears it; a part the memo served isn't re-marked (it was
+            cleared when captured), so a mark set elsewhere can last until the memo's hour runs out. The sync never writes
+            the mark and carries it to route C (`connection.leftOut`). The row and the page say "Too many tools" in amber,
+            and the page's one notice reads "Your Inhouse agent isn't using <name>'s tools" / "<name> offers more tools
+            than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in
+            Permissions and your agent can use the rest."; an Admin's "Choose tools" opens the Permissions tab, a Member
+            reads "Ask an admin." with no button. A lost login, a refused key or an unavailable tool speaks over it; a
+            tool still being set up never says it. The demo's Tidewell shows the state on sample data.
+  Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
+            memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
+            (written only where it changes, the sync carries it and never writes it), server/migrations/0910.test.ts,
+            server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (status, amber and
+            the notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a
+            Member, Choose tools opens Permissions), src/agent/mock.connections.test.ts (Tidewell), `act-tool-tidewell`
+  Gaps:     the mark clears only when the agent next lists the tool's tools, so after an Admin blocks tools it
+            stays until then, and a connection with every tool blocked never clears it (a paused one doesn't show it);
+            the composer and the Tools count still list a left-out connection as read; a mark set by one isolate can
+            outlast a list that fits again by up to the memo's hour; no e2e drives Choose tools
+
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
-  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
-            connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
+  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk and Tidewell (its tools left out, "Too many tools") under Connected,
+            Ledgerline under Being connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)

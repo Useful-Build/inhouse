@@ -23,6 +23,8 @@
 //   prepare can't tombstone the row the prepare wrote.
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types), and their audit line, guarded on the row this write stamped.
+// - The egress writes one column, `tools_left_out` (`recordToolsLeftOut`): its own observation of the hub's `tools/list`,
+//   not the hub's word, so the sync never writes it.
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write,
 // and, for the prompt only, whose a connection is to name (`owner`, written with `owner_known`; the hub enforces every call).
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
@@ -72,6 +74,8 @@ export interface ToolConnectionRow {
   removed_at_ms: number | null
   req_id: string
   rev: number
+  /** 1 while the leak guard leaves this connection's tools out of the agent's list (migration 0910); never the hub's word. */
+  tools_left_out: 0 | 1
 }
 
 const SLUG = /^[a-z][a-z0-9]{1,23}$/
@@ -169,8 +173,11 @@ export interface SyncDeps {
   beforeBatch?: (n: number) => Promise<void> | void
 }
 
-/** One connection the hub listed, with the copy's text (the slug and an empty about line before a prepare named it). */
-export interface ListedConnection { hub: HubConnection; text: ConnectionText }
+/**
+ * One connection the hub listed, with the copy's text (the slug and an empty about line before a prepare named it) and
+ * whether the egress last left its tools out of the agent's list (false before the copy has a row).
+ */
+export interface ListedConnection { hub: HubConnection; text: ConnectionText; toolsLeftOut: boolean }
 
 export type SyncResult =
   | { ok: true; listed: ListedConnection[]; writes: number }
@@ -235,6 +242,18 @@ const NOT_REMOVED_OR_NEWER = `(${NOT_REMOVED} OR excluded.generation > tool_conn
  */
 export async function anyToolConnection(db: D1Database): Promise<boolean> {
   return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
+}
+
+/**
+ * What the egress saw of each connection's part of the hub's `tools/list` (egress/list-capture.ts): `true` when the leak
+ * guard left its tools out of the agent's list (too many ids to capture), `false` when a later list was captured whole.
+ * Written only where it changes, so a list left out on every turn costs a read and no write. Not a fact of the hub's, so
+ * neither `rev` nor `req_id` moves: the sync's ordering never reads it.
+ */
+export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<string, boolean>): Promise<void> {
+  if (seen.size === 0) return
+  await runBatch(db, [...seen].map(([accountId, leftOut]) =>
+    stmt('UPDATE tool_connections SET tools_left_out = ? WHERE account_id = ? AND tools_left_out <> ?', bit(leftOut), accountId, bit(leftOut))))
 }
 
 /**
@@ -568,7 +587,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     await d.beforeBatch?.(n)
     await runBatch(d.db, batch)
   }
-  return { ok: true, writes: batches.length, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug) })) }
+  return { ok: true, writes: batches.length, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })) }
 }
 
 const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionText => (row ? { name: row.name, about: row.about } : { name: slug, about: '' })

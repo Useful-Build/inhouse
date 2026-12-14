@@ -1,5 +1,5 @@
 {
-  "note": "The two tools connected by address in the demo (Stage 1 M4-U2b, decision D3: only what a brand's people see). `detail` is route 162's answer, `tools` route 168's tools, each as the Admin's page reads them. Times are sample times (\"-3d 09:00\"). The summary the Tools list reads (tools.json details) must say the same state, path and changed count (mock.connections.test.ts holds them equal). All invented: the addresses are .example, the hashes are made up. Larkdesk is live with one tool held `changed`, as a rule before decision 0033's amendment stored it (the hub's sync read clears that on its own; the demo shows it waiting); Ledgerline waits for an Admin's sign-in. Larkdesk signs in with an app registered by hand: `clientId` is its invented ID (never a secret) and `signedInAt` when its login began. Nothing here signs in or sends a key: the demo's steps refuse. `newConnectionTools` is the tool list of a tool an Admin connects in the demo (a catalog tool or an address): the same six invented tools for each, three reads and three changes, named with the tool's slug. The demo skips the sign-in, so none of it comes from the tool. `refusedSignIn` is the one address whose sign-in the demo turns away, as a refused return would come back, so the dialog's refusal can be seen.",
+  "note": "The three tools connected by address in the demo (Stage 1 M4-U2b, decision D3: only what a brand's people see). `detail` is route 162's answer, `tools` route 168's tools, each as the Admin's page reads them. Times are sample times (\"-3d 09:00\"). The summary the Tools list reads (tools.json details) must say the same state, path and changed count (mock.connections.test.ts holds them equal). All invented: the addresses are .example, the hashes are made up. Larkdesk is live with one tool held `changed`, as a rule before decision 0033's amendment stored it (the hub's sync read clears that on its own; the demo shows it waiting); Ledgerline waits for an Admin's sign-in. Tidewell is live, and the leak check leaves its tools out of the agent's list (too many to check at once): its row on Tools and its page say so. Larkdesk signs in with an app registered by hand: `clientId` is its invented ID (never a secret) and `signedInAt` when its login began. Nothing here signs in or sends a key: the demo's steps refuse. `newConnectionTools` is the tool list of a tool an Admin connects in the demo (a catalog tool or an address): the same six invented tools for each, three reads and three changes, named with the tool's slug. The demo skips the sign-in, so none of it comes from the tool. `refusedSignIn` is the one address whose sign-in the demo turns away, as a refused return would come back, so the dialog's refusal can be seen.",
   "draftAbout": "Your records and their details: find them, see what changed lately, and add, change or remove them.",
   "refusedSignIn": { "address": "https://mcp.stillwater.example/mcp", "code": "upstream_unavailable" },
   "connections": {
@@ -205,6 +205,156 @@
         "list": null
       },
       "tools": []
+    },
+    "mcp:tidewell": {
+      "detail": {
+        "id": "mcp:tidewell",
+        "slug": "tidewell",
+        "name": "Tidewell",
+        "about": "Support tickets, macros and help articles",
+        "generation": 1,
+        "rev": 2,
+        "transport": "https",
+        "path": "signin",
+        "connector": null,
+        "destinations": {
+          "mcp": "https://mcp.tidewell.example/mcp",
+          "metadata": [
+            "https://mcp.tidewell.example/.well-known/oauth-protected-resource"
+          ],
+          "issuer": "https://login.tidewell.example",
+          "authorize": "https://login.tidewell.example/authorize",
+          "token": "https://login.tidewell.example/token",
+          "registration": null,
+          "revoke": null
+        },
+        "era": "modern",
+        "settings": {},
+        "trusted": false,
+        "paused": false,
+        "state": "live",
+        "list": {
+          "fetchedAt": "0d 08:40",
+          "ttlMs": 3600000,
+          "complete": true
+        },
+        "signedInAt": "-16d 14:03"
+      },
+      "tools": [
+        {
+          "name": "find_tickets",
+          "hubName": "tidewell_find_tickets",
+          "title": "Read tickets",
+          "description": "Find tickets by status, requester or tag",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ]
+          },
+          "defHash": "3a1570aa397d9fc74bebbb4391a413a73e0089099e9c0b37738d4c5edb88c1aa",
+          "mode": "read",
+          "confirmedHash": "3a1570aa397d9fc74bebbb4391a413a73e0089099e9c0b37738d4c5edb88c1aa",
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
+        },
+        {
+          "name": "get_ticket",
+          "hubName": "tidewell_get_ticket",
+          "title": "Read a ticket",
+          "description": "One ticket with its replies and notes",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "ticket_id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ticket_id"
+            ]
+          },
+          "defHash": "36a6c28fdaf2db3d642205220a9e78915538d7e8032bc8a369b8f96e6928c9e1",
+          "mode": "read",
+          "confirmedHash": "36a6c28fdaf2db3d642205220a9e78915538d7e8032bc8a369b8f96e6928c9e1",
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
+        },
+        {
+          "name": "get_requester",
+          "hubName": "tidewell_get_requester",
+          "title": "Read requesters",
+          "description": "Who wrote in, with their past tickets",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          "defHash": "33f1630f7fa0ad8c13368a3b6af204bf43b8e1ed23ad9d8defbc718da5da556d",
+          "mode": "read",
+          "confirmedHash": "33f1630f7fa0ad8c13368a3b6af204bf43b8e1ed23ad9d8defbc718da5da556d",
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
+        },
+        {
+          "name": "list_macros",
+          "hubName": "tidewell_list_macros",
+          "title": "Read macros",
+          "description": "The team's saved replies",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "defHash": "d20a0048a008845ae7009321d96a3eada2570557649c71fe8e6bf2235283659b",
+          "mode": "read",
+          "confirmedHash": "d20a0048a008845ae7009321d96a3eada2570557649c71fe8e6bf2235283659b",
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
+        },
+        {
+          "name": "search_articles",
+          "hubName": "tidewell_search_articles",
+          "title": "Read help articles",
+          "description": "Search the help center",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ]
+          },
+          "defHash": "3f9337ccccf9cac3bab79ac791efbb8266fdae372b51bf879d6bf6a6dfce4267",
+          "mode": "read",
+          "confirmedHash": "3f9337ccccf9cac3bab79ac791efbb8266fdae372b51bf879d6bf6a6dfce4267",
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
+        }
+      ]
     }
   },
   "newConnectionTools": [

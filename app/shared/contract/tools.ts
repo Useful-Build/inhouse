@@ -41,6 +41,11 @@ export const ToolConnectionDetailSchema = z.object({
   stepUp: z.literal(true).optional().catch(undefined),
   /** When a read last succeeded. Absent: never read, or not recorded. */
   lastRead: InstantSchema.optional().catch(undefined),
+  /**
+   * Its tools are left out of the agent's list: they hold more ids, emails or order numbers than the leak check reads at
+   * once. Absent: offered. Cosmetic like `stepUp`: a shape this build can't read is absent.
+   */
+  leftOut: z.literal(true).optional().catch(undefined),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 

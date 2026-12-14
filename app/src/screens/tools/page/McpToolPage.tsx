@@ -386,7 +386,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
               {notice.who !== null && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.who}</p>}
             </div>
           </div>
-          {notice.ask === 'admin' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{notice.action}</Button></div>}
+          {notice.ask !== 'none' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={notice.ask === 'permissions' ? () => setTab('permissions') : goConnect}>{notice.action}</Button></div>}
         </section>
       )}
 

@@ -83,6 +83,8 @@ describe('0907_tool_connection_owner', () => {
     const sql = (s: { name: string; sql: string }[]) => s.find(x => x.name === 'tool_connections')!.sql
     const cols = (await e.DB.prepare("SELECT name FROM pragma_table_info('tool_connections')").all<{ name: string }>()).results.map(c => c.name)
     expect(cols).toEqual(expect.arrayContaining(['owner', 'owner_known']))
-    expect((await e.DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'tool_connections'").first<{ sql: string }>())!.sql).toBe(sql(schemaAfter))
+    // The upgrade brought on through every later migration (a later one may add a column of its own) is the fresh install.
+    await applyD1Migrations(db, migrations.filter(m => m.name > '0907_'))
+    expect((await e.DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'tool_connections'").first<{ sql: string }>())!.sql).toBe(sql(await schema(db)))
   })
 })

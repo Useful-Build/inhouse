@@ -226,3 +226,53 @@ describe('once per list text', () => {
     expect(memo.has('k1', NOW - 1)).toBe(false)
   })
 })
+
+describe("the copy's mark on a connection whose tools are left out", () => {
+  const BIG: ToolInfo = { ...NOTES, description: Array.from({ length: 6_000 }, (_, i) => `n${i}@example.com`).join(' ') }
+  const mark = async (id: string) => (await db.prepare('SELECT tools_left_out AS v FROM tool_connections WHERE account_id = ?').bind(id).first<{ v: number }>())?.v
+  const copyRow = (slug: string, leftOut: 0 | 1) => db.prepare(
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, tools_left_out)
+     VALUES (?, ?, ?, '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_list', ?)`,
+  ).bind(`mcp:${slug}`, slug, slug, leftOut)
+  /** One list through the egress over the real D1, with the background writes it left settled. */
+  async function list(tools: ToolInfo[], store: TaintStore, memo?: ListCaptureMemo) {
+    const h = await harness({ now: () => NOW })
+    const res = await handleEgress(egressRequest('/hub/', { body: LIST, headers: { 'content-type': 'application/json' } }), { ...h.deps, db, hub: routeDeps(fakeHub(() => tools).hub, store) }, recording(store, [], memo))
+    await Promise.all(h.waits)
+    return { res, logs: h.logs }
+  }
+  beforeEach(async () => {
+    await db.batch([db.prepare('DELETE FROM tool_connections'), copyRow('notes', 0), copyRow('crm', 1)])
+  })
+
+  it('a list too big to capture marks that connection only, and a later list that fits clears it', async () => {
+    const store = await freshStore()
+    const { res, logs } = await list([SHOPIFY, BIG, CRM], store)
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+    expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([1, 0])
+    expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
+    await list([SHOPIFY, NOTES, CRM], store)
+    expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([0, 0])
+  })
+
+  it('a part the memo serves writes nothing, and a connection the copy has no row for is no error', async () => {
+    const store = await freshStore()
+    const memo = new ListCaptureMemo()
+    await list([SHOPIFY, NOTES, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(0)
+    await db.prepare("UPDATE tool_connections SET tools_left_out = 1 WHERE account_id = 'mcp:notes'").run()
+    const { logs } = await list([SHOPIFY, NOTES, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(1)
+    expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
+  })
+
+  it('a mark that cannot be written is logged, and the list is answered all the same', async () => {
+    const store = await freshStore()
+    const h = await harness({ now: () => NOW })
+    const broken = { batch: () => Promise.reject(new Error('d1 down')), prepare: (q: string) => db.prepare(q) } as unknown as D1Database
+    const res = await handleEgress(egressRequest('/hub/', { body: LIST, headers: { 'content-type': 'application/json' } }), { ...h.deps, db: broken, hub: routeDeps(fakeHub(() => [SHOPIFY, BIG]).hub, store) }, recording(store, []))
+    await Promise.all(h.waits)
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY)] } })
+    expect(h.logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([{ event: 'egress_list_left_out_unrecorded', error: expect.any(String), runner: 'runner-0' }])
+  })
+})
