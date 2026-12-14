@@ -19,6 +19,8 @@ const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width:
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
+/** The agent reads no tool: day one, and tools that are connected but can't be read ("0 of 6 tools connected"). */
+const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
 /** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
 const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'
 
@@ -198,7 +200,7 @@ for (const size of SIZES) {
         } else {
           await check(page, `${label} Today's cards, both faces`)
         }
-        await composerMenus(page, `${label} today`, phone, dayOne(scenario))
+        await composerMenus(page, `${label} today`, phone, noTools(scenario))
 
         // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
         await go(page, '#/approvals')
@@ -316,7 +318,7 @@ for (const size of SIZES) {
           await go(page, '#/chats/new')
           await expect(main.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
           await check(page, `${label} new chat`)
-          await composerMenus(page, `${label} new chat`, phone, dayOne(scenario))
+          await composerMenus(page, `${label} new chat`, phone, noTools(scenario))
         }
 
         // The routine trace is reached by asking for a routine. On the first day the agent answers with the setup note instead.

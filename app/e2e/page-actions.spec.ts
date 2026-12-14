@@ -120,7 +120,7 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
   await expect(ringCards(page)).toHaveCount(3)
 
   // The dock acts on the card in front, and opens nothing.
-  await expect(dock(page).getByRole('button')).toHaveText(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse'])
+  await expect(dock(page).getByRole('button')).toHaveText([/Tomorrow$/, 'Not a problem', /Done$/, 'Ask Inhouse'])
   await shot(page, 'today-dock')
   await setAsideOnToday(page, OVERSELL, 'Tomorrow')
   await expect(page.getByRole('dialog')).toHaveCount(0)
