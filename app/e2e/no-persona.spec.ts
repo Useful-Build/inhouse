@@ -175,6 +175,9 @@ for (const size of SIZES) {
         }
         await page.keyboard.press('Escape')
         await expect(help).toHaveCount(0)
+        // Closing Help hands focus back to the account button a tick later. Wait for it, or on a day with no cards it
+        // lands after the composer below takes focus and closes the box again.
+        if (!phone) await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i })).toBeFocused()
 
         // Needs you panels, every card, and the composer menus on Today.
         await go(page, '#/today')
