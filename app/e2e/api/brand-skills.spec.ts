@@ -24,7 +24,7 @@ const leo = actor('memberB')
 const admin = actor('admin')
 test.describe.configure({ mode: 'serial' })
 
-const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'dashboard', 'skill-creator', 'about-inhouse']
 const SECRET = `E2E-brand-skill-text-${Date.now().toString(36)}`
 interface Def { n: string; by: string; mine?: boolean; canChange?: boolean; id?: string; rev?: number; visibility?: 'private' | 'team' }
 

@@ -1,0 +1,12 @@
+Inhouse dashboard
+
+Some rules in this skill are adapted from Anthropic's frontend-design and pptx skills:
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pptx
+Copyright 2026 Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Changes made by Inhouse (2026-12-14):
+- Written for Inhouse's HTML pages: one self-contained file, no outside loads, the team's one palette in light and dark.
+- Kept in Inhouse's own words: the plan-before-you-build step, restraint, and the list of generated-looking defaults to
+  avoid (from frontend-design); one message per chart and quiet chart frames (from pptx).
+- Added by Inhouse: the palette, the chart and KPI tile rules, the layout grid and references/starter.md.

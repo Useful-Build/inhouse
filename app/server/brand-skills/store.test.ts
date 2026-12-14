@@ -399,7 +399,7 @@ describe('routes 79, 84 and 85', () => {
   it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's", async () => {
     const s = await made(DANA, skill('weekly-report'))
     const list = async (p: Parameters<typeof ctx>[1]) => (await route(listSkills, p, { path: '/api/skills' })).body as Record<string, unknown>[] & { n: string }[]
-    const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+    const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'dashboard', 'skill-creator', 'about-inhouse']
     // Private: its maker and an admin see it (the admin with its owner and state); another member doesn't.
     const asLeo = await route(listSkills, personPrincipal(LEO, 'member'), { path: '/api/skills' })
     expect(asLeo.status).toBe(200)

@@ -1178,15 +1178,15 @@ Skills: list
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); a brand skill's row says "Made by <name>" (or "Made by a former member" once the maker's personal
             data is deleted); a suggestion's Create (shown to anyone who can chat) opens a new chat holding
-            `Create a skill that <its description>`; the product lists the six built-ins (PDF, Word, Spreadsheet,
-            Slides, Skill Creator and About Inhouse, which answers questions about Inhouse itself and loads only for
+            `Create a skill that <its description>`; the product lists the seven built-ins (PDF, Word, Spreadsheet,
+            Slides, Dashboard (HTML pages with KPI tiles and charts, light and dark), Skill Creator and About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/` and every one-click catalog server, the closed ones as not
             available yet, so a new page or server fails its test until the skill says it), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with the file's own `description` as its line (the engine's bundled
             `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
             it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
-            page opens, and after every run) with no Off badge; the PDF skill carries the team's design rules (answer
-            first, a type scale, a quiet table and KPI row, one palette for charts), kept because they won a side-by-side
+            page opens, and after every run) with no Off badge; the PDF, Slides and Dashboard skills carry the team's
+            design rules (answer first, a type scale and grid, one palette for charts), kept because they won a side-by-side
             eval (app/evals/results/2026-12-14-design-skills.md)
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: a suggestion's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,

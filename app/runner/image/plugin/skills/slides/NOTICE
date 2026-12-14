@@ -1,0 +1,13 @@
+Inhouse slides
+
+The design rules in this skill are adapted from Anthropic's pptx skill:
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pptx
+Copyright 2026 Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Changes made by Inhouse (2026-12-14):
+- Kept in Inhouse's own words: one message per slide, a visual on every content slide, a consistent title position and
+  spacing, size contrast, left-aligned body text, and the defaults to avoid (lines under titles, edge stripes,
+  text-only slides, overflowing text).
+- Rewritten for python-pptx and matplotlib (the runner has no pptxgenjs, LibreOffice scripts or icon libraries): the
+  helpers, the grid, the type scale and the team's one palette.
+- Not taken: the scripts, templates, editing workflow and visual QA by rendering.

@@ -38,8 +38,8 @@ describe('a SKILL.md as the page shows it', () => {
 })
 
 describe('the built-in list', () => {
-  it('has our six skills in the order the page has always listed them, each from its file, and not the engine\'s dataviz', () => {
-    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse'])
+  it('has our skills in the order the page has always listed them, each from its file, and not the engine\'s dataviz', () => {
+    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['pdf', 'word', 'spreadsheet', 'slides', 'dashboard', 'skill-creator', 'about-inhouse'])
     expect(SKILLS.map(s => s.n)).toEqual(BUILT_IN_SKILLS.map(s => s.name))
     for (const s of SKILLS) expect(s.d, s.n).toBe(BUILT_IN_SKILLS.find(x => x.name === s.n)!.description)
   })

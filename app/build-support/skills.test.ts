@@ -25,7 +25,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
     expect(SKILLS.map(s => s.n).sort()).toEqual(ALLOWED_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
-    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
+    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'dashboard', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
     for (const s of SKILLS) expect(s.need).toBe(0)
@@ -89,8 +89,27 @@ describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
   })
 })
 
+describe('dashboard and slides (rules adapted from anthropics/skills, Apache 2.0)', () => {
+  for (const name of ['dashboard', 'slides']) {
+    it(`${name} ships with the licence and a notice of what changed, and the file says what it adapted`, () => {
+      const folder = new URL(`${name}/`, dir)
+      expect(readFileSync(new URL('LICENSE.txt', folder), 'utf8')).toContain('Apache License')
+      const notice = readFileSync(new URL('NOTICE', folder), 'utf8')
+      expect(notice).toContain('github.com/anthropics/skills')
+      expect(notice).toContain('Changes made by Inhouse')
+      expect(text(name)).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{10,}\\n---\\n\\n<!-- Written by Inhouse; `))
+    })
+  }
+  it('dashboard keeps a chart in the answer a Mermaid block, and its starter page loads nothing from outside', () => {
+    expect(/^description: (.*)$/m.exec(text('dashboard'))![1]).toContain('Mermaid')
+    const starter = readFileSync(new URL('dashboard/references/starter.md', dir), 'utf8')
+    // The SVG namespace is a name, not a load; every other address would be an outside load the page's policy blocks.
+    expect(starter.replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:\/\/|@import|<link\b|\bsrc=/)
+  })
+})
+
 describe('each SKILL.md', () => {
-  for (const name of ['pdf', 'word', 'spreadsheet', 'slides']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'dashboard']) {
     const t = text(name)
     it(`${name}: front matter names it, with a description`, () => {
       expect(t).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{10,}\\n---\\n`))

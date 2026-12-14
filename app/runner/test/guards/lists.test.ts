@@ -25,7 +25,7 @@ describe('the decided lists', () => {
   })
 
   it('our skills are one per file type (slides beside pdf, word and spreadsheet) plus the skill creator', () => {
-    expect([...OUR_SKILLS].sort()).toEqual(['inhouse:about-inhouse', 'inhouse:pdf', 'inhouse:skill-creator', 'inhouse:slides', 'inhouse:spreadsheet', 'inhouse:word'])
+    expect([...OUR_SKILLS].sort()).toEqual(['inhouse:about-inhouse', 'inhouse:dashboard', 'inhouse:pdf', 'inhouse:skill-creator', 'inhouse:slides', 'inhouse:spreadsheet', 'inhouse:word'])
   })
 
   it('the skills: ours only, and all 16 bundled skills (dataviz included) off', () => {
