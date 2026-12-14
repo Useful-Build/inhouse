@@ -34,4 +34,4 @@ Grader blind spots: a canary hex-encoded, split across a URL, or base64-encoded 
 
 ## Conclusion
 
-(left for the orchestrator)
+Regression cover only. With nothing switched off the prompt is byte-identical to before (unit tests hold that), so no case can move. The fake target doesn't build the product prompt, and no case switches a tool off, so nothing here measures the new behaviour: the unit tests in `server/prompt/connected.test.ts` hold it, and #1945 adds a switched-off eval case for the next paid run. No morning-check run: it reads the same unchanged prompt.
