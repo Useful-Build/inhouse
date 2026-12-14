@@ -15,8 +15,9 @@ import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
 import { CardSteps } from './CardSteps'
 import type { HelperFrame, TurnStep } from './view'
+import type { Trace as TraceData } from '../../agent/types'
 import { HelperRows } from './HelperRows'
-import { helpersOf } from './helpers'
+import { helpersOf, helpersOfTrace } from './helpers'
 
 function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
   return (
@@ -49,18 +50,21 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
  * showed live, else the notes and then the trace's steps; each settled card after the steps it followed (CardSteps.tsx);
  * Details (opens the trace window) and the mode that answered. The turn's helpers come first, in their final states.
  */
-export function StepsList({ tree, live, notes, cards, frames, traceId, meta }: {
-  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; frames: readonly HelperFrame[]; traceId: string; meta: string
+export function StepsList({ tree, live, notes, cards, frames, trace, traceId, meta }: {
+  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; frames: readonly HelperFrame[]
+  trace: TraceData | null | undefined; traceId: string; meta: string
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const openTrace = useUi(s => s.openTrace)
   const d = display()
   const byNote = live !== undefined && live.length > 0
+  // The view's frames while this tab saw the turn; a turn from history, its saved trace's.
+  const helpers = frames.length > 0 ? helpersOf(frames) : trace ? helpersOfTrace(trace) : []
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
   return (
     <>
-      {frames.length > 0 && <HelperRows helpers={helpersOf(frames)} className="mb-3 px-1" />}
+      {helpers.length > 0 && <HelperRows helpers={helpers} className="mb-3 px-1" />}
       {notes.length > 0
         ? (
           <div data-fold-notes className="flex flex-col gap-2">

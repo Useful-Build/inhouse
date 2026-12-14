@@ -51,3 +51,5 @@ export function HelpersLine({ frames, state, clock, kept, onToggle, className }:
 
 /** The steps row's words for a turn with helpers (helpers.ts `helpersSettled`): "Worked for 46s · 3 helpers". */
 export const settledWords = (worked: string, frames: readonly HelperFrame[]): string => helpersSettled(worked, helpersOf(frames), stoppedTurn(frames))
+/** The steps row's words for a turn from history, from its helper counts (StepsSummary `helpers`). */
+export { helpersCounted as countedWords } from './helpers'

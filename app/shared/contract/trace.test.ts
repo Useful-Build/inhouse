@@ -1,7 +1,7 @@
 // TraceStepSchema and TraceSchema contract checks: old rows without outcomes still parse, new outcomes and errorText
 // validate, invalid combinations fail, and an unknown field (a newer server's) is dropped rather than refused.
 import { describe, expect, it } from 'vitest'
-import { TraceSchema, TraceStepSchema } from './trace.ts'
+import { HELPER_NAME_MAX_CHARS, TraceSchema, TraceStepSchema } from './trace.ts'
 
 const baseStep = {
   label: 'Reading a file',
@@ -41,5 +41,20 @@ describe('TraceStepSchema', () => {
     expect(TraceStepSchema.safeParse({ ...baseStep, outcome: 'error', errorText: 'e'.repeat(2049) }).success).toBe(false)
     expect(TraceStepSchema.safeParse({ ...baseStep, outcome: 'ok', errorText: 'nope' }).success).toBe(false)
     expect(TraceStepSchema.safeParse({ ...baseStep, errorText: 'nope' }).success).toBe(false)
+  })
+})
+
+describe("a step's helper", () => {
+  const helper = { id: 'toolu_A', name: 'Read refund reasons', work: 'reading' as const }
+  it('keeps the helper an Agent step started, with how it ended or without an end', () => {
+    expect(TraceStepSchema.parse({ ...baseStep, helper })).toEqual({ ...baseStep, helper })
+    const ended = { ...helper, ended: { ms: 4000, outcome: 'failed' as const } }
+    expect(TraceStepSchema.parse({ ...baseStep, helper: ended })).toEqual({ ...baseStep, helper: ended })
+  })
+  it('refuses a name past the cap, an empty one, an unknown kind or end, or an id that is not a call id', () => {
+    for (const bad of [
+      { ...helper, name: 'x'.repeat(HELPER_NAME_MAX_CHARS + 1) }, { ...helper, name: '' }, { ...helper, work: 'researcher' },
+      { ...helper, ended: { ms: 1, outcome: 'stopped' } }, { ...helper, id: 'a b' },
+    ]) expect(TraceStepSchema.safeParse({ ...baseStep, helper: bad }).success, JSON.stringify(bad)).toBe(false)
   })
 })

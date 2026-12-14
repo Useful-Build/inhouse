@@ -4,6 +4,7 @@
 // everything else here is ours. Pure, so it's tested without a page. Loaded with the helper rows, outside Today's first
 // load: it imports only what the lazy chat parts already share, so no new shared chunk joins the first load.
 import type { HelperWork } from '../../../shared/contract/runs'
+import type { StepsSummary, Trace } from '../../../shared/contract/trace'
 import { elapsedText } from '../../lib/format'
 import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
@@ -53,6 +54,20 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
   return hs
 }
 
+/**
+ * A reopened turn's helpers, from its saved trace (no frames: the turn ended before this tab saw it), in start order:
+ * done or failed as its `Agent` call's result said, else stopped (the turn ended first). Times are the trace's, ms from
+ * the run's start: only how long each took is shown.
+ */
+export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs'>): HelperInfo[] {
+  return trace.steps.flatMap((s): HelperInfo[] => {
+    const h = s.helper
+    if (h === undefined) return []
+    const base = { id: h.id, name: h.name, work: h.work, startMs: s.startMs, step: null }
+    return [h.ended === undefined ? { ...base, state: 'stopped', endMs: trace.durationMs } : { ...base, state: h.ended.outcome, endMs: Math.max(s.startMs, h.ended.ms) }]
+  })
+}
+
 /** Whether the turn the frames tell was stopped (or interrupted, or cancelled) while it ran. */
 export const stoppedTurn = (frames: readonly HelperFrame[]): boolean =>
   frames.some(({ ev }) => (ev.type === 'turn.finished' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')) || ev.type === 'turn.cancelled')
@@ -75,8 +90,13 @@ export function helpersWorking(hs: readonly HelperInfo[]): string {
 export function helpersSettled(worked: string, hs: readonly HelperInfo[], stopped: boolean): string {
   if (hs.length === 0) return worked
   if (stopped) return `Stopped · ${counted(hs.length)}`
-  const failed = hs.filter(h => h.state === 'failed').length
-  return `${worked} · ${counted(hs.length)}${failed > 0 ? `, ${failed} didn't finish` : ''}`
+  return helpersCounted(worked, { count: hs.length, failed: hs.filter(h => h.state === 'failed').length })
+}
+
+/** The steps row of a turn from history, from its summary's helper counts (or none): the same words as `helpersSettled`. */
+export function helpersCounted(worked: string, c: StepsSummary['helpers']): string {
+  if (c === undefined) return worked
+  return `${worked} · ${counted(c.count)}${c.failed > 0 ? `, ${c.failed} didn't finish` : ''}`
 }
 
 /**
