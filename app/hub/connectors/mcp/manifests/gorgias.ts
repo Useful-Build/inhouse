@@ -3,7 +3,10 @@
 // credential; 247 tools): a read only where Gorgias marks it read-only and its description says it changes nothing;
 // `send` for what reaches a customer or anyone outside the brand (a reply, a new ticket, a macro's reply, a published
 // article, an invitation email, a feature request filed with Gorgias); `destructive` for each delete; every other tool a
-// `write`. A tool added since asks (connections/defaults.ts).
+// `write`. Five Gorgias marks read-only still ask, as a `write`: `request_app_authentication` makes an app's sign-in link,
+// and the integration reads (`list_integrations`, `get_integration`, `list_http_integrations`, `get_http_integration`)
+// return configs whose HTTP headers can hold a credential, which Gorgias doesn't say it hides. A tool added since asks
+// (connections/defaults.ts).
 import { classes, type McpManifest } from './types'
 
 export const GORGIAS_MANIFEST: McpManifest = {
@@ -30,9 +33,8 @@ export const GORGIAS_MANIFEST: McpManifest = {
       'get_support_action_example', 'list_support_actions', 'get_support_action', 'list_support_action_executions',
       'get_support_action_execution', 'list_action_templates', 'get_action_template', 'get_ai_agent_preview_session',
       'get_ai_reasoning', 'list_ai_agent_preview_options', 'preview_tone_of_voice', 'search_simulation_tickets',
-      'get_simulation_run_report', 'get_simulation_scenario_details', 'list_integrations', 'list_apps',
-      'request_app_authentication', 'get_app_details', 'list_http_integrations', 'get_http_integration',
-      'get_integration', 'list_http_integration_logs', 'search_products', 'get_product_custom_info',
+      'get_simulation_run_report', 'get_simulation_scenario_details', 'list_apps', 'get_app_details',
+      'list_http_integration_logs', 'search_products', 'get_product_custom_info',
       'list_product_metafield_definitions', 'list_opportunities', 'get_opportunity', 'get_segmentation_conditions',
       'list_segments', 'get_segment', 'get_saved_segment_size', 'get_direct_audience_size', 'query_audience_membership',
       'list_rules', 'get_rule', 'simulate_rule_event', 'list_ticket_audit_events', 'list_rule_audit_events', 'query',
@@ -41,6 +43,8 @@ export const GORGIAS_MANIFEST: McpManifest = {
       'csat_investigation', 'execution_outcome_breakdown', 'list_widgets', 'get_widget',
     ],
     write: [
+      'request_app_authentication', 'list_integrations', 'get_integration', 'list_http_integrations',
+      'get_http_integration',
       'create_gaia_connector', 'update_gaia_connector', 'connect_gaia_connector', 'disconnect_gaia_connector',
       'test_gaia_connector', 'create_gaia_goal', 'update_gaia_goal', 'create_gaia_task', 'update_gaia_task',
       'answer_gaia_task_approvals', 'create_gaia_memory_item', 'update_gaia_memory_item', 'create_gaia_skill',

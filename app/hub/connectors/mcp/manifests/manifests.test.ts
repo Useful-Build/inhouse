@@ -8,6 +8,8 @@ import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS, requiresSignIn } from './index'
 import { classes, type McpManifest } from './types'
+import { GORGIAS_MANIFEST } from './gorgias'
+import { KLAVIYO_MANIFEST } from './klaviyo'
 
 describe('manifestFor', () => {
   const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' }, tools: {} }]
@@ -68,14 +70,21 @@ describe('the catalog\'s manifests', () => {
   })
 
   it('no tool a review classes a read is named for a change: its verb never creates, changes, sends, spends or deletes', () => {
-    const CHANGES = new Set(['create', 'update', 'delete', 'remove', 'send', 'post', 'patch', 'put', 'cancel', 'publish', 'submit', 'pay', 'refund', 'merge', 'schedule', 'set', 'add', 'move', 'restore', 'upload', 'bulk', 'write', 'transfer', 'convert', 'checkout', 'accept', 'apply', 'reply', 'archive', 'enable', 'disable'])
+    const CHANGES = new Set(['create', 'update', 'delete', 'remove', 'send', 'post', 'patch', 'put', 'cancel', 'publish', 'submit', 'pay', 'refund', 'merge', 'schedule', 'set', 'add', 'move', 'restore', 'upload', 'bulk', 'write', 'transfer', 'convert', 'checkout', 'accept', 'apply', 'reply', 'archive', 'enable', 'disable', 'trigger', 'run', 'refresh', 'clone', 'spawn', 'connect'])
     for (const m of MANIFESTS) {
       for (const [name, cls] of Object.entries(m.tools)) {
         if (cls !== 'read') continue
-        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-)/, '').split(/[_-]/)[0]!
+        // A vendor's prefix is stripped, so a generic dispatcher (`stripe_api_write`, `cio_write_api`) shows its verb.
+        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_)/, '').split(/[_-]/)[0]!
         expect(CHANGES.has(verb), `${m.endpoint} ${name}`).toBe(false)
       }
     }
+  })
+
+  it("a tool the vendor marks read-only but that makes a sign-in link, or returns a config or secret that can hold a credential, asks", () => {
+    const asks = (m: McpManifest, names: string[]) => { for (const n of names) expect(m.tools[n], `${m.endpoint} ${n}`).toBe('write') }
+    asks(GORGIAS_MANIFEST, ['request_app_authentication', 'list_integrations', 'get_integration', 'list_http_integrations', 'get_http_integration'])
+    asks(KLAVIYO_MANIFEST, ['get_agent_secret', 'get_agent_secrets', 'get_secrets_for_agent_tool'])
   })
 
   it('classes() refuses a name in two lists, so a write can never also be a read', () => {

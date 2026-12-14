@@ -9,8 +9,11 @@ import { trustOfferWords } from '../page/view'
 import { Head, IconMark, SoftBox } from './ConnectDialog'
 import { usableLine, type ModeCounts } from './flow'
 
-/** The trust offer's state: ticked or not, a save on its way, and why the last one didn't save. */
-export type TrustOffer = { on: boolean; onChange: (on: boolean) => void; saving: boolean; error: string | null }
+/**
+ * The trust offer's state: ticked or not, a save on its way, why the last one didn't save, and `landed` when a save that
+ * seemed to fail is found saved on reading the tool again.
+ */
+export type TrustOffer = { on: boolean; onChange: (on: boolean) => void; saving: boolean; error: string | null; landed: boolean }
 
 export function ConnectedStep({ heading, name, counts, personal, trust, onReview, onTry, onDone }: {
   heading?: RefObject<HTMLHeadingElement | null>; name: string; counts: ModeCounts; personal: boolean
@@ -45,12 +48,13 @@ function TrustRow({ name, trust }: { name: string; trust: TrustOffer }) {
   return (
     <>
       <label data-connect-trust={trust.on ? 'on' : 'off'} className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border px-3.5 py-3">
-        <Checkbox checked={trust.on} disabled={trust.saving} onCheckedChange={v => trust.onChange(v === true)} className="mt-0.5" />
+        <Checkbox checked={trust.on} disabled={trust.saving || trust.landed} onCheckedChange={v => trust.onChange(v === true)} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="block text-base font-strong text-foreground">{words.label}</span>
           <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{words.text}</span>
         </span>
       </label>
+      {trust.landed && <p role="status" data-connect-trust-saved className="mt-2 text-sm text-pretty text-muted-foreground">{name} is trusted with your other tools' data.</p>}
       {trust.error !== null && <p role="alert" data-connect-trust-error className="mt-2 text-sm text-pretty text-destructive-text">{trust.error}</p>}
     </>
   )

@@ -602,8 +602,8 @@ export function ConnectTool() {
   const here = (id: StepId, flush?: boolean) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} flush={flush} /> : null)
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
-  // Trust is offered once, on the first connect this dialog made, and only while the tool isn't trusted.
-  const offersTrust = known !== null && receivesStoreData(known) && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
+  // Trust is offered once, on the first connect this dialog made (never one a chat card started), while the tool isn't trusted.
+  const offersTrust = known !== null && receivesStoreData(known) && fromChat === null && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
   const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
   const who_ = conn === null && (
     <>

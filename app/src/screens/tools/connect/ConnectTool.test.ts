@@ -854,6 +854,32 @@ describe("trust with other tools' data on a first connect", () => {
     expect(useUi.getState().page).toBe('apps')
   })
 
+  test("a trust save that seemed to fail but landed says trusted, never didn't save, and Done leaves without saving again", async () => {
+    await connectKlaviyo()
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.read.mockResolvedValue(klaviyo({ state: 'live', rev: 5, trusted: true }))
+    await press('Done')
+    expect(useUi.getState().page).toBe('connect')
+    expect(step('connected').querySelector('[data-connect-trust-error]')).toBeNull()
+    expect(step('connected').querySelector('[data-connect-trust-saved]')?.textContent).toBe("Klaviyo is trusted with your other tools' data.")
+    expect(trustBox()?.getAttribute('aria-checked')).toBe('true')
+    expect(trustBox()?.disabled).toBe(true)
+    await press('Done')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test('two clicks on Done in the same tick send one trust save', async () => {
+    await connectKlaviyo()
+    let land!: (v: { trusted: boolean; rev: number }) => void
+    fake.setTrusted.mockImplementation(() => new Promise(r => { land = r }))
+    const done = button('Done')!
+    await act(async () => { done.click(); done.click() })
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    await act(async () => land({ trusted: true, rev: 5 })); await flush()
+    expect(useUi.getState().page).toBe('apps')
+  })
+
   test('a tool not made to receive store data (a tool by address), or one already trusted, is offered nothing', async () => {
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
@@ -1738,6 +1764,27 @@ describe("a chat card's address", () => {
     await show()
     await flush()
     expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
+  })
+
+  test('a connect a chat card started offers no trust, even for a tool made to receive store data, also when the card could not be answered', async () => {
+    const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
+    const klaviyo = (o: Partial<ConnectionDetail> = {}) => conn({ destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', ...o })
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, address: 'https://mcp.klaviyo.com/mcp', slug: 'klaviyo' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValue(new Error('gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(klaviyo({ state: 'needs_review' })).mockResolvedValue(klaviyo({ state: 'live', rev: 4 }))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(step('connected').textContent).toContain('Klaviyo is connected')
+    expect(step('connected').querySelector('[data-connect-trust]')).toBeNull()
+    await press('Done')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    warn.mockRestore()
   })
 
   test('a card the connect couldn\'t answer stays in the dialog, and Done goes back to the task', async () => {

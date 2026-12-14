@@ -361,8 +361,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             other tools, such as customers' emails and order numbers, to <name>.", ticked; Done, Try it in a task and
             Review each tool save it first (route 164 at the revision the confirm left, toast "<name> is trusted with
             your other tools' data.") and go on only once it saved; a refusal stays on the step with
-            `[data-connect-trust-error]` ("Someone changed this tool meanwhile. Try again." after reading the
-            connection again, else "Trusting <name> didn't save. Try again, or untick it."). Unticked, or the dialog
+            `[data-connect-trust-error]` ("Someone changed this tool meanwhile. Try again.", else "Trusting <name>
+            didn't save. Try again, or untick it."), said only after reading the connection again: a save that landed
+            though its answer was lost shows the box ticked and locked with `[data-connect-trust-saved]` ("<name> is
+            trusted with your other tools' data."), and the way on saves nothing more. A second click in the same
+            moment sends no second save. Unticked, or the dialog
             closed, it stays untrusted. Any other tool, one connected by address, one already trusted, a chat card's
             connect and a re-review offer nothing: an Admin trusts it on its page. "Members can use changes" stays
             off. A review after connect is the
@@ -456,8 +459,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             the Tools list, kept across a reload and gone after Reset demo; Mailchimp's trust offered ticked and saved
             only by Done, Customer.io's unticked left untrusted, none for Notion or an address),
             src/screens/tools/connect/ConnectTool.test.ts ("trust with other tools' data on a first connect": the offer at
-            the confirm's revision, a conflict read again, a refusal kept on the step, unticked, none for an address or a
-            tool already trusted), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
+            the confirm's revision, a conflict read again, a refusal kept on the step, a lost answer to a save that
+            landed shown trusted, a same-moment double click saving once, unticked, none for an address or a tool
+            already trusted; "a chat card's address": none for a chat card's Klaviyo connect, also when the card
+            couldn't be answered), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
             e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
@@ -543,7 +548,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
             and Customer.io, so their reads (Stripe's `stripe_api_read` and account info, PayPal's lists, Klaviyo's
-            gets) start Always allow with or without a hint, and a tool the list doesn't name asks. A read is only a
+            gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Gorgias's app
+            sign-in link and integration configs and Klaviyo's Beta secret tools ask though their vendor marks them
+            read-only (a config's headers or a secret could hold a credential). A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
             `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
             list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
@@ -593,7 +600,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear and the closed ones not, no read named for a change, a name never in two classes, the
+            classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
             Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
             metadata replayed; a closed entry refused before any request, in any spelling and at Intercom's EU and SSE

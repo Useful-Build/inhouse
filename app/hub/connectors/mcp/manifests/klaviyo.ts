@@ -1,10 +1,12 @@
 // Klaviyo's hosted MCP server, a catalog entry: its sign-in facts, source and proof are its entry in shared/catalog.ts.
 // Classes reviewed 2026-12-14 from https://developers.klaviyo.com/en/docs/klaviyo_mcp_server_available_tools (last
 // updated 2026-12-03; its Read Only column, the 349 tools it marks as on the remote server). A read only where Klaviyo
-// marks it read-only, less `create_managed_dns_record_list_job`, which starts a job. `send` for what reaches customers or
-// the public (a campaign sent or scheduled, a preview email, a published form, a customer agent's reply) and feedback to
-// Klaviyo, which it marks read-only; `destructive` for each delete, a merge of profiles and a profile's deletion; every
-// other change a `write`. A tool the page doesn't name asks (connections/defaults.ts).
+// marks it read-only, less `create_managed_dns_record_list_job`, which starts a job, and the three Beta tools that return
+// a secret (`get_agent_secret`, `get_agent_secrets`, `get_secrets_for_agent_tool`): Klaviyo says they show a masked value
+// only, but they ask, as a `write`, so a change to that Beta never reveals a secret unasked. `send` for what reaches
+// customers or the public (a campaign sent or scheduled, a preview email, a published form, a customer agent's reply) and
+// feedback to Klaviyo, which it marks read-only; `destructive` for each delete, a merge of profiles and a profile's
+// deletion; every other change a `write`. A tool the page doesn't name asks (connections/defaults.ts).
 import { classes, type McpManifest } from './types'
 
 export const KLAVIYO_MANIFEST: McpManifest = {
@@ -42,10 +44,10 @@ export const KLAVIYO_MANIFEST: McpManifest = {
       'get_billing_usage', 'get_brand_button', 'get_brand_buttons', 'get_brand_color', 'get_brand_colors',
       'get_brand_email_default', 'get_brand_email_defaults', 'get_brand_logo', 'get_brand_logos',
       'get_brand_social_group', 'get_brand_social_groups', 'get_brand_voice', 'get_agent_knowledge',
-      'list_agent_knowledge', 'get_agent_secret', 'get_agent_secrets', 'get_agent_skill', 'get_agent_skills',
+      'list_agent_knowledge', 'get_agent_skill', 'get_agent_skills',
       'get_agent_tool', 'get_agent_tools', 'get_customer_agent', 'retrieve_customer_agent_conversation',
       'list_customer_agent_conversations', 'get_agent_messages_for_customer_agent_conversation',
-      'get_skills_for_agent_tool', 'get_secrets_for_agent_tool', 'get_secret_ids_for_agent_tool',
+      'get_skills_for_agent_tool', 'get_secret_ids_for_agent_tool',
       'get_tools_for_agent_secret', 'get_tool_ids_for_agent_secret', 'query_customer_agent_skill_values',
       'query_customer_agent_values', 'get_sending_domain', 'get_sending_domains', 'get_managed_dns_record_list_job',
       'get_managed_dns_record_change_job', 'get_messaging_sender_registration_id_for_text_messaging_sender',
@@ -57,6 +59,7 @@ export const KLAVIYO_MANIFEST: McpManifest = {
       'get_ingestion_logs_for_object_type', 'get_object_types_for_profile', 'get_object_records_for_profile',
     ],
     write: [
+      'get_agent_secret', 'get_agent_secrets', 'get_secrets_for_agent_tool',
       'create_campaign', 'assign_template_to_campaign_message', 'create_campaign_message', 'create_campaign_variation',
       'refresh_campaign_recipient_estimation', 'create_campaign_clone', 'update_campaign', 'update_campaign_message',
       'clone_campaign_message', 'update_campaign_variation', 'create_campaign_audience', 'update_campaign_audience',
