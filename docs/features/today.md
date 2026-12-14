@@ -253,7 +253,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             other readable tool. The check off: the status card's words with "View routine". Couldn't load: one centred
             card with Try again (the list's own retry; none for an error a retry can't fix). The lists still being
             read: the dimmed cards and a hidden "Loading". Reduced motion stops the spinners and the sweep.
-            `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts)
+            `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts). The
+            scenes load on demand (src/screens/today/scenes/Body.tsx), outside Today's first-load budget
   Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,
             Undo and Redo, Run the check now, Open Tools, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
             Setup hidden), e2e/visual.spec.ts (act-today-checking, act-today-handled, act-today-paused,
