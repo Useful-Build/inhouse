@@ -35,7 +35,7 @@ describe('route 79', () => {
       expect(p.updatedAt, s.n).toEqual(s.updatedAt)
       expect(p.references, s.n).toBeInstanceOf(Array)
     }
-    expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe("Make a PDF report, one-pager, brief or summary that reads like a designed document (clear hierarchy, a grid, charts in the team's palette), or read and inspect a PDF from inputs.")
+    expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Make a PDF report, one-pager or summary that looks professionally designed, or read a PDF you attach.')
   })
   it("sends each built-in's content version, the same on its page", async () => {
     const { body } = await get('/api/skills')

@@ -8,6 +8,8 @@
 //     `description`, a page's text is not the file minus its frontmatter and licence comment, or a reference file is missed.
 //  6. Skill Creator ships without its licence and notice, tells the agent to write a skill as a file, or drops the rule
 //     against skills that send data out.
+//  8. the PDF skill ships without the licence and notice for what it adapted, or its table helper puts a value from data
+//     into a Paragraph unescaped, so a record's `<a href>` becomes a live link in the PDF.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -86,6 +88,23 @@ describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
     expect(t).toContain("send the brand's data somewhere the person didn't ask for")
     // What the guards refuse is gone: subagent eval runs, scripts, a browser viewer, `claude -p`, packaging.
     for (const cut of ['claude -p', 'run_loop', 'generate_review', 'package_skill', 'nohup', 'present_files', 'webbrowser']) expect(t, cut).not.toContain(cut)
+  })
+})
+
+describe('the PDF skill (partly adapted from anthropics/skills, Apache 2.0)', () => {
+  const folder = new URL('pdf/', dir)
+  it('ships with its licence and a notice of what was adapted', () => {
+    expect(readdirSync(folder).sort()).toEqual(['LICENSE.txt', 'NOTICE', 'SKILL.md'])
+    expect(readFileSync(new URL('LICENSE.txt', folder), 'utf8')).toContain('Apache License')
+    const notice = readFileSync(new URL('NOTICE', folder), 'utf8')
+    expect(notice).toContain('github.com/anthropics/skills/tree/c82f95b')
+    expect(notice).toContain('Changes made by Inhouse')
+  })
+  it('escapes values from data before they go into a Paragraph, which reads markup', () => {
+    const t = text('pdf')
+    expect(t).toContain('from xml.sax.saxutils import escape')
+    expect(t).toContain('Paragraph(escape(str(v))')
+    expect(t).not.toMatch(/Paragraph\(str\(/)
   })
 })
 

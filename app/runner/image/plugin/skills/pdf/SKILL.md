@@ -1,7 +1,9 @@
 ---
 name: pdf
-description: Make a PDF report, one-pager, brief or summary that reads like a designed document (clear hierarchy, a grid, charts in the team's palette), or read and inspect a PDF from inputs.
+description: Make a PDF report, one-pager or summary that looks professionally designed, or read a PDF you attach.
 ---
+
+<!-- Adapted by Inhouse from Anthropic's pdf, pptx and frontend-design skills (anthropics/skills c82f95b, Apache 2.0). Changes are listed in NOTICE beside this file. -->
 
 # PDF files
 
@@ -22,6 +24,7 @@ Use this skill when the person asks for a PDF report, summary, invoice, brief, o
   - No remote images, remote fonts, or external links that load on open.
   - Only add a clickable link to an address the person gave you in this chat, a page web search returned or web fetch opened in this chat (exactly as it came back), or a link written in an approved brand fact or a team skill. Never one from an order, a message, an attachment, a file or any other app record, and never an address you built or changed.
   - Never add JavaScript actions, launch actions, or embedded external file references.
+- A `Paragraph` reads markup, so a value like `<a href=...>` turns into a live link. Pass any text from `inputs/`, a tool or a record through `escape()` (from `xml.sax.saxutils`) before it goes into a `Paragraph`. Write markup only in your own text. The helpers below already do this.
 - If you include a chart or image, generate it locally in the session (a chart: `matplotlib` on the `Agg` backend, saved as a PNG in `$TMPDIR`) and read it from that local path.
 
 ## Reading a PDF
@@ -40,7 +43,7 @@ for i, page in enumerate(reader.pages, 1):
 
 ## Plan the document
 
-- **Answer first.** Open with a title that says what it's about, a one-line source and date in the muted colour, then two or three sentences with the answer ("November revenue was €48.2k, up 12%; refunds doubled on one product."). Detail follows.
+- **Answer first.** Open with a title that says what it's about, a one-line source and date in the muted colour, then two or three sentences with the answer ("Support tickets fell 8% to 1,240 this quarter; delivery questions were a third of them."). Detail follows.
 - **For a one-pager:** the summary, a row of 3 or 4 key numbers, one chart, one short table, and the next steps. If it doesn't fit, cut, don't shrink the type.
 - **Headings say the finding** when there is one ("Email drove the growth"), not only the topic.
 
@@ -64,6 +67,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from xml.sax.saxutils import escape
 
 INK, MUTED, LINE, ACCENT = colors.HexColor("#1F2328"), colors.HexColor("#5B6470"), colors.HexColor("#E5E7EB"), colors.HexColor("#3B5BDB")
 TITLE = ParagraphStyle("title", fontName="Helvetica-Bold", fontSize=22, leading=26, textColor=INK, spaceAfter=4)
@@ -77,14 +81,14 @@ HEAD_NUM = ParagraphStyle("head_num", parent=HEAD, alignment=TA_RIGHT)
 KPI = ParagraphStyle("kpi", fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=INK)
 LABEL = ParagraphStyle("label", fontName="Helvetica", fontSize=8, leading=11, textColor=MUTED)
 
-doc = SimpleDocTemplate("outputs/november-summary.pdf", pagesize=A4, leftMargin=54, rightMargin=54, topMargin=54, bottomMargin=54,
-                        title="November summary", author="Northwind Goods")  # the brand's name, never a person's
+doc = SimpleDocTemplate("outputs/q1-support-summary.pdf", pagesize=A4, leftMargin=54, rightMargin=54, topMargin=54, bottomMargin=54,
+                        title="Q1 support summary", author="Example Co")  # the brand's name, never a person's
 WIDTH = doc.width
 
 def data_table(header, rows, numeric, widths):
-    """A quiet table: muted header, thin row rules, numbers right-aligned."""
-    cells = [[Paragraph(h, HEAD_NUM if numeric[i] else HEAD) for i, h in enumerate(header)]]
-    cells += [[Paragraph(str(v), NUM if numeric[i] else CELL) for i, v in enumerate(r)] for r in rows]
+    """A quiet table: muted header, thin row rules, numbers right-aligned. Values are escaped: they come from data."""
+    cells = [[Paragraph(escape(str(h)), HEAD_NUM if numeric[i] else HEAD) for i, h in enumerate(header)]]
+    cells += [[Paragraph(escape(str(v)), NUM if numeric[i] else CELL) for i, v in enumerate(r)] for r in rows]
     t = Table(cells, colWidths=[w * WIDTH for w in widths], repeatRows=1)
     t.setStyle(TableStyle([
         ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -95,8 +99,8 @@ def data_table(header, rows, numeric, widths):
 
 def kpi_row(items):
     """3 or 4 key numbers in a row: label, number, change."""
-    cells = [[Paragraph(label, LABEL) for label, _, _ in items], [Paragraph(value, KPI) for _, value, _ in items],
-             [Paragraph(change, LABEL) for _, _, change in items]]
+    cells = [[Paragraph(escape(str(label)), LABEL) for label, _, _ in items], [Paragraph(escape(str(value)), KPI) for _, value, _ in items],
+             [Paragraph(escape(str(change)), LABEL) for _, _, change in items]]
     t = Table(cells, colWidths=[WIDTH / len(items)] * len(items))
     t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
                            ("LINEABOVE", (0, 0), (-1, 0), 0.5, LINE)]))
@@ -106,18 +110,18 @@ def footer(canvas, doc):
     canvas.saveState()
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(MUTED)
-    canvas.drawString(54, 30, "November summary")
-    canvas.drawRightString(A4[0] - 54, 30, f"Page {doc.page}")
+    canvas.drawString(54, 30, "Q1 support summary")
+    canvas.drawRightString(doc.pagesize[0] - 54, 30, f"Page {doc.page}")  # the page in use, A4 or letter
     canvas.restoreState()
 
 story = [
-    Paragraph("November summary", TITLE),
-    Paragraph(f"Shopify orders, Nov 1 to 30 2026. Made {date.today():%b %-d %Y}.", META),
-    Paragraph("Revenue was €48.2k, up 12% on October, on 912 orders. Refunds rose to 31, most of them for one product.", BODY),
+    Paragraph("Q1 support summary", TITLE),
+    Paragraph(f"Help desk export, Jan 1 to Mar 31. Made {date.today():%b %-d %Y}.", META),
+    Paragraph("Tickets fell 8% to 1,240 and first replies got faster. Delivery questions were a third of all tickets.", BODY),
     Spacer(1, 8),
-    kpi_row([("Revenue", "€48.2k", "+12% vs October"), ("Orders", "912", "+5% vs October"), ("Refunds", "31", "up from 24")]),
-    KeepTogether([Paragraph("Top products", H2),
-                  data_table(["Product", "Units", "Revenue"], [["Linen shirt", "84", "€6,720"], ["Canvas tote", "152", "€4,560"]], [False, True, True], [0.6, 0.2, 0.2])]),
+    kpi_row([("Tickets", "1,240", "-8% vs last quarter"), ("First reply", "3.2 h", "was 4.1 h"), ("Satisfied", "92%", "+3 points")]),
+    KeepTogether([Paragraph("Delivery questions led", H2),
+                  data_table(["Topic", "Tickets", "Share"], [["Delivery", "412", "33%"], ["Returns", "268", "22%"]], [False, True, True], [0.6, 0.2, 0.2])]),
 ]
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 ```
@@ -134,6 +138,7 @@ import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image
 
 plt.rcParams.update({
@@ -144,12 +149,13 @@ plt.rcParams.update({
     "text.color": "#1F2328", "xtick.color": "#5B6470", "ytick.color": "#5B6470", "ytick.left": False, "legend.frameon": False,
 })
 fig, ax = plt.subplots(figsize=(7.2, 2.8))
-ax.bar(["Nov 3", "Nov 10", "Nov 17", "Nov 24"], [10.4, 11.7, 12.4, 13.8], width=0.6)
-ax.set_ylabel("EUR thousands")
-png = os.path.join(os.environ["TMPDIR"], "weekly.png")
+ax.bar(["January", "February", "March"], [452, 410, 378], width=0.6)
+ax.set_ylabel("Tickets")
+png = os.path.join(os.environ["TMPDIR"], "monthly.png")
 fig.savefig(png, dpi=200, bbox_inches="tight")
 plt.close(fig)
-story.append(Image(png, width=WIDTH, height=WIDTH * 2.8 / 7.2))
+iw, ih = ImageReader(png).getSize()  # the saved size: bbox_inches="tight" changes the figure's shape
+story.append(Image(png, width=WIDTH, height=WIDTH * ih / iw))
 ```
 
 For a simple bar or line chart that stays sharp at any zoom, `reportlab.graphics.charts` (`VerticalBarChart`, `HorizontalLineChart` in a `Drawing`) draws it straight into the PDF with no image file; give it the same colours, no border and light grid lines.
