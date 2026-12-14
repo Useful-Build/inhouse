@@ -2,7 +2,7 @@
   "note": "Today's scenes and New Task's picks for the demo's scenarios. Loaded after Today's first paint, in its own chunk.",
   "scenes": {
     "Normal": {
-      "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the sample store reads, leaving out leads of the areas with a card on Today.",
+      "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the store reads, leaving out leads of the areas with a card on Today.",
       "picks": {
         "leads": [
           {
