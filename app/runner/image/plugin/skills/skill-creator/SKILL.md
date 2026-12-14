@@ -16,7 +16,7 @@ At a high level, the process of creating a skill goes like this:
 - Try the draft on a few realistic requests, here in the chat
 - Ask the person what they think of the results
 - Rewrite the skill based on their feedback
-- Save it with `skill_save` once they're happy
+- Check it with `skill-scanner`, then save it with `skill_save` once they're happy
 
 Your job when using this skill is to figure out where the person is in this process and help them move through it. Maybe they say "I want a skill for X": help narrow down what they mean, write a draft, try it, and improve it together. Maybe they already describe exactly what they want: go straight to a draft. If they say "just make it, no need to test", do that.
 
@@ -44,7 +44,7 @@ Ask about the details that change the result: edge cases, what the input looks l
 
 A brand skill has three parts, and these are all `skill_save` takes:
 
-- **name**: lower-case words joined by hyphens, at most 64 characters, such as `weekly-wholesale-report`. It can't be the name of one of Inhouse's built-in skills (`dataviz`, `pdf`, `word`, `spreadsheet`, `skill-creator`) and can't contain "anthropic" or "claude".
+- **name**: lower-case words joined by hyphens, at most 64 characters, such as `weekly-wholesale-report`. It can't be the name of one of Inhouse's built-in skills (`dataviz`, `pdf`, `word`, `spreadsheet`, `slides`, `skill-creator`, `about-inhouse`, `skill-scanner`) and can't contain "anthropic" or "claude".
 - **description**: one line, at most 1024 characters, with no `<` or `>`. This is how the agent decides when to use the skill, so say both what the skill does and when to use it. All of the "when to use" belongs here, not in the instructions. Agents tend to under-use skills, so make the description a little pushy. Instead of "Writes the weekly wholesale report." write "Writes the weekly wholesale report. Use this whenever someone asks about wholesale orders, the weekly report, or stock for wholesale customers, even if they don't say 'report'."
 - **instructions** (the `body`): what the agent should do, in Markdown. Don't start it with a `---` block: the server drops any frontmatter, and with it anything like `allowed-tools`.
 
@@ -117,6 +117,7 @@ Then try it again on the same requests (and a new one if the person has one), sh
 
 Save with the `skill_save` tool: `name`, `description` and `body` (the instructions). Never write a skill as a file: a file you make in the chat's folder is not a skill and won't load.
 
+- First, load the `skill-scanner` skill and check the draft with it, and any skill the person pasted from somewhere else. If it says Not safe, don't save it: offer a version without the problem. If it says Needs a look, show the person why and save only if they say to.
 - Before saving, tell the person the name and the one-line description, and check they're happy to save it. A new skill starts as theirs alone: the Skills page shows it as "Only you", and it's used only in their own chats. To use it in the whole team's chats and routines, they switch it to "Whole team" on the Skills page. You can't share a skill yourself.
 - A new name makes a new skill. Saving with the name of one of this person's own "Only you" skills replaces it. A skill shared with the whole team can't be changed from a chat, and neither can anyone else's; `skill_save` says so.
 - If `skill_save` refuses (a name rule, a limit on how many skills the team or the person can have, a size limit), tell the person in plain words what to change.
@@ -140,4 +141,4 @@ Repeating the core loop once more:
 - Draft or edit it
 - Try it on a few realistic requests, here in the chat
 - Ask the person what they think, and improve it
-- Save it with `skill_save` when they're happy
+- Check it with `skill-scanner`, then save it with `skill_save` when they're happy
