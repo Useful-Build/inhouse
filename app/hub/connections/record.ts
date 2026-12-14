@@ -462,9 +462,15 @@ function normalised(d: ConnectionDestinations): ConnectionDestinations {
   return { mcp: one(d.mcp), metadata: d.metadata.map(one), issuer: opt(d.issuer), authorize: opt(d.authorize), token: opt(d.token), registration: opt(d.registration), revoke: opt(d.revoke) }
 }
 
+const destinationsKey = (d: ConnectionDestinations) => [d.mcp, [...d.metadata].sort(), d.issuer, d.authorize, d.token, d.registration, d.revoke]
+
+/** Whether two sets of destinations are the same addresses (metadata in any order). */
+export const sameDestinations = (a: ConnectionDestinations, b: ConnectionDestinations): boolean =>
+  JSON.stringify(destinationsKey(a)) === JSON.stringify(destinationsKey(b))
+
 /** What a change of binding compares: everything but the learned era and the settings (policy). */
 const bindingKey = (b: ConnectionBinding) =>
-  JSON.stringify([b.transport, b.path, b.connector, b.destinations && [b.destinations.mcp, [...b.destinations.metadata].sort(), b.destinations.issuer, b.destinations.authorize, b.destinations.token, b.destinations.registration, b.destinations.revoke], b.key && [b.key.header, b.key.prefix]])
+  JSON.stringify([b.transport, b.path, b.connector, b.destinations && destinationsKey(b.destinations), b.key && [b.key.header, b.key.prefix]])
 
 export const sameBinding = (a: ConnectionBinding, b: ConnectionBinding): boolean => bindingKey(a) === bindingKey(b)
 
