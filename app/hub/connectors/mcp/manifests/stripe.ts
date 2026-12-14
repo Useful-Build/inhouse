@@ -5,7 +5,7 @@
 // `cvc` by name ("Retrieve a card", https://docs.stripe.com/api/issuing/cards/object), so the hub refuses any call that
 // expands either (`refusedExpands`). So are the other fields Stripe returns only when expanded that hold a secret or a
 // person's ID: a Secret Store secret's `payload` and an Identity session's `verified_outputs` (with its `id_number`),
-// though neither endpoint is among the GETs Stripe's MCP lists today (Neon review of #1965). `stripe_list_available_accounts_or_orgs` isn't in the table; the server lists it
+// though neither endpoint is among the GETs Stripe's MCP lists today. `stripe_list_available_accounts_or_orgs` isn't in the table; the server lists it
 // (seen on house, 2026-12-14), and by its name and answer it only lists the accounts the sign-in reaches.
 // `stripe_api_write` takes every POST, PATCH, PUT and DELETE (refunds, voids, cancels and deletes among them).
 // `stripe_analytics` is a write: it runs the Queries API, which Stripe prices by use from 2027-02-01
