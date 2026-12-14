@@ -342,9 +342,12 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, owner: null, ...over,
   })
   it('carries the copy\'s tools left out to the connection\'s detail, and a detail without it has none', () => {
-    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true }), runtime('mcp:notes')] })
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true, paused: false }), runtime('mcp:notes', { paused: false })] })
     expect(d.details['mcp:desk']!.connection).toMatchObject({ leftOut: true })
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('leftOut')
+    // A paused one lists nothing, so its mark can't clear: "Access paused" stands alone.
+    const paused = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true, paused: true })] })
+    expect(paused.details['mcp:desk']!.connection).not.toHaveProperty('leftOut')
     expect(ToolsDataSchema.safeParse(d).success).toBe(true)
   })
   it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {

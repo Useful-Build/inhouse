@@ -265,14 +265,15 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     channels.push({ key: 'slack', name: 'Slack', desc: SLACK_CHANNEL_DESC, need: SLACK_CHANNEL_NEED, since: instant(slack.status.connectedAt.ms), site: 'slack.com' })
   }
 
-  // Each tool connected by address the hub listed, by its account id, with the hub's word. Never in
+  // Each tool connected by address the hub listed, by its account id, with the hub's word. A paused one lists no tools, so
+  // its left-out mark can't clear and isn't shown: "Access paused" says all there is. Never in
   // `connected` (no connect date), `catalog` or `channels`.
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
       connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
-        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut ? { leftOut: true as const } : {}) },
+        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut && !c.paused ? { leftOut: true as const } : {}) },
     }
   }
 

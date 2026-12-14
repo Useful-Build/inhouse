@@ -271,6 +271,10 @@ describe('the tools connected by address, as an Admin reads them', () => {
     expect(tide.tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['find_tickets', 'read', null], ['get_ticket', 'read', null], ['get_requester', 'read', null], ['list_macros', 'read', null], ['search_articles', 'read', null]])
     const hosts = Object.values((await a.connections.read(TIDE)).destinations!).flat().filter((x): x is string => typeof x === 'string').map(x => new URL(x).hostname)
     expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
+    // Renaming it or Check now keeps the notice: nothing listed its tools again.
+    await a.connections.update(TIDE, { ifRev: (await a.connections.read(TIDE)).rev, name: 'Tidewell desk' })
+    await a.connections.check(TIDE)
+    expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ leftOut: true })
   })
   it('a connection that isn\'t listed is not found; a Member is refused the connection and reads its tools', async () => {
     const a = new MockAgent()

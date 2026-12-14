@@ -1017,9 +1017,11 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
             (written only where it changes, the sync carries it and never writes it), server/migrations/0910.test.ts,
             server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (status, amber and
-            the notice per state and role), src/screens/tools/page/McpToolPage.test.ts (the notice for an Admin and a
+            the notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a
             Member, Choose tools opens Permissions), src/agent/mock.connections.test.ts (Tidewell), `act-tool-tidewell`
-  Gaps:     the composer and the Tools count still list a left-out connection as read; a mark set by one isolate can
+  Gaps:     the mark clears only when the agent next lists the tool's tools, so after an Admin blocks tools it
+            stays until then, and a connection with every tool blocked never clears it (a paused one doesn't show it);
+            the composer and the Tools count still list a left-out connection as read; a mark set by one isolate can
             outlast a list that fits again by up to the memo's hour; no e2e drives Choose tools
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
