@@ -217,6 +217,50 @@ describe('the app a sign-in uses, and when it signed in', () => {
   })
 })
 
+describe('a level while it saves', () => {
+  const reads = () => snapshot([tool('list_tickets', { title: 'Read tickets' }), tool('get_customer', { title: 'Get a customer', defHash: hash(41), confirmedHash: hash(41) })])
+  test('saved, then the read-back fails: the rows keep the saved levels, and Retry above them reads them in place', async () => {
+    fake.tools.mockResolvedValue(reads())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    fake.tools.mockRejectedValue(new AgentError('unavailable', 'x'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    const level = () => trigger('Permission for every read-only tool')!.getAttribute('data-level')
+    const line = () => host.querySelector('[data-levels-unread]')
+    expect([level(), line()?.getAttribute('role'), line()?.textContent]).toEqual(['blocked', 'alert', "The levels couldn't be read again, so they may be out of date.Retry"])
+    // Retry fails again: the line stays. Then it reads what is stored, and the line goes.
+    await press('Retry')
+    expect(line()).not.toBeNull()
+    fake.tools.mockResolvedValue(snapshot(reads().tools.map(t => ({ ...t, mode: 'off' as const }))))
+    await press('Retry')
+    expect([level(), line(), text().includes('Reload')]).toEqual(['blocked', null, false])
+    warn.mockRestore()
+  })
+  test('a level shows at once while it saves, and goes back to how it was read when the save is refused', async () => {
+    fake.tools.mockResolvedValue(reads())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    let refuse!: (e: unknown) => void
+    fake.confirmTools.mockReturnValue(new Promise((_, no) => { refuse = no }))
+    let answer!: (t: ConnectionToolsAnswer) => void
+    fake.tools.mockReturnValue(new Promise(yes => { answer = yes }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('blocked')
+    expect(trigger('Permission for Read tickets')!.getAttribute('data-level')).toBe('blocked')
+    // Refused: back to the levels as read at once, before the read after it answers.
+    await act(async () => { refuse(new AgentError('invalid', 'confirmed_cap')) })
+    await flush()
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
+    await act(async () => { answer(reads()) })
+    await flush()
+    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
+    expect(host.querySelector('[data-levels-unread]')).toBeNull()
+    warn.mockRestore()
+  })
+})
+
 describe('Check now', () => {
   const checked = () => host.querySelector('[data-tools-checked]')
   test('an Admin checks a live tool\'s list now: the row says it\'s checking, then that nothing changed', async () => {

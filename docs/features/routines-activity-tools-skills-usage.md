@@ -813,9 +813,12 @@ only)
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
             allow on a write asks first ("Always allow <title>?" or "Always allow N tools?", with the 10-second undo and
-            the 10 per reply, 100 per day limits); then the tab reads the tools again and toasts what holds ("<title>
+            the 10 per reply, 100 per day limits); the rows show the new level at once while it saves, and go back to
+            the level as read when the save is refused; then the tab reads the tools again and toasts what holds ("<title>
             needs approval. Your Inhouse agent asks before each use.", "N tools are blocked. ..."), or names each tool
-            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). A tool waiting
+            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). When that read
+            fails, the toast says whether the save went through, and a line above the rows ("The levels couldn't be read
+            again, so they may be out of date.", `[data-levels-unread]`) has Retry, which reads them in place. A tool waiting
             for review or hidden since the connection changed shows its tag and can't be set here (the connect dialog reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
@@ -876,13 +879,14 @@ only)
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
-            read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
+            read-back fails (says it saved, with Retry above the rows), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
             the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
             keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
             for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
             hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
-            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
+            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (a level shown at once while it saves, back as read when
+            refused, and Retry after a failed read-back; the App row and Replace app for an Admin, and the App row of an app whose ID isn't kept,
             none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
             Cancel; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
             hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
