@@ -7,7 +7,6 @@ import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
-import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/error-codes'
 import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -245,7 +244,7 @@ export function SkillPage() {
       <div className="mt-3 flex items-center justify-between gap-3">
         <span data-sharing-label className="text-md font-medium">{label}</span>
         {mayShare && (
-          <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? BRAND_SKILL_NO_OWNER_TEXT : undefined} disabled={saving || unread}
+          <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? 'Its maker has left, so it stays shared' : undefined} disabled={saving || unread}
             onChange={() => (visibility === 'team' ? share('private') : askShare())} />
         )}
       </div>
@@ -287,7 +286,7 @@ export function SkillPage() {
           {(switchable || canChange) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <IconButton data-skill-more icon="more_horiz" label={`More for ${s.n}`} size={18} box="icon-lg" className={cn(phone && TAP)} />
+                <IconButton data-skill-more icon="more_horiz" label={`More for ${s.n}`} tip={false} size={18} box="icon-lg" className={cn(phone && TAP)} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" collisionPadding={16} aria-label="Skill actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
                 // More reopens the menu even while it's still fading out (after Delete skill, then Cancel).

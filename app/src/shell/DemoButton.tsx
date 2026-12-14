@@ -2,7 +2,7 @@
 // DevSwitcher.tsx, which loads on first open.
 import { useUi } from '../state/store'
 import { Icon } from '../ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { demoEnabled } from './demo'
 
 /** The dashed circle that opens the switches. It sits in the top bar, so it never covers a page's controls. */

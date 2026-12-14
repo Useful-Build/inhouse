@@ -27,7 +27,7 @@ import { Input } from '@/components/ui/input'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
 import { hasSlack, menuFor, settingsPage } from './settings/content'
 import { TypedField, fieldProps } from './settings/TypedField'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useTheme } from '@/lib/theme'
 import { saveBlob } from '@/lib/save-file'
 import type { Env, Row } from './settings/content'
@@ -314,7 +314,7 @@ export function Settings() {
                         <Icon name="lock" size={14} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>Only admins can change these. Ask an admin.</TooltipContent>
+                    <TooltipContent>Only admins can change these</TooltipContent>
                   </Tooltip>
                 )}
               </div>
@@ -340,7 +340,7 @@ export function Settings() {
           {phone
             ? (
               <div className="mb-1 flex items-center gap-1.5">
-                <IconButton icon="arrow_back" label="Back to settings" onClick={backToSettingsMenu} className={cn('-ml-2 flex-none', TAP)} />
+                <IconButton icon="arrow_back" label="Back to settings" tip="Back" onClick={backToSettingsMenu} className={cn('-ml-2 flex-none', TAP)} />
                 <PageHeader title={page.title} className="min-w-0 flex-1" />
               </div>
             )

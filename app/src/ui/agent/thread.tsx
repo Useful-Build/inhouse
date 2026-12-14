@@ -16,7 +16,6 @@ import {
   MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport,
   useMessageScroller, useMessageScrollerScrollable,
 } from '@/components/ui/message-scroller'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Icon } from '../index'
 import { FollowGate, PIN_PEEK_PX, atOpening } from './follow-end'
 import { holdView } from './hold-view'
@@ -139,14 +138,9 @@ export function JumpToLatest({ focusAfter }: { focusAfter: () => HTMLElement | n
   return (
     // Clear of an answer's sources at the left and your messages at the right (M12).
     <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button type="button" variant="outline" size="icon-round" aria-label="Jump to latest" onClick={jump}>
-            <Icon name="arrow_downward" size={18} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Jump to latest</TooltipContent>
-      </Tooltip>
+      <Button type="button" variant="outline" size="icon-round" aria-label="Jump to latest" onClick={jump}>
+        <Icon name="arrow_downward" size={18} />
+      </Button>
     </div>
   )
 }
@@ -159,7 +153,7 @@ export function UserTurn({ max, selected, actions, children }: { max: string; se
   return (
     <Message align="end">
       <Bubble align="end" className={cn('relative items-end gap-0 *:data-[slot=bubble-content]:bg-bubble', max)}>
-        <BubbleContent className={cn('max-w-prose-measure rounded-3xl border-0 px-4.5 py-3 text-md leading-prose text-pretty whitespace-pre-wrap wrap-anywhere', selected && 'shadow-selected')}>
+        <BubbleContent className={cn('max-w-bubble-measure rounded-3xl border-0 px-4.5 py-3 text-md leading-prose text-pretty whitespace-pre-wrap wrap-anywhere', selected && 'shadow-selected')}>
           {children}
         </BubbleContent>
         {actions}

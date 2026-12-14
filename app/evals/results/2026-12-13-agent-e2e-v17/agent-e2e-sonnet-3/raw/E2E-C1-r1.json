@@ -1,0 +1,56 @@
+{
+ "taskId": "E2E-C1",
+ "rep": 1,
+ "evidence": {
+  "answer": "| Order | Fulfillment status | Total |\n|---|---|---|\n| #1001 | Unfulfilled | $136.81 |\n| #1042 | Fulfilled | $69.06 |\n| #1010 | Fulfilled | $0.00 |\n\n#1010's current total shows $0.00 because the whole order was refunded. The Summit Camp Stove, originally $168.46, was refunded on Nov 19 with the note \"Igniter failed\".\n\n#1001 is paid, but its one item (Lite Trekking Poles) hasn't shipped yet. #1042 is paid and fulfilled, with 2 Lite Gaiters.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1010"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1042"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_E-nBSxhiXSk7DeIUeQy87w",
+   "shop": "example-write",
+   "roles": {
+    "m_E-nBSxhiXSk7DeIUeQy87w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

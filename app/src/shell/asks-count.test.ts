@@ -34,7 +34,7 @@ vi.mock('../agent', () => ({
   },
 }))
 
-const { countAsks, publishAsks, readAsks, useAsksCount, useWaiting, waitingNow } = await import('./asks-count')
+const { asksChats, countAsks, publishAsks, readAsks, useAsksCount, useWaiting, useWaitingChats, waitingNow } = await import('./asks-count')
 import type { Ctx } from '../state/derive'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -62,6 +62,12 @@ describe('what counts', () => {
       // An admin's view of a member's card, a card in its hold, a settled one, a check someone else resolves.
       card({ can: NONE }), card({ state: 'approved', can: { ...NONE, undo: true } }), card({ state: 'sent', can: NONE }), card({ state: 'needs_check', can: NONE }),
     ], [question(), question({ state: 'answered', answer: 'A' }), question({ state: 'expired' })])).toBe(4)
+  })
+  test("the tasks that show Needs you: where a counted card or question was asked; never a routine's or a settled one's", () => {
+    expect([...asksChats([
+      card({ chatId: 'chat-a' }), card({ chatId: 'chat-a', state: 'needs_check', can: { ...NONE, resolve: true } }),
+      card({ chatId: null }), card({ chatId: 'chat-b', can: NONE }), card({ chatId: 'chat-c', state: 'sent', can: NONE }),
+    ], [question({ chatId: 'chat-d' }), question({ chatId: 'chat-e', state: 'answered', answer: 'A' }), question({ chatId: null })])].sort()).toEqual(['chat-a', 'chat-d'])
   })
 })
 
@@ -150,6 +156,26 @@ describe('the badge', () => {
     expect(shown.at(-1)).toBe(4)
     expect(warn).toHaveBeenCalledTimes(1)
     warn.mockRestore()
+  })
+  test("Needs you follows the lists: one list failing keeps the other's tasks and its own last ones", async () => {
+    let tasks: ReadonlySet<string>[] = []
+    function Rows() { tasks.push(useWaitingChats()); return null }
+    fake.actions.mockResolvedValue([card({ chatId: 'chat-a' })]); fake.questions.mockResolvedValue([question({ chatId: 'chat-b' })])
+    await act(async () => root.render(createElement(Rows)))
+    await act(async () => { await readAsks() })
+    expect([...tasks.at(-1)!].sort()).toEqual(['chat-a', 'chat-b'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.questions.mockRejectedValue(new Error('route 140 is not there'))
+    fake.actions.mockResolvedValue([])
+    await act(async () => { await readAsks() })
+    expect([...tasks.at(-1)!]).toEqual(['chat-b'])
+    warn.mockRestore()
+    // The same tasks read again hand the rows the same set, so they don't redraw.
+    fake.questions.mockResolvedValue([question({ chatId: 'chat-b' })])
+    const before = tasks.at(-1)
+    tasks = []
+    await act(async () => { await readAsks() })
+    expect(tasks.every(t => t === before)).toBe(true)
   })
   test('an answer while a read is out: one more read runs after it (shared by every ask meanwhile), so the badge ends at the new number', async () => {
     let release: (v: ActionCard[]) => void = () => {}

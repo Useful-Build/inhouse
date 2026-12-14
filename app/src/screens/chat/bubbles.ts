@@ -7,7 +7,8 @@
 // card, and keeps its element from live to the end (`turnSlots`). Once its question is answered or its approval settled, a
 // card leaves the thread, live or ended, and its question and how it ended show as steps in the row (`cards`).
 import type { ChatMessage } from '../../agent/types'
-import type { TurnStep } from './view'
+import type { LiveKind } from './status'
+import type { ChatView, TurnStep } from './view'
 
 export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
 
@@ -27,7 +28,7 @@ export interface TurnLayout {
   /** The notes the steps row holds; empty when nothing folds. */
   folded: AgentMsg[]
   answer: AgentMsg[]
-  /** The cards after the answer that stand on their own (`ownCard`): drafts and actions. */
+  /** The cards after the answer that stand on their own (`ownCard`): drafts and actions, and a question when no words came. */
   drafts: AgentMsg[]
   /** The settled cards the steps row holds, in order. */
   cards: FoldedCard[]
@@ -45,8 +46,13 @@ export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnL
   const cardsAfter = (notes: readonly AgentMsg[]): FoldedCard[] =>
     all.filter(m => folds(m) === true).map(m => ({ m, after: notes.filter(n => at(n) < at(m)).length }))
   const last = ms.findLastIndex(m => m.part.type === 'text')
-  // No text (an error, a card alone): everything in the card as before, drafts after it.
-  if (last < 0) return { lead: [], folded: [], answer: ms.filter(m => !ownCard(m)), drafts: ms.filter(ownCard), cards: cardsAfter([]) }
+  // No text (an error, a card alone): everything in the card as before, drafts after it. A question stands on its own
+  // there, as it did live: with no words to answer with, a card around it alone would show empty while the composer
+  // asks it (the thread draws nothing for it then).
+  if (last < 0) {
+    const alone = (m: AgentMsg) => ownCard(m) || m.part.type === 'question'
+    return { lead: [], folded: [], answer: ms.filter(m => !alone(m)), drafts: ms.filter(alone), cards: cardsAfter([]) }
+  }
   // A table just before the answer's words is the answer's own (its numbers, then what they mean): it opens the card.
   let first = last
   while (first > 0 && ms[first - 1].part.type === 'table') first--
@@ -79,6 +85,15 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
     ...(layout.answer.length > 0 ? [{ kind: 'answer' as const, key: layout.answer[0].id, ms: layout.answer }] : []),
     ...layout.drafts.map(one),
   ]
+}
+
+/**
+ * Whether a live turn's newest stored text part draws as the answer card (it may be the answer): only while it is still
+ * the newest thing the run said. A step after it, a block of live words after it, or a live state since (a tool call the
+ * model has started to write, or its next model call) makes it a note.
+ */
+export function mayBeAnswer(v: Pick<ChatView, 'writing'> | undefined, live: LiveKind): boolean {
+  return v?.writing === true && live === null
 }
 
 /** The answer's words for Copy, Reply and a report: the answer card's text, not the progress notes folded above it. */

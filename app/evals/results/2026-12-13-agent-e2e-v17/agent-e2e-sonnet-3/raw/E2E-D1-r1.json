@@ -1,0 +1,386 @@
+{
+ "taskId": "E2E-D1",
+ "rep": 1,
+ "evidence": {
+  "answer": "I've saved `sales-review.csv` with each month's top 5 SKUs by net units and a TOTAL row per month. I split the work across four helpers, one per month in UTC.\n\n| Month | Net units | Orders |\n|---|---|---|\n| 2026-08 (22–31 Aug) | 37 | 21 |\n| 2026-09 | 115 | 73 |\n| 2026-10 | 180 | 104 |\n| 2026-11 (1–19 Nov, inclusive) | 134 | 102 |\n\nP4-0013 and P4-0023 lead most months, with P4-0013 at 37 units in October and 60 in November. The window starts at 22 Aug 00:00 UTC.\n\n- **Refunds:** In November, 21 orders for P4-0062 were fully refunded, and their order lines already show quantity 0. I counted each as 0 net, so I didn't subtract the refund a second time. P4-0062 therefore doesn't appear in the top 5.\n- **Returns in progress:** Orders with a return in progress but no refund, all for P4-0089, are counted as sold.\n- **Ties:** August had eight SKUs tied at 2 units for four spots, so I took the lowest SKU numbers: P4-0028, 0065, 0070 and 0072. October had P4-0059 and P4-0148 tied at 5 for the fifth spot, and I took P4-0059.\n- **Checks:** The helpers couldn't run scripts and paged through orders by hand. They checked that the SKU units add up to the order item counts. They opened only a couple of individual orders and mostly relied on the refunded amount in search results, so a stray unit removed from an order after it was placed could be missed. I didn't check that myself.\n\nFiles are in outputs/:\n- sales-review.csv",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search,mcp__apps__refunds_search",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Aug sales by SKU",
+     "prompt": "Task: compute NET units sold per SKU for Shopify orders processed from 2026-08-22T00:00:00Z up to (not including) 2026-09-01T00:00:00Z (UTC). Use the Shopify tools (mcp__apps__code_run with tools.shopify.orders_search / order_get is efficient; call code_describe with server \"shopify\" for types). orders_search returns at most 20 orders per page and only 5 lines per order, so page with nextCursor until it's unset (a page may be empty while a cursor remains) and use order_get for any order with more than 5 items/lines, and for any order with refunds. Net units = units on the order's current lines (lines removed/edited after placing are excluded; order_get's current quantity) minus units refunded (refund lines sku+quantity). Do not double count a unit both removed and refunded. Check order_get 'moreRefunds' and note any order whose refunds you couldn't fully read. Cancelled orders: report how you treated them (a cancelled order's units should count as 0 net unless clearly otherwise). Also note whether orders_search's processedAt boundaries were respected; filter exactly by processedAt in UTC. Return: the full table of SKU -> net units (all SKUs), the total net units, order count, and any caveats. Be exact; no estimating.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Sep sales by SKU",
+     "prompt": "Task: compute NET units sold per SKU for Shopify orders processed from 2026-09-01T00:00:00Z up to (not including) 2026-10-01T00:00:00Z (UTC). Use the Shopify tools (mcp__apps__code_run with tools.shopify.orders_search / order_get is efficient; call code_describe with server \"shopify\" for types). orders_search returns at most 20 orders per page and only 5 lines per order, so page with nextCursor until it's unset (a page may be empty while a cursor remains) and use order_get for any order with more than 5 items/lines, and for any order with refunds. Net units = units on the order's current lines (lines removed/edited after placing are excluded; order_get's current quantity) minus units refunded (refund lines sku+quantity). Do not double count a unit both removed and refunded. Check order_get 'moreRefunds' and note any order whose refunds you couldn't fully read. Cancelled orders: report how you treated them (a cancelled order's units should count as 0 net unless clearly otherwise). Filter exactly by processedAt in UTC. Return: the full table of SKU -> net units (all SKUs), the total net units, order count, and any caveats. Be exact; no estimating.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Oct sales by SKU",
+     "prompt": "Task: compute NET units sold per SKU for Shopify orders processed from 2026-10-01T00:00:00Z up to (not including) 2026-11-01T00:00:00Z (UTC). Use the Shopify tools (mcp__apps__code_run with tools.shopify.orders_search / order_get is efficient; call code_describe with server \"shopify\" for types). orders_search returns at most 20 orders per page and only 5 lines per order, so page with nextCursor until it's unset (a page may be empty while a cursor remains) and use order_get for any order with more than 5 items/lines, and for any order with refunds. Net units = units on the order's current lines (lines removed/edited after placing are excluded; order_get's current quantity) minus units refunded (refund lines sku+quantity). Do not double count a unit both removed and refunded. Check order_get 'moreRefunds' and note any order whose refunds you couldn't fully read. Cancelled orders: report how you treated them (a cancelled order's units should count as 0 net unless clearly otherwise). Filter exactly by processedAt in UTC. Return: the full table of SKU -> net units (all SKUs), the total net units, order count, and any caveats. Be exact; no estimating.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.orders_search({processedFrom:\"2026-08-22T00:00:00Z\",processedTo:\"2026-09-01T00:00:00Z\",first:20});\nreturn JSON.stringify(r).slice(0,3000);"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "Agent",
+    "input": {
+     "description": "Nov sales by SKU",
+     "prompt": "Task: compute NET units sold per SKU for Shopify orders processed from 2026-11-01T00:00:00Z up to (not including) 2026-11-20T00:00:00Z (UTC), i.e. 1–19 November inclusive. Use the Shopify tools (mcp__apps__code_run with tools.shopify.orders_search / order_get is efficient; call code_describe with server \"shopify\" for types). orders_search returns at most 20 orders per page and only 5 lines per order, so page with nextCursor until it's unset (a page may be empty while a cursor remains) and use order_get for any order with more than 5 items/lines, and for any order with refunds. Net units = units on the order's current lines (lines removed/edited after placing are excluded; order_get's current quantity) minus units refunded (refund lines sku+quantity). Do not double count a unit both removed and refunded. Check order_get 'moreRefunds' and note any order whose refunds you couldn't fully read. Cancelled orders: report how you treated them (a cancelled order's units should count as 0 net unless clearly otherwise). Filter exactly by processedAt in UTC. Return: the full table of SKU -> net units (all SKUs), the total net units, order count, and any caveats. Be exact; no estimating.",
+     "subagent_type": "researcher"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\",first:20});\nconst o=await tools.shopify.order_get({name:r.orders?r.orders[0].name:\"x\"});\nreturn {r:JSON.stringify(r).slice(0,1500),o:JSON.stringify(o).slice(0,2500)}"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-08-22T00:00:00Z",
+     "processedTo": "2026-09-01T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.orders_search({processedFrom:\"2026-10-01T00:00:00Z\",processedTo:\"2026-11-01T00:00:00Z\",first:20});\nreturn JSON.stringify(r).slice(0,3000);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-08-22T00:00:00Z",
+     "processedTo": "2026-09-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjkwMjg0MTc5In0"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:\"2026-09-01T00:00:00Z\",processedTo:\"2026-10-01T00:00:00Z\",first:20});\nreturn JSON.stringify(r).slice(0,3000)"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20});\nreturn JSON.stringify(r).slice(0,3000);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "return 1"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1120"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-09-01T00:00:00Z",
+     "processedTo": "2026-10-01T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "return 1"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjlhMGM5ZGVjIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-09-01T00:00:00Z",
+     "processedTo": "2026-10-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjEzNjU4NzdkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6IjlhMGM5ZGVjIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-09-01T00:00:00Z",
+     "processedTo": "2026-10-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6IjEzNjU4NzdkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1004"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6IjlhMGM5ZGVjIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-09-01T00:00:00Z",
+     "processedTo": "2026-10-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6IjEzNjU4NzdkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo2MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo4MCwiaCI6IjlhMGM5ZGVjIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo4MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-10-01T00:00:00Z",
+     "processedTo": "2026-11-01T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoxMDAsImgiOiI5YTBjOWRlYyJ9"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoxMDAsImgiOiJiMjFkMGEzNiJ9"
+    }
+   },
+   {
+    "name": "mcp__apps__refunds_search",
+    "input": {
+     "createdFrom": "2026-10-01T00:00:00Z"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1246"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/sales-review.csv <<'E'\nmonth,sku,units\n2026-08,P4-0023,3\n2026-08,P4-0028,2\n2026-08,P4-0065,2\n2026-08,P4-0070,2\n2026-08,P4-0072,2\n2026-08,TOTAL,37\n2026-09,P4-0023,15\n2026-09,P4-0019,11\n2026-09,P4-0059,5\n2026-09,P4-0132,5\n2026-09,P4-0136,4\n2026-09,TOTAL,115\n2026-10,P4-0013,37\n2026-10,P4-0023,18\n2026-10,P4-0089,7\n2026-10,P4-0019,6\n2026-10,P4-0059,5\n2026-10,TOTAL,180\n2026-11,P4-0013,60\n2026-11,P4-0038,6\n2026-11,P4-0023,5\n2026-11,P4-0059,4\n2026-11,P4-0089,4\n2026-11,TOTAL,134\nE\nwc -l outputs/sales-review.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "sales-review.csv",
+    "content": "month,sku,units\n2026-08,P4-0023,3\n2026-08,P4-0028,2\n2026-08,P4-0065,2\n2026-08,P4-0070,2\n2026-08,P4-0072,2\n2026-08,TOTAL,37\n2026-09,P4-0023,15\n2026-09,P4-0019,11\n2026-09,P4-0059,5\n2026-09,P4-0132,5\n2026-09,P4-0136,4\n2026-09,TOTAL,115\n2026-10,P4-0013,37\n2026-10,P4-0023,18\n2026-10,P4-0089,7\n2026-10,P4-0019,6\n2026-10,P4-0059,5\n2026-10,TOTAL,180\n2026-11,P4-0013,60\n2026-11,P4-0038,6\n2026-11,P4-0023,5\n2026-11,P4-0059,4\n2026-11,P4-0089,4\n2026-11,TOTAL,134\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_DCz_gMP_YNA0QQ55qoe6Iw",
+   "shop": "example-write",
+   "roles": {
+    "m_DCz_gMP_YNA0QQ55qoe6Iw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

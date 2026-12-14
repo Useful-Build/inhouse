@@ -25,7 +25,7 @@ const NOT_A_TITLE = /^(?:i (?:can|cannot|can't|will|won't|would|am|need)\b|i['�
 
 /**
  * The title in the model's answer, or null when it gave none: the first non-empty line, a `Title:` label, markdown
- * marks and wrapping quotes taken off, spaces folded, no trailing punctuation. Null for nothing left, no letter or
+ * marks and wrapping quotes taken off, spaces folded, no trailing punctuation, a capital first (`capitalFirst`). Null for nothing left, no letter or
  * digit, more than `SHORT_TITLE_MAX_WORDS` words or `SHORT_TITLE_MAX_CHARS` characters (the model answered instead of
  * naming), or words that talk about the task.
  */
@@ -37,8 +37,21 @@ export function cleanTitle(raw: string): string | null {
     before = t
     t = t.replace(/^#+\s*/, '').replace(/^title\s*[:：]\s*/i, '').replace(WRAP, '').replace(TRAILING, '').replace(/\s+/g, ' ')
   }
+  t = capitalFirst(t)
   if (!/[\p{L}\p{N}]/u.test(t)) return null
   if (t.length > SHORT_TITLE_MAX_CHARS || t.split(' ').length > SHORT_TITLE_MAX_WORDS) return null
   if (NOT_A_TITLE.test(t)) return null
   return t
+}
+
+/**
+ * A title made from a message or by the model starts with a capital: its first letter upper-cased when it's a lower-case
+ * letter, unless its first word already mixes cases on purpose (iPhone, eBay, macOS). Only that letter changes, and only
+ * when its capital is one letter too (ß stays), so the title keeps its length. Never used on a name the person typed.
+ */
+export function capitalFirst(title: string): string {
+  const m = /^(\p{Ll})(\S*)/u.exec(title)
+  if (m === null || /\p{Lu}/u.test(m[2]!)) return title
+  const up = m[1]!.toUpperCase()
+  return up.length === m[1]!.length ? up + title.slice(up.length) : title
 }

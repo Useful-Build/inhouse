@@ -6,16 +6,46 @@
 // - HTML keeps its own script and style, but gets the stamp as its first tags (`stampHtml`: the no-network CSP, then DNS
 //   prefetch off and WebRTC taken away), so a downloaded file opened from a disk can't load or send anything either
 //   (`<meta http-equiv>` CSP covers every fetch a page makes; it can't stop a page navigating itself away, which the
-//   preview's sandbox does).
+//   preview's sandbox does). The preview shows the page with its own stamp in that place (`previewHtml`: a looser policy
+//   for a generated page's CDN libraries, storage in memory), never stored.
 // - SVG is rebuilt from its parts (`cleanSvg`): only listed SVG elements and safe attributes survive, every outside
 //   address goes, and the text is escaped again, so the browser parses only what this code wrote.
 
 /**
- * The no-network policy for an HTML file: its own inline script and style, `data:` images, fonts and media, and nothing
- * else: no fetch, no outside script, style, image or frame, no form posts, no `<base>`. The preview route sends the same
- * policy as a header with `sandbox` (PAGE_SANDBOX) and `frame-ancestors 'self'` added (which a meta tag can't carry).
+ * The no-network policy an HTML file is saved with: its own inline script and style, `data:` images, fonts and media,
+ * and nothing else: no fetch, no outside script, style, image or frame, no form posts, no `<base>`. It's what a download
+ * carries, so a page opened from a disk loads and sends nothing. The preview shows the page under PAGE_CSP instead
+ * (`previewHtml`).
  */
 export const HTML_FILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+
+/**
+ * The public CDNs a previewed page may load a library, a style sheet, a font or a picture from: they serve reviewed,
+ * versioned library files (cdnjs: Chart.js, D3, an icon font; Tailwind's Play CDN), which is what a generated page asks
+ * them for. Any other CDN is outside, like every other host. Never a host that answers what a page sends it
+ * (`connect-src` stays `'none'`), and never a host for frames or media.
+ */
+export const PAGE_CDNS: readonly string[] = ['https://cdnjs.cloudflare.com', 'https://cdn.tailwindcss.com']
+/** Google Fonts: its style sheets (style only) and the font files they name (fonts only). */
+const FONT_CSS = 'https://fonts.googleapis.com'
+const FONT_FILES = 'https://fonts.gstatic.com'
+/** Every outside source PAGE_CSP lets a page load from (for any kind it allows), for the side panel's outside note. */
+export const PAGE_SOURCES: readonly string[] = [...PAGE_CDNS, FONT_CSS, FONT_FILES]
+
+/**
+ * The policy a page is previewed under (route 172's header with `frame-ancestors 'self'` and `sandbox` added, and the
+ * preview's own stamp): the file's policy, plus what a generated page needs to work in the app's frame and that sends
+ * nothing anyone can read back.
+ * - Scripts, style sheets, fonts and pictures from PAGE_CDNS, and Google Fonts. A request names only the file it asks
+ *   for and goes to the CDN alone (the app sends no referrer).
+ * - `'unsafe-eval'`: libraries that compile templates (Alpine, Vue) run. The page's own inline script can already do all
+ *   that `eval` can, so it opens nothing new.
+ * - `blob:` pictures and media: what the page draws itself (a chart saved as a picture) shows. A `blob:` address is the
+ *   page's own memory, never the network.
+ * Still none: `connect-src` (no fetch, XHR, WebSocket or beacon to any host), frames, objects, workers from any address,
+ * form posts, `<base>`, and every other host for everything.
+ */
+export const PAGE_CSP = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${PAGE_CDNS.join(' ')}; style-src 'unsafe-inline' ${PAGE_CDNS.join(' ')} ${FONT_CSS}; img-src data: blob: ${PAGE_CDNS.join(' ')}; font-src data: ${PAGE_CDNS.join(' ')} ${FONT_FILES}; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`
 
 /**
  * The sandbox an HTML page runs in: the frame's `sandbox` attribute (Previews.tsx `PageFrame`, the Library's viewer and
@@ -26,8 +56,12 @@ export const HTML_FILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; st
  * - `allow-forms`: its own forms work in the page (a filter, a calculator); `form-action 'none'` still stops every post.
  * - `allow-popups` and `allow-popups-to-escape-sandbox`: a link meant for a new tab opens there, as an ordinary tab of
  *   the site it names. The preview route answers no top-level load, so a new tab can never show a page unsandboxed.
+ * - `allow-downloads`: an Export button saves what the page made (a CSV of its table); the page can't fetch, so it can
+ *   only save what it holds.
+ * No `allow-modals`: dialogs are left out so a page can't put up a prompt that looks like the app's. `alert`, `confirm`,
+ * `prompt` and `print` do nothing (`confirm` answers false).
  */
-export const PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
+export const PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'
 
 /** The CSP tag, the first of the stamp. */
 export const HTML_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_FILE_CSP}">`
@@ -43,16 +77,42 @@ const HTML_NO_RTC = '<meta http-equiv="x-dns-prefetch-control" content="off">' +
   "<script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>"
 
 /**
- * What the preview adds right after the stamp (never stored, so a download is untouched): a link with no target opens in a
- * new tab, as the sandbox allows, instead of sending the frame itself to an address the app's `frame-src` refuses. A
- * link to a place in the page (`#...`) and a `javascript:` address keep their own way. Not `<base target>`, which would
- * also send an in-page link to a new tab (and `base-uri 'none'` is the policy's word on bases).
+ * Part of the preview's stamp (never stored, so a download is untouched): a link with no target opens in a new tab, as
+ * the sandbox allows, instead of sending the frame itself to an address the app's `frame-src` refuses. A link to a place
+ * in the page (`#...`), a `javascript:` address and a link that saves a file (`download`) keep their own way. Not
+ * `<base target>`, which would also send an in-page link to a new tab (and `base-uri 'none'` is the policy's word on bases).
  */
 export const HTML_PREVIEW_LINKS =
-  "<script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!/^\\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>"
+  "<script>addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a[href],area[href]'):null;if(a&&!a.target&&!a.hasAttribute('download')&&!/^\\s*(#|javascript:)/i.test(a.getAttribute('href')))a.target='_blank'},true)</script>"
+
+/**
+ * Part of the preview's stamp: browser storage for a page that can't have its own. With no `allow-same-origin` the
+ * frame's origin is opaque, so reading `localStorage` or `sessionStorage` throws, and a page whose script starts by
+ * reading a saved tab or theme stops there. Each that throws becomes a Storage-like store in the page's memory, gone
+ * when the page closes: the page keeps working and nothing is kept or shared.
+ */
+export const HTML_PREVIEW_STORAGE =
+  "<script>for(const k of['localStorage','sessionStorage'])try{globalThis[k]}catch{const m=new Map;Object.defineProperty(globalThis,k,{configurable:true,enumerable:true,value:{get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:x=>m.has(x=String(x))?m.get(x):null,setItem:(x,v)=>{m.set(String(x),String(v))},removeItem:x=>{m.delete(String(x))},clear:()=>{m.clear()}}})}</script>"
 
 /** The tags `stampHtml` puts first, in this order: the CSP, so it covers the script after it, then the WebRTC switch-off. */
 export const HTML_STAMP = `${HTML_CSP_META}${HTML_NO_RTC}`
+
+/**
+ * What the preview shows in place of the stored stamp: the preview's policy (PAGE_CSP, as the route's header has it), no
+ * referrer on what the page loads (a CDN never learns the brand's address), the same WebRTC switch-off, then the storage
+ * and the links rules, before any of the page's own script.
+ */
+export const HTML_PREVIEW_STAMP = `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><meta name="referrer" content="no-referrer">${HTML_NO_RTC}${HTML_PREVIEW_STORAGE}${HTML_PREVIEW_LINKS}`
+
+/**
+ * A saved page as the preview shows it: its stamp, where `stampHtml` put it, replaced by HTML_PREVIEW_STAMP. A text with
+ * no stamp there (none was ever stored, or a page saved under an older stamp) comes back unchanged, under its own
+ * stricter policy: the loosening only ever replaces the stamp this code wrote.
+ */
+export function previewHtml(stored: string): string {
+  const lead = leadLength(stored)
+  return stored.startsWith(HTML_STAMP, lead) ? `${stored.slice(0, lead)}${HTML_PREVIEW_STAMP}${stored.slice(lead + HTML_STAMP.length)}` : stored
+}
 
 // A doctype after only well-formed leads the parser skips the same way: ASCII whitespace (JS's `\s` is wider), comments
 // closed by `-->` or `--!>` (but not `<!-->` or `<!--->`, which close at once and leave what follows as text) and a `<?`

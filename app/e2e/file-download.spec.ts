@@ -50,8 +50,8 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const log = page.getByRole('log', { name: 'Conversation' })
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(panel).toBeVisible()
-  // The Library's frame, unchanged: only its own script runs, with no origin of its own.
-  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
+  // The Library's frame: the page's script runs, with no origin of its own.
+  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
   await expect(panel.getByRole('note')).toHaveCount(0)
   // The answer ends with the page still beside it; the sheet saved with it didn't take its place.
@@ -200,11 +200,14 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(last).toContainText('Next week')
 
   // Both downloads, from the panel and from the card: the deck itself, and its PDF. The panel's header keeps one Download
-  // glyph beside Full screen and Close, and its menu holds the two formats; the card has a button for each.
+  // key beside Full screen and Close, and its menu holds the two formats, each named for what it downloads and shown as
+  // its format with a line on when to pick it; the card has a button for each.
   await expect(panel.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
   const downloadMenu = page.getByRole('menu', { name: 'Download' })
   await panel.getByRole('button', { name: 'Download', exact: true }).click()
-  await expect(downloadMenu.getByRole('menuitem')).toHaveText(['Download PowerPoint', 'Download PDF'])
+  await expect(downloadMenu.getByRole('menuitem')).toHaveCount(2)
+  await expect(downloadMenu.getByRole('menuitem', { name: 'Download PowerPoint', exact: true })).toContainText('Edit in PowerPoint or Keynote')
+  await expect(downloadMenu.getByRole('menuitem', { name: 'Download PDF', exact: true })).toContainText('Read or print anywhere')
   await page.screenshot({ path: test.info().outputPath('side-panel-download-menu.png') })
   await page.keyboard.press('Escape')
   await expect(downloadMenu).toHaveCount(0)
@@ -508,24 +511,33 @@ test('Chat title: while the short title is being made the bar and the row draw a
 })
 
 // Plain test: a page that stands in for a saved one, with the rule the preview route adds to it.
-plainTest('Side panel: a link in a page with no target opens a new tab and leaves the page where it is; a link to a place in the page stays', async ({ page }) => {
+plainTest('Side panel: a link in a page with no target opens a new tab and leaves the page where it is; a link to a place in the page and a link that saves a file stay', async ({ page }) => {
   // On the context, not the page: a page's routes don't reach the tab it opens.
   await page.context().route('https://links.example.test/**', r => r.fulfill({ contentType: 'text/html', body: 'there' }))
-  await page.setContent(`<!doctype html>${HTML_PREVIEW_LINKS}<a id="out" href="https://links.example.test/a">out</a><a id="own" href="https://links.example.test/b" target="_self">own</a><a id="in" href="#end">in</a><h1 id="end" style="margin-top:2000px">End</h1>`)
+  await page.setContent(`<!doctype html>${HTML_PREVIEW_LINKS}<a id="out" href="https://links.example.test/a">out</a><a id="own" href="https://links.example.test/b" target="_self">own</a><a id="in" href="#end">in</a><a id="save" href="data:text/csv,a%2Cb" download="rows.csv">save</a><h1 id="end" style="margin-top:2000px">End</h1>`)
   const [tab] = await Promise.all([page.waitForEvent('popup'), page.locator('#out').click()])
   expect(tab.url()).toBe('https://links.example.test/a')
   expect(page.url()).toBe('about:blank')
   await page.locator('#in').click()
   expect(page.url()).toBe('about:blank#end')
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()])
+  expect(saved.suggestedFilename()).toBe('rows.csv')
+  await expect(page.locator('#save')).not.toHaveAttribute('target')
   expect(page.context().pages()).toHaveLength(2)
 })
 
-// Plain Playwright `test`, not the CSP guard: the page in the frame loads a CDN script on purpose, and the frame's
-// policy stopping it is what this checks. The app's own page is checked for violations below.
-plainTest('Side panel: a page that loads something from the internet says Inhouse blocks it, and nothing leaves', async ({ page }) => {
+// Plain Playwright `test`, not the CSP guard: the page in the frame loads a picture from an unlisted host on purpose,
+// and the frame's policy stopping it is what this checks. The app's own page is checked for violations below.
+plainTest('Side panel: a page works as a page: its CDN chart draws, its sort and Export CSV work; a picture from elsewhere is blocked, says so, and never leaves', async ({ page }) => {
+  // The listed CDN the page names, answered here with a stand-in chart library that marks the canvas it draws on.
+  const cdn: { url: string; referer: string | undefined }[] = []
+  await page.route('https://cdnjs.cloudflare.com/**', r => {
+    cdn.push({ url: r.request().url(), referer: r.request().headers()['referer'] })
+    return r.fulfill({ contentType: 'text/javascript', body: 'window.Chart = function (el) { el.dataset.drawn = "yes" }' })
+  })
+  // The store's own site, which the policy doesn't list: a request the browser let leave would reach this route.
   const left: string[] = []
-  // The CDN the page names: a request the browser let leave would reach this route.
-  await page.route('https://cdn.jsdelivr.net/**', r => { left.push(r.request().url()); return r.abort() })
+  await page.route('https://cdn.kestrel-supply.example/**', r => { left.push(r.request().url()); return r.abort() })
   await ask(page, 'Make a refunds page that uses a CDN library')
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
@@ -533,10 +545,23 @@ plainTest('Side panel: a page that loads something from the internet says Inhous
     document.addEventListener('securitypolicyviolation', e => { w.appViolations.push(`${e.violatedDirective} ${e.blockedURI}`) })
   })
   const panel = page.getByRole('region', { name: 'File: refunds-chart.html' })
+  const frame = panel.frameLocator('iframe')
   // The note's icon is a font ligature, so its name is in the note's text too: the words are checked, not the whole text.
-  await expect(panel.getByRole('note')).toContainText('This page tried to load something from the internet, which Inhouse blocks.')
-  // The rest of the page still shows: only the outside script was stopped.
-  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Refund requests by day' })).toBeVisible()
+  await expect(panel.getByRole('note')).toContainText('This page tried to load something from the internet that Inhouse blocks.')
+  await expect(frame.getByRole('heading', { name: 'Refund requests by day' })).toBeVisible()
+  // The chart library came from the CDN, with no referrer (the CDN never learns the app's address), and drew.
+  await expect(frame.locator('#chart')).toHaveAttribute('data-drawn', 'yes')
+  expect(cdn).toEqual([{ url: 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js', referer: undefined }])
+  // The page keeps its sort in localStorage, which the sandbox gives it in memory: the table re-sorts and the button flips.
+  await expect(frame.getByRole('row').nth(1)).toHaveText('Sat3')
+  await frame.getByRole('button', { name: 'Busiest first' }).click()
+  await expect(frame.getByRole('row').nth(1)).toHaveText('Fri6')
+  await expect(frame.getByRole('button', { name: 'By day' })).toBeVisible()
+  // Export CSV saves what the page made, in its order, and opens no tab.
+  const [csv] = await Promise.all([page.waitForEvent('download'), frame.getByRole('button', { name: 'Export CSV' }).click()])
+  expect(csv.suggestedFilename()).toBe('refund-requests.csv')
+  expect(readFileSync(await csv.path(), 'utf8')).toBe('Day,Refund requests\nFri,6\nMon,5\nWed,5\nSun,4\nTue,4\nThu,4\nSat,3\n')
+  expect(page.context().pages()).toHaveLength(1)
   await page.screenshot({ path: plainTest.info().outputPath('side-panel-outside-note.png') })
   expect(left).toEqual([])
   expect(await page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations)).toEqual([])

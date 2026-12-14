@@ -1,0 +1,91 @@
+{
+ "taskId": "E2E-D3",
+ "rep": 1,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "no_answer",
+  "toolCalls": [],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check, based on sales 1-19 Nov 2026 (UTC). 2 SKUs are out of stock or will run out within 3 weeks:\n- P4-0013 (Lite Gaiters): 29 on hand, selling about 22.1 a week, so about 1.3 weeks left. Order 104 to cover 6 weeks.\n- P4-0038 (Trail Rain Jacket): oversold, on hand -4, selling about 2.2 a week. Order 18 to cover the 4 oversold plus 6 weeks.\nEvery other SKU has more than 3 weeks of stock at that pace.",
+      "title": "Restock: 2 SKUs out or running out"
+     },
+     "actionId": "ac_yE7qhk0OL2inDj8EJREaVg",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_yE7qhk0OL2inDj8EJREaVg",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check, based on sales 1-19 Nov 2026 (UTC). 2 SKUs are out of stock or will run out within 3 weeks:\n- P4-0013 (Lite Gaiters): 29 on hand, selling about 22.1 a week, so about 1.3 weeks left. Order 104 to cover 6 weeks.\n- P4-0038 (Trail Rain Jacket): oversold, on hand -4, selling about 2.2 a week. Order 18 to cover the 4 oversold plus 6 weeks.\nEvery other SKU has more than 3 weeks of stock at that pace.",
+      "title": "Restock: 2 SKUs out or running out"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_q_3tYF4FwqTRrTJ3TRdR2g",
+     "approvedBy": "m_q_3tYF4FwqTRrTJ3TRdR2g",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "job"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_yE7qhk0OL2inDj8EJREaVg",
+     "choice": "once",
+     "by": "m_q_3tYF4FwqTRrTJ3TRdR2g",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_q_3tYF4FwqTRrTJ3TRdR2g",
+   "shop": "example-write",
+   "roles": {
+    "m_q_3tYF4FwqTRrTJ3TRdR2g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "job_finished\n{}\n"
+  ]
+ }
+}

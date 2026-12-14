@@ -3,7 +3,8 @@
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
 import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
-import type { TurnFailure } from '../../../shared/contract/runs.ts'
+import { HELPER_NAME_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
+import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
@@ -12,8 +13,15 @@ import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
 /**
  * A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it).
  * `parentToolUseId`: a subagent's step, the call that started the subagent (the Langfuse trace nests it there).
+ * `helperId`: the same call's id when the chat can name a helper by it (`HelperIdSchema`), for the step's `helper`.
+ * `startsHelper`: the main agent's `Agent` call that started a helper the chat can show, with its name and work.
  */
-export type MappedBlock = { kind: 'text'; text: string; linksChecked?: true } | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string; parentToolUseId?: string }
+export type MappedBlock =
+  | { kind: 'text'; text: string; linksChecked?: true }
+  | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string; parentToolUseId?: string; helperId?: string; startsHelper?: StartedHelper }
+
+/** A helper as the chat shows it: the main agent's own words for it (cleaned and cut) and what it does (its kind word). */
+export interface StartedHelper { helperId: string; name: string; work: HelperWork }
 
 /** The step labels live in shared/step-label.ts (U-18: the demo builds its steps with the same function). */
 export { STEP_LABELS, stepLabel, stepOf } from '../../../shared/step-label.ts'
@@ -144,6 +152,39 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 
+/** The tools that start a helper (the SDK's `Agent`, called `Task` before). */
+export const HELPER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task'])
+/** Each helper's work word, by the name the runner gives it (`HELPER_NAMES`). */
+const HELPER_WORK: Readonly<Record<HelperName, HelperWork>> = { researcher: 'reading', analyst: 'files' }
+
+/**
+ * A helper's name from the main agent's `description` of it: model words, so control and format characters (bidi marks
+ * included) become spaces, runs of space one, and the rest is cut to `HELPER_NAME_MAX_CHARS` at a whole code point, with
+ * "…" when cut. Null when nothing is left: the chat then shows no helper for the call.
+ */
+export function helperName(description: unknown): string | null {
+  if (typeof description !== 'string') return null
+  const clean = description.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
+  if (clean === '') return null
+  if (clean.length <= HELPER_NAME_MAX_CHARS) return clean
+  let out = ''
+  for (const ch of clean) {
+    if (out.length + ch.length > HELPER_NAME_MAX_CHARS - 1) break
+    out += ch
+  }
+  return `${out.trimEnd()}…`
+}
+
+/** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */
+function startedHelper(block: Record<string, unknown>): StartedHelper | undefined {
+  const input = block.input
+  if (!isRecord(input) || typeof block.id !== 'string' || !HelperIdSchema.safeParse(block.id).success) return undefined
+  const type = input.subagent_type
+  const work = typeof type === 'string' && Object.hasOwn(HELPER_WORK, type) ? HELPER_WORK[type as HelperName] : undefined
+  const name = helperName(input.description)
+  return work === undefined || name === null ? undefined : { helperId: block.id, name, work }
+}
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -151,6 +192,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
   if (!isRecord(inner) || !Array.isArray(inner.content)) return []
   const parent = typeof message.parent_tool_use_id === 'string' && message.parent_tool_use_id !== '' ? message.parent_tool_use_id : undefined
   const subagent = typeof message.parent_tool_use_id === 'string'
+  const helperId = parent !== undefined && HelperIdSchema.safeParse(parent).success ? parent : undefined
   const out: MappedBlock[] = []
   for (const block of inner.content) {
     if (!isRecord(block)) continue
@@ -162,9 +204,11 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.
     if (block.type === 'tool_use' && typeof block.name === 'string' && block.name !== STRUCTURED_OUTPUT_TOOL) {
       const words = stepOf(block.name)
+      const starts = !subagent && HELPER_TOOLS.has(block.name) ? startedHelper(block) : undefined
       out.push({
         kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
         ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}), ...(parent !== undefined ? { parentToolUseId: parent } : {}),
+        ...(helperId !== undefined ? { helperId } : {}), ...(starts !== undefined ? { startsHelper: starts } : {}),
       })
     }
   }

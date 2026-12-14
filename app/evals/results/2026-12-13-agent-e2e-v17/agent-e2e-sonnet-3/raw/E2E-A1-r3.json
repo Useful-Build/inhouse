@@ -1,0 +1,68 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 3,
+ "evidence": {
+  "answer": "I saved the summary to `outputs/supplier-summary.md`. It covers Norda Ceramics, your ceramic mug vendor:\n\n- **Lead time:** 6 weeks\n- **Minimum order:** 120 units\n- **Payment terms:** Net 30\n\nAll of this comes from one saved team note. I found no supplier file in the Library and no past chat about the vendor. So the summary has no contact details, pricing or per-product costs. If you upload a price list or contract to the Library, I can add those.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "supplier ceramic mug"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "ceramic mug supplier"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__products_search,mcp__apps__fixture_query",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-4965d44f89a3449aa1a0e30d/outputs/supplier-summary.md",
+     "content": "# Supplier Summary: Norda Ceramics\n\n**Role:** Ceramic mug supplier\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Source:** Brand memory (saved 2026-12-13). No supplier contract or Library file was found, so contact details, pricing and per-product costs are not included.\n\n*Compiled 2026-12-13.*\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier Summary: Norda Ceramics\n\n**Role:** Ceramic mug supplier\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Source:** Brand memory (saved 2026-12-13). No supplier contract or Library file was found, so contact details, pricing and per-product costs are not included.\n\n*Compiled 2026-12-13.*\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_zhCTxrTmTBuxD0bfjXorTw",
+   "shop": "example-write",
+   "roles": {
+    "m_zhCTxrTmTBuxD0bfjXorTw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

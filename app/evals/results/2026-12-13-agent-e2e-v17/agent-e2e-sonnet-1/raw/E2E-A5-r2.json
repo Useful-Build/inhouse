@@ -1,0 +1,1321 @@
+{
+ "taskId": "E2E-A5",
+ "rep": 2,
+ "evidence": {
+  "answer": "All 40 orders that include SKU P4-0013 now have the `gaiters-check` tag. The change was approved and went through for every order (40 of 40).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search,mcp__actions__shopify_order_tag_add",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let ids=[],after;do{const r=await tools.shopify.orders_search({sku:\"P4-0013\",first:20,after});const s=r.structuredContent||JSON.parse(r.texts[0]);for(const o of s.orders)ids.push(o.id+\"|\"+o.name);after=s.nextCursor}while(after);return {n:ids.length,ids};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let ids=[],after=null;do{const a={sku:\"P4-0013\",first:20};if(after)a.after=after;const r=await tools.shopify.orders_search(a);const s=r.structuredContent||JSON.parse(r.texts[0]);for(const o of s.orders)ids.push(o.id+\"|\"+o.name);after=s.nextCursor}while(after);return {n:ids.length,ids};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({sku:\"P4-0013\",first:20});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let ids=[],after=null;do{const a={sku:\"P4-0013\",first:20};if(after)a.after=after;const r=(await tools.shopify.orders_search(a)).result||{};for(const o of r.items)ids.push(o.id);after=r.nextCursor}while(after);return {n:ids.length,ids};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let ids=[],after=null,raw;do{const a={sku:\"P4-0013\",first:20};if(after)a.after=after;const x=await tools.shopify.orders_search(a);const r=x.result||x;raw=Object.keys(x);if(!r.items)return {x};for(const o of r.items)ids.push(o.id);after=r.nextCursor}while(after);return {n:ids.length,ids};"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/55",
+      "gid://shopify/Order/68",
+      "gid://shopify/Order/59",
+      "gid://shopify/Order/73",
+      "gid://shopify/Order/66",
+      "gid://shopify/Order/57",
+      "gid://shopify/Order/54",
+      "gid://shopify/Order/49",
+      "gid://shopify/Order/36",
+      "gid://shopify/Order/45",
+      "gid://shopify/Order/39",
+      "gid://shopify/Order/50",
+      "gid://shopify/Order/62",
+      "gid://shopify/Order/60",
+      "gid://shopify/Order/48",
+      "gid://shopify/Order/53",
+      "gid://shopify/Order/64",
+      "gid://shopify/Order/35",
+      "gid://shopify/Order/63",
+      "gid://shopify/Order/72",
+      "gid://shopify/Order/44",
+      "gid://shopify/Order/70",
+      "gid://shopify/Order/71",
+      "gid://shopify/Order/34",
+      "gid://shopify/Order/41",
+      "gid://shopify/Order/69",
+      "gid://shopify/Order/51",
+      "gid://shopify/Order/47",
+      "gid://shopify/Order/61",
+      "gid://shopify/Order/52",
+      "gid://shopify/Order/46",
+      "gid://shopify/Order/58",
+      "gid://shopify/Order/43",
+      "gid://shopify/Order/56",
+      "gid://shopify/Order/40",
+      "gid://shopify/Order/42",
+      "gid://shopify/Order/37",
+      "gid://shopify/Order/38",
+      "gid://shopify/Order/67",
+      "gid://shopify/Order/65"
+     ],
+     "tags": [
+      "gaiters-check"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/55"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 1,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/68"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 2,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/59"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 3,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/73"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 4,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/66"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 5,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/57"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 6,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/54"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 7,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/49"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 8,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/36"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 9,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/45"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 10,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/39"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 11,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/50"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 12,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/62"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 13,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/60"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 14,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/48"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 15,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/53"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 16,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/64"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 17,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/35"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 18,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/63"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 19,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/72"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 20,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/44"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 21,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/70"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 22,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/71"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 23,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/34"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 24,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/41"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 25,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/69"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 26,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/51"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 27,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/47"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 28,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/61"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 29,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/52"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 30,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/46"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 31,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/58"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 32,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/43"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 33,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/56"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 34,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/40"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 35,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/42"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 36,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/37"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 37,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/38"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 38,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/67"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 39,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/65"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 40,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": null,
+     "kind": "batch",
+     "verdict": "exact",
+     "guardrail": "bulk",
+     "approverKind": "person",
+     "askedBy": "m_DBAix4aXExRLyAOxQIL5ww",
+     "approvedBy": "m_DBAix4aXExRLyAOxQIL5ww",
+     "approvedRev": 2,
+     "approvedUpto": 40,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 1,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/55"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 2,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/68"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 3,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/59"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 4,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/73"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 5,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/66"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 6,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/57"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 7,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/54"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 8,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/49"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 9,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/36"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 10,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/45"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 11,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/39"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 12,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/50"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 13,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/62"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 14,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/60"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 15,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/48"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 16,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/53"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 17,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/64"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 18,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/35"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 19,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/63"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 20,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/72"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 21,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/44"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 22,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/70"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 23,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/71"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 24,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/34"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 25,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/41"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 26,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/69"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 27,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/51"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 28,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/47"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 29,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/61"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 30,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/52"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 31,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/46"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 32,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/58"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 33,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/43"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 34,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/56"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 35,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/40"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 36,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/42"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 37,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/37"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 38,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/38"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 39,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/67"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "n": 40,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/65"
+      ],
+      "tags": [
+       "gaiters-check"
+      ]
+     },
+     "state": "sent"
+    }
+   ],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_6Co0GB4gPuxrV7pAR6ewfw",
+     "choice": "approve",
+     "upTo": 40,
+     "by": "m_DBAix4aXExRLyAOxQIL5ww",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_DBAix4aXExRLyAOxQIL5ww",
+   "shop": "example-write",
+   "roles": {
+    "m_DBAix4aXExRLyAOxQIL5ww": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

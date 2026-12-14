@@ -6,6 +6,7 @@ import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { factsOf, kickerOf, outcomeOf } from './ask-card'
 import { answerWords, questionOutcome } from '../approvals/question-words'
 import { proposalName } from '../tools/connect/from-chat'
+import { cardTitle } from './item-detail'
 
 export interface FoldWords {
   icon: IconName
@@ -29,7 +30,7 @@ const ACTION_ICON: Record<ActionCard['state'], IconName> = {
 export function actionFoldWords(card: ActionCard): FoldWords {
   return {
     icon: 'front_hand',
-    asked: `${card.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${card.title}`,
+    asked: `${card.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${cardTitle(card)}`,
     facts: factsOf(card).join(' · '),
     outcomeIcon: ACTION_ICON[card.state],
     outcome: outcomeOf(card) ?? kickerOf(card),

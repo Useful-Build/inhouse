@@ -7,8 +7,8 @@ type Got<T> = { state: 'ready'; value: T } | { state: 'failed' }
 
 /**
  * Reads `read(key)` once per key, and again on `retry`; a read that settles after the panel moved on is dropped. `read`
- * is a module function. A read that never answers ends at the client's own time limit (agent/http/transport.ts), so the
- * panel always comes to the file or to the failure with its retry.
+ * is a module function that always settles: a file's read ends at the panel's deadline (`panelDownload`, download.ts), so
+ * the panel always comes to the file or to the failure with its retry.
  */
 export function useRead<T>(key: string, read: (key: string, signal: AbortSignal) => Promise<T>): Load<T> {
   // `tries` counts the retries: each one starts a read of its own, and only its answer is shown.

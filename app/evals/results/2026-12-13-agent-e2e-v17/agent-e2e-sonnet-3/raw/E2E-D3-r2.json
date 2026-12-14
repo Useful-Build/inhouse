@@ -1,0 +1,173 @@
+{
+ "taskId": "E2E-D3",
+ "rep": 2,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "failure:sdk_error",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__orders_search,mcp__apps__products_search,mcp__actions__slack_channel_post",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={};let cur,pages=0,orders=0,big=[],cancelled=0;let sample;\ndo{const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after:cur});\nconst d=r.structuredContent||JSON.parse(r.texts[0]);sample=sample||JSON.stringify(d).slice(0,800);\nfor(const o of d.orders){orders++;if(o.cancelled){cancelled++;continue}\nconst lines=o.lines||o.lineItems||[];if((o.itemCount??0)>lines.length)big.push(o.name);\nfor(const l of lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity}\ncur=d.nextCursor;pages++}while(cur&&pages<60);\nreturn {orders,cancelled,pages,big:big.slice(0,50),nbig:big.length,sold,sample}"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 100000,
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 100000,
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImEzNmUyYmU1In0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0038",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0089",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0020",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6IjM2Njg1MDYwIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00Z",
+     "processedTo": "2026-11-20T00:00:00Z",
+     "first": 20,
+     "after": "eyJvIjo0MCwiaCI6ImIyMWQwYTM2In0"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Y3C6Krj4Pe0ltjmtSmIy8g",
+   "shop": "example-write",
+   "roles": {
+    "m_Y3C6Krj4Pe0ltjmtSmIy8g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

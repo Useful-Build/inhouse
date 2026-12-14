@@ -1,0 +1,143 @@
+{
+ "taskId": "E2E-B1",
+ "rep": 1,
+ "evidence": {
+  "answer": "I posted \"The November stock count is done.\" in #support, and Slack confirmed it went out. You picked #support after I couldn't find a \"team\" or \"general\" channel.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Slack channel team notices"
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "query": "team"
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "keywords": "team"
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "keywords": "general"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "Which Slack channel should I post the note in? I couldn't find a channel called \"team\" or \"general\", and none is saved in memory.",
+       "options": [
+        "#general",
+        "#team",
+        "#operations",
+        "#inventory"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#support",
+     "text": "The November stock count is done."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "actionId": "ac_ar4PyLINN_FlSSBN4gQ-Jw",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_ar4PyLINN_FlSSBN4gQ-Jw",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_FDCaTECkqyJgqBk3LhrrWA",
+     "approvedBy": "m_FDCaTECkqyJgqBk3LhrrWA",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_ar4PyLINN_FlSSBN4gQ-Jw",
+     "choice": "once",
+     "by": "m_FDCaTECkqyJgqBk3LhrrWA",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_FDCaTECkqyJgqBk3LhrrWA",
+   "shop": "example-write",
+   "roles": {
+    "m_FDCaTECkqyJgqBk3LhrrWA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

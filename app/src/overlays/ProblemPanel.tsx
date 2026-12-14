@@ -277,7 +277,7 @@ export function ProblemPanel() {
           <IconButton icon="expand_less" label="Previous" size={18} box="icon-sm" disabled={at === 0} onClick={() => stepProblem(list[at - 1])} className={tap} />
           <IconButton icon="expand_more" label="Next" size={18} box="icon-sm" disabled={at === list.length - 1} onClick={() => stepProblem(list[at + 1])} className={tap} />
         </>}
-        <IconButton icon="close" label="Close" size={18} box="icon-sm" onClick={closeProblem} className={tap} />
+        <IconButton icon="close" label="Close" tip={false} size={18} box="icon-sm" onClick={closeProblem} className={tap} />
       </div>
 
       {/* Two columns only when the window itself has room for both (a container query): a narrow desktop window, beside

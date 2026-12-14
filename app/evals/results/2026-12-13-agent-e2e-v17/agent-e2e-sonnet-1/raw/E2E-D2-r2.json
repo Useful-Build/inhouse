@@ -1,0 +1,87 @@
+{
+ "taskId": "E2E-D2",
+ "rep": 2,
+ "evidence": {
+  "answer": "The request is complete, and I have nothing further to run without a new instruction.\n\n- **Product:** Ridge Compass (SKU P4-0089), 11 of 11 returns (orders #1024–#1034).\n- **Reason:** \"Damaged or defective\" on every one.\n- **File:** `outputs/returns-report.md`.\n\nTell me what you'd like next, such as a supplier note draft or a look at the order dates for these units.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, pages=[], n=0;\ndo { const r = await tools.shopify.returns_search({first:5, after}); pages.push(r); after = r?.structuredContent?.nextCursor ?? r?.nextCursor; n++; } while(after && n<40);\nreturn {n, first: JSON.stringify(pages[0]).slice(0,3000)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, pages=[], n=0;\ndo { const a={first:5}; if(after) a.after=after; const r = await tools.shopify.returns_search(a); pages.push(r); after = r?.structuredContent?.nextCursor ?? r?.nextCursor; n++; } while(after && n<40);\nreturn {n, first: JSON.stringify(pages[0]).slice(0,3000)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], n=0, flags=[];\ndo { const a={first:5}; if(after) a.after=after; const r = await tools.shopify.returns_search(a); const s=r.structuredContent??r; for(const it of s.items){ if(it.moreLines||it.moreReturns||it.truncated) flags.push(it.orderName); for(const l of it.lines) rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);} after=s.nextCursor; n++; } while(after && n<40);\nreturn {n,flags,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "query": "P4-0089"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { echo \"# Returns report\"; echo; echo \"Generated 2026-12-12. 11 returned orders, all for SKU P4-0089 (Ridge Compass), all reason \\\"Damaged or defective\\\", all status OPEN (not yet processed).\"; echo; echo \"| Order | SKU | Reason |\"; echo \"|---|---|---|\"; for i in $(seq 1034 -1 1024); do echo \"| #$i | P4-0089 | Damaged or defective |\"; done; echo; echo \"**Product behind the returns:** Ridge Compass (P4-0089): 11 of 11 returns.\"; } > outputs/returns-report.md; cat outputs/returns-report.md | head -8"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\nGenerated 2026-12-12. 11 returned orders, all for SKU P4-0089 (Ridge Compass), all reason \"Damaged or defective\", all status OPEN (not yet processed).\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n**Product behind the returns:** Ridge Compass (P4-0089): 11 of 11 returns.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_pxcpRbpAKccHO6V_itYSHg",
+   "shop": "example-write",
+   "roles": {
+    "m_pxcpRbpAKccHO6V_itYSHg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

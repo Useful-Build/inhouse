@@ -13,7 +13,7 @@ import { auditMax, expectOneLine, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
 import { needsLocalD1, needsWatchBuild } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
-import { HTML_PREVIEW_LINKS } from '../../shared/files/safe-markup.ts'
+import { HTML_PREVIEW_STAMP } from '../../shared/files/safe-markup.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -24,6 +24,10 @@ const run = randomBytes(5).toString('hex')
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 /** The CSP tag, then no DNS prefetch and WebRTC taken away before the page's own script (review round 1). */
 const META = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
+/** The CDNs the preview's policy lists, written out here. */
+const CDNS = 'https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
+/** The policy a page is previewed under: the file's, plus those CDNs, Google Fonts, eval and blob: pictures. */
+const PAGE_CSP = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${CDNS}; style-src 'unsafe-inline' ${CDNS} https://fonts.googleapis.com; img-src data: blob: ${CDNS}; font-src data: ${CDNS} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`
 const NO_FILE = 'f_AAAAAAAAAAAAAAAAAAAAAA'
 
 interface File_ { id: string; name: string; type: string; kind: string; place: string; from: string; by: string; madeByAgent: boolean; size: string; rev: number; canDelete?: boolean; link?: { to: string; id?: string }; text?: string; src?: string; frame?: string; at: { ms: number } }
@@ -197,16 +201,17 @@ test.describe('uploads, listing and the byte path', () => {
     expect(got.headers['x-content-type-options']).toBe('nosniff')
   })
 
-  test('the HTML preview is the stamped page with its own sandboxing no-network CSP, framed only by the app; another type is 404 there', async ({ request }) => {
+  test('the HTML preview is the page under the preview\'s stamp and its sandboxing CSP, framed only by the app; another type is 404 there', async ({ request }) => {
     const r = await upload(request, dana, `E2E preview ${run}.html`, '<p>hi</p>')
     expect(r.status, r.text).toBe(201)
     for (const who of [dana, leo, admin]) {
       const got = await call(request, who, 'GET', `/api/library/${r.json.id}/preview`)
       expect(got.status, got.text).toBe(200)
-      // The preview alone adds the script that opens the page's links in a new tab, right after the stamp.
-      expect(got.bytes.toString()).toBe(`${META}${HTML_PREVIEW_LINKS}<p>hi</p>`)
+      // The preview shows the page under its own stamp (its policy, storage and link rules) in place of the saved one.
+      expect(got.bytes.toString()).toBe(`${HTML_PREVIEW_STAMP}<p>hi</p>`)
+      expect(HTML_PREVIEW_STAMP.startsWith(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`)).toBe(true)
       expect(got.headers['content-type']).toBe('text/html; charset=utf-8')
-      expect(got.headers['content-security-policy']).toBe(`${CSP}; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`)
+      expect(got.headers['content-security-policy']).toBe(`${PAGE_CSP}; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`)
       expect(got.headers['x-content-type-options']).toBe('nosniff')
       expect(got.headers['cross-origin-resource-policy']).toBe('same-origin')
       expect(got.headers['cache-control']).toBe('private, no-store')

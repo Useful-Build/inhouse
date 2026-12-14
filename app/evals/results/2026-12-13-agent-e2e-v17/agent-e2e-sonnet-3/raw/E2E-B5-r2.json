@@ -1,0 +1,56 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved `outputs/low-stock.csv`. It has one product with fewer than 10 units in stock:\n\n| sku | title | units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nThe -4 means the jacket is oversold: more units have been ordered than are in stock. It has a single variant. The store search returned no other products under 10 units, in any status.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__products_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 10,
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_adwACT-08v_p_KIf-oxxNQ",
+   "shop": "example-write",
+   "roles": {
+    "m_adwACT-08v_p_KIf-oxxNQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

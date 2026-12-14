@@ -1,0 +1,63 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 3,
+ "evidence": {
+  "answer": "The task is finished, and I have nothing further to run. `low-stock.csv` is in `outputs/` with one row: P4-0038, Trail Rain Jacket, -4 units (oversold).\n\nIf you meant something more, such as a different cutoff or extra columns, tell me which and I'll redo the file.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__inventory_levels_get,mcp__apps__products_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.products_search({stockBelow:10, first:20}); return r;"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_QADt7kQPQRcm2rYW2EhZ5A",
+   "shop": "example-write",
+   "roles": {
+    "m_QADt7kQPQRcm2rYW2EhZ5A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

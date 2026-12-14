@@ -78,3 +78,49 @@ test('No shows "You said no" on the click\'s frame; a refusal puts the card pres
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("You can't answer this one.")
   expect(fake.presses).toEqual([[AC, 'denied'], [AC, null]])
 })
+
+test('the keyboard is on the card from the click\'s frame, and stays there when a refusal brings the buttons back', async () => {
+  let refuse: (e: unknown) => void = () => {}
+  fake.answerAction.mockReturnValueOnce(new Promise<ActionCard>((_, r) => { refuse = r }))
+  fake.action.mockResolvedValue(card())
+  await show(card())
+  const no = [...host.querySelectorAll('button')].find(b => label(b) === 'No')!
+  no.focus()
+  click('No')
+  // The pressed button is gone on this frame; focus is on the card's heading, not dropped to the page.
+  expect(document.activeElement).toBe(host.querySelector('h3'))
+  await act(async () => { refuse(new AgentError('forbidden', 'x')) })
+  await flush()
+  expect(buttons()).toEqual(['Approve', 'No'])
+  expect(document.activeElement).toBe(host.querySelector('h3'))
+})
+
+test('a read already out when Approve is pressed, answering at the same rev, never puts the buttons back over the guess', async () => {
+  vi.useFakeTimers()
+  try {
+    const lines = Array.from({ length: 6 }, (_, i) => `Order ${9001 + i} (store-a): add VIP`)
+    const batch = card({
+      guardrail: 'bulk', title: 'Tag 6 orders as VIP', lines, records: 6,
+      batch: { itemCount: 6, firstLines: lines, firstRows: lines.map((_, i) => ({ ref: `Order ${9001 + i}`, change: 'add VIP' })), totals: { records: 6, units: 6, unitsLabel: 'orders' } },
+    })
+    let readLands: (c: ActionCard) => void = () => {}
+    fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { readLands = r }))
+    let answerLands: (c: ActionCard) => void = () => {}
+    fake.answerAction.mockReturnValueOnce(new Promise<ActionCard>(r => { answerLands = r }))
+    await show(batch)
+    // A waiting batch reads itself every few seconds: this read leaves before the press and answers after it.
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    expect(fake.action).toHaveBeenCalledTimes(1)
+    click('Approve all 6')
+    expect(text()).toContain("They're going out now.")
+    await act(async () => { readLands(batch) })
+    await flush()
+    expect(text()).toContain("They're going out now.")
+    expect(buttons().filter(b => b !== 'See all 6')).toEqual([])
+    await act(async () => { answerLands({ ...batch, rev: 2, state: 'sent', result: 'Tagged 6 orders.', can: NONE }) })
+    await flush()
+    expect(text()).toContain('Tagged 6 orders.')
+  } finally {
+    vi.useRealTimers()
+  }
+})

@@ -6,25 +6,42 @@
 // place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
 // and the stored part is announced once, whole.
-import { useEffect, useState } from 'react'
+// While a helper works the line names the turn's helpers and opens to a row per helper (HelpersLine.tsx, loaded the first
+// time a helper works: the usual line shows until it's in).
+import { Suspense, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
+import { useKeptOpen } from '../../ui/agent/view-memory'
+import { HelpersLine } from './helpers-part'
 import type { StatusLook } from './status'
-import { elapsedText } from './task-clock'
+import { elapsedText } from '../../lib/format'
 import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
-import type { LiveStep } from './view'
+import type { HelperFrame, LiveStep } from './view'
 
 /** The mark's one colour in every state. */
 const MARK_COLOR = 'var(--foreground-3)'
 
 /**
  * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
- * started (task-clock.ts), null when none runs.
+ * started (task-clock.ts), null when none runs. `frames`: the live turn's helper frames (`turnId`): once it has a helper
+ * and the line says the run's own state (not a notice, a wait or Starting), the line is the helpers' while one works.
+ * `onToggle` runs before it opens or closes (the thread keeps the reader's place).
  */
-export function StatusLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
+export function StatusLine({ line, start, steps, frames, turnId, onToggle, className }: {
+  line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]
+  frames?: readonly HelperFrame[]; turnId?: string; onToggle?: () => void; className?: string
+}) {
+  const kept = useKeptOpen(`helpers:${turnId}`)
+  const state = <StateLine line={line} start={start} steps={steps} className={className} />
+  return frames?.some(f => f.ev.type === 'helper.started') && (line.kind === 'thinking' || line.kind === 'step' || line.kind === 'writing')
+    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} clock={start !== null && <Elapsed start={start} />} kept={kept} onToggle={onToggle} className={className} /></Suspense>
+    : state
+}
+
+function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
   const last = steps?.at(-1)
   // The logo only while the line says that step's words (not a notice, not a state).

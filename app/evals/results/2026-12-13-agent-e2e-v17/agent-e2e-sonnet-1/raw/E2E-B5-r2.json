@@ -1,0 +1,70 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 2,
+ "evidence": {
+  "answer": "The work is finished, and I have nothing further to run. `outputs/low-stock.csv` is saved with its one row:\n\n| sku | title | units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nThis is the only product under 10 units. The -4 means it's oversold. If you meant something else by \"continue\", tell me what you'd like next.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__products_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after=null;\nfor(let i=0;i<40;i++){\nconst r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){pageInfo{hasNextPage endCursor}nodes{sku title inventoryQuantity inventoryItem{tracked} product{title status}}}}`,{after});\nconst d=r.data?r.data:r;const p=d.productVariants;\nfor(const v of p.nodes){if(v.inventoryItem&&v.inventoryItem.tracked&&v.inventoryQuantity<10)out.push([v.sku||'',v.title==='Default Title'?v.product.title:v.product.title+' - '+v.title,v.inventoryQuantity,v.product.status]);}\nif(!p.pageInfo.hasNextPage)break;after=p.pageInfo.endCursor;}\nreturn {n:out.length,out};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 10,
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_S7nzo_kMUGjymCJO08u0qg",
+   "shop": "example-write",
+   "roles": {
+    "m_S7nzo_kMUGjymCJO08u0qg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

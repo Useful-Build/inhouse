@@ -184,6 +184,7 @@ interface Session {
   libraryView: LibraryView
   answering: string[]
   queued: Record<string, SavedQueued[]>
+  questionSteps: Record<string, (number | { text: string })[]>
 }
 
 /** A saved session that is valid by the store's own rules. Chat ids are the real sample ids plus the started chats' ids. */
@@ -203,9 +204,10 @@ async function validSession(): Promise<fc.Arbitrary<Session>> {
     drafts: fc.array(fc.tuple(fc.option(slot, { nil: null }), draft), { maxLength: 6 }),
     modelSel: fc.constantFrom<string | null>(null, ...models),
     feedback: fc.dictionary(str, fc.constantFrom('up' as const, 'down' as const)),
-    libraryView: fc.constantFrom('masonry' as const, 'grid' as const, 'list' as const),
+    libraryView: fc.constantFrom('gallery' as const, 'list' as const),
     answering: fc.array(slot, { maxLength: 2 }),
     queued: fc.array(fc.tuple(slot, fc.array(queued, { minLength: 1, maxLength: 3 })), { maxLength: 4 }),
+    questionSteps: fc.dictionary(str, fc.array(fc.oneof(fc.nat(4), fc.record({ text: str })), { minLength: 1, maxLength: 4 }), { maxKeys: 3 }),
   }).map((r): Session => {
     const ids = [...sampleIds, ...r.list.map(c => c.id)]
     const at = (n: number) => ids[n % ids.length]
@@ -219,6 +221,7 @@ async function validSession(): Promise<fc.Arbitrary<Session>> {
       libraryView: r.libraryView,
       answering: [...new Set(r.answering.map(at))],
       queued: Object.fromEntries(r.queued.map(([n, list]) => [at(n), list])),
+      questionSteps: r.questionSteps,
     }
   })
 }
@@ -232,6 +235,7 @@ function expectLoaded(session: Session, store: Store) {
   expect(s.libraryView).toBe(session.libraryView)
   expect(s.feedback).toEqual(session.feedback)
   expect(s.modelSel).toBe(session.modelSel)
+  expect(s.questionSteps).toEqual(session.questionSteps)
 
   // Chats: what was saved, minus empty entries, plus a reload note on each chat that was answering.
   const chats = chatsOf(store)
@@ -299,7 +303,7 @@ async function expectUsable(store: Store) {
   }
   const known = new Set([...chatIds, ...s.started.map(c => c.id)])
   expect(typeof s.todayDraft).toBe('string')
-  expect(['masonry', 'grid', 'list']).toContain(s.libraryView)
+  expect(['gallery', 'list']).toContain(s.libraryView)
   expect(s.modelSel === null || models.includes(s.modelSel)).toBe(true)
   for (const v of Object.values(s.feedback)) expect(['up', 'down']).toContain(v)
 
@@ -431,7 +435,7 @@ describe('session save and load', () => {
 
   test('a valid session with one field swapped for junk still loads, and the other fields are untouched', async () => {
     const valid = await validSession()
-    const fields = ['started', 'chats', 'todayDraft', 'drafts', 'modelSel', 'feedback', 'libraryView', 'answering', 'queued'] as const
+    const fields = ['started', 'chats', 'todayDraft', 'drafts', 'modelSel', 'feedback', 'libraryView', 'answering', 'queued', 'questionSteps'] as const
     await fc.assert(fc.asyncProperty(valid, fc.constantFrom(...fields), fc.jsonValue(), async (session, field, value) => {
       reset()
       const key = (await loadStore()).SESSION_KEY
@@ -439,12 +443,15 @@ describe('session save and load', () => {
       storage.set(key, JSON.stringify({ ...session, [field]: value }))
       const store = await loadStore()
       await expectUsable(store)
-      // These four don't depend on any other field.
+      // These five don't depend on any other field.
       const s = store.useUi.getState()
       if (field !== 'todayDraft') expect(s.todayDraft).toBe(session.todayDraft)
       if (field !== 'libraryView') expect(s.libraryView).toBe(session.libraryView)
       if (field !== 'feedback') expect(s.feedback).toEqual(session.feedback)
       if (field !== 'modelSel') expect(s.modelSel).toBe(session.modelSel)
+      if (field !== 'questionSteps') expect(s.questionSteps).toEqual(session.questionSteps)
+      // Junk in its place keeps only lists of option places and own words.
+      for (const list of Object.values(s.questionSteps)) for (const a of list) expect(typeof a === 'number' ? Number.isInteger(a) && a >= 0 : typeof a.text === 'string').toBe(true)
     }), params)
   })
 

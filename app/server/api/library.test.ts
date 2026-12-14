@@ -24,7 +24,7 @@ import { libraryStore } from '../files/store.ts'
 import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { HTML_PREVIEW_LINKS, HTML_STAMP } from '../../shared/files/safe-markup.ts'
+import { HTML_PREVIEW_STAMP, HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
@@ -609,15 +609,17 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     expect(await (await download(personPrincipal(B, 'member'), file.id)).text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"><a><rect width="2"/></a></svg>')
   })
 
-  it('the HTML preview: the stamped page as text/html, with its own sandboxing no-network CSP, nosniff and same-origin only, kept through the API wrap', async () => {
+  it('the HTML preview: the page under the preview\'s stamp as text/html, with its sandboxing CSP, nosniff and same-origin only, kept through the API wrap', async () => {
     const file = (await (await upload(personPrincipal(A, 'member'), 'dash.html', enc.encode(PAGE))).json()) as LibraryFile
     for (const who of [personPrincipal(A, 'member'), personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const res = await preview(who, file.id)
       expect(res.status).toBe(200)
-      const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+      // The preview's policy: the listed CDNs (cdnjs and Tailwind's) and Google Fonts, still no fetch, frame or post.
+      const cdns = 'https://cdnjs.cloudflare.com https://cdn.tailwindcss.com'
+      const csp = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${cdns}; style-src 'unsafe-inline' ${cdns} https://fonts.googleapis.com; img-src data: blob: ${cdns}; font-src data: ${cdns} https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`
       expect(Object.fromEntries(res.headers)).toEqual({
         'content-type': 'text/html; charset=utf-8',
-        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}${HTML_PREVIEW_LINKS}`).length + PAGE.length - '<!DOCTYPE html>'.length),
+        'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),
         'x-content-type-options': 'nosniff',
         'content-security-policy': csp,
         'cache-control': 'private, no-store',
@@ -629,15 +631,15 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       expect(out.headers.get('content-security-policy')).not.toContain('allow-same-origin')
       expect(out.headers.get('cache-control')).toBe('private, no-store')
       expect(out.headers.get('content-disposition')).toBeNull()
-      expect(await out.text()).toContain(HTML_STAMP)
+      expect(await out.text()).toContain(HTML_PREVIEW_STAMP)
     }
   })
 
-  it('the HTML preview adds the new-tab rule for links right after the stamp, and the download never has it', async () => {
+  it('the HTML preview shows the page under the preview\'s stamp in place of the saved one, and the download keeps the saved one', async () => {
     const file = (await (await upload(personPrincipal(A, 'member'), 'links.html', enc.encode(PAGE))).json()) as LibraryFile
     const shown = await (await preview(personPrincipal(A, 'member'), file.id)).text()
-    expect(shown).toBe(`<!DOCTYPE html>${HTML_STAMP}${HTML_PREVIEW_LINKS}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
-    expect(await (await download(personPrincipal(A, 'member'), file.id)).text()).not.toContain(HTML_PREVIEW_LINKS)
+    expect(shown).toBe(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
+    expect(await (await download(personPrincipal(A, 'member'), file.id)).text()).toBe(`<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
   })
 
   it('the SVG preview: image/svg+xml with a script-free sandboxing CSP', async () => {

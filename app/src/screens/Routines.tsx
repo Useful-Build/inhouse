@@ -162,7 +162,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton icon="more_horiz" label={`Actions for ${item.r.name}`} size={18} className={cn(phone && TAP)} />
+        <IconButton icon="more_horiz" label={`Actions for ${item.r.name}`} tip={false} size={18} className={cn(phone && TAP)} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={16} aria-label="Routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
         {items.map(([icon, t, go, disabled]) => (
@@ -258,7 +258,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
           {!locked && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <IconButton icon="more_horiz" label={`More for ${r.name}`} className={cn(phone && TAP)} />
+                <IconButton icon="more_horiz" label={`More for ${r.name}`} tip={false} className={cn(phone && TAP)} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" collisionPadding={16} aria-label="More routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
                 <MenuItem variant="destructive" disabled={!manages(item)} onSelect={() => actions.remove(item)}>
@@ -267,7 +267,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <IconButton icon="close" label="Close" onClick={onClose} className={cn(phone && TAP)} />
+          <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn(phone && TAP)} />
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-6">
           {run ? (

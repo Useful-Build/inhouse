@@ -10,13 +10,14 @@
   X-Robots-Tag: noindex, nofollow
 
 # The demo Library's sample files (public-demo/library/, S-20): the same headers as the product's HTML preview route
-# (server/http.ts HTML_PREVIEW_HEADERS), so the viewer's sandboxed frame shows a sample HTML page: its own inline script
-# and style, no network, framed only by the app, never the app's origin. The whole folder, because static assets answer
+# (server/http.ts HTML_PREVIEW_HEADERS; shared/files/safe-markup.test.ts pins this block to its policy and sandbox), so
+# the viewer's sandboxed frame shows a sample HTML page: its own inline script and style, the listed public CDNs and no
+# other network, framed only by the app, never the app's origin. The whole folder, because static assets answer
 # /library/x.html with a redirect to /library/x; the sample SVGs are only ever shown as pictures, which these headers
 # don't touch. The demo build alone has these files.
 /library/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.googleapis.com; img-src data: blob: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; font-src data: https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://fonts.gstatic.com; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads
   Cross-Origin-Resource-Policy: same-origin
   X-DNS-Prefetch-Control: off
 

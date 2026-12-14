@@ -219,6 +219,11 @@
   --app-picked-muted: var(--muted-foreground);         /* muted text on a picked segment (Segmented sets it) */
   --app-draft-sheet: #f5f7fb;                          /* the agent's drafted fix: a quiet slate-sapphire tint (Today's draft sheet, Approvals' draft text) */
   --app-draft-kind: #ffffff;                           /* the small kind-icon tile on the draft sheet */
+  --app-tile: #f1f1f3;                                 /* a Library gallery tile, under its preview */
+  --app-tile-hover: #ebebee;                           /* a hovered tile: a step darker */
+  --app-paper: #ffffff;                                /* a sheet the Library draws a file's text on (Markdown, CSV, JSON, text, Excel) */
+  --app-paper-head: #f6f6f8;                           /* that sheet's table head */
+  --app-paper-rule: #ececef;                           /* that sheet's table rules */
   --app-success: #1e6b45;                              /* healthy deltas and live status accents */
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
@@ -231,13 +236,12 @@
   --app-cove-shadow: rgba(17, 17, 22, .058);
 
   /* card grids (CardGrid sizes): the narrowest a card gets before the row wraps */
-  --app-grid-cards-sm: repeat(auto-fill, minmax(min(216px, 100%), 1fr));   /* Library: 216px keeps main's column count now the page padding is 32px, so names and tiles stay even */
+  --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
   --app-grid-library-list: minmax(0, 2.6fr) 52px minmax(0, 1fr) 72px 136px;
   --app-grid-usage-totals: repeat(auto-fit, minmax(130px, 1fr));
   --app-grid-trace-stats: repeat(auto-fit, minmax(110px, 1fr));
-  --app-library-masonry: 214px;   /* the masonry view's column width */
 
   /* one-off placements */
   --app-toast-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
@@ -254,9 +258,6 @@
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
-  --app-card-name: 2.6em;         /* two lines of a file card's name */
-  /* PR 6: Library */
-  --app-card-meta: 2lh;           /* two lines of a file card's "from" line (read off the line's own height) */
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
   --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
@@ -289,6 +290,8 @@
   --app-shadow-page-xl: 0 0 18px 14px var(--background);
   --app-shadow-composer-focus: var(--elevation-float), var(--focus-halo);
   --app-shadow-selected: 0 0 0 2px var(--foreground);
+  --app-shadow-sheet: 0 1px 2px rgba(15, 15, 20, .05), 0 6px 18px -6px rgba(15, 15, 20, .10);       /* a gallery tile's sheet */
+  --app-shadow-sheet-lift: 0 2px 4px rgba(15, 15, 20, .06), 0 14px 30px -10px rgba(15, 15, 20, .18); /* that sheet, lifted on hover */
   --app-topbar-fade: linear-gradient(var(--background) 60%, transparent);
   --app-hatch-wait: repeating-linear-gradient(135deg, var(--fill-strong) 0 2px, var(--card) 2px 5px);
   --app-hatch-approval: repeating-linear-gradient(135deg, var(--app-hatch-approval-stripe) 0 2px, transparent 2px 5px);
@@ -329,6 +332,13 @@
   --app-preview-dim: 0.82;            /* PR 6: a white page or poster no longer glares on the dark card */
   --app-picked-muted: var(--foreground-3); /* muted text on a picked segment: 5.1:1 on #34343b */
   --app-draft-sheet: #181b24;
+  --app-tile: #1d1d21;                /* a step off the page (#111113) and the card (#19191c) */
+  --app-tile-hover: #212126;
+  --app-paper: #232328;               /* the sheets the app draws go dark, with light text */
+  --app-paper-head: #2a2a30;
+  --app-paper-rule: #303037;
+  --app-shadow-sheet: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -8px rgba(0, 0, 0, .55);
+  --app-shadow-sheet-lift: 0 2px 4px rgba(0, 0, 0, .45), 0 16px 32px -10px rgba(0, 0, 0, .65);
   --app-draft-kind: #242834;
   --app-success: #55b886;
   --app-success-tint: #15281f;
@@ -386,6 +396,8 @@
   --shadow-page-xl: var(--app-shadow-page-xl);
   --shadow-composer-focus: var(--app-shadow-composer-focus);
   --shadow-selected: var(--app-shadow-selected);
+  --shadow-sheet: var(--app-shadow-sheet);
+  --shadow-sheet-lift: var(--app-shadow-sheet-lift);
 
   /* app role tokens (the :root block above) */
   --container-sidebar: var(--app-sidebar);
@@ -449,6 +461,11 @@
   --color-count: var(--app-count);
   --color-draft-sheet: var(--app-draft-sheet);
   --color-draft-kind: var(--app-draft-kind);
+  --color-tile: var(--app-tile);
+  --color-tile-hover: var(--app-tile-hover);
+  --color-paper: var(--app-paper);
+  --color-paper-head: var(--app-paper-head);
+  --color-paper-rule: var(--app-paper-rule);
   --color-success: var(--app-success);
   --color-success-tint: var(--app-success-tint);
   --color-success-text: var(--app-success-text);
@@ -464,8 +481,6 @@
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-image-window: var(--app-image-window);
-  --spacing-card-name: var(--app-card-name);
-  --spacing-card-meta: var(--app-card-meta);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
   --spacing-list-cap: var(--app-list-cap);
@@ -478,7 +493,6 @@
   --grid-template-columns-usage-totals: var(--app-grid-usage-totals);
   --grid-template-columns-trace-stats: var(--app-grid-trace-stats);
   --grid-template-columns-trace: var(--app-trace-label) 1fr;
-  --columns-library: var(--app-library-masonry);
   --tracking-card: var(--app-tracking-card);
   --tracking-section: var(--app-tracking-section);
   --tracking-stat: var(--app-tracking-stat);
@@ -508,10 +522,11 @@
 :root {
   --app-composer-fade: linear-gradient(to bottom, transparent 0, black 18px); /* the composer field's top edge once it scrolls */
   --app-selection-room: calc(var(--app-toast-bottom) + 88px); /* room under a list in Select mode: the bar, its gap and a phone's home bar */
-  --app-prose-measure: 32.5rem; /* tables and insets, and your bubble: about 72 characters a line at 15px Geist */
+  --app-prose-measure: 32.5rem; /* tables, insets and cards: about 72 characters a line at 15px Geist */
+  --app-bubble-measure: 37.5rem; /* your bubble: about 600px, under an answer's text so the answer still reads wider */
   --app-sheet-fade: linear-gradient(to bottom, transparent, var(--app-window-surface)); /* the foot of a window's scrolling list on a phone */
   --app-bubble: #e9e9ec; /* your message's bubble: soft neutral slate in light */
-  --app-answer-measure: 38.75rem; /* an answer's text: about 620px, wider than your bubble (prose-measure) */
+  --app-answer-measure: 43.75rem; /* an answer's text: about 700px, about 80 characters a line, wider than your bubble */
 }
 .dark {
   --app-bubble: #17171a;        /* just under the answer card (#19191c), so the card leads; still apart from the #111113 page; ~15:1 for text (#ededef) */
@@ -519,6 +534,7 @@
 @theme inline {
   --spacing-selection-room: var(--app-selection-room);
   --container-prose-measure: var(--app-prose-measure);
+  --container-bubble-measure: var(--app-bubble-measure);
   --container-answer-measure: var(--app-answer-measure);
   --color-bubble: var(--app-bubble);
   --background-image-sheet-fade: var(--app-sheet-fade);
@@ -533,6 +549,8 @@
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
   --animate-mark-breathe: ih-breathe 1.4s var(--ease-in-out) infinite;  /* Starting: the dots wait in a row */
   --animate-mark-pen: ih-pen 1.3s var(--ease-in-out) infinite;  /* Writing: a short stroke draws itself */
+  --animate-spark: ih-spark 2.6s cubic-bezier(.45, 0, .55, 1) infinite;  /* a working helper's spark twinkles */
+  --animate-edge-light: ih-edge 4.4s linear infinite;  /* a working task's row: one lap of its edge light (EDGE_LAP_MS) */
 }
 
 /* App font sizes. After the block above, whose --text-*: initial would clear them. */
@@ -634,6 +652,29 @@
     mask-image: linear-gradient(transparent, black 96px, black calc(100% - 96px), transparent);
   }
 }
+/* A working task's row: a short light runs round the row's own rounded edge. The light (::before) travels the row's
+ * border box (offset-path) at one even speed, and the mask cuts it to the outer 1px, so it bends round the corners. A
+ * conic sweep from the row's centre doesn't: on a 228 x 32px row it crawls along the middle of the long sides and whips
+ * round the ends. The row sets the lap's start as an inline animation-delay, which the light inherits. Its own box clips
+ * the light, so the part past the edge never makes the sidebar scroll. Reduced motion, or a browser without a box
+ * offset-path: a still 1px outline. */
+@utility edge-light {
+  position: absolute; inset: 0; border-radius: inherit; padding: 1px; overflow: hidden; pointer-events: none;
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  &::before {
+    content: ""; position: absolute; top: 0; left: 0; width: 56px; height: 20px;
+    background: linear-gradient(to right, transparent, var(--foreground-3) 85%, transparent);
+    offset-path: border-box; offset-rotate: auto;
+    animation: var(--animate-edge-light);
+    animation-delay: inherit;
+  }
+  @media (prefers-reduced-motion: reduce) { background: var(--border-strong); &::before { content: none; } }
+  @supports not (offset-path: border-box) { background: var(--border-strong); &::before { content: none; } }
+}
+@keyframes ih-edge { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 /* Code (src/lib/highlight.ts): Shiki's token kinds on the tag palette, so code follows light and dark with one theme.
  * The text's own colour is the block's. */
 [data-tok="keyword"] { color: var(--tag-violet-text); }
@@ -673,6 +714,7 @@
 @keyframes ih-breathe { 0%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
 @keyframes ih-pen { 0% { transform: scaleX(.15); } 60% { transform: scaleX(1); } 100% { transform: scaleX(.15); } }
 @keyframes ih-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ih-spark { 0%, 100% { transform: scale(.72) rotate(0); opacity: .55; } 50% { transform: scale(1.05) rotate(90deg); opacity: 1; } }
 @keyframes m1{0%{transform:translate(8px,0) scale(1.067)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(2.2px,0) scale(1)}16.88%{transform:translate(4.6px,.5px) scale(1.022)}17.53%{transform:translate(2.4px,-.2px) scale(.733)}21%{transform:translate(.1px,.1px) scale(.822)}23.16%{transform:translate(-.2px,1.2px) scale(.956)}29.22%{transform:translate(6.9px,5.6px) scale(1.111)}35.06%{transform:translate(16px,1.1px) scale(1.022)}37.45%{transform:translate(16.4px,.2px) scale(.867)}42.64%{transform:translate(13px,.1px) scale(.756)}46.1%{transform:translate(13px,.1px) scale(.756)}49.78%{transform:translate(8.7px,.1px) scale(.644)}52.16%{transform:translate(8.7px,.1px) scale(.644)}56.06%{transform:translate(7.1px,-.6px) scale(.978)}56.71%{transform:translate(8.2px,-.1px) scale(1.489)}60.17%{transform:translate(8px,0) scale(0)}61.26%{transform:translate(8px,0) scale(0)}62.77%{transform:translate(8px,0) scale(.578)}66.23%{transform:translate(8px,0) scale(1.178)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(4.1px,0) scale(1.022)}80.09%{transform:translate(8.1px,0) scale(1.422)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(3.6px,0) scale(.889)}94.59%{transform:translate(8.1px,0) scale(1.044)}98.27%{transform:translate(8px,0) scale(.267)}100%{transform:translate(8px,0) scale(1.067)}}
 @keyframes m2{0%{transform:translate(0,0) scale(1.6)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(-4.8px,0) scale(1.5)}16.88%{transform:translate(-2.4px,.6px) scale(1.533)}17.53%{transform:translate(-1.1px,1px) scale(1.733)}21%{transform:translate(4.5px,1.3px) scale(1.733)}23.16%{transform:translate(7.6px,2.4px) scale(1.567)}29.22%{transform:translate(7.2px,-1.6px) scale(1.133)}35.06%{transform:translate(.4px,-1.1px) scale(.967)}37.45%{transform:translate(-2.2px,-.6px) scale(.967)}42.64%{transform:translate(-7.4px,.1px) scale(1.167)}46.1%{transform:translate(-7.4px,.1px) scale(1.167)}49.78%{transform:translate(-8.2px,0) scale(1.467)}52.16%{transform:translate(-8.2px,0) scale(1.467)}56.06%{transform:translate(-1.3px,-.6px) scale(1.467)}56.71%{transform:translate(.2px,-.1px) scale(2.233)}60.17%{transform:translate(0,0) scale(0)}61.26%{transform:translate(0,0) scale(0)}62.77%{transform:translate(0,0) scale(.867)}66.23%{transform:translate(0,0) scale(1.767)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-3.2px,0) scale(1.533)}80.09%{transform:translate(.1px,0) scale(2.133)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(.1px,0) scale(1)}94.59%{transform:translate(.1px,0) scale(1.567)}98.27%{transform:translate(0,0) scale(.4)}100%{transform:translate(0,0) scale(1.6)}}
 @keyframes m3{0%{transform:translate(-8px,0) scale(.96)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(.3px,0) scale(.86)}16.88%{transform:translate(-.6px,-.2px) scale(.7)}17.53%{transform:translate(-1.2px,-.4px) scale(.68)}21%{transform:translate(-3px,1px) scale(.68)}23.16%{transform:translate(-6.7px,-2.5px) scale(.62)}29.22%{transform:translate(-13.5px,-2.4px) scale(.66)}35.06%{transform:translate(-16.1px,.8px) scale(.88)}37.45%{transform:translate(-14.3px,.8px) scale(1)}42.64%{transform:translate(-5px,.1px) scale(1.08)}46.1%{transform:translate(-5px,.1px) scale(1.08)}49.78%{transform:translate(0,0) scale(.92)}52.16%{transform:translate(0,0) scale(.92)}56.06%{transform:translate(-4.9px,.4px) scale(.7)}56.71%{transform:translate(-7.8px,-.1px) scale(1.34)}60.17%{transform:translate(-8px,0) scale(0)}61.26%{transform:translate(-8px,0) scale(0)}62.77%{transform:translate(-8px,0) scale(.52)}66.23%{transform:translate(-8px,0) scale(1.06)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-1.9px,0) scale(.82)}80.09%{transform:translate(-7.9px,0) scale(1.28)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(-3.4px,0) scale(.84)}94.59%{transform:translate(-7.9px,0) scale(.94)}98.27%{transform:translate(-8px,0) scale(.24)}100%{transform:translate(-8px,0) scale(.96)}}

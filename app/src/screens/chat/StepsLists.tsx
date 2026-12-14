@@ -14,7 +14,9 @@ import { KIND_ICON, mapLiveStepsToTraceRows, type Source, type TraceRow } from '
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
 import { CardSteps } from './CardSteps'
-import type { TurnStep } from './view'
+import type { HelperFrame, TurnStep } from './view'
+import { HelperRows } from './HelperRows'
+import { helpersOf } from './helpers'
 
 function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
   return (
@@ -45,10 +47,10 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
 /**
  * The steps line's list: each step, or with notes folded (option B) each note with the live steps that followed it when any
  * showed live, else the notes and then the trace's steps; each settled card after the steps it followed (CardSteps.tsx);
- * Details (opens the trace window) and the mode that answered.
+ * Details (opens the trace window) and the mode that answered. The turn's helpers come first, in their final states.
  */
-export function StepsList({ tree, live, notes, cards, traceId, meta }: {
-  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; traceId: string; meta: string
+export function StepsList({ tree, live, notes, cards, frames, traceId, meta }: {
+  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; frames: readonly HelperFrame[]; traceId: string; meta: string
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
@@ -58,6 +60,7 @@ export function StepsList({ tree, live, notes, cards, traceId, meta }: {
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
   return (
     <>
+      {frames.length > 0 && <HelperRows helpers={helpersOf(frames)} className="mb-3 px-1" />}
       {notes.length > 0
         ? (
           <div data-fold-notes className="flex flex-col gap-2">

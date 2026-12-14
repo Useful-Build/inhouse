@@ -485,6 +485,25 @@ Keyboard and focus
   Covered:  e2e/overlays-keyboard.spec.ts, e2e/chats-manage.spec.ts, e2e/cross-screen.spec.ts,
             e2e/account-menu-focus-phone.spec.ts
 
+Tooltips
+  Path:     hover or keyboard focus on an icon-only control; a click that puts a new control under the pointer
+  Selector: `[role="tooltip"]`; every tooltip goes through `src/ui/tooltip.tsx` (screens never import
+            `components/ui/tooltip`)
+  Expected: a tooltip opens after a hover (500 ms) or on keyboard focus, and closes itself after 3 seconds. A focus the
+            browser doesn't show (a window putting focus on its Close, a menu giving focus back, a row focused after a
+            delete) opens none. None opens at the spot just clicked: after Approve, an answer or Send, the control that
+            moves or appears under the resting pointer (Stop, Send when done, a message's actions, a toast's Dismiss)
+            shows its tooltip only once the pointer moves more than 8 px. A glyph that says it all has no tooltip, only
+            its name: every Close and Dismiss, every "···" menu, Clear search, Menu, Jump to latest, Good and Bad answer,
+            the composer's model, Send and Stop (Send keeps "No model yet" while there is none), a file viewer's Previous
+            file and Next file. The rest are one or two words: Tools, Send when done, Copy, Edit, Show source, Hide
+            source, Copy source, Expand, Open, Download, Notifications, Show all, Back
+  Covered:  src/ui/tooltip.test.ts (focus that isn't visible, the pressed spot), src/components/ui/tooltip.test.ts
+            (closes after 3 seconds), e2e/overlays-keyboard.spec.ts (a window opens with no Close tooltip; a locked
+            switch's reason on keyboard focus), e2e/navigation.spec.ts (a cut title and the rail by their tooltips)
+  Gaps:     the pressed-spot rule has no browser spec (a real pointer resting under a folding card); the unit test
+            drives Radix with dispatched pointer events
+
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel

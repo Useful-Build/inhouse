@@ -4,11 +4,42 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Library: browse and filter
   Path:     Library (`#/library`)
-  Selector: tabs, places panel, search, view switch
-  Expected: tabs and places filter with matching counts; search has an empty state with Clear; masonry, grid and list
-            show the same files; a Markdown note's card preview shows its headings as plain words ("Friday email", not
-            "# Friday email"), while the viewer shows the file as written
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts
+  Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
+  Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
+            show the same files; the view picked is kept across a reload, and a view saved before the gallery
+            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
+            src/state/session.property.test.ts
+
+Library: gallery cards
+  Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
+  Selector: `[role=listitem]` cards in the "Files" list; the tile `[data-tile]`; the app's own sheet
+            `[data-sheet="drawn"]`, a page of its own `[data-sheet="own"]`; the file's button `[data-file]`
+  Expected: three tiles to a row at 1440 beside the places (`grid-cols-cards-sm`, 240px narrowest), every tile 16:11;
+            under each tile the name on one line and "Today · Task: ..." (Today, Yesterday, else the date, then where
+            it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
+            a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
+            preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
+            "# Friday email"; the viewer shows the file as written), CSV a table (header and first rows) with
+            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
+            (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
+            or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
+            first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
+            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
+            a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
+            with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
+            time across the page and kept for the visit; Word, ZIP and any other type, and a PDF, deck or workbook
+            that can't be read (over 8 MB for a PDF, past the workbook caps, a password, no deck preview, the demo's
+            files with no bytes), the fallback sheet with the type's icon; dark: the tile dark, every sheet the app
+            draws dark with light text, a page, PDF, slide or picture its own colours a step dimmer (`preview-dim`);
+            hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
+            the tile and shows a check; a keyboard focus ring on the tile
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+            src/screens/library/in-turn.test.ts
+  Gaps:     the PDF, deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
+            sheets are drawn from their `doc` and `table` data), so no spec draws one yet; the keyboard focus ring on a
+            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); an HTML miniature that can't load
+            shows the viewer's "Couldn't load" words drawn tiny; Word text isn't extracted (the fallback sheet)
 
 Library: viewer
   Path:     Library -> open a file
@@ -29,12 +60,19 @@ Library: HTML and SVG files (S-20)
   Expected: an HTML file is kept with the stamp as its first tags (after a doctype when only ASCII whitespace, closed
             comments and `<?` leads come before it, so the page keeps standards mode; anything else, `<!-->` or other
             whitespace included, and it goes at the very start): the no-network CSP, DNS prefetch off, and a script that
-            takes WebRTC away (`RTCPeerConnection` undefined); it's shown in an
-            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox">` (`PAGE_SANDBOX`;
-            never allow-same-origin or allow-top-navigation) from `GET /api/library/:id/preview` (route 172), whose own
-            CSP adds `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms
-            run (`form-action 'none'` still stops every post) and a link meant for a new tab opens there, but it reads
-            no cookie or app page, calls no /api/* and its own requests reach no other address; the app's loading look
+            takes WebRTC away (`RTCPeerConnection` undefined), and that's what it downloads with; it's shown in an
+            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads">`
+            (`PAGE_SANDBOX`; never allow-same-origin, allow-top-navigation or allow-modals) from
+            `GET /api/library/:id/preview` (route 172), which shows it with the preview's stamp in place of the saved
+            one (`previewHtml`; a page with no stamp first keeps its own) and sends the preview's policy (`PAGE_CSP`)
+            with `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms run (`form-action 'none'` still stops every post), scripts, styles, fonts and pictures load from
+            cdnjs and Tailwind's CDN, and Google Fonts, with no referrer (the listed CDNs serve reviewed, versioned
+            library files; any other CDN is blocked like any other host), `eval` and `blob:` pictures work,
+            `localStorage` and `sessionStorage` work in the page's memory, an Export button saves its file, `alert`,
+            `confirm`, `prompt` and `print` do nothing (dialogs are left out so a page can't put up a prompt that looks
+            like the app's), and a link meant for a new tab opens there (a
+            `download` link saves), but it reads no cookie, storage or app page, calls no /api/*, fetches nothing from
+            any host (a listed CDN included) and loads nothing from any other address; the app's loading look
             (`[data-preview-loading]`: the mark and "Loading…", as on first open) shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
             instead." with Download still there; on a phone the frame is a square so the viewer scrolls past it; an SVG
             is kept cleaned (no script, foreignObject, on* handler, outside href or url(), animation of an href, handler
@@ -44,9 +82,11 @@ Library: HTML and SVG files (S-20)
             and carry the same bytes; an SVG whose first element isn't svg, and an HTML or SVG over 5 MiB as sent or
             once made safe, are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
-            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way
+            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way (the demo's sample
+            pages are kept in the preview's form, under the same headers)
   Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
-            e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
+            e2e/real/html-preview-sandbox.spec.ts (storage in memory, a confirm() that shows no dialog, a fetch to a listed CDN blocked;
+            and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
             it), e2e/library.spec.ts, e2e/state.spec.ts (the demo's 36 files), e2e/api/library.spec.ts,
             e2e/api/attachments.spec.ts, shared/files/safe-markup.test.ts, shared/files/safe-markup.property.test.ts,
@@ -165,7 +205,10 @@ Chat: the agent's question and the routine it made (product build)
             them one at a time: "Question 2 of 3" beside the header, Back to the one before, own words or an option for
             each, and every answer goes together after the last (route 141 `{ answers }`, one per question in order;
             the agent reads them numbered, each with its question); answered, it says "You answered: 1. … · 2. …"; the
-            demo asks one when a message says "ask me a few questions". One question shows no step and no Back. A
+            demo asks one when a message says "ask me a few questions". One question shows no step and no Back. The
+            answers given so far are kept with the saved session (`questionSteps`: an option by its place, never the
+            agent's words, and own words, like a draft), so a reload part way asks the question it was on, Back still
+            reaching the earlier ones; they go once the card is sent or no longer waits. A
             question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
@@ -191,7 +234,10 @@ Chat: the agent's question and the routine it made (product build)
             id"), src/agent/mock.chat-question.test.ts ("a reload keeps the questions asked in chats"),
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
-            src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry),
+            src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
+            card answered part way asks the question it was on after a reload, answers that don't fit are let go),
+            src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
+            another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),
             server/questions/questions.property.test.ts and server/mcp/tools/questions/questions.test.ts (own words

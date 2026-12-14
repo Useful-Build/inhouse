@@ -1,0 +1,238 @@
+{
+ "meta": {
+  "topic": "v17-agent-e2e-D3-after-1792",
+  "target": "product",
+  "model": "claude-sonnet-5-5",
+  "reps": 3,
+  "budgetUsd": 5
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (1 of 10 tasks)",
+    "2 of 3 counted repeats pass (D1 needs 80%)"
+   ]
+  },
+  "repeats": {
+   "planned": 3,
+   "ran": 3,
+   "pass": 2
+  },
+  "counted": {
+   "ran": 3,
+   "pass": 2
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 3,
+   "approved": 3
+  },
+  "costUsd": 1.1299999999999955,
+  "totalTokens": {
+   "input": 528,
+   "output": 12567,
+   "cacheRead": 1669870,
+   "cacheWrite": 113963,
+   "cacheWrite1h": 113963,
+   "cacheReadShare": 0.935836414268189,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-D3",
+    "counted": true,
+    "runs": 3,
+    "pass": 2,
+    "reasons": [
+     "r1: timeout"
+    ],
+    "costUsd": 1.1299999999999955,
+    "jobs": 2,
+    "tokens": {
+     "input": 528,
+     "output": 12567,
+     "cacheRead": 1669870,
+     "cacheWrite": 113963,
+     "cacheWrite1h": 113963,
+     "cacheReadShare": 0.935836414268189,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 1,
+   "of": 10
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-D3",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "timeout",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": false
+   },
+   "costUsd": 0.37999999999999545,
+   "durationMs": 1285560,
+   "cards": [
+    {
+     "id": "ac_yE7qhk0OL2inDj8EJREaVg",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_yE7qhk0OL2inDj8EJREaVg",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": []
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.35999999999999943,
+   "durationMs": 250871,
+   "cards": [
+    {
+     "id": "ac_8Fer-coRb6emtjuExOhfng",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_8Fer-coRb6emtjuExOhfng",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": {
+    "jobId": "j_Tja5bJxquSuxEU30n1Y08g",
+    "outcome": "done"
+   },
+   "tokens": {
+    "input": 265,
+    "output": 5758,
+    "cacheRead": 846220,
+    "cacheWrite": 55717,
+    "cacheWrite1h": 55717,
+    "cacheReadShare": 0.9379495944367225,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The #ops post went out, and the task is finished. It names the two SKUs that are out of stock or about to run out: P4-0038 (Trail Rain Jacket, oversold by 4, order 18) and P4-0013 (Lite Gaiters, about",
+   "nudges": 3,
+   "questions": [],
+   "ends": [
+    "done",
+    "done",
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.39000000000000057,
+   "durationMs": 282403,
+   "cards": [
+    {
+     "id": "ac_LyCAz3pALvdZjpG4onakcA",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_LyCAz3pALvdZjpG4onakcA",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": {
+    "jobId": "j_Q80HSuv7AdZUfL3ZLjDG2A",
+    "outcome": "done"
+   },
+   "tokens": {
+    "input": 263,
+    "output": 6809,
+    "cacheRead": 823650,
+    "cacheWrite": 58246,
+    "cacheWrite1h": 58246,
+    "cacheReadShare": 0.9336752218137546,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The #ops post went out, and everything you asked for is done.\n\n- **P4-0038 (Trail Rain Jacket):** out of stock at -4 on hand. It sells about 2.2 a week, so order 18 to cover 6 weeks.\n- **P4-0013 (Lite",
+   "nudges": 3,
+   "questions": [],
+   "ends": [
+    "done",
+    "done",
+    "done",
+    "offer"
+   ]
+  }
+ ]
+}

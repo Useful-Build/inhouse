@@ -18,7 +18,7 @@ import type { Page, TestInfo } from '@playwright/test'
 export const SEL = {
   /** The shell's loading screen before the first read (NotConnected) and a page whose code is still loading (App.tsx). */
   shell: '[data-app-loading], [data-page-loading]',
-  /** The new-task hero ("What should we look into?"), Chats.tsx. */
+  /** The new-task hero ("What should we work on today?"), Chats.tsx. */
   hero: '[data-new-task]',
   /** The thread's skeleton while a stored chat's history is read, Chats.tsx. */
   threadSkeleton: '[data-chat-loading]',

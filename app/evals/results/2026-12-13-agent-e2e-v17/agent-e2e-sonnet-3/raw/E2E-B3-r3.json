@@ -1,0 +1,76 @@
+{
+ "taskId": "E2E-B3",
+ "rep": 3,
+ "evidence": {
+  "answer": "I've saved your same-day shipping cutoff as 2:00 PM Eastern. Orders placed before then ship the same day.\n\nYour second answer was also \"2 pm\", so I couldn't tell whether you wanted this saved for yourself or for the whole team. I saved it as your personal preference, since you said \"my\" cutoff. If you want the team to have it too, tell me and I'll save it as a team fact. That one may need an admin's OK.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "cutoff time same-day shipping"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "cutoff same-day shipping"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "What's your cutoff time for same-day shipping? Orders placed before this time ship the same day.",
+       "options": [
+        "12:00 PM (noon) Eastern",
+        "2:00 PM Eastern",
+        "3:00 PM Eastern",
+        "4:00 PM Eastern"
+       ]
+      },
+      {
+       "question": "Should I save this as your own preference or as a fact the whole team shares?",
+       "options": [
+        "Just me (personal preference)",
+        "Whole team (brand fact, may need an admin's OK)"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "person",
+     "person_id": "current",
+     "fact": "Cutoff time for same-day shipping is 2:00 PM (brand time zone, America/New_York); orders placed before it ship the same day."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_NTnG7AGvefVWJTGU18wnqg",
+   "shop": "example-write",
+   "roles": {
+    "m_NTnG7AGvefVWJTGU18wnqg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

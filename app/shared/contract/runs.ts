@@ -179,6 +179,14 @@ export const TurnTimingSchema = z.object({
 })
 export type TurnTiming = z.infer<typeof TurnTimingSchema>
 
+/** A helper in the chat: the id of the main agent's `Agent` call that started it (the SDK's own, never model text). */
+export const HelperIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+/** What a helper does, as its kind word says it: `reading` (it reads and searches), `files` (it works on files). A field named `work`, never `kind`, the live frames' tag. */
+export const HelperWorkSchema = z.enum(['reading', 'files'])
+export type HelperWork = z.infer<typeof HelperWorkSchema>
+/** The most characters (UTF-16 units, as zod counts) of a helper's name: the main agent's own short description of it, cut. */
+export const HELPER_NAME_MAX_CHARS = 80
+
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   z.object({
@@ -188,7 +196,13 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('turn.started'), turnId: TurnIdSchema, model: z.string() }),
   z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema }),
   // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
-  z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional() }),
+  // `helper`: the helper that made the step (`helper.started`), absent for the main agent's own.
+  z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional(), helper: HelperIdSchema.optional() }),
+  // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
+  // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended; a turn that ends first
+  // stopped it. Seconds are the browser's, from the frames' times.
+  z.object({ type: z.literal('helper.started'), turnId: TurnIdSchema, helperId: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema }),
+  z.object({ type: z.literal('helper.ended'), turnId: TurnIdSchema, helperId: HelperIdSchema, outcome: z.enum(['done', 'failed']) }),
   z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
   // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.
   z.object({ type: z.literal('file.preview'), turnId: TurnIdSchema, fileId: FileIdSchema, pages: z.number().int().min(0) }),

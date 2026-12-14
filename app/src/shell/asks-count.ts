@@ -1,4 +1,5 @@
-// How many of the agent's actions and questions wait on this person, for the sidebar's Approvals badge. A
+// How many of the agent's actions and questions wait on this person, for the sidebar's Approvals badge, and the tasks they
+// were asked in, for the sidebar rows' "Needs you". A
 // card counts when its viewer can act on it (an answer while it waits, a resolve when it needs a check), never an
 // admin's view of someone else's card; every open question asked of them counts. Read when the app starts, when the
 // window gets focus again or the tab is shown, when the socket is live again, on an `action.updated` or a live notice
@@ -13,11 +14,18 @@ import { pendingIds } from '../state/derive'
 import type { Ctx } from '../state/derive'
 
 /** The cards and questions that wait on this viewer. */
-export function countAsks(actions: readonly ActionCard[], questions: readonly Question[]): number {
-  const mine = actions.filter(a => (a.state === 'waiting' && (a.can.allowOnce || a.can.alwaysAllow || a.can.approve || a.can.deny))
-    || (a.state === NEEDS_CHECK && a.can.resolve))
-  return mine.length + questions.filter(q => q.state === 'open').length
-}
+const asksOf = (actions: readonly ActionCard[], questions: readonly Question[]): (ActionCard | Question)[] => [
+  ...actions.filter(a => (a.state === 'waiting' && (a.can.allowOnce || a.can.alwaysAllow || a.can.approve || a.can.deny))
+    || (a.state === NEEDS_CHECK && a.can.resolve)),
+  ...questions.filter(q => q.state === 'open'),
+]
+
+/** How many cards and questions wait on this viewer. */
+export const countAsks = (actions: readonly ActionCard[], questions: readonly Question[]): number => asksOf(actions, questions).length
+
+/** The tasks (by chat id) a card or question that waits on this viewer was asked in; a routine's or a job's has none. */
+export const asksChats = (actions: readonly ActionCard[], questions: readonly Question[]): ReadonlySet<string> =>
+  new Set(asksOf(actions, questions).flatMap(a => a.chatId === null ? [] : [a.chatId]))
 
 /** The cards among `actions` that ask this viewer to check something (Needs a check), not for their OK. */
 const countChecks = (actions: readonly ActionCard[]): number => actions.filter(a => a.state === NEEDS_CHECK && a.can.resolve).length
@@ -28,6 +36,9 @@ const countChecks = (actions: readonly ActionCard[]): number => actions.filter(a
  */
 let parts = { actions: 0, checks: 0, questions: 0 }
 let read = { actions: false, questions: false }
+/** The tasks each list's waiting cards or questions were asked in, kept apart for the same reason as `parts`. */
+const NO_CHATS: ReadonlySet<string> = new Set()
+let chats = { actions: NO_CHATS, questions: NO_CHATS }
 /** What the badge and Today's Approvals line read: one object, replaced on each change (a stable snapshot). */
 export interface Waiting {
   /** The agent's actions and questions waiting on this viewer (the drafts aren't counted here). */
@@ -38,17 +49,34 @@ export interface Waiting {
   ready: boolean
 }
 let snapshot: Waiting = { count: 0, forYou: 0, ready: false }
+/** The tasks something waits on this viewer in: the sidebar's "Needs you". Replaced only when its ids change. */
+let waitingChats: ReadonlySet<string> = NO_CHATS
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 const get = () => snapshot.count
 const getSnapshot = () => snapshot
-const put = (next: Partial<typeof parts>, lists: Partial<typeof read>) => {
+const put = (next: Partial<typeof parts>, lists: Partial<typeof read>, inChats: Partial<typeof chats>) => {
   parts = { ...parts, ...next }
   read = { ...read, ...lists }
+  chats = { ...chats, ...inChats }
+  const ids = new Set([...chats.actions, ...chats.questions])
+  const chatsChanged = ids.size !== waitingChats.size || [...ids].some(id => !waitingChats.has(id))
+  if (chatsChanged) waitingChats = ids
   const fresh: Waiting = { count: parts.actions + parts.questions, forYou: parts.checks + parts.questions, ready: read.actions && read.questions }
-  if (fresh.count === snapshot.count && fresh.forYou === snapshot.forYou && fresh.ready === snapshot.ready) return
-  snapshot = fresh
-  listeners.forEach(l => l())
+  const same = fresh.count === snapshot.count && fresh.forYou === snapshot.forYou && fresh.ready === snapshot.ready
+  if (!same) snapshot = fresh
+  if (!same || chatsChanged) listeners.forEach(l => l())
+}
+
+const getChats = () => waitingChats
+/**
+ * The tasks a card or question waits on this person in (the sidebar's "Needs you"). It only reads: the sidebar's
+ * `useAsksCount` keeps the lists current. Nobody but a brand person has any.
+ */
+export function useWaitingChats(): ReadonlySet<string> {
+  const brandPerson = useBrandPerson()
+  const ids = useSyncExternalStore(subscribe, getChats)
+  return brandPerson ? ids : NO_CHATS
 }
 
 /** What waits now, as the badge has it (for tests and for code outside React). */
@@ -60,7 +88,8 @@ let gen = 0
 /** Puts a fresh read in the badge (Approvals' own read passes its lists here too). */
 export function publishAsks(actions: readonly ActionCard[], questions: readonly Question[]): void {
   gen++
-  put({ actions: countAsks(actions, []), checks: countChecks(actions), questions: countAsks([], questions) }, { actions: true, questions: true })
+  put({ actions: countAsks(actions, []), checks: countChecks(actions), questions: countAsks([], questions) }, { actions: true, questions: true },
+    { actions: asksChats(actions, []), questions: asksChats([], questions) })
 }
 
 let inFlight: Promise<void> | null = null
@@ -80,10 +109,12 @@ export function readAsks(): Promise<void> {
   // the lists are read once more after it, so a count that changed since the publish can't stick.
   const started = gen
   let dropped = false
-  const fresh = (next: Partial<typeof parts>, list: keyof typeof read) => { if (gen === started) put(next, { [list]: true }); else dropped = true }
+  const fresh = (next: Partial<typeof parts>, list: keyof typeof read, inChats: ReadonlySet<string>) => {
+    if (gen === started) put(next, { [list]: true }, { [list]: inChats }); else dropped = true
+  }
   inFlight = Promise.all([
-    agent.actions({ states: ['waiting', NEEDS_CHECK] }).then(a => fresh({ actions: countAsks(a, []), checks: countChecks(a) }, 'actions'), warn),
-    agent.questions().then(q => fresh({ questions: countAsks([], q) }, 'questions'), warn),
+    agent.actions({ states: ['waiting', NEEDS_CHECK] }).then(a => fresh({ actions: countAsks(a, []), checks: countChecks(a) }, 'actions', asksChats(a, [])), warn),
+    agent.questions().then(q => fresh({ questions: countAsks([], q) }, 'questions', asksChats([], q)), warn),
   ]).then(() => undefined).finally(() => {
     inFlight = null
     if (dropped) void readAsks()
