@@ -16,7 +16,7 @@ await qa.step("Open Connect a tool", async () => {
 
 await qa.step("Check Xero's address", async () => {
   await qa.fill(dialog.getByRole("textbox", { name: "Address" }), "https://mcp.xero.com/mcp/", { label: "Address" });
-  await qa.click(dialog.getByRole("button", { name: "Continue" }), "Continue");
+  await qa.click(dialog.getByRole("button", { name: /^Check (the )?address/ }), "Check the address");
   const notice = pg.getByText("It's on our list for later.", { exact: false }).first();
   await qa.waitFor(notice, "The not-available notice", { timeout: 20000 });
   await qa.check("It says it isn't available yet", async () => /isn.t available/i.test(await dialog.innerText()));

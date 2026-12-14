@@ -23,7 +23,7 @@ const connectedCount = () => main.evaluate((m, v) => {
     .filter((t) => t.startsWith(v) && !/Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected/.test(t)).length : 0;
 }, VENDOR);
 const confirm = pg.getByRole("button", { name: "Confirm and connect" });
-const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to the tools)/ });
+const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
 const v = VENDOR.replace(".", "\\.");
 // A vendor's row names itself first; an unfinished one also says what it waits for.
 const entries = main.getByRole("button", { name: new RegExp(`^${v}`) });
@@ -44,7 +44,7 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
       qa.note(`no entry for ${VENDOR}: connecting from its address`);
       await qa.click(main.getByRole("button", { name: "Connect a tool" }), "Connect a tool");
       await qa.fill(pg.getByRole("textbox", { name: "Address" }), ADDRESS, { label: "Address" });
-      await qa.click(pg.getByRole("button", { name: "Check address" }), "Check address");
+      await qa.click(pg.getByRole("button", { name: /^Check (the )?address/ }), "Check the address");
     }
   }
 });
