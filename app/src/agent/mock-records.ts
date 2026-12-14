@@ -20,7 +20,7 @@ import { packOfConnector } from '../../shared/packs/installed'
 import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
-import { MEMBERS_APPROVE_SETTING, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
 import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, DATA_FOR } from './mock-data'
@@ -79,8 +79,19 @@ export class MockAgentRecords extends MockAgentCore {
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: (id, view) => load().then(c => c.tools(id, view)),
       tool: (id, name) => load().then(c => c.tool(id, name)),
-      // As route 171: gone from the Tools list (a sample one too), its pause with it, so the same name added again starts fresh.
-      remove: id => step(c => c.remove(id)).then(async r => { if (this.state.toolPaused[id]) await this.setToolPaused(id, false); return r }),
+      // As route 171: gone from the Tools list (a sample one too), its pause with it, its waiting cards withdrawn and its
+      // "members can use changes" mark taken off, so the same name added again starts fresh.
+      remove: id => step(c => c.remove(id)).then(async r => {
+        if (this.state.toolPaused[id]) await this.setToolPaused(id, false)
+        const a = await this.demoActions()
+        a.connectionRemoved(id)
+        this.persistActions()
+        const marked = membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING])
+        if (marked.includes(id)) await this.setSetting(MEMBERS_APPROVE_SETTING, marked.filter(m => m !== id).join('\n') || null)
+        // The open Approvals list reads again, as route 171's change to it tells the product's.
+        this.approvalsListeners.forEach(l => l())
+        return r
+      }),
     }
   })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */

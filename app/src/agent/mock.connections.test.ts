@@ -434,6 +434,30 @@ describe('removing a tool in the demo, as route 171', () => {
     expect([a.read().tools.details[id], a.read().tools.details[LEDGER]]).toEqual([undefined, undefined])
   })
 
+  it('its waiting cards are withdrawn in both views and its "members can use changes" mark goes, so the name added again starts clean', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    const larkCards = async () => (await a.actions()).filter(c => c.tool.accountId === LARK)
+    expect((await larkCards()).map(c => [c.title, c.state])).toEqual([['Close ticket in Larkdesk', 'waiting']])
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBe(LARK)
+    const heard: string[] = []
+    a.onActionUpdated(u => { heard.push(u.actionId) })
+    await a.connections.remove(LARK)
+    const withdrawn = { state: 'withdrawn', can: { approve: false, deny: false, withdraw: false }, lapsed: 'The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.' }
+    const [admin] = await larkCards()
+    expect(admin).toMatchObject({ ...withdrawn, rev: 2 })
+    expect(heard).toContain(admin.id)
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBeUndefined()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const member = await larkCards()
+    expect(member).toHaveLength(1)
+    expect(member[0]).toMatchObject(withdrawn)
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk'))
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBeUndefined()
+    expect((await larkCards()).filter(c => c.state === 'waiting')).toEqual([])
+  })
+
   it('a reload keeps it removed; Reset demo brings the sample one back', async () => {
     await withStorage(async reload => {
       await new MockAgent().connections.remove(LARK)

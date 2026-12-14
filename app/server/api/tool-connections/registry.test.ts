@@ -25,6 +25,7 @@ import { recordingAgent } from '../../testing/brand-agent/recording-agent.ts'
 import { taintStore } from '../../egress/taint.ts'
 import { newActionId } from '../../outbox/sql.ts'
 import { POLICY_REV } from '../../permissions/policy.ts'
+import { insertGrant } from '../../permissions/test-support.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -481,6 +482,29 @@ describe('a name used again inherits nothing of the removed connection', () => {
     expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
     expect(await lifecycleRow(id)).toBeNull()
     expect((await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE account_id = ? AND state IN ('waiting', 'approved')").bind(id).first<{ n: number }>())?.n).toBe(0)
+  })
+
+  it('171 of a Slack connection revokes its channel grants, with their lines, as a disconnect does', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await stores.connectors.connectEnded(id, 'slack', 'ok', 'connected', { actorId: mid(firstAdmin), requestId: `req-${slug()}`, nowMs: T - 2_000 })
+    const grant = (holder: string, accountId: string) => ({
+      id: `g_${slug()}`, holder, accountId, accountGen: T - 2_000, operation: 'slack.channel.post' as const, scopeKey: 'channelId=C0REMOVE01',
+      perDay: 10, policyRev: POLICY_REV, grantedRole: 'admin' as const, ceilingRev: 1, revokedAtMs: null,
+    })
+    const [member, brand, elsewhere] = [grant(`member:${mid(firstAdmin)}`, id), grant('brand', id), grant('brand', `mcp:${slug()}`)]
+    for (const g of [member, brand, elsewhere]) await insertGrant(db, g)
+    const since = await lastLineId(db)
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+
+    const revoked = (g: { id: string }) => db.prepare('SELECT revoked_at_ms, revoke_reason FROM permission_grants WHERE id = ?').bind(g.id).first()
+    expect(await revoked(member)).toEqual({ revoked_at_ms: T, revoke_reason: 'account_disconnected' })
+    expect(await revoked(brand)).toEqual({ revoked_at_ms: T, revoke_reason: 'account_disconnected' })
+    expect(await revoked(elsewhere)).toEqual({ revoked_at_ms: null, revoke_reason: null })
+    const lines = (await linesSince(db, since)).filter(l => l.action === 'permission.revoked').map(l => l.target_id)
+    expect(lines.sort()).toEqual([member.id, brand.id].sort())
   })
 
   it('161 of a name still marked (a remove whose unmark never landed) takes the mark off first; a rebind keeps it', async () => {

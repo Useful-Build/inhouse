@@ -36,6 +36,7 @@ import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
 import { withdrawForRemovedConnection } from '../outbox/connection-removed.ts'
+import { revokeAccountGrantsStmts } from '../permissions/grants.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from './ids.ts'
 import type { At } from './members.ts'
@@ -313,11 +314,14 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
 
 /**
  * What else a removed connection ends, where `when` holds (its tombstone landed; null: always): its waiting cards
- * (outbox/connection-removed.ts) and the lifecycle row a disconnect left in `connector_accounts`, so the same name added
- * again starts with no card, no disconnect and no connect date of the removed one.
+ * (outbox/connection-removed.ts), its live grants (a Slack connection's `slack.channel.post` ones), revoked with their
+ * `permission.revoked` lines as a disconnect revokes them, and the lifecycle row a disconnect left in
+ * `connector_accounts`, so the same name added again starts with no card, no grant, no disconnect and no connect date of
+ * the removed one.
  */
 const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => [
   ...withdrawForRemovedConnection(accountId, at, when),
+  ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
   stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
 ]
 

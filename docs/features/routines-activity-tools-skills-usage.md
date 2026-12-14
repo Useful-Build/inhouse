@@ -740,13 +740,17 @@ only)
             too): it asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Your Inhouse agent
             can't use it after that. You can add it again from Tools.", "signs out of" only where a login or key is held,
             then "Routines and skills that use it run without <name>, and its changes waiting for approval are
-            withdrawn."), goes back to Tools and removes it (route 171): the row leaves Connected, a catalog entry shows
+            withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
+            controls held; once it's removed, back to Tools: the row leaves Connected, a catalog entry shows
             again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
-            revoked at the tool, Disconnect's words). The remove withdraws the tool's waiting and approved cards in the
-            same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use and
-            drops a disconnect's lifecycle row, so the name added again starts with none of them; a card already sending
+            revoked at the tool, Disconnect's words). A remove that fails keeps the page as it was, with the agent's
+            notice. The remove withdraws the tool's waiting and approved cards in the
+            same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
+            revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
+            does, and drops a disconnect's lifecycle row, so the name added again starts with none of them; a card already sending
             is stopped by the hub. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
-            removes too, a sample tool included, until Reset demo;
+            removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
+            withdrawn in both views and its "members can use changes" mark goes, so added again it starts clean;
             then "Data from your other tools" `[data-tool-trust=trusted|untrusted]` with an Admin's switch "Trust <name>
             with your other tools' data") and Permissions (`[data-permissions]`: groups
             `[data-permission-group=read|write]` "Read-only tools · N" and "Write/delete tools · N" by the hub's class,
@@ -907,7 +911,10 @@ only)
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts,
             server/api/tool-connections/registry.test.ts (Remove: cards withdrawn, a use given back, a sending one left,
-            the lifecycle row gone, the name added again), src/agent/mock.connections.test.ts (the demo's Remove),
+            the lifecycle row gone, the name added again; a Slack connection's grants revoked with their lines),
+            src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
+            src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
+            failure keeps the page),
             hub/connections/call.test.ts (a remove during a call stops it), hub/oauth/flow.test.ts (a revoke that fails)
   Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline; no routine or skill
             records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member

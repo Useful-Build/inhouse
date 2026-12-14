@@ -126,8 +126,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
 
-  // The pause or disconnect on its way: its button says so and neither can be pressed again until it settles.
-  const [working, setWorking] = useState<'pause' | 'disconnect' | null>(null)
+  // The pause, disconnect or remove on its way: its button says so and none can be pressed again until it settles.
+  const [working, setWorking] = useState<'pause' | 'disconnect' | 'remove' | null>(null)
   const onPause = () => {
     setWorking('pause')
     // The toast once the switch is saved; a refusal has the agent's own notice instead (every code tells one).
@@ -145,15 +145,23 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice: every code tells one */ } finally { if (alive.current) setWorking(null) }
   }
 
-  // Remove, in any state: back to Tools first, since the remove reads the tools again and this page's tool is gone from
-  // them once it answers (the list then shows it under Not connected, ready to add fresh). A refusal has the agent's notice.
+  // Remove, in any state: the page stays, Remove saying it's on its way, until the remove answers. Then back to Tools,
+  // whose list was read again by then and shows the tool under Not connected, ready to add fresh. A refusal keeps the
+  // page as it was, with the agent's notice.
   async function remove(): Promise<void> {
     setConfirmingRemove(false)
-    go('apps')
+    setWorking('remove')
+    let revoked: boolean
     try {
-      const { revoked } = await agent.connections.remove(connection.id)
-      showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', ms: 8000 })
-    } catch { /* told by the agent's notice: every code tells one */ }
+      ({ revoked } = await agent.connections.remove(connection.id))
+    } catch {
+      // Told by the agent's notice: every code tells one.
+      if (alive.current) setWorking(null)
+      return
+    }
+    // Not guarded on `alive`: the list read again drops this tool, which can unmount the page before this line runs.
+    go('apps')
+    showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', ms: 8000 })
   }
 
   // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
@@ -306,7 +314,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
             {controls && connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
             {/* Rare and for good: set apart at the row's end, and only the confirm's button is the filled red one. */}
             <Button variant="outline" size="lg" data-remove-tool className={cn('ml-auto text-destructive-text', tap)} disabled={working !== null} onClick={() => setConfirmingRemove(true)}>
-              <Icon name="delete" size={18} />Remove
+              {working !== 'remove' && <Icon name="delete" size={18} />}<BusyLabel busy={working === 'remove'} idle="Remove" doing="Removing" />
             </Button>
           </div>
         )}
