@@ -123,6 +123,9 @@ const EXPAND_NAME = /^\s*expand\s*(?:\[[^\]]*\])?\s*$/i
 /** An `expand` parameter inside a string (a path, a query, a form body): after any non-word character or the start. */
 const EXPAND_PARAM = /(?:^|[^a-z0-9_])expand\s*(?:\[[^\]]*\])?\s*=([^&;#"'\\]*)/gi
 
+/** How many values `expandRefusal` reads in one call; past it the call is refused (JSON in a string is read at each
+ * decoding, so a crafted nest could otherwise cost seconds of CPU). Far above any real call's arguments. */
+const EXPAND_VISITS = 4096
 /** How many times `decodings` decodes a string before it counts as never settling (and the call is refused). */
 const DECODE_ROUNDS = 8
 
@@ -151,7 +154,8 @@ const decodedFully = (s: string): string | null => decodings(s)?.at(-1) ?? null
  * every string and key is read as the server may finally read it (fully decoded), and found wherever it names an
  * expand: a key named `expand` at any depth, a name/value pair or list whose name is `expand`, an `expand` parameter in
  * any string (a path like `/v1/issuing/cards/ic_1?expand[]=number`), and JSON inside a string, read as its own value.
- * A target is refused by its last segment (`number` refuses `number` and `data.number`), any case.
+ * A target is refused by its last segment (`number` refuses `number` and `data.number`), any case. Arguments nested past
+ * `EXPAND_DEPTH`, past `EXPAND_VISITS` values or with a string that never settles are refused, never read part way.
  */
 export function expandRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>): string | null {
   const fields = m?.refusedExpands && Object.hasOwn(m.refusedExpands, tool) ? m.refusedExpands[tool] : undefined
@@ -167,8 +171,9 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
   // A name, as sent and at each decoding: a server that decodes once reads `expand[%5D]` as an expand name.
   const namesExpand = (v: string): boolean => (decodings(v) ?? [v]).some(step => EXPAND_NAME.test(step))
   const isExpandName = (v: unknown): boolean => typeof v === 'string' && namesExpand(v)
+  let visits = 0
   const walk = (v: unknown, underExpand: boolean, depth: number): string | null => {
-    if (depth > EXPAND_DEPTH) return 'expand'
+    if (depth > EXPAND_DEPTH || ++visits > EXPAND_VISITS) return 'expand'
     if (typeof v === 'string') {
       const steps = decodings(v)
       if (steps === null) return 'expand'

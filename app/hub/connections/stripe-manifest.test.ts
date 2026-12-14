@@ -27,7 +27,7 @@ describe("Stripe's generic read", () => {
     expect(read({ a: [{ b: { Expand: [['data.cvc']] } }] })).toBe('expand cvc')
   })
 
-  it('refuses the shapes a server might decode or parse before Stripe reads them (Opus review of #1965)', () => {
+  it('refuses the shapes a server might decode or parse before Stripe reads them', () => {
     // Percent-encoded letters or brackets in the name, double encoding, `+` for a space, `;` between parameters.
     expect(read({ path: '/v1/issuing/cards/ic_1?%65xpand[]=number' })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?exp%61nd%5B%5D=cvc' })).toBe('expand cvc')
@@ -44,7 +44,7 @@ describe("Stripe's generic read", () => {
     expect(read({ params: '"{\\"expand\\":[\\"number\\"]}"' })).toBe('expand number')
   })
 
-  it('refuses the shapes from the Neon review too, and the other fields that hold a secret or an ID', () => {
+  it('refuses more encodings and pair shapes, and the other fields that hold a secret or an ID', () => {
     expect(read({ path: '/v1/issuing/cards/ic_1?expand%5B]=number' })).toBe('expand number')
     expect(read({ params: { expand: 'cardholder%2Cnumber' } })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?expand=foo%2,num%62er' })).toBe('expand number')
@@ -58,7 +58,7 @@ describe("Stripe's generic read", () => {
     expect(read({ params: { expand: ['verified_outputs'] } })).toBe('expand verified_outputs')
   })
 
-  it('reads JSON inside a string as sent and at each decoding, refuses a string that never settles, and any `expand[...]` name (Opus delta check)', () => {
+  it('reads JSON inside a string as sent and at each decoding, refuses a string that never settles, and any `expand[...]` name', () => {
     expect(read({ params: '{"expand":["number"],"amount":1e+2}' })).toBe('expand number')
     expect(read({ params: '{"x":"%22","expand":["cvc"]}' })).toBe('expand cvc')
     expect(read({ params: '{"x":"a%0Ab","expand":["number"]}' })).toBe('expand number')
@@ -70,12 +70,23 @@ describe("Stripe's generic read", () => {
     expect(read({ q: nested })).toBe('expand')
   })
 
-  it('reads an expand name or parameter as sent and at each decoding too (Opus delta check, round 2)', () => {
+  it('reads an expand name or parameter as sent and at each decoding too', () => {
     expect(read({ path: '/v1/issuing/cards/ic_1?expand[%5D]=number' })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?expand[%255D]=number' })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?expand[a%5Db]=cvc' })).toBe('expand cvc')
     expect(read({ query: { 'expand[%5D]': 'number' } })).toBe('expand number')
     expect(read({ query: { 'expand[%255D]': 'cvc' } })).toBe('expand cvc')
+  })
+
+  it('refuses a call whose arguments take too many reads to check, in milliseconds', () => {
+    // JSON inside JSON inside a string, each level encoded again, read at every decoding: bounded, whatever it holds.
+    let nest = 'x'
+    for (let i = 0; i < 6; i++) nest = encodeURIComponent(JSON.stringify({ a: nest, b: nest, c: nest }))
+    const started = performance.now()
+    expect([null, 'expand']).toContain(read({ params: nest }))
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(read({ items: Array.from({ length: 5000 }, (_, i) => `item ${i}`) })).toBe('expand')
+    expect(read({ items: Array.from({ length: 500 }, (_, i) => `item ${i}`) })).toBeNull()
   })
 
   it('reads a tool name only as its own: no inherited name like `constructor` is a refused tool', () => {
