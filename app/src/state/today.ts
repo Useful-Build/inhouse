@@ -157,7 +157,7 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
 const CHECKS_OF: Record<string, string> = { stripe: 'payment', shopify: 'store', klaviyo: 'email', gorgias: 'support', slack: 'Slack' }
 
 /**
- * The amber notice when this morning's check couldn't read one tool (the `incomplete` status card with the tool it
+ * The amber notice when today's check couldn't read one tool (the `incomplete` status card with the tool it
  * names): "Stripe wasn't read at 6:01 AM, so payment checks were skipped." and "Check Stripe again" for whoever may run
  * the check. Null for any other day.
  */
