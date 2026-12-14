@@ -58,6 +58,18 @@ describe("Stripe's generic read", () => {
     expect(read({ params: { expand: ['verified_outputs'] } })).toBe('expand verified_outputs')
   })
 
+  it('reads JSON inside a string as sent and at each decoding, refuses a string that never settles, and any `expand[...]` name (Opus delta check)', () => {
+    expect(read({ params: '{"expand":["number"],"amount":1e+2}' })).toBe('expand number')
+    expect(read({ params: '{"x":"%22","expand":["cvc"]}' })).toBe('expand cvc')
+    expect(read({ params: '{"x":"a%0Ab","expand":["number"]}' })).toBe('expand number')
+    expect(read({ params: '{"x":"%5C","expand":["number"]}' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[a]=number' })).toBe('expand number')
+    expect(read({ query: { 'expand[a]': 'cvc' } })).toBe('expand cvc')
+    let nested = 'x'
+    for (let i = 0; i < 12; i++) nested = encodeURIComponent('%' + nested)
+    expect(read({ q: nested })).toBe('expand')
+  })
+
   it('reads a tool name only as its own: no inherited name like `constructor` is a refused tool', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(expandRefusal(STRIPE_MANIFEST, name, { expand: ['number'] }), name).toBeNull()
   })

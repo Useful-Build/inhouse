@@ -119,20 +119,30 @@ export function ruleRefusal(m: McpManifest | null, tool: string, args: Record<st
 /** How deep `expandRefusal` reads a call's arguments; a call nested deeper is refused, never read part way. */
 const EXPAND_DEPTH = 16
 /** An argument name, or a pair's name, that asks for an expand: `expand`, `expand[]`, `expand[0]`, any case. */
-const EXPAND_NAME = /^\s*expand\s*(?:\[\s*\d*\s*\])?\s*$/i
+const EXPAND_NAME = /^\s*expand\s*(?:\[[^\]]*\])?\s*$/i
 /** An `expand` parameter inside a string (a path, a query, a form body): after any non-word character or the start. */
-const EXPAND_PARAM = /(?:^|[^a-z0-9_])expand\s*(?:\[\s*\d*\s*\])?\s*=([^&;#"'\\]*)/gi
+const EXPAND_PARAM = /(?:^|[^a-z0-9_])expand\s*(?:\[[^\]]*\])?\s*=([^&;#"'\\]*)/gi
 
-/** A string as the server may finally read it: `+` as a space and every `%XX` decoded, again until it stops changing. */
-function decodedFully(s: string): string {
-  let now = s
-  for (let i = 0; i < 8; i++) {
+/** How many times `decodings` decodes a string before it counts as never settling (and the call is refused). */
+const DECODE_ROUNDS = 8
+
+/**
+ * A string as the server may read it, at each step: as sent, then with `+` as a space and every `%XX` decoded, again
+ * until it stops changing. Null when it's still changing after `DECODE_ROUNDS`: such a call is refused, never read part way.
+ */
+function decodings(s: string): string[] | null {
+  const steps = [s]
+  for (let i = 0; i < DECODE_ROUNDS; i++) {
+    const now = steps[steps.length - 1]!
     const next = now.replace(/\+/g, ' ').replace(/%([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-    if (next === now) break
-    now = next
+    if (next === now) return steps
+    steps.push(next)
   }
-  return now
+  return null
 }
+
+/** The fully decoded string, or null if it never settles. */
+const decodedFully = (s: string): string | null => decodings(s)?.at(-1) ?? null
 
 /**
  * For a tool whose manifest names `refusedExpands`: `expand <field>` for the first refused field the call asks the
@@ -153,18 +163,24 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
     for (const t of text.split(/[,;\s]+/)) { const f = refusedField(t); if (f !== null) return f }
     return null
   }
-  const isExpandName = (v: unknown): boolean => typeof v === 'string' && EXPAND_NAME.test(decodedFully(v))
+  const isExpandName = (v: unknown): boolean => typeof v === 'string' && EXPAND_NAME.test(decodedFully(v) ?? v)
   const walk = (v: unknown, underExpand: boolean, depth: number): string | null => {
     if (depth > EXPAND_DEPTH) return 'expand'
     if (typeof v === 'string') {
-      const text = decodedFully(v)
+      const steps = decodings(v)
+      if (steps === null) return 'expand'
+      const text = steps[steps.length - 1]!
       if (underExpand) { const f = inTargets(text); if (f !== null) return f }
-      for (const match of text.matchAll(EXPAND_PARAM)) { const f = inTargets(decodedFully(match[1] ?? '')); if (f !== null) return f }
-      const t = text.trim()
-      if (t.startsWith('{') || t.startsWith('[') || t.startsWith('"')) {
+      for (const match of text.matchAll(EXPAND_PARAM)) { const f = inTargets(decodedFully(match[1] ?? '') ?? ''); if (f !== null) return f }
+      // JSON inside the string, read as the server may parse it: as sent and at each decoding (decoding can break JSON
+      // that was valid as sent, `1e+2` or an encoded quote, so no one step is enough).
+      for (const step of steps) {
+        const t = step.trim()
+        if (!(t.startsWith('{') || t.startsWith('[') || t.startsWith('"'))) continue
         let parsed: unknown
-        try { parsed = JSON.parse(t) } catch { return null }
-        return walk(parsed, underExpand, depth + 1)
+        try { parsed = JSON.parse(t) } catch { continue }
+        const r = walk(parsed, underExpand, depth + 1)
+        if (r !== null) return r
       }
       return null
     }
@@ -178,7 +194,9 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
       // A name/value pair (`{ name: "expand[]", value: "number" }`) puts its other values under the expand.
       const pair = Object.values(v).some(isExpandName)
       for (const [k, x] of Object.entries(v)) {
-        const r = walk(x, underExpand || pair || EXPAND_NAME.test(decodedFully(k)), depth + 1)
+        const key = decodedFully(k)
+        if (key === null) return 'expand'
+        const r = walk(x, underExpand || pair || EXPAND_NAME.test(key), depth + 1)
         if (r !== null) return r
       }
     }
