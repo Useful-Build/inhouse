@@ -132,9 +132,11 @@ export function ConnectTool() {
   /**
    * A sign-in that came back refused, said beside the sign-in step. A login server with no registration that turned the
    * client away turned the team's own app away (one it registered itself the hub drops, and registers again): step 2.
+   * The app is the team's own when this tab saved it, or when the hub holds its ID (saved on the tool page's Replace app,
+   * or in another tab).
    */
   const showRefusal = (c: ConnectionDetail, refused: ReturnRefusal) => {
-    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null)) app.refuse(c, refused.vendor ?? null)
+    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null || c.clientId != null)) app.refuse(c, refused.vendor ?? null)
     else setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
   }
 

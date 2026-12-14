@@ -325,7 +325,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             to find it": GitHub's own places for GitHub). The secret never comes back; this tab keeps only the app's
             ID for the steps below. When the login server turns that app away at the sign-in (`client_fault` on a
             sign-in with no registration), the dialog opens again on step 2 saying the server didn't accept that app,
-            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. While
+            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. This
+            tab's saved app comes first; with none (Replace app on the tool page, a sign-in from another tab) the ID is
+            the one the hub holds (`clientId`). While
             it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
             footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
@@ -736,7 +738,8 @@ only)
             (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
             routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
             `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
-            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            reason collapsing into `internal`'s, and a code this build has no row for (a newer hub mid-deploy) a plain `unknown`;
+            `hub-failure.test.ts` holds it), so the dialog says which went wrong
             and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
@@ -828,9 +831,12 @@ only)
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
             allow on a write asks first ("Always allow <title>?" or "Always allow N tools?", with the 10-second undo and
-            the 10 per reply, 100 per day limits); then the tab reads the tools again and toasts what holds ("<title>
+            the 10 per reply, 100 per day limits); the rows show the new level at once while it saves, and go back to
+            the level as read when the save is refused; then the tab reads the tools again and toasts what holds ("<title>
             needs approval. Your Inhouse agent asks before each use.", "N tools are blocked. ..."), or names each tool
-            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). A tool waiting
+            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). When that read
+            fails, the toast says whether the save went through, and a line above the rows ("The levels couldn't be read
+            again, so they may be out of date.", `[data-levels-unread]`) has Retry, which reads them in place. A tool waiting
             for review or hidden since the connection changed shows its tag and can't be set here (the connect dialog reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
@@ -860,7 +866,9 @@ only)
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member sees nothing there. The Sign-in line ends with when it signed in ("Signed in at
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
-            and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            and "Replace app" (view.ts `appRowOf`); an app saved before the hub kept its Client ID (a login server with no
+            registration that has signed in, unless the catalog says it signs in through our ID page alone) shows
+            "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
             empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
             until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
@@ -893,13 +901,14 @@ only)
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
-            read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
+            read-back fails (says it saved, with Retry above the rows), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
             the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
             keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
             for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
             hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
-            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
+            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (a level shown at once while it saves, back as read when
+            refused, and Retry after a failed read-back; the App row and Replace app for an Admin, and the App row of an app whose ID isn't kept,
             none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
             Cancel; Draft it's form, its failure, a late draft after the pencil and a Member's page; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
             hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
@@ -925,8 +934,10 @@ only)
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", with a "Sign in again" button beside it for an Admin; an app saved before the hub
-            kept its Client ID shows no App row until it's replaced; Replace app drops the old login without revoking
+            again to allow this", with a "Sign in again" button beside it for an Admin; a login server with no
+            registration that signs in through our ID page and isn't in the catalog as such also shows "Its ID isn't
+            shown here." with Replace app (the page can't tell it from an app saved before the hub kept its ID);
+            Replace app drops the old login without revoking
             it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
             measures the off-screen rows
 

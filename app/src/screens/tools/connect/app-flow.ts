@@ -85,10 +85,13 @@ export function useAppSteps(say: (n: Notice) => void) {
   /** The steps, at `at`: a fresh answer opens at step 1, a refusal that needs the app at step 2. */
   const ask = (at: 'register' | 'paste') => { setNeedsApp(true); setOwn(true); setStep(at) }
   const clear = () => { setNeedsApp(false); setOwn(false); setStep('register'); setInfo(null); setRefused(null); setKeyInstead(false) }
-  /** The login server turned the team's app away: step 2 again, the ID kept, the secret pasted again, and why. */
+  /**
+   * The login server turned the team's app away: step 2 again, the ID kept, the secret pasted again, and why. The ID is
+   * the one this tab saved, else the one the hub holds (an app saved on the tool page or in another tab).
+   */
   const refuse = (c: ConnectionDetail, vendor: VendorError | null) => {
     const kept = readApp(c.slug)
-    ask('paste'); setRefused(kept?.id ?? ''); if (kept?.info) setInfo(kept.info)
+    ask('paste'); setRefused(kept?.id ?? c.clientId ?? ''); if (kept?.info) setInfo(kept.info)
     say(appRefusedNotice(c.destinations !== null ? signInHost(c.destinations) : null, c.name, vendor))
   }
   return { needsApp, setNeedsApp, step, setStep, info, setInfo, refused, setRefused, own, setOwn, keyInstead, setKeyInstead, ask, clear, refuse }
