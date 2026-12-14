@@ -718,7 +718,8 @@ only)
             (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
             routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
             `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
-            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            reason collapsing into `internal`'s, and a code this build has no row for (a newer hub mid-deploy) a plain `unknown`;
+            `hub-failure.test.ts` holds it), so the dialog says which went wrong
             and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
