@@ -220,6 +220,58 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
   Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
             receipt has no per-kind figure ("3, none over 3 days") until the figures task stores one
 
+Today: scenes with no finding cards (Today and New Task redesign)
+  Path:     Today when the morning check gave no cards: the demo's Checking now, Quiet day, All handled, First day, First
+            check due, Check failed, Store disconnected and Couldn't load
+  Selector: `[data-scene="checking|clear|handled|first|failed|paused|error|loading"]`, each card `[data-scene-card]`
+            (`[data-source]`, `[data-receipt]`, `[data-figure]`, `[data-worth-a-look]`, `[data-tally]`, `[data-handled]`,
+            `[data-setup-step]`, `[data-stop-row]`, `[data-keep]`)
+  Expected: one scene in the page's centre, picked by `sceneOf` (src/state/today-scene.ts) from the page's kind
+            (`todayKind`), the status card that matters most (`checkStatus`) and `todayScene`: a list that failed is the
+            error whatever else is known; a running check (`progress`) comes before day one and a stopped check; then
+            day one, a stopped check (`failed`, `notRun`, or `incomplete` with nothing found: never a clear day), checks
+            paused (`notConnected`, `off`, or an established store disconnected with no status card), every card of
+            today's run set aside today (`handled` plus this visit's own set-asides), else the clear day. Each scene is
+            the board's (TodayScene.dc.html) on the `today-slab` face (radius 26), Geist with tabular figures:
+            Checking: "CHECKING NOW", one row per source (logo, label, what was read, then a tick, a spinner or a dot),
+            "N of M", "N found" (none while the check can't say, which reads "Cards show here when the check ends."), two
+            dimmed cards turned toward it with a sweep.
+            Clear: "I checked 8 things. None need you." (the real count of the receipt's rows), one row per check with
+            where it stands; the store's figures from the last full check (Sales, Waiting to ship, Refunds; one it
+            couldn't read is left out) and "Worth a look" (the day's leads, at most two: never a starter question or a
+            topic), each putting its question in the composer, never sending it. All handled: "You worked through all
+            N cards", the Done, Back tomorrow and Not a problem tallies, one row per card with Undo (the row says "Back
+            on Today" with Redo, the tallies and the header's figure stop counting it, and a refused write puts the row
+            back) and how many come back tomorrow; never an Approvals draft or a status card. Day one: "GET
+            READY" with `setupSteps` (Connect Shopify for whoever may connect tools, Invite people for an admin) and Hide
+            setup (hidden: "Finish setup" and the chips), the example morning with the next check's time and the check's 8 kinds by name, then "Try asking" chips (the
+            no-tools questions, cut at a word to the board's length) that fill the composer. Check stopped: "CHECK
+            STOPPED" (or "NOT CHECKED", "PARTLY CHECKED"), the status card's own words, when it stopped (or was due, or
+            the tool not read) and the last full check, "Run the check now" (a spinner and "Checking now" once taken)
+            with "View routine", or "View routine" alone for someone who can't run it; beside it the cards still open
+            from the last full check (`previous`), each with its band, asking where it stands now. Checks paused:
+            "CHECKS PAUSED", "I can't read your store until Shopify is back", the 8 checks paused, the tools still
+            working, "Reconnect Shopify" (whoever may connect tools) and "Open Tools"; beside it a question for each
+            other tool read now (none, and the card stands alone, when no other tool has questions, as in the demo). The check off: the status card's words with "View routine". Couldn't load: one centred
+            card with Try again (the list's own retry; none for an error a retry can't fix). The lists still being
+            read: the dimmed cards and a hidden "Loading". Reduced motion stops the spinners and the sweep. Under about
+            770px of room (a 1024px window with the sidebar) the two columns stack. "Run the check now" can't be pressed
+            twice.
+            `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts). The
+            scenes load on demand (src/screens/today/scenes/Body.tsx), outside Today's first-load budget
+  Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,
+            Undo and Redo, Run the check now, Open Tools, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
+            Setup hidden), e2e/visual.spec.ts (act-today-checking, act-today-handled, act-today-paused,
+            act-today-error, act-quiet-day, act-check-failed, act-first-day, act-setup-hidden, act-loading) and
+            e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-scene.test.ts (every kind and cause, the
+            handled list, Worth a look, what still works, the meter)
+  Gaps:     the stopped card can't say which step failed or what was read before it (the contract has no field: it
+            shows when it stopped and the last full check, two rows where the board has three); the clear day's "Took 2
+            min" is left out (no run duration is served); the tools still working read "Stripe, Klaviyo and Slack" (no
+            Oxford comma rule), not the board's "Stripe, Klaviyo, Slack"; the board's own glyphs are the app's Material
+            ones (check, progress_activity, arrow_forward, dark_mode) and a drawn `cloud_off` and `priority_high`; day
+            one keeps Hide setup beside its steps left (the board has none); the phone keeps its layout (decision 0031)
+
 Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)

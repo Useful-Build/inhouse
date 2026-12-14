@@ -1,12 +1,13 @@
 // Today's scenes on a computer: what stands in the page's middle when there are no finding cards (checking, the clear
 // day, all handled, day one, a check that stopped, the store disconnected, couldn't load), and what each puts on the
-// header's right. Today.tsx draws the frame round them (header, the composer at the foot, the lift while it's open).
-// Until the scenes land this shows Today's no-card content as it was, and nothing on the header's right.
+// header's right. Today.tsx draws the frame round them (the header, the composer at the foot, the lift while it's open).
+// The scenes load on demand (scenes/Body.tsx), outside Today's first-load budget: a day with cards never needs them, and
+// until they're in the middle and the header's right stay empty for that moment.
+import { lazy, Suspense } from 'react'
 import type { TodaySummary } from '../../../shared/contract/today'
 import type { Display } from '../../lib/format'
 import type { FIRST_DAY_LISTS } from '../../state/derive'
-import { stepsLeft, type SetupStep, type TodayKind } from '../../state/today'
-import { FinishSetup, NoCardsContent } from './NoCards'
+import type { SetupStep, TodayKind } from '../../state/today'
 
 /** What a scene is given: the state it stands for and what it can do. */
 export interface SceneProps {
@@ -25,20 +26,15 @@ export interface SceneProps {
   onCompose: (question: string) => void
 }
 
+const SceneBody = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneBody })))
+const SceneSide = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneSide })))
+
 /** The page's middle with no finding cards. */
 export function TodayScene(p: SceneProps) {
-  return (
-    <div data-today-scene={p.kind} className="flex flex-col items-center">
-      {p.kind === 'setup' && p.setupHidden && <FinishSetup left={stepsLeft(p.steps)} onShow={p.onShowSetup} />}
-      <div className="w-full">
-        <NoCardsContent kind={p.kind} failing={p.failing} steps={p.steps} connects={p.connects} setupHidden={p.setupHidden} onHide={p.onHideSetup} summary={p.summary} now={p.now} d={p.d} />
-      </div>
-    </div>
-  )
+  return <Suspense fallback={null}><SceneBody {...p} /></Suspense>
 }
 
 /** What the scene puts on the header's right (a figure and its ring), or nothing. */
-export function TodaySceneSide(props: SceneProps) {
-  void props
-  return null
+export function TodaySceneSide(p: SceneProps) {
+  return <Suspense fallback={null}><SceneSide {...p} /></Suspense>
 }
