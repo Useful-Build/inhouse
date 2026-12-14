@@ -965,6 +965,25 @@ describe("trust with other tools' data on a first connect", () => {
     expect(useUi.getState().page).toBe('apps')
   })
 
+  test('Done saves a drafted line, then trust at the revision that save left; a trust that fails after it keeps every button usable', async () => {
+    const DRAFT = 'Email and SMS campaigns: find them, read them and see how they did.'
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    await connectKlaviyo()
+    expect(step('connected').querySelector('[data-about-draft="drafted"]')).not.toBeNull()
+    fake.update.mockResolvedValue(klaviyo({ state: 'live', rev: 5, about: DRAFT }))
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.read.mockResolvedValue(klaviyo({ state: 'live', rev: 5, about: DRAFT }))
+    await press('Done')
+    expect(fake.update.mock.calls).toEqual([['mcp:klaviyo', { ifRev: 4, about: DRAFT }]])
+    expect(fake.setTrusted.mock.calls).toEqual([['mcp:klaviyo', { trusted: true, ifRev: 5 }]])
+    expect(useUi.getState().page).toBe('connect')
+    for (const name of ['Done', 'Try it in a task', 'Review each tool']) expect(button(name)?.disabled, name).toBe(false)
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 6 })
+    await press('Done')
+    expect(fake.setTrusted.mock.calls.map(c => c[1])).toEqual([{ trusted: true, ifRev: 5 }, { trusted: true, ifRev: 5 }])
+    expect(useUi.getState().page).toBe('apps')
+  })
+
   test('two clicks on Done in the same tick send one trust save', async () => {
     await connectKlaviyo()
     let land!: (v: { trusted: boolean; rev: number }) => void

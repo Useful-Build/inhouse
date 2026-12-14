@@ -70,7 +70,8 @@ export function ConnectedStep({ heading, name, counts, personal, about, trust, o
     setSaving(true); setFailed(null)
     void about.save(line.trim()).then(why => {
       if (!alive.current) return
-      if (why === null) { onDone(); return }
+      // Saved: the step is free again, so a trust save that fails after it leaves the buttons usable.
+      if (why === null) { setSaving(false); onDone(); return }
       setSaving(false); setFailed(why)
     })
   }

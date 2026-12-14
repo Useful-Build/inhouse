@@ -779,8 +779,8 @@ export function ConnectTool() {
       <View step="connected">
         {done !== null
           ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} about={aboutLine}
-              trust={trust.view(offersTrust)} onTry={() => { void trust.leave(conn, offersTrust, () => newChat(`In ${nm}, `)) }} onDone={() => { void trust.leave(conn, offersTrust, close) }}
-              onReview={() => { const c = conn; if (c !== null) void trust.leave(c, offersTrust, () => go('app', { appKey: c.id, toolTab: 'permissions' })) }} />
+              trust={trust.view(offersTrust)} onTry={() => { void trust.leave(connRef.current ?? conn, offersTrust, () => newChat(`In ${nm}, `)) }} onDone={() => { void trust.leave(connRef.current ?? conn, offersTrust, close) }}
+              onReview={() => { const c = connRef.current ?? conn; if (c !== null) void trust.leave(c, offersTrust, () => go('app', { appKey: c.id, toolTab: 'permissions' })) }} />
           : <>
               <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
               {notice?.at === 'connected' && conn !== null
