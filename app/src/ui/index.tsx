@@ -280,7 +280,7 @@ export function ChoiceChips<T extends string>({ value, options, onChange, label,
 
 /** Tool mark: official where public/logos/SOURCES.md says so, else a stand-in. Decorative: the name is always next to it. Only on a LogoTile. */
 function Logo({ k, size }: { k: string; size: number }) {
-  return <img src={logoSrc(k)} alt="" className="flex-none object-contain" style={{ width: size, height: size }} />
+  return <img src={logoSrc(k)} alt="" draggable={false} className="flex-none object-contain" style={{ width: size, height: size }} />
 }
 
 const logoTileVariants = cva('flex flex-none items-center justify-center border', {

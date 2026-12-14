@@ -186,8 +186,8 @@ for (const size of SIZES) {
         // lands after the composer below takes focus and closes the box again.
         if (!phone) await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i })).toBeFocused()
 
-        // Every card and the composer menus on Today. A phone card opens its panel; on a computer the ring holds both
-        // faces of every card in the page at once, so one read covers them.
+        // Every card and the composer menus on Today. A phone card opens its panel; on a computer each card comes to the
+        // front in turn and turns over (only the front card has a back).
         await go(page, '#/today')
         await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: /Good morning|Welcome/ })).toBeVisible()
         if (phone) {
@@ -201,7 +201,15 @@ for (const size of SIZES) {
             await expect(page.getByRole('dialog')).toHaveCount(0)
           }
         } else {
-          await check(page, `${label} Today's cards, both faces`)
+          const nCards = await page.locator('main [data-finding]').count()
+          const front = page.locator('main article[data-front]')
+          for (let i = 0; i < nCards; i++) {
+            await front.getByRole('button', { name: 'How I found this', exact: true }).click()
+            await expect(front.getByRole('button', { name: 'Back to the card', exact: true })).toBeVisible()
+            await check(page, `${label} Today card ${i}, both faces`)
+            await front.getByRole('button', { name: 'Back to the card', exact: true }).click()
+            if (nCards > 1) await page.getByRole('button', { name: 'Turn on', exact: true }).click()
+          }
         }
         await composerMenus(page, `${label} today`, phone, noTools(scenario))
 

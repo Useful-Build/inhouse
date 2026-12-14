@@ -138,6 +138,24 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await shot(page, 'today-ring-back')
   await page.keyboard.press('Enter')
   await expect(frontCard(page).getByRole('button', { name: 'How I found this' })).toBeFocused()
+
+  // The same on a card that isn't the first: focus stays on that card both ways, never on a hidden side card.
+  await page.getByRole('button', { name: 'Turn on' }).click()
+  await page.getByRole('button', { name: 'Turn on' }).click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
+  await frontCard(page).getByRole('button', { name: 'How I found this' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(frontCard(page).locator('[data-ring-back]').getByRole('button', { name: 'Back to the card' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(frontCard(page).getByRole('button', { name: 'How I found this' })).toBeFocused()
+
+  // A turn with the stage focused unflips the card and leaves focus on the stage, so the keys keep turning it.
+  await frontCard(page).getByRole('button', { name: 'How I found this' }).click()
+  await stage(page).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
+  await expect(stage(page)).toBeFocused()
+  await expect(page.locator('main [data-ring-back]')).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('The dock: Done, Tomorrow and Not a problem set the card aside with their own words, and Undo brings it back', async ({ fx, page }) => {

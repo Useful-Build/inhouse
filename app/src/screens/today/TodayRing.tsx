@@ -49,18 +49,22 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
   })
   if (placed.some(c => angles.get(c.p.id) !== c.angle)) setAngles(new Map([...angles, ...placed.map(c => [c.p.id, c.angle] as const)]))
 
-  // A flip by keyboard: focus goes to the button on the side now showing (the other side's is out of reach).
+  // A flip by keyboard: focus goes to the front card's button on the side now showing (the other side's is out of reach).
+  // Only for a flip of the same card from inside it: a turn also unflips, and focus on the stage stays there.
   const stage = useRef<HTMLDivElement>(null)
-  const flippedBefore = useRef(ring.flipped)
+  const before = useRef({ id: ring.frontId, flipped: ring.flipped })
   useEffect(() => {
-    if (flippedBefore.current === ring.flipped) return
-    flippedBefore.current = ring.flipped
+    const was = before.current
+    before.current = { id: ring.frontId, flipped: ring.flipped }
+    if (was.flipped === ring.flipped || was.id !== ring.frontId) return
     const el = stage.current
-    if (!el?.contains(document.activeElement)) return
-    el.querySelector<HTMLElement>(ring.flipped ? '[data-ring-back] [data-ring-flip]' : '[data-ring-front-face] [data-ring-flip]')?.focus()
-  }, [ring.flipped])
+    if (!el || el === document.activeElement || !el.contains(document.activeElement)) return
+    el.querySelector<HTMLElement>(ring.flipped ? '[data-front] [data-ring-back] [data-ring-flip]' : '[data-front] [data-ring-front-face] [data-ring-flip]')?.focus()
+  }, [ring.flipped, ring.frontId])
 
   const pointer = useRingDrag(ring)
+  // A drag takes over from the tilt: once it ends, the card settles from flat, not from a tilt left over from before it.
+  if (ring.dragging && tilt) setTilt(null)
   const hot = tilt !== null && !ring.dragging && !ring.flipped
   const onTilt = (e: PointerEvent<HTMLElement>) => {
     if (ring.dragging || ring.flipped || prefersReducedMotion()) return
@@ -78,9 +82,9 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
   return (
     <>
       <div className={cn('origin-top today-lift', composing && '-mb-8.5 -translate-y-3.5 scale-94')}>
-        <div ref={stage} tabIndex={0} aria-label="Findings ring. Use the left and right arrow keys to turn it." data-ring-stage onKeyDown={onKey} {...pointer}
-          className={cn('group/stage relative h-115 touch-pan-y orbit-stage focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-98 mx-auto h-19 w-230 orbit-floor" />
+        <div ref={stage} tabIndex={0} role="group" aria-label="Findings ring. Use the left and right arrow keys to turn it." data-ring-stage onKeyDown={onKey} {...pointer}
+          className={cn('group/stage relative h-115 touch-pan-y orbit-stage select-none focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
+          <div aria-hidden="true" className="pointer-events-none absolute top-98 left-1/2 h-19 w-230 -translate-x-1/2 orbit-floor" />
           <div className={cn('absolute inset-x-0 top-6.5 mx-auto h-97 w-100 transform-3d', !ring.dragging && 'orbit-turn')}
             style={{ transform: `translateZ(${-RADIUS}px) rotateY(${-ring.pos * STEP + ring.drag}deg)` }}>
             {placed.map(({ p, d, angle }) => {
@@ -102,7 +106,7 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
         </div>
 
         <div className="flex items-center justify-center gap-3">
-          <DockArrow label="Turn back" icon="chevron_left" onClick={() => ring.turn(-1)} />
+          <DockArrow label="Turn back" icon="chevron_left" disabled={n < 2} onClick={() => ring.turn(-1)} />
           <div role="toolbar" aria-label="Card actions" className="flex items-center gap-1 rounded-full bg-ring-dock p-1.5 shadow-slab backdrop-blur-md">
             <DockButton onClick={() => onAct('snoozed')}><Icon name="dark_mode" size={15} />Tomorrow</DockButton>
             <DockButton onClick={() => onAct('dismissed')} className="text-foreground-3">Not a problem</DockButton>
@@ -114,10 +118,10 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
               {asked ? 'In the composer' : 'Ask Inhouse'}
             </button>
           </div>
-          <DockArrow label="Turn on" icon="chevron_right" onClick={() => ring.turn(1)} />
+          <DockArrow label="Turn on" icon="chevron_right" disabled={n < 2} onClick={() => ring.turn(1)} />
         </div>
       </div>
-      <div aria-live="polite" data-ring-hint className={cn('flex items-center justify-center gap-2.5 overflow-hidden text-sm text-muted-foreground today-fold', composing ? 'h-0 opacity-0' : 'h-8 opacity-100')}>
+      <div aria-live="polite" data-ring-hint inert={composing || undefined} className={cn('flex items-center justify-center gap-2.5 overflow-hidden text-sm text-muted-foreground today-fold', composing ? 'h-0 opacity-0' : 'h-8 opacity-100')}>
         {last !== null ? (
           <>
             <span className="animate-step-in motion-reduce:animate-none">{last}</span>
@@ -188,7 +192,7 @@ function CardBack({ p, flipped, onFlip }: { p: Problem; flipped: boolean; onFlip
   const read = source?.text ? source.text.charAt(0).toUpperCase() + source.text.slice(1) : null
   return (
     <CardFace data-ring-back inert={!flipped || undefined} aria-hidden={!flipped || undefined}
-      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden">
+      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
@@ -221,10 +225,10 @@ function CardBack({ p, flipped, onFlip }: { p: Problem; flipped: boolean; onFlip
   )
 }
 
-function DockArrow({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+function DockArrow({ label, icon, disabled, onClick }: { label: string; icon: string; disabled: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick}
-      className="grid size-11 place-items-center rounded-full bg-ring-dock shadow-slab transition-colors hover:bg-fill">
+    <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
+      className="grid size-11 place-items-center rounded-full bg-ring-dock shadow-slab transition-colors hover:bg-fill disabled:pointer-events-none disabled:opacity-50">
       <Icon name={icon} size={16} />
     </button>
   )

@@ -121,15 +121,21 @@ function DeskToday() {
   const act = (kind: DockAction) => {
     const p = cards.live[ring.front]
     if (!p || ring.remove() === null) return
-    agent.setAside(p.id, kind).catch(logFailure('could not set the problem aside'))
+    // A refused write puts the card back in the ring; its "Done: ... Undo" line goes with it.
+    agent.setAside(p.id, kind).catch(e => {
+      logFailure('could not set the problem aside')(e)
+      setLast(cur => (cur?.id === p.id ? null : cur))
+    })
     setLast({ id: p.id, kind, title: p.title })
     setSent(false)
     if (about?.id === p.id) { setAbout(null); setComposerText('') }
   }
+  // A card that is live again (brought back elsewhere, or a reset) has nothing to undo.
+  const undoable = last && !cards.live.some(c => c.id === last.id) ? last : null
   const undo = () => {
-    if (!last) return
-    agent.setAside(last.id, null).catch(logFailure('could not bring the problem back'))
-    ring.bringBack(last.id)
+    if (!undoable) return
+    agent.setAside(undoable.id, null).catch(logFailure('could not bring the problem back'))
+    ring.bringBack(undoable.id)
     setLast(null)
   }
 
@@ -188,7 +194,7 @@ function DeskToday() {
             <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}><TodayScene {...scene} /></div>
           ) : (
             <TodayRing ring={ring} cards={cards.live} composing={composing} picked={about?.id ?? null} onAsk={ask} onAct={act}
-              last={last && `${HANDLED_WORD[last.kind]}: ${last.title}.`} onUndo={undo} sent={sent} />
+              last={undoable && `${HANDLED_WORD[undoable.kind]}: ${undoable.title}.`} onUndo={undo} sent={sent} />
           )}
         </div>
       </div>

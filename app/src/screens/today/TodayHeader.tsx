@@ -32,12 +32,13 @@ export function TodayHeader({ date, greeting, headline, status, approvals, right
             </span>
           )}
           {status?.kind === 'notice' && (
-            <span data-check-line="amber" className="inline-flex h-8 items-center gap-2 rounded-full bg-warning-tint pr-1 pl-2.75 text-warning-text">
-              <Icon name="error" size={15} />
+            // One line at 32px, as the board draws it; a narrow window wraps it inside the pill instead of spilling out.
+            <span data-check-line="amber" className={cn('inline-flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-warning-tint py-0.75 pl-2.75 text-warning-text', status.fix ? 'pr-1' : 'pr-3')}>
+              <Icon name="error" size={15} className="flex-none" />
               <span role="status">{status.text}</span>
               {status.fix && (
                 <button type="button" onClick={status.fix.onClick}
-                  className="h-6.5 rounded-full bg-window-surface px-2.5 text-note font-semibold text-foreground transition-colors hover:bg-fill">{status.fix.label}</button>
+                  className="h-6.5 flex-none rounded-full bg-window-surface px-2.5 whitespace-nowrap text-note font-semibold text-foreground transition-colors hover:bg-fill">{status.fix.label}</button>
               )}
             </span>
           )}

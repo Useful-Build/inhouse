@@ -17,8 +17,9 @@ export function useRing(ids: readonly string[]) {
   const at = s.focus === null ? -1 : ids.indexOf(s.focus)
   const front = Math.max(0, at)
   const frontId = ids[front] ?? null
+  // One card has nowhere to turn to: a turn or a drag would only swing it off centre and back.
   const turn = (d: number) => {
-    if (!n) return
+    if (n < 2) return
     set(x => ({ ...x, focus: ids[wrap(front + d, n)]!, pos: x.pos + d, flipped: false }))
   }
   const goTo = (id: string) => {
@@ -40,7 +41,7 @@ export function useRing(ids: readonly string[]) {
     /** A card is back (an Undo): it comes to the front where it stood. */
     bringBack: (id: string) => set(x => ({ ...x, focus: id, flipped: false })),
     /** A drag in progress, in degrees. */
-    dragTo: (deg: number) => set(x => ({ ...x, drag: deg, dragging: true })),
+    dragTo: (deg: number) => { if (n > 1) set(x => ({ ...x, drag: deg, dragging: true })) },
     /** The drag ends: the ring snaps to the nearest card. */
     release: () => set(x => {
       const shift = snapOf(x.drag)
@@ -71,11 +72,15 @@ export function useRingDrag(ring: Pick<Ring, 'flipped' | 'dragTo' | 'release'>) 
       if (!p) return
       const dx = e.clientX - p.x
       if (!p.moved && Math.abs(dx) <= DRAG_SLOP) return
+      // Past the slop the stage keeps the pointer, so a drag that leaves it still ends with a release here.
+      if (!p.moved) e.currentTarget.setPointerCapture(e.pointerId)
       p.moved = true
       ring.dragTo(dx * DRAG_DEG_PER_PX)
     },
     onPointerUp: end,
     onPointerLeave: end,
+    // The browser took the pointer (a scroll, a native drag): the ring settles as on a release.
+    onPointerCancel: end,
     /** The pointer's click that ends a drag (on a side card the drag ended over) isn't a click. A key's click (detail 0) is. */
     onClickCapture: (e: MouseEvent) => {
       if (!dragged.current || e.detail === 0) return
