@@ -154,11 +154,14 @@ export const STATES: UiState[] = [
   newTask('chat-empty-none', 'First day', 'No tools needed for these'),
   newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
   {
+    // Paused where an Admin pauses it (Spending limits), then a blank New Task.
     ...newTask('chat-empty-paused', 'Normal', 'Picked from your tools this week'),
+    hash: '#/settings/team-spend', ready: 'Pause Inhouse agent',
     act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+      await page.getByRole('button', { name: 'Dismiss' }).first().click()
+      await page.evaluate(() => { location.hash = '#/chats/new' })
       await ideasShown(page, 'Picked from your tools this week')
-      await page.getByRole('status').getByRole('button', { name: 'Pause', exact: true }).click()
-      await page.getByRole('button', { name: 'Dismiss' }).click()
       await expect(page.locator('[data-chat-notice]')).toBeVisible()
       await expect(page.locator('main [data-pick-hint]')).toHaveText('The ideas come back when an Admin resumes the agent.')
       await pointerAway(page)

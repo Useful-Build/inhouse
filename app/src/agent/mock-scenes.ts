@@ -55,6 +55,9 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
 
   const firstCheckTools = scenes['First check due'].tools.filter(k => Object.hasOwn(tools.details, k))
   if (firstCheckTools.length !== scenes['First check due'].tools.length) throw new Error('Sample data: the First check due scenario names an unknown tool.')
+  // The scenario's tools are live: a tool Normal still has being set up (Klaviyo) has finished, so the agent reads it.
+  const liveDetails = (keys: readonly string[]) => Object.fromEntries(Object.entries(withoutAddressTools(DATA.tools).details)
+    .map(([k, d]) => [k, keys.includes(k) ? (({ progress: _p, liveBy: _l, ...rest }) => rest)(d) : d]))
   const storeTools = DATA.tools.connected.filter(k => k !== 'shopify')
   const unreadableSince = sampleAt('the Tools unreadable scenario', scenes['Tools unreadable'].at)
 
@@ -82,7 +85,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
     'First check due': {
       ...DATA, ...NOTHING_YET,
-      tools: { ...withoutAddressTools(DATA.tools), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length },
+      tools: { ...withoutAddressTools(DATA.tools), details: liveDetails(firstCheckTools), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length },
       routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
     },
     // Shopify is the only tool connected: its picks show their topics.

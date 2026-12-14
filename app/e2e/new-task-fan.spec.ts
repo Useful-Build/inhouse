@@ -57,8 +57,19 @@ async function placeOf(card: Locator) {
     const m = new DOMMatrix(getComputedStyle(el).transform)
     const scale = Math.hypot(m.a, m.b)
     const r = (n: number) => Math.round(n * 10) / 10
-    return { x: r(m.e), y: r(m.f), deg: r((Math.atan2(m.b, m.a) * 180) / Math.PI), scale: r(scale) }
+    return { x: r(m.e), y: r(m.f), deg: r((Math.atan2(m.b, m.a) * 180) / Math.PI), scale: Math.round(scale * 100) / 100 }
   })
+}
+/** Pauses the agent where an Admin does it (Spending limits), then opens a blank New Task. */
+async function pausedNewTask(page: Page, fx: Fx, theme: Theme) {
+  await fx.seed({ scenario: 'Normal', theme, demo: { ambient: 'Off' } })
+  await page.goto('/?demo#/settings/team-spend')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss' }).first().click()
+  await page.evaluate(() => { location.hash = '#/chats/new' })
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
+  await fontsReady(page)
 }
 async function shot(page: Page, name: string) {
   await pointerAway(page)
@@ -148,10 +159,8 @@ test.describe('the six states, each from its trigger', () => {
     })
 
     test(`${theme}: paused: the notice over the composer, the ideas faded and out of reach`, async ({ fx, page }) => {
-      await open(page, fx, 'Normal', theme)
+      await pausedNewTask(page, fx, theme)
       await expect(cards(page).nth(0)).toHaveAccessibleName(PICKS[0]!)
-      await page.getByRole('status').getByRole('button', { name: 'Pause', exact: true }).click()
-      await page.getByRole('button', { name: 'Dismiss' }).click()
       await expect(page.locator('[data-chat-notice]')).toContainText("Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.")
       await expect(hint(page)).toHaveText(HINT.paused)
       await expect.poll(() => opacity(fan(page))).toBe(0.42)
@@ -218,7 +227,7 @@ test.describe('a card fills the composer, never sends', () => {
     await expect(page).toHaveURL(/#\/chats\/new$/)
   })
 
-  test('a drop short of the composer springs back and fills nothing; Connect cards never drag', async ({ fx, page }) => {
+  test('a drop short of the composer springs back and fills nothing', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
     const c = cards(page).nth(2)
     await dragBy(page, c, -60, true)
@@ -227,8 +236,9 @@ test.describe('a card fills the composer, never sends', () => {
     await pointerAway(page)
     await expect.poll(() => placeOf(c)).toEqual({ x: 0, y: 0, deg: 0, scale: 1 })
     await expect(field(page)).toHaveValue('')
+  })
 
-    // A Connect card doesn't follow the pointer: it stays in its place, the box stays dark, and the release is a click.
+  test('a Connect card never drags: it stays in its place, the box stays dark, and the release is a click', async ({ fx, page }) => {
     await open(page, fx, 'First day')
     const connect = cards(page).nth(2)
     await dragBy(page, connect, -170, true)
@@ -238,10 +248,13 @@ test.describe('a card fills the composer, never sends', () => {
     await expect(page).toHaveURL(/#\/tools$/)
   })
 
-  test('Connect opens Tools; Fix opens the tool to reconnect', async ({ fx, page }) => {
+  test('Connect opens Tools', async ({ fx, page }) => {
     await open(page, fx, 'First day')
     await cards(page).nth(2).click()
     await expect(page).toHaveURL(/#\/tools$/)
+  })
+
+  test('Fix opens the tool to reconnect', async ({ fx, page }) => {
     await open(page, fx, 'Tools unreadable')
     await cards(page).nth(1).click()
     await expect(page).toHaveURL(/#\/tools\/shopify$/)
