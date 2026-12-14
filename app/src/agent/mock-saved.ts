@@ -9,6 +9,7 @@ import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import type { HelperWork } from '../../shared/contract/runs'
+import type { TraceHelper } from '../../shared/contract/trace'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -312,7 +313,16 @@ export type Script = {
  *  `kept` is a routine an earlier run made that this failed run left standing: the next answer updates it in place, so it
  *  isn't made twice, but never takes it back (this run didn't make it). A failed run carries the earlier `skill` as its own.
  *  One per turn: the first turn's id is the run's, a turn started by `send` is `${runId}-t${n}`. */
-export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string }
+/**
+ * A helper a demo turn started, as the server keeps it with the trace: its start and its end (`helper.ended.ms`) in ms
+ * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
+ */
+export type HelperRun = { startMs: number; helper: TraceHelper }
+export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
+
+const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
+  && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
+  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number' && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')))
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
@@ -337,7 +347,8 @@ export const loadRunInfo = (): Map<string, RunInfo> => {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
     return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
-      && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))))
+      && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))
+      && (e[1].helpers === undefined || (isArr(e[1].helpers) && e[1].helpers.every(isHelperRun)))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)
     return new Map()

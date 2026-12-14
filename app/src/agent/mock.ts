@@ -20,6 +20,8 @@ import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-sa
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
 import { demoFile } from './demo-files'
+import { stepOf } from '../../shared/step-label'
+import type { TraceStep } from '../../shared/contract/trace'
 export { dataOverrideActive, memberIdOf, ME_ID } from './mock-data'
 export { MOCK_MARKER } from './mock-saved'
 export type { Script, RunInfo, MockTurn, MockRun, ScriptedTurn } from './mock-saved'
@@ -224,7 +226,8 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     const problem = id.startsWith(DRAFT_TRACE) ? problems.find(p => p.id === id.slice(DRAFT_TRACE.length)) : undefined
     // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made.
     const finding = problem && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
-    const key = finding ? 'morning' : problem ? 'draft' : this.runInfo.get(id)?.trace ?? id
+    const info = this.runInfo.get(id)
+    const key = finding ? 'morning' : problem ? 'draft' : info?.trace ?? id
     const found = Object.hasOwn(traces, key) ? traces[key] : undefined
     if (!found) return null
     const base = problem && !finding ? { ...found, title: `Drafted a fix for ${problem.title}` } : found
@@ -234,6 +237,16 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
       steps = steps.map(s => s.label.startsWith(v.replaceStepStartingWith)
         ? { ...s, kind: 'fail' as const, label: v.with.label, endMs: v.with.endMs, detail: v.with.detail }
         : s)
+    }
+    // The helpers the turn started, as the server keeps them (runs-read.ts): each on its `Agent` step, within the trace.
+    if (info?.helpers !== undefined) {
+      const within = (ms: number) => Math.min(Math.max(0, ms), base.durationMs)
+      const label = stepOf('Agent').label
+      const started = info.helpers.map(({ startMs, helper }): TraceStep => ({
+        label, kind: 'tool', startMs: within(startMs), endMs: within(startMs), depth: 1, detail: 'Agent',
+        helper: helper.ended === undefined ? helper : { ...helper, ended: { ...helper.ended, ms: within(helper.ended.ms) } },
+      }))
+      steps = [...steps, ...started].sort((a, b) => a.startMs - b.startMs)
     }
     return { ...base, id, steps }
   }

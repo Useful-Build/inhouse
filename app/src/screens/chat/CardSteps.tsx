@@ -14,6 +14,7 @@ import { SettledCardDetails } from './AskCard'
 import type { AgentMsg } from './bubbles'
 import { cardFoldOf } from './card-fold'
 import { actionFoldWords, questionFoldWords, type FoldWords } from './fold-words'
+import { cardTitle } from './item-detail'
 
 const BatchSheet = lazy(async () => {
   const m = await import('./BatchSheet')
@@ -32,7 +33,7 @@ function SeeAll({ card }: { card: ActionCard }) {
   const count = fmtCount(card.batch!.itemCount, display())
   return (
     <>
-      <Button variant="link" size="sm" className={DETAIL} aria-haspopup="dialog" aria-label={`See all ${count}: ${card.title}`} onClick={() => setOpen(true)}>
+      <Button variant="link" size="sm" className={DETAIL} aria-haspopup="dialog" aria-label={`See all ${count}: ${cardTitle(card)}`} onClick={() => setOpen(true)}>
         {`See all ${count}`}
       </Button>
       {open && (

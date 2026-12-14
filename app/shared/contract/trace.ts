@@ -16,18 +16,38 @@ export type StepOutcome = z.infer<typeof StepOutcomeSchema>
 export const StepIoSchema = z.strictObject({ input: z.string(), cut: z.literal(true).optional(), denied: z.literal(true).optional() })
 export type StepIo = z.infer<typeof StepIoSchema>
 
+/** A helper in the chat: the id of the main agent's `Agent` call that started it (the SDK's own, never model text). */
+export const HelperIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+/** What a helper does, as its kind word says it: `reading` (it reads and searches), `files` (it works on files). A field named `work`, never `kind`, the live frames' tag. */
+export const HelperWorkSchema = z.enum(['reading', 'files'])
+export type HelperWork = z.infer<typeof HelperWorkSchema>
+/** The most characters (UTF-16 units, as zod counts) of a helper's name: the main agent's own short description of it, cut. */
+export const HELPER_NAME_MAX_CHARS = 80
+
+/**
+ * The helper an `Agent` step started, as the chat's `helper.started` named it (`name` is the main agent's own words,
+ * untrusted text the browser only shows as text), and how it ended (`ended`: ms from the run's start, done or failed by
+ * its call's result). No `ended`: the turn ended first. A reopened task draws its helper rows from these.
+ */
+export const TraceHelperSchema = z.object({
+  id: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema,
+  ended: z.object({ ms: DurationMsSchema, outcome: z.enum(['done', 'failed']) }).optional(),
+})
+export type TraceHelper = z.infer<typeof TraceHelperSchema>
+
 /**
  * `startMs` and `endMs` are ms from the start of the run. `costUpTo`: a model call still open, counted in the trace's cost
  * at its admitted worst case until it closes (so the cost is an upper bound while one is set). `io`: a `tool` step's
  * kept input (eval build, owner only). `outcome` and `errorText`: paired from the SDK `tool_result` (`errorText` capped
  * to 2 KiB and present only when `outcome` is `'error'`). Optional so rows written before outcomes existed still parse.
+ * `helper`: on the step that started a helper, the helper (absent on a trace saved before helpers were kept).
  *
  * Not strict, as `TraceUsageSchema`: a client built before a step gains a field must still read the trace.
  */
 export const TraceStepSchema = z.object({
   label: z.string(), kind: TraceStepKindSchema, startMs: DurationMsSchema, endMs: DurationMsSchema, depth: z.number(), detail: z.string(),
   costUpTo: z.boolean().optional(), io: StepIoSchema.optional(),
-  outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(),
+  outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(), helper: TraceHelperSchema.optional(),
 }).refine(s => s.errorText === undefined || s.outcome === 'error', { message: 'errorText requires outcome: "error"' })
 export type TraceStep = z.infer<typeof TraceStepSchema>
 
@@ -64,8 +84,12 @@ export type Trace = z.infer<typeof TraceSchema>
 /**
  * A turn's steps at a glance, on each of its stored answers (route 24), so the steps row shows its final words in the
  * chat's first frame and the full trace is read only when the row opens. `count`: the steps the trace lists, its root left
- * out (what the opened row lists); `durationMs`: the trace's. Read from the trace itself (shared/steps-summary.ts), on the
+ * out (what the opened row lists); `durationMs`: the trace's; `helpers`: the helpers it started and how many of them
+ * failed, absent with none (the row says "Worked for 46s · 3 helpers, 1 didn't finish"). Read from the trace itself (shared/steps-summary.ts), on the
  * server and in the demo alike, so the two never disagree.
  */
-export const StepsSummarySchema = z.object({ count: z.number().int().nonnegative(), durationMs: DurationMsSchema })
+export const StepsSummarySchema = z.object({
+  count: z.number().int().nonnegative(), durationMs: DurationMsSchema,
+  helpers: z.object({ count: z.number().int().min(1), failed: z.number().int().nonnegative() }).optional(),
+})
 export type StepsSummary = z.infer<typeof StepsSummarySchema>
