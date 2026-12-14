@@ -23,6 +23,8 @@ import { argGuard } from '../../egress/arg-guard.ts'
 import { removeMember } from '../members.ts'
 import { recordingAgent } from '../../testing/brand-agent/recording-agent.ts'
 import { taintStore } from '../../egress/taint.ts'
+import { newActionId } from '../../outbox/sql.ts'
+import { POLICY_REV } from '../../permissions/policy.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -426,6 +428,59 @@ describe('a name used again inherits nothing of the removed connection', () => {
     expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
     expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
     await mark([])
+  })
+
+  /** One action on `accountId` in `state`, written directly; an approved one holds a use at its approved revision. */
+  const card = async (accountId: string, state: 'waiting' | 'approved' | 'sending'): Promise<string> => {
+    const id = newActionId()
+    const approvedRev = state === 'waiting' ? null : 2
+    await db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, approved_rev, attempt, expires_at_ms,
+         created_at_ms, updated_at_ms)
+       VALUES (?, 2, ?, 'ask', 'chat', 'tool', ?, ?, 'c_removed_tool', ?, 1, 'mcp.tool.call', ?, '{}', '', '{}', ?, 1, 1, '{}', ?, 0, ?, ?, ?)`,
+    ).bind(id, state, mid(firstAdmin), mid(firstAdmin), accountId, POLICY_REV, `h_${id}`, approvedRev, T + 86_400_000, T, T).run()
+    if (approvedRev !== null) {
+      await db.prepare("INSERT INTO permission_uses (id, action_id, action_rev, grant_id, day, units, at_ms) VALUES (?, ?, ?, 'switch', '2027-01-15', 1, ?)")
+        .bind(`${id}#${approvedRev}`, id, approvedRev, T).run()
+    }
+    return id
+  }
+  const cardNow = (id: string) => db.prepare('SELECT state, lapsed_reason FROM outbox_actions WHERE id = ?').bind(id).first()
+  const useLeft = async (id: string) => (await db.prepare('SELECT released_at_ms FROM permission_uses WHERE action_id = ?').bind(id).first<{ released_at_ms: number | null }>())?.released_at_ms === null
+  const lifecycleRow = (id: string) => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(id).first()
+
+  it('171 ends its cards and its disconnect: waiting and approved withdrawn (the use given back), sending left; the name added again starts with none', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    // An earlier disconnect left its lifecycle row (who and when).
+    await stores.connectors.recordDisconnect(id, 'mcp', { action: 'tools.disconnect', accountId: id, revoked: true }, { actorId: mid(firstAdmin), requestId: `req-${slug()}`, nowMs: T - 1_000 })
+    expect(await lifecycleRow(id)).toMatchObject({ last_state: 'disconnected', disconnected_by: mid(firstAdmin) })
+    const [waiting, approved, sending, elsewhere] = [await card(id, 'waiting'), await card(id, 'approved'), await card(id, 'sending'), await card(`mcp:${slug()}`, 'waiting')]
+    const since = await lastLineId(db)
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+
+    expect(await cardNow(waiting)).toEqual({ state: 'withdrawn', lapsed_reason: 'account_changed' })
+    expect(await cardNow(approved)).toEqual({ state: 'withdrawn', lapsed_reason: 'account_changed' })
+    expect(await useLeft(approved)).toBe(false)
+    // In flight: the hub stops it at its next check (the tombstone moved the generation), so D1 leaves it be.
+    expect(await cardNow(sending)).toEqual({ state: 'sending', lapsed_reason: null })
+    expect(await useLeft(sending)).toBe(true)
+    expect(await cardNow(elsewhere)).toEqual({ state: 'waiting', lapsed_reason: null })
+    const lapsed = (await linesSince(db, since)).filter(l => l.action === 'action.lapsed').map(l => [l.target_id, JSON.parse(l.args_json)])
+    expect(lapsed).toEqual(expect.arrayContaining([
+      [waiting, { actionId: waiting, reason: 'account_changed', released: false }],
+      [approved, { actionId: approved, reason: 'account_changed', released: true }],
+    ]))
+    expect(lapsed).toHaveLength(2)
+    expect(await lifecycleRow(id)).toBeNull()
+
+    // The same name added again: a new connection with no card, no disconnect and no connect date of the old one.
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await lifecycleRow(id)).toBeNull()
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE account_id = ? AND state IN ('waiting', 'approved')").bind(id).first<{ n: number }>())?.n).toBe(0)
   })
 
   it('161 of a name still marked (a remove whose unmark never landed) takes the mark off first; a rebind keeps it', async () => {

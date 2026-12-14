@@ -299,7 +299,8 @@ export const routes: readonly Route[] = [
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection, changes: ['tools'] },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools, changes: ['tools'] },
-  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools'] },
+  // A remove withdraws the tool's waiting cards in the same batch (outbox/connection-removed.ts).
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools', 'approvals'] },
   // Row 176: a connected tool's own icon, served from our origin by its hash (api/tool-connections/icon.ts).
   /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', handler: getConnectionIcon },
 ]

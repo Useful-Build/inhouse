@@ -401,3 +401,44 @@ describe('the tool page\'s own steps in the demo', () => {
     }
   })
 })
+
+describe('removing a tool in the demo, as route 171', () => {
+  it('a sample live tool leaves the list in any state, its name can be added again fresh, and its page is gone', async () => {
+    const a = new MockAgent()
+    await a.setToolPaused(LARK, true)
+    expect(a.getSnapshot().toolPaused[LARK]).toBe(true)
+    expect(await a.connections.remove(LARK)).toEqual({ revoked: true })
+    expect(a.read().tools.details[LARK]).toBeUndefined()
+    expect(a.getSnapshot().toolPaused[LARK]).toBeUndefined()
+    await expect(a.connections.read(LARK)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(a.connections.remove(LARK)).rejects.toMatchObject({ code: 'not_found' })
+    // The same name added again is a new connection: waiting for its sign-in, no tools, no last read of the old one.
+    const again = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk'))
+    expect([again.state, again.list]).toEqual(['waiting_signin', null])
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'waiting_signin', changed: 0 })
+    expect(a.read().tools.details[LARK]?.connection?.lastRead).toBeUndefined()
+  })
+
+  it('one made here and an unfinished sample one go too; a Member is refused and nothing moves', async () => {
+    const a = new MockAgent()
+    const id = await connectKestrel(a)
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    await expect(a.connections.remove(id)).rejects.toBeInstanceOf(AgentError)
+    expect(a.read().tools.details[id]).toBeDefined()
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    await a.connections.remove(id)
+    await a.connections.remove(LEDGER)
+    expect([a.read().tools.details[id], a.read().tools.details[LEDGER]]).toEqual([undefined, undefined])
+  })
+
+  it('a reload keeps it removed; Reset demo brings the sample one back', async () => {
+    await withStorage(async reload => {
+      await new MockAgent().connections.remove(LARK)
+      const again = reload()
+      expect(again.read().tools.details[LARK]).toBeUndefined()
+      again.reset()
+      expect(again.read().tools.details[LARK]?.connection?.state).toBe('live')
+      expect(reload().read().tools.details[LARK]).toBeDefined()
+    })
+  })
+})

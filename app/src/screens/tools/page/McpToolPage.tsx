@@ -33,7 +33,7 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { LIBRARY_NOTE, STEP_UP_WORDS, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -72,6 +72,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // Why the tools couldn't be read (its code, for the retry line), or null while they're read or were.
   const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
   const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
   useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
@@ -142,6 +143,17 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       const { revoked } = await agent.disconnectTool(toolKey)
       showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
     } catch { /* told by the agent's notice: every code tells one */ } finally { if (alive.current) setWorking(null) }
+  }
+
+  // Remove, in any state: back to Tools first, since the remove reads the tools again and this page's tool is gone from
+  // them once it answers (the list then shows it under Not connected, ready to add fresh). A refusal has the agent's notice.
+  async function remove(): Promise<void> {
+    setConfirmingRemove(false)
+    go('apps')
+    try {
+      const { revoked } = await agent.connections.remove(connection.id)
+      showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', ms: 8000 })
+    } catch { /* told by the agent's notice: every code tells one */ }
   }
 
   // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
@@ -283,15 +295,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
   if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
-  const overview = (info.length > 0 || controls) && (
+  const overview = (info.length > 0 || who === 'admin') && (
     <>
       <SectionHeader title="Connection" className={LABEL} />
       <div className={cn(CARD, 'px-5 py-2.5')}>
         {info.length > 0 && <DetailList variant="relaxed" items={info} className="text-base" />}
-        {controls && (
+        {who === 'admin' && (
           <div className="flex flex-wrap gap-2 py-3">
-            {listed && <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={paused ? 'Resume access' : 'Pause access'} doing={paused ? 'Resuming' : 'Pausing'} /></Button>}
-            {connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
+            {controls && listed && <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={paused ? 'Resume access' : 'Pause access'} doing={paused ? 'Resuming' : 'Pausing'} /></Button>}
+            {controls && connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
+            {/* Rare and for good: set apart at the row's end, and only the confirm's button is the filled red one. */}
+            <Button variant="outline" size="lg" data-remove-tool className={cn('ml-auto text-destructive-text', tap)} disabled={working !== null} onClick={() => setConfirmingRemove(true)}>
+              <Icon name="delete" size={18} />Remove
+            </Button>
           </div>
         )}
       </div>
@@ -375,6 +391,16 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           Your Inhouse agent stops reading {name} and its access is removed. You can connect it again any time.
         </Confirm>
       )}
+      {confirmingRemove && (() => {
+        const words = removeWords(name, connection.path !== 'none' && holdsCredential)
+        return (
+          <Confirm label={`Remove ${name}`} title={`Remove ${name}?`} action="Remove" onCancel={() => setConfirmingRemove(false)} onConfirm={() => { void remove() }}>
+            {/* The confirm's text is one paragraph already, so the two parts are blocks inside it. */}
+            <span className="block">{words.text}</span>
+            <span className="mt-2.5 block">{words.also}</span>
+          </Confirm>
+        )
+      })()}
     </Page>
   )
 }

@@ -79,8 +79,8 @@ export class MockAgentRecords extends MockAgentCore {
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: (id, view) => load().then(c => c.tools(id, view)),
       tool: (id, name) => load().then(c => c.tool(id, name)),
-      // As Disconnect: the demo keeps its sample tools, and says so.
-      remove: () => this.rejected('unavailable', "Removing a tool isn't available in this demo.", true),
+      // As route 171: gone from the Tools list (a sample one too), its pause with it, so the same name added again starts fresh.
+      remove: id => step(c => c.remove(id)).then(async r => { if (this.state.toolPaused[id]) await this.setToolPaused(id, false); return r }),
     }
   })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
@@ -94,6 +94,7 @@ export class MockAgentRecords extends MockAgentCore {
       now: () => this.stamp().at,
       restored: () => this.savedConnections.made,
       publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },
+      drop: (id, made) => { if (this.resets === resets) this.dropTool(id, made) },
     }))
   }
   /** Reset demo: the connections made here are gone with their rows (the core drops those). */

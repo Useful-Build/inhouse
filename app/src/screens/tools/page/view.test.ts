@@ -6,7 +6,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
+  checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -163,5 +163,19 @@ describe('a check of the tools, and when it signed in', () => {
   test('when a sign-in began reads in the Sign-in line\'s sentence', () => {
     expect(signedInWhen('today', '9:41 AM')).toBe('today at 9:41 AM')
     expect(signedInWhen('Dec 2', '9:41 AM')).toBe('on Dec 2 at 9:41 AM')
+  })
+})
+
+describe('Remove', () => {
+  test('the confirm says it signs out only where a login or key is held, then how routines, skills and waiting changes fare', () => {
+    expect(removeWords('Klaviyo', true)).toEqual({
+      text: "Inhouse signs out of Klaviyo and deletes it here. Your Inhouse agent can't use it after that. You can add it again from Tools.",
+      also: 'Routines and skills that use it run without Klaviyo, and its changes waiting for approval are withdrawn.',
+    })
+    expect(removeWords('Notes', false).text).toBe("Inhouse deletes Notes here. Your Inhouse agent can't use it after that. You can add it again from Tools.")
+  })
+  test('the toast says when the tool kept its access, as Disconnect does', () => {
+    expect(removedText('Klaviyo', true)).toBe('Klaviyo is removed.')
+    expect(removedText('Klaviyo', false)).toBe("Klaviyo is removed, but its access wasn't removed on its side. Remove the app there too.")
   })
 })

@@ -35,6 +35,7 @@ import type { LogoKey } from '../../shared/known-logo.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
+import { withdrawForRemovedConnection } from '../outbox/connection-removed.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from './ids.ts'
 import type { At } from './members.ts'
@@ -309,6 +310,16 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
     ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
   ]
 }
+
+/**
+ * What else a removed connection ends, where `when` holds (its tombstone landed; null: always): its waiting cards
+ * (outbox/connection-removed.ts) and the lifecycle row a disconnect left in `connector_accounts`, so the same name added
+ * again starts with no card, no disconnect and no connect date of the removed one.
+ */
+const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => [
+  ...withdrawForRemovedConnection(accountId, at, when),
+  stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
+]
 
 /** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
 const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
@@ -700,11 +711,14 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null)])
+        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)])
         return
       }
       const stamp = writeStamp(at.requestId)
-      await runBatch(db, [...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp)])
+      await runBatch(db, [
+        ...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp),
+        ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
+      ])
     },
   }
 }
