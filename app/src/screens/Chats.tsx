@@ -122,7 +122,7 @@ const NO_QUEUE: QueuedMsg[] = []
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
  *  wears the answer card's look from its first word, so nothing changes colour while the turn runs or when it ends; at
- *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as he asked of the answer on 2026-12-11). */
+ *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked of the answer on 2026-12-11). */
 const NOTE = CARD
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
