@@ -33,7 +33,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   const slack = main(page).locator('[data-channel-row]')
   await expect(slack).toContainText('Talk to your agent and get notices')
   // The count is the tools only (the composer's), not the channel row.
-  await expect(headings(page).first()).toHaveText('Connected · 7')
+  await expect(headings(page).first()).toHaveText('Connected · 8')
   await expect(slack).toContainText('Connected Nov 2')
   // Unfinished first (by name), then what's offered: the tool that didn't connect, the connect left unfinished, then the catalog.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))

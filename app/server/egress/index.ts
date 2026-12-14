@@ -18,6 +18,7 @@ import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, type HubListCapture, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
+import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
@@ -115,6 +116,7 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       setAttrs(span, { 'inhouse.capture.tokens': got.tokens, 'inhouse.capture.memo_hit': got.memoHit, 'inhouse.t.d1_ms': got.storeMs, 'inhouse.capture.left_out': got.leftOut.length })
       // One line per connection left out: its account and how many tools, never their text.
       for (const l of got.leftOut) d.log({ event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: l.accountId, tools: l.tools, runner: d.runner })
+      recordLeftOut(d, got)
       if (got.leftOut.length === 0) return res
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept } }), { status: 200, headers: res.headers })
     }
@@ -133,6 +135,20 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
     }
     return new Response(text, { status: res.status, headers: res.headers })
   })
+}
+
+/**
+ * Marks in the copy which connections' tools this list left out and which fit again, so the Tools page can tell the
+ * team. After the answer (`waitUntil`): the mark is for people, not the agent, so it never holds a list up. A part the
+ * memo served isn't marked: it fit when captured, and the mark was cleared then.
+ */
+function recordLeftOut(d: EgressDeps, got: Pick<Awaited<ReturnType<typeof captureListParts>>, 'leftOut' | 'fit'>): void {
+  const seen = new Map<string, boolean>(got.fit.map(id => [id, false]))
+  for (const l of got.leftOut) if (l.accountId !== null) seen.set(l.accountId, true)
+  if (seen.size === 0) return
+  d.waitUntil(recordToolsLeftOut(d.db, seen).catch((err: unknown) => {
+    d.log({ event: 'egress_list_left_out_unrecorded', error: safeError(err), runner: d.runner })
+  }))
 }
 
 /**

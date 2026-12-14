@@ -4,7 +4,7 @@
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 import type { ConnectionToolsAnswer } from '../../../../shared/contract/connections'
 import { connectReasonText } from '../../../../shared/connect-reasons'
-import { STATE } from './states'
+import { STATE, isLeftOut } from './states'
 
 /**
  * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
@@ -21,7 +21,7 @@ export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
 }
 
 export type { State } from './states'
-export { isConnected, isReview, lostOf, needsAttention } from './states'
+export { isConnected, isLeftOut, isReview, lostOf, needsAttention } from './states'
 
 /**
  * Why the hub's last try failed, in one sentence of ours: the reason's sentence from the connect list, or a plain line for a
@@ -36,11 +36,12 @@ export function failedWhy(c: Pick<ToolConnectionDetail, 'lastError'>): string | 
 export const STEP_UP_WORDS = 'Sign in again to allow this'
 
 /** The tag by the name. */
-export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, paused: boolean): string {
+export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError' | 'leftOut'>, paused: boolean): string {
   const s = STATE[c.state]
   if (s.lost === 'login') return 'Sign in again'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
+  if (isLeftOut(c)) return 'Too many tools'
   if (s.worked) return paused ? 'Access paused' : 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
@@ -51,8 +52,8 @@ export function pausedText(who: Who, name: string): string {
   return who === 'admin' ? `Access is paused. Resume it and you can ask about ${name} again.` : 'Access is paused. An admin can resume it.'
 }
 
-/** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
-export type Ask = 'admin' | 'none'
+/** What a notice asks of the person. `admin` opens the Admin's connect dialog; `permissions` the page's Permissions tab. */
+export type Ask = 'admin' | 'permissions' | 'none'
 
 export interface Notice {
   /** The icon, from the app's set. */
@@ -73,13 +74,23 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
  * The one notice the page shows, or null when all is well (a connected tool says nothing). Words: what stopped, what it means for
  * the agent, what to do; no dates the page doesn't hold.
  */
-export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed'>, name: string): Notice | null {
+export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut'>, name: string): Notice | null {
   const askFor = (action: string): Pick<Notice, 'ask' | 'action' | 'who'> =>
     who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: 'Ask an admin.' }
   const lost = STATE[c.state].lost
   if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
   if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
   if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your Inhouse agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
+  // Blocking a tool takes it out of the list the agent is offered, so fewer tools fit the check again. The notice goes
+  // once a list fits (the server clears the mark).
+  if (isLeftOut(c)) {
+    return {
+      icon: 'tune',
+      title: `Your Inhouse agent isn't using ${name}'s tools`,
+      text: `${name} offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest.`,
+      ...(who === 'admin' ? { ask: 'permissions' as const, action: 'Choose tools', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin.' }),
+    }
+  }
   if (c.state === 'live' && c.changed > 0) {
     const n = c.changed
     return {

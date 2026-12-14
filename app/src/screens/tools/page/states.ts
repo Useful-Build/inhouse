@@ -20,8 +20,11 @@ export const STATE: Record<State, { waits: 'signin' | 'key' | null; worked: bool
   unavailable: { waits: null, worked: true, lost: 'down', review: false, first: false },
 }
 
-/** A state the person has to hear about: something was working and now isn't. */
-export const needsAttention = (c: Pick<ToolConnectionDetail, 'state'>): boolean => STATE[c.state].lost !== null
+/** Connected, but the leak check leaves its tools out of the agent's list (too much to check at once): the agent can't use them. */
+export const isLeftOut = (c: Pick<ToolConnectionDetail, 'state' | 'leftOut'>): boolean => c.leftOut === true && STATE[c.state].worked && STATE[c.state].lost === null
+
+/** A state the person has to hear about: something was working and now isn't, or its tools are left out. */
+export const needsAttention = (c: Pick<ToolConnectionDetail, 'state' | 'leftOut'>): boolean => STATE[c.state].lost !== null || isLeftOut(c)
 
 /** The Tools list puts a tool that has worked under Connected, and one still being set up under Being connected. */
 export const isConnected = (state: State): boolean => STATE[state].worked

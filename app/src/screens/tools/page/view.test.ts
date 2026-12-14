@@ -23,7 +23,7 @@ describe('who is looking', () => {
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
   })
-  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog', () => {
+  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog (or to Permissions, below)', () => {
     for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1]) {
       expect(noticeOf('member', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none', `member ${state}`).toBe('none')
       expect(['admin', 'none'], `admin ${state}`).toContain(noticeOf('admin', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none')
@@ -52,6 +52,15 @@ describe('the status by the name', () => {
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that stopped working', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
     expect(STATES.filter(state => needsAttention({ state }))).toEqual(['sign_in_again', 'needs_key', 'unavailable'])
+  })
+  test('a connected tool whose tools are left out is amber with "Too many tools"; a lost login or key still says its own words, and a tool being set up never says it', () => {
+    for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
+      const c = { ...conn(state, 'signin'), leftOut: true as const }
+      const plain = statusOf(who, conn(state, 'signin'), paused)
+      const words = state === 'live' ? 'Too many tools' : plain
+      expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
+      expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
+    }
   })
 })
 
@@ -89,13 +98,21 @@ describe('the one notice', () => {
   })
   test('"unavailable" tells nobody to do anything, and every notice names the tool and leaves out dashes and exclamation marks', () => {
     expect(noticeOf('admin', conn('unavailable', 'signin'), name)).toMatchObject({ ask: 'none', who: null })
-    for (const who of WHO) for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1, 4]) {
-      const n = noticeOf(who, conn(state, path, changed), name)
+    for (const who of WHO) for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1, 4]) for (const leftOut of [undefined, true] as const) {
+      const n = noticeOf(who, { ...conn(state, path, changed), ...(leftOut ? { leftOut } : {}) }, name)
       if (n === null) continue
       expect(`${n.title} ${n.text} ${n.who ?? ''}`, `${who} ${state}`).not.toMatch(/[!–—]/)
       expect(n.title + n.text, `${who} ${state}`).toContain(name)
       if (n.ask !== 'none') expect(n.action, `${who} ${state}`).not.toBeNull()
     }
+  })
+  test('tools left out of the agent\'s list: the notice says so and what to do; an Admin chooses tools in Permissions, a Member asks an admin; it speaks over a change, not over a lost login', () => {
+    const text = "Ledgerline offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest."
+    const left = (state: State, changed = 0) => ({ ...conn(state, 'signin', changed), leftOut: true as const })
+    expect(noticeOf('admin', left('live', 2), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'permissions', action: 'Choose tools', who: null })
+    expect(noticeOf('member', left('live'), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'none', action: null, who: 'Ask an admin.' })
+    expect(noticeOf('admin', left('sign_in_again'), name)?.title).toBe("Ledgerline's sign-in ended")
+    for (const state of ['waiting_signin', 'waiting_key', 'needs_review'] as const) expect(noticeOf('admin', left(state), name), state).toBeNull()
   })
 })
 

@@ -20,7 +20,7 @@ import { stmt } from './sql.ts'
 import { NOTICE_INSERT_SQL } from '../notices/store.ts'
 import { lastLineId, linesSince, person, reqId } from './test-support.ts'
 import { openStores } from './stores.ts'
-import { syncConnections, toolConnectionStore } from './tool-connections.ts'
+import { recordToolsLeftOut, syncConnections, toolConnectionStore } from './tool-connections.ts'
 import type { HubConnection, SyncExtension, ToolConnectionRow } from './tool-connections.ts'
 
 const db = env.DB
@@ -95,6 +95,23 @@ describe('the sync copies the hub (failure 1)', () => {
     expect(h.scopes).toEqual([{ kind: 'server', job: SYNC_JOB, requestId: 'req-scope' }])
     expect(r).toMatchObject({ ok: true, listed: [{ text: { name: 'Help desk', about: 'Tickets and replies' } }] })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Help desk', about: 'Tickets and replies', state: 'live' }])
+  })
+})
+
+describe("the egress's mark of tools left out (`tools_left_out`, not the hub's word)", () => {
+  it('is written only where it changes, the sync carries it to the screens and never writes it, and a new row starts unmarked', async () => {
+    const [a, b] = [slug(), slug()]
+    const live = (s: string, fetchedAtMs: number) => conn(s, { state: 'live', list: { fetchedAtMs, ttlMs: 60_000, complete: true } })
+    expect(await sync({ ok: true, value: [live(a, T - 5), live(b, T - 5)] })).toMatchObject({ listed: [{ toolsLeftOut: false }, { toolsLeftOut: false }] })
+    await recordToolsLeftOut(db, new Map([[`mcp:${a}`, true], [`mcp:${b}`, false], ['mcp:nobody', true]]))
+    expect((await rowsOf([`mcp:${a}`, `mcp:${b}`])).map(r => [r.account_id, r.tools_left_out, r.rev])).toEqual([[`mcp:${a}`, 1, 1], [`mcp:${b}`, 0, 1]].sort())
+    // A newer list from the hub rewrites the facts and keeps the mark: only the egress's next list says whether it fits.
+    const r = await sync({ ok: true, value: [live(a, T - 1), live(b, T - 1)] })
+    expect(r).toMatchObject({ ok: true, writes: 2 })
+    expect(r.ok && r.listed.map(l => [l.hub.accountId, l.toolsLeftOut])).toEqual([[`mcp:${a}`, true], [`mcp:${b}`, false]].sort())
+    expect((await rowsOf([`mcp:${a}`]))[0]!.tools_left_out).toBe(1)
+    await recordToolsLeftOut(db, new Map([[`mcp:${a}`, false]]))
+    expect((await rowsOf([`mcp:${a}`]))[0]!.tools_left_out).toBe(0)
   })
 })
 
