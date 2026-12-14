@@ -279,7 +279,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
             sample reads Always allowed, three changes Ask each time; no tool is trusted with other tools' data) and
-            lands on Connected. The new tool is in the Tools list and its page,
+            lands on Connected. A tool connected with no "What it's for" line gets one drafted on Connected
+            (`[data-about-draft]`, route 178: a small model writes one sentence from the stored tools' names and
+            descriptions, capped, as data it's told not to follow; its answer must pass the line's own schema and carry
+            no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
+            "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
+            saved until Done, which saves the field through route 163 ("We couldn't save that. Try again." keeps the
+            dialog); a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
+            waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
@@ -318,7 +325,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             to find it": GitHub's own places for GitHub). The secret never comes back; this tab keeps only the app's
             ID for the steps below. When the login server turns that app away at the sign-in (`client_fault` on a
             sign-in with no registration), the dialog opens again on step 2 saying the server didn't accept that app,
-            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. While
+            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. This
+            tab's saved app comes first; with none (Replace app on the tool page, a sign-in from another tab) the ID is
+            the one the hub holds (`clientId`). While
             it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
             footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
@@ -496,8 +505,16 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
-            permissions, Use an API key instead, then step 2)
-  Gaps:     after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
+            permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
+            draft shown and saved only on Done, an edited line, one the line can't hold, a failed draft, a slow one with
+            words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
+            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, what the model reads and its caps,
+            the output check with a property, no link or bare address, a failed, refused or slow model as `unavailable` with
+            a refused answer's body cancelled, nothing written),
+            src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
+  Gaps:     no e2e drives the drafted line (the test build's scripted model answers its own scenario, not a draft), and a
+            draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
+            after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
             remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
             tab or a new session asks for the ID again); no e2e drives a refused app or a key instead through the
             screen (unit and hub tests only); no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
@@ -721,7 +738,8 @@ only)
             (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
             routes answer a hub refusal by its code plus a reason that names it (`connectionFailure` in
             `app/server/api/tool-connections/kit.ts`: one answer per hub code, only a `connect_refused` with no listed
-            reason collapsing into `internal`'s; `hub-failure.test.ts` holds it), so the dialog says which went wrong
+            reason collapsing into `internal`'s, and a code this build has no row for (a newer hub mid-deploy) a plain `unknown`;
+            `hub-failure.test.ts` holds it), so the dialog says which went wrong
             and what to do; an older browser drops the new reason and keeps the code's line; when the login server sent the person back with its own error,
             the callback (once the hub accepted the state) adds its plain `error` code and its `error_description` cut
             to 300 characters of RFC 6749 text (`connect_vendor_error`, `connect_vendor_detail`;
@@ -813,9 +831,12 @@ only)
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
             allow on a write asks first ("Always allow <title>?" or "Always allow N tools?", with the 10-second undo and
-            the 10 per reply, 100 per day limits); then the tab reads the tools again and toasts what holds ("<title>
+            the 10 per reply, 100 per day limits); the rows show the new level at once while it saves, and go back to
+            the level as read when the save is refused; then the tab reads the tools again and toasts what holds ("<title>
             needs approval. Your Inhouse agent asks before each use.", "N tools are blocked. ..."), or names each tool
-            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). A tool waiting
+            that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). When that read
+            fails, the toast says whether the save went through, and a line above the rows ("The levels couldn't be read
+            again, so they may be out of date.", `[data-levels-unread]`) has Retry, which reads them in place. A tool waiting
             for review or hidden since the connection changed shows its tag and can't be set here (the connect dialog reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
@@ -838,10 +859,16 @@ only)
             it's for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
             changes and Cancel; an unchanged form just closes): it saves through route 163 at the revision the page
             read, toasts "Changes saved." and reads the connection again; a stale revision says "Someone changed this
-            tool meanwhile. Check it and save again.". The Sign-in line ends with when it signed in ("Signed in at
+            tool meanwhile. Check it and save again.". A live tool with no line shows an Admin "No line on what it's
+            for yet." and a "Draft it" pill (`[data-no-about]`, route 178): it opens the same form with the drafted
+            line in place, focused and marked "Drafted from <name>'s tools.", saved only by Save changes; a draft that
+            fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
+            took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member sees nothing there. The Sign-in line ends with when it signed in ("Signed in at
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
-            and "Replace app": a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            and "Replace app" (view.ts `appRowOf`); an app saved before the hub kept its Client ID (a login server with no
+            registration that has signed in, unless the catalog says it signs in through our ID page alone) shows
+            "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
             empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
             until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
@@ -874,15 +901,16 @@ only)
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
-            read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
+            read-back fails (says it saved, with Retry above the rows), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
             the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
             keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
             for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
             hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
-            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (the App row and Replace app for an Admin,
+            week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (a level shown at once while it saves, back as read when
+            refused, and Retry after a failed read-back; the App row and Replace app for an Admin, and the App row of an app whose ID isn't kept,
             none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
-            Cancel; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
+            Cancel; Draft it's form, its failure, a late draft after the pencil and a Member's page; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
             hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
             generation, tools and levels kept, the old login gone, the next sign-in's client), registry.test.ts in
             server/api/tool-connections (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts
@@ -906,8 +934,10 @@ only)
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", with a "Sign in again" button beside it for an Admin; an app saved before the hub
-            kept its Client ID shows no App row until it's replaced; Replace app drops the old login without revoking
+            again to allow this", with a "Sign in again" button beside it for an Admin; a login server with no
+            registration that signs in through our ID page and isn't in the catalog as such also shows "Its ID isn't
+            shown here." with Replace app (the page can't tell it from an app saved before the hub kept its ID);
+            Replace app drops the old login without revoking
             it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
             measures the off-screen rows
 

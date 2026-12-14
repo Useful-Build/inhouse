@@ -177,6 +177,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['member', 'admin'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
+  // Row 178: drafting the about line, for whoever may edit it (row 163).
+  /* 178 */ { method: 'POST', pattern: '/api/tools/connections/:id/about/draft', class: 'baseline', allow: ['admin'] },
   // Row 176: a connected tool's own icon, read only, to whoever may read its tools (row 168): a Member and an Admin; the
   // hub answers a personal connection's to its owner only, and the address is never in it.
   /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', class: 'baseline', allow: ['member', 'admin'] },

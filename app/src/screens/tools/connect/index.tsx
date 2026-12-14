@@ -22,6 +22,7 @@ import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
 import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, useStepFocus } from './ConnectDialog'
 import { ConnectedStep } from './ConnectedStep'
+import { aboutOnConnect } from './about-on-connect'
 import { ConnectorBody, Details, OpenBody, SignInChange } from './FoundStep'
 import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow } from './StepViews'
 import type { Frame, Link } from './StepViews'
@@ -131,9 +132,11 @@ export function ConnectTool() {
   /**
    * A sign-in that came back refused, said beside the sign-in step. A login server with no registration that turned the
    * client away turned the team's own app away (one it registered itself the hub drops, and registers again): step 2.
+   * The app is the team's own when this tab saved it, or when the hub holds its ID (saved on the tool page's Replace app,
+   * or in another tab).
    */
   const showRefusal = (c: ConnectionDetail, refused: ReturnRefusal) => {
-    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null)) app.refuse(c, refused.vendor ?? null)
+    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null || c.clientId != null)) app.refuse(c, refused.vendor ?? null)
     else setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
   }
 
@@ -770,11 +773,14 @@ export function ConnectTool() {
     )
   }
 
+  // Connected just now with no line on what it's for: the step drafts one, and Done saves what the Admin leaves in the field.
+  const aboutLine = conn !== null && conn.about === '' && done !== null && done.atMs !== null
+    ? aboutOnConnect(() => connRef.current ?? conn, now => { if (alive.current) { connRef.current = now; setConn(now) } }) : null
   return (
     <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
-          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
+          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} about={aboutLine} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
               onTry={() => newChat(`In ${nm}, `)} onDone={close} />
           : <>
               <Head heading={heading} mark={mark} title={`Connect ${nm}`} />

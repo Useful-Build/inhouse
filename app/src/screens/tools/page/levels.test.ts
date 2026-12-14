@@ -19,7 +19,7 @@ import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
   GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope,
-  searchWords, shownRows, offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
+  searchWords, shownRows, offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
 
@@ -330,5 +330,19 @@ describe('searching the tools', () => {
     expect(searchScope('write', 9, 208)).toEqual({ label: 'For 9 matches', note: 'Sets the 9 matching write/delete tools only. The other 199 stay as they are.' })
     expect(searchScope('read', 1, 2)).toEqual({ label: 'For 1 match', note: 'Sets the one matching read-only tool only. The other one stays as it is.' })
     expect(searchScope('read', 5, 5).note).toBe('Sets the 5 matching read-only tools only.')
+  })
+})
+
+describe('the rows while a save is on its way', () => {
+  test('each changed tool takes its new level, and every other tool and field stays as read', () => {
+    const read = [tool('s', { title: 'Search' }), write('n', { title: 'Note', mode: 'ask' }), write('d', { title: 'Delete', mode: 'off' })]
+    const g = permissionGroups(read, 'live')
+    const after = withLevels(read, [...bulkChanges(g.write, 'allow'), ...bulkChanges(g.read, 'blocked')])
+    expect(after.map(t => [t.name, t.mode])).toEqual([['s', 'off'], ['n', 'write'], ['d', 'write']])
+    expect(after.map(t => ({ ...t, mode: null }))).toEqual(read.map(t => ({ ...t, mode: null })))
+    expect(withLevels(read, [])).toEqual(read)
+    // What the rows show is what the confirm sends.
+    const changes = bulkChanges(g.write, 'approve')
+    expect(unchanged(changes, withLevels(read, changes))).toEqual([])
   })
 })

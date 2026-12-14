@@ -407,6 +407,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     read: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnection(this.http, id)) },
     // The Tools list and the page's header read the name from the tools: read them again once the change is in.
     update: async (id, input) => { const m = await import('./connections'); const d = await this.plain(() => m.updateConnection(this.http, id, input)); await this.loadTools(true); return d },
+    draftAbout: async (id) => { const m = await import('./connections'); return this.plain(() => m.draftConnectionAbout(this.http, id)) },
     check: async (id) => {
       const m = await import('./connections')
       try {

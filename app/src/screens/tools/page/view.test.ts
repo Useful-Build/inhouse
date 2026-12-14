@@ -6,7 +6,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
+  appRowOf, checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -180,5 +180,25 @@ describe('a check of the tools, and when it signed in', () => {
   test('when a sign-in began reads in the Sign-in line\'s sentence', () => {
     expect(signedInWhen('today', '9:41 AM')).toBe('today at 9:41 AM')
     expect(signedInWhen('Dec 2', '9:41 AM')).toBe('on Dec 2 at 9:41 AM')
+  })
+})
+
+describe('the App row of a sign-in', () => {
+  const NO_REG = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: null, authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+  const sign = (o: Partial<Parameters<typeof appRowOf>[0]> = {}): Parameters<typeof appRowOf>[0] => ({ transport: 'https', path: 'signin', destinations: NO_REG, ...o })
+  test('an ID the hub holds is shown, signed in or not', () => {
+    expect(appRowOf(sign({ clientId: 'Iv23' }), false)).toEqual({ clientId: 'Iv23' })
+    expect(appRowOf(sign({ clientId: 'Iv23' }), true)).toEqual({ clientId: 'Iv23' })
+  })
+  test('a login server with no registration that signed in with no ID held has an app whose ID is not known', () => {
+    expect(appRowOf(sign(), true)).toBe('unshown')
+  })
+  test('no row: not signed in yet, a server that registers us, one our ID page signs in at alone, a key or no sign-in', () => {
+    expect(appRowOf(sign(), false)).toBeNull()
+    expect(appRowOf(sign({ destinations: { ...NO_REG, registration: 'https://auth.kestreldesk.com/register' } }), true)).toBeNull()
+    expect(appRowOf(sign({ destinations: { ...NO_REG, mcp: 'https://mcp.xero.com/mcp' } }), true)).toBeNull()
+    expect(appRowOf(sign({ path: 'key' }), true)).toBeNull()
+    expect(appRowOf(sign({ path: 'none' }), true)).toBeNull()
+    expect(appRowOf(sign({ destinations: null }), true)).toBeNull()
   })
 })
