@@ -21,7 +21,7 @@ describe('route 79', () => {
     expect(status).toBe(200)
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
       ['pdf', 0, 'Inhouse'], ['word', 0, 'Inhouse'], ['spreadsheet', 0, 'Inhouse'],
-      ['slides', 0, 'Inhouse'], ['skill-creator', 0, 'Inhouse'], ['about-inhouse', 0, 'Inhouse'],
+      ['slides', 0, 'Inhouse'], ['skill-creator', 0, 'Inhouse'], ['about-inhouse', 0, 'Inhouse'], ['skill-scanner', 0, 'Inhouse'],
     ])
   })
   it("sends each one's date and the file's own description, the same date its page sends (U-07, U-08)", async () => {
@@ -35,7 +35,7 @@ describe('route 79', () => {
       expect(p.updatedAt, s.n).toEqual(s.updatedAt)
       expect(p.references, s.n).toBeInstanceOf(Array)
     }
-    expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Create, read, and inspect PDF files for the team using Python, reportlab, and pypdf.')
+    expect((body as { n: string; d: string }[]).find(s => s.n === 'pdf')!.d).toBe('Make a PDF report, one-pager or summary that looks professionally designed, or read a PDF you attach.')
   })
   it("sends each built-in's content version, the same on its page", async () => {
     const { body } = await get('/api/skills')
@@ -59,7 +59,7 @@ describe('route 84', () => {
   it('dataviz is off: it has no page (404)', async () => {
     expect((await page('dataviz')).status).toBe(404)
   })
-  it.each(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse'])('%s: its page is the current shape, with references', async name => {
+  it.each(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner'])('%s: its page is the current shape, with references', async name => {
     const { body } = await page(name)
     expect(SkillPageSchema.safeParse(body).error?.issues ?? []).toEqual([])
     expect(body.references).toBeInstanceOf(Array)

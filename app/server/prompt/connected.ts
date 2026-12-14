@@ -39,7 +39,7 @@ import { actingLine } from './actions.ts'
 import { webLine } from './web.ts'
 import type { TurnWeb } from './web.ts'
 import { all, stmt } from '../db/sql.ts'
-import { operationEntry } from '../outbox/operations/index.ts'
+import { OPERATIONS, operationEntry } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -213,6 +213,11 @@ export type TurnPromptDeps = {
    * Absent: none (a deps literal from before v7); `turnPromptDeps` always sets it.
    */
   connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number; unknown?: number }>
+  /**
+   * The tools' accounts the person switched off for this message (the run's `connectionsOff`): their tools aren't listed
+   * or run this turn, so the prompt names none of them, as connected or as a connection.
+   */
+  off?: ReadonlySet<string>
 }
 
 /**
@@ -276,7 +281,7 @@ export function promptHubReads(env: { DB: D1Database; HUB_CONNECT?: unknown; INH
  * answers, read in place of the hub; with it nothing here waits on the hub, so an unfilled row waits for the sync
  * beside the turn's start rather than one before the prompt.
  */
-export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null, unfilled: UnfilledMemo = new Map(), kept?: PromptHubReads): TurnPromptDeps {
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string; connectionsOff?: readonly string[] } | null, unfilled: UnfilledMemo = new Map(), kept?: PromptHubReads): TurnPromptDeps {
   const hub = kept ?? promptHubReads(env)
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
   // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
@@ -314,6 +319,7 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
     connections,
+    ...(run?.connectionsOff !== undefined && run.connectionsOff.length > 0 ? { off: new Set(run.connectionsOff) } : {}),
   }
 }
 
@@ -407,8 +413,11 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     ])
     if (readOps === 'timeout') console.error({ event: 'prompt_operations_unread', turnId, code: 'timeout' })
     if (readConns === 'timeout') console.error({ event: 'prompt_connections_unread', turnId, code: 'timeout' })
-    const ops = readOps === 'timeout' ? [] : readOps
-    const conns = readConns === 'timeout' ? [] : readConns
+    const off = deps.off ?? new Set<string>()
+    // A built-in tool switched off for the message takes its write operations with it, as the `actions` server's list does.
+    const offConnectors = new Set(Array.isArray(accounts) ? accounts.filter(a => off.has(a.accountId)).map(a => a.connector) : [])
+    const ops = readOps === 'timeout' ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
+    const conns = readConns === 'timeout' ? [] : readConns.filter(c => !off.has(`mcp:${c.slug}`))
     const actions = actingLine(ops)
     const fallbackText = systemPromptV3('', actions, webText)
     const fallback: TurnPrompt = { text: fallbackText, version: fallbackText === SYSTEM_PROMPT_V2 ? 2 : SYSTEM_PROMPT_VERSION, apps: null, actions: ops.length > 0 }
@@ -420,8 +429,9 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
       const unknown = unknownConnected(accounts)
       if (unknown > 0) log({ event: 'prompt_unknown_connectors', turnId, count: unknown })
     }
+    const shown = accounts === null ? null : accounts.filter(a => !off.has(a.accountId))
     let channels: readonly string[] = []
-    if (accounts !== null && deps.delivery && slackConnected(accounts) && !expired) {
+    if (shown !== null && deps.delivery && slackConnected(shown) && !expired) {
       const read = await Promise.race([readChannels(deps, turnId, log), deadline])
       if (read === 'timeout') console.error({ event: 'prompt_channels_unread', turnId, code: 'timeout' })
       else {
@@ -430,7 +440,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
         if (dropped > 0) log({ event: 'prompt_channel_names_dropped', turnId, dropped })
       }
     }
-    const { lines, apps, scripts } = connectedParts(accounts, channels, ops.includes('slack.channel.post'), conns)
+    const { lines, apps, scripts } = connectedParts(shown, channels, ops.includes('slack.channel.post'), conns)
     if (lines === '') return fallback
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
