@@ -4,7 +4,8 @@
 //    the field 44px tall 52px above the foot, the right group on its 40px line), or the radius wasn't 28 / 24;
 //  - the tools stack showed (or could be reached) in the pill, or didn't show open;
 //  - focus leaving an empty box, Escape or a send left it open, or focus leaving a box with words closed it;
-//  - Ask Inhouse on a card sent at once instead of attaching the card and putting its question in the field;
+//  - Ask Inhouse on a card sent at once instead of attaching the card and putting its one short question in the field;
+//  - a send from Today's box left Today instead of starting its task in the background;
 //  - a blank New Task's box ever closed, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
 import type { Locator, Page } from '@playwright/test'
@@ -13,7 +14,8 @@ import { atRest, fontsReady } from './states.js'
 import { dock, turnTo } from './support/today-ring.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
-const ASKED = `About this finding from today's check: "${OVERSELL}.`
+/** The card's one short question (the sample data's), which Ask Inhouse puts in the box; its facts go as the quote. */
+const ASKED = 'How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?'
 
 async function open(page: Page, fx: Fx, theme: 'dark' | 'light', hash = '#/today') {
   await fx.seed({ theme, demo: { ambient: 'Off' } })
@@ -137,7 +139,7 @@ test('A narrow window (900px): the placeholder and a long tools label stop short
 })
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: Ask Inhouse attaches the card and its question; removing the card empties the box; Enter sends`, async ({ fx, page }) => {
+  test(`${theme}: Ask Inhouse attaches the card and its question; removing the card empties the box; Enter sends and Today stays`, async ({ fx, page }) => {
     await open(page, fx, theme)
     await askAbout(page, OVERSELL)
     // Nothing is sent: the card rides over the question, and the caret waits at its end.
@@ -145,7 +147,9 @@ for (const theme of ['dark', 'light'] as const) {
     const chip = box(page).locator('[data-composer-about]')
     await expect(chip.getByText(`About: ${OVERSELL}`, { exact: true })).toBeVisible()
     await expect(todayField(page)).toBeFocused()
-    expect(await todayField(page).inputValue()).toMatch(/^About this finding from today's check: "Trail Shell Jacket \(M, Olive\) is oversold by 5\./)
+    await expect(todayField(page)).toHaveValue(ASKED)
+    // One line, read from its start: nothing cut off above it.
+    expect(await todayField(page).evaluate(el => el.scrollTop)).toBe(0)
     expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
     expect(await height(page)).toBe(146)
     expect(await place(page, chip)).toMatchObject({ left: 14, bottom: 106, height: 28 })
@@ -162,12 +166,14 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(todayField(page)).toBeFocused()
     expect(await height(page)).toBe(110)
 
-    // Asked again and sent: the question goes as the person left it, in a task of its own.
+    // Asked again and sent: the question starts a task of its own in the background, and Today stays with the box emptied.
     await askAbout(page, OVERSELL)
     await expect(chip).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-    await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-chat-msg]:not([data-answer])').filter({ hasText: ASKED })).toHaveCount(1)
+    await expect(page).toHaveURL(/#\/today$/)
+    await expect(todayField(page)).toHaveValue('')
+    await expect(chip).toHaveCount(0)
+    await expect(page.locator('[data-ring-hint]')).toHaveText('Asked. The answer opens in a new chat.')
   })
 }
 

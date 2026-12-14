@@ -107,8 +107,12 @@ export type ComposerFlex = {
   open?: boolean
   /** An attached card's title, as a chip over the field ("About: ..."). Attaching one opens the box and focuses the field. */
   about?: string | null
+  /** What goes with the question as its quote while a card is attached (the card's own facts), so the field holds only the question. */
+  quote?: string | null
   /** The chip's remove button was pressed, or the question was sent: the page drops the card. */
   onClearAbout?: () => void
+  /** Today: a send starts its chat in the background and the page stays (New Task's box becomes the chat instead). */
+  stay?: boolean
   /** The box opened or closed, so the page can make room. */
   onOpen?: (open: boolean) => void
   /** A question was sent from the box (after it went). */
@@ -227,7 +231,15 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const [focused, setFocused] = useState(false)
   const [above, setAbove] = useState(0)
   const [modelWidth, setModelWidth] = useState(0)
+  const everyMode = thinkingModes(data, ctx.agent.settings)
+  const modes = everyMode.filter(m => m.on)
+  // A model the person picked that an Admin has since switched off stays in the list, greyed, until they pick another.
+  const offPick = everyMode.find(m => !m.on && m.id === modelSel)
+  const listed = offPick ? [offPick, ...modes] : modes
+  const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
+  const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
   const open = fx !== undefined && composerOpen({ held: fx.open === true, focused, draft, about: !!about, busy: pop !== null || dragging || dictation.phase !== 'idle' || above > 0 })
+  // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
     const box = groupRef.current
     if (!flexOn || !box) return
@@ -245,7 +257,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     const watch = new ResizeObserver(measure)
     watch.observe(box)
     return () => watch.disconnect()
-  }, [flexOn, about, atts, rejectedIn, dictation.phase, dictation.error, noModel])
+  }, [flexOn, about, atts, rejectedIn, dictation.phase, dictation.error, noModel, modelLabel, modes.length])
   const toldOpen = useRef(false)
   const onOpenChange = fx?.onOpen
   useEffect(() => {
@@ -352,7 +364,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (editing) sendEdit()
     else if (running) queueMessage()
     else {
-      void ask(draft, { fromComposer: true })
+      void ask(draft, { fromComposer: true, stay: fx?.stay === true, quote: (about && fx?.quote) || undefined })
       if (fx === undefined) return
       fx.onSend?.(draft.trim())
       fx.onClearAbout?.()
@@ -387,13 +399,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // The button's name always carries it.
   const toolsNote = claimNone || offHere > 0 || (tools.connected > 0 && tools.reading < tools.connected)
   const toolsName = `${logosOn.length ? `${logosOn.map(k => toolDetail(data, k).name).join(', ')}${moreCount > 0 ? ` +${moreCount} ` : ', '}` : ''}${toolsLabel}`
-  const everyMode = thinkingModes(data, ctx.agent.settings)
-  const modes = everyMode.filter(m => m.on)
-  // A model the person picked that an Admin has since switched off stays in the list, greyed, until they pick another.
-  const offPick = everyMode.find(m => !m.on && m.id === modelSel)
-  const listed = offPick ? [offPick, ...modes] : modes
-  const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
-  const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
 
   // The tools switches for this chat and Manage tools: the tools menu, or "+" on a phone.
   const toolItems = (

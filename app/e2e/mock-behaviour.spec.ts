@@ -8,6 +8,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import { routeReady } from './support/clients/mock.js'
 import type { Locator, Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { askFromToday as askAndOpen } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({})
@@ -36,8 +37,7 @@ const SHOPIFY_POOL = Object.keys(ANSWERS)
 const suggestions = (answer: Locator) => answer.getByRole('button').filter({ hasText: new RegExp(`^(${SHOPIFY_POOL.map(q => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) })
 /** Asks from Today and waits for the answer to finish. */
 async function askFromToday(page: Page, q: string) {
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(q)
-  await page.keyboard.press('Enter')
+  await askAndOpen(page, q)
   await expect(stop(page)).toBeVisible()
   await expect(stop(page)).toHaveCount(0, { timeout: 15_000 })
 }

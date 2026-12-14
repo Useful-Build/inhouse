@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { askFromToday } from '../today-ask.js'
 
 const baseURL = process.env.BASE_URL
 if (!baseURL) throw new Error('Set BASE_URL to the demo build to capture from, e.g. BASE_URL=http://localhost:5193')
@@ -86,8 +87,7 @@ try {
     await expect(page.getByRole('button', { name: 'Model: Fast' })).toBeVisible()
   })
   await step('ask from Today and get the answer', async () => {
-    await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(Q)
-    await page.keyboard.press('Enter')
+    await askFromToday(page, Q)
     await expect(log.getByText(A)).toBeVisible({ timeout: 15_000 })
     expect(await page.evaluate(() => location.hash)).toMatch(/^#\/chats\/chat-new-/)
   })

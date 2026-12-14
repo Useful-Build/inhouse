@@ -17,8 +17,8 @@ const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS,
 
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
- * clock note. The band, the rule, the clock note and the facts row come from fixed tables (shared/today-cards.ts),
- * never from the model's words; a key from before the kinds were enforced has no rule.
+ * clock note. The band, the rule, the question, the clock note and the facts row come from fixed tables
+ * (shared/today-cards.ts), never from the model's words; a key from before the kinds were enforced has no rule or question.
  */
 export function toProblem(item: TodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
@@ -35,7 +35,7 @@ export function toProblem(item: TodayItem, currency: string, createdAtMs: number
     cost,
     costNote: item.cost === null ? '' : item.costNote,
     band: bandOf(item),
-    ...(kind === null ? {} : { rule: PROBLEM_KINDS[kind].rule }),
+    ...(kind === null ? {} : { rule: PROBLEM_KINDS[kind].rule, question: PROBLEM_KINDS[kind].ask }),
     // A key from before the kinds says when it started.
     due: dueOf(kind === null ? 'started' : PROBLEM_KINDS[kind].due, item.since?.ms ?? null, nowMs),
     next: item.next,

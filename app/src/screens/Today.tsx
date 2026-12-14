@@ -7,9 +7,9 @@
 // remounts it or drops its focus. While it's open the middle makes room (it lifts and shrinks a little).
 //
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { agent, type Problem } from '../agent'
+import { agent, demo, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
 import { fmtLongDay, fmtMoney, hasAmount, partOfDay } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -18,8 +18,8 @@ import { logFailure } from '../state/store-helpers'
 import { useCtx, useUi } from '../state/store'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
 import {
-  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, HANDLED_WORD, MORNING_CHECK, setupOpen, setupSteps, skippedNotice, stepsLeft, todayCards, todayFindings,
-  todayHead, todayKind, type CheckLine, type HandledReason, type TodayKind,
+  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, HANDLED_WORD, handledToday, MORNING_CHECK, sceneOf, setupOpen, setupSteps, skippedNotice, stepsLeft,
+  todayCards, todayFindings, todayHead, todayKind, type CheckLine, type HandledReason, type TodayKind,
 } from '../state/today'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -38,9 +38,9 @@ import { stakeNote, stakeOf } from './today/ring'
 import { useRing } from './today/ring-state'
 import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
-import { TodayRing, type DockAction } from './today/TodayRing'
+import { SENT_HINT, TodayRing, type DockAction } from './today/TodayRing'
 import { TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
-import { sceneStatus } from './today/scene-head'
+import { sceneHead } from './today/scene-head'
 
 export function Today() {
   const phone = useUi(s => s.phone)
@@ -84,20 +84,45 @@ function useTodayView() {
 function runFix(fix: NonNullable<CheckLine['fix']>) {
   const { go, showToast } = useUi.getState()
   // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now).
-  if (fix.kind === 'run') agent.runRoutine(MORNING_CHECK).then(() => showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 }), () => {})
+  // Today reads again at once, so the running check shows.
+  if (fix.kind === 'run') {
+    agent.runRoutine(MORNING_CHECK).then(() => {
+      void agent.refresh('problems')
+      showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 })
+    }, () => {})
+  }
   else go(fix.kind === 'tools' ? 'apps' : 'routines')
 }
 
 // ---------- on a computer ----------
 
+/** How often Today reads again while a check runs, so its sources move on their own. */
+const CHECK_POLL_MS = 4000
+
+/**
+ * While a check runs (`progress` isn't null), Today reads its list again every few seconds while the tab is shown, until
+ * the check ends or the page goes. The demo has nothing to read.
+ */
+function usePollWhileChecking(checking: boolean) {
+  useEffect(() => {
+    if (!checking || demo) return
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void agent.refresh('problems')
+    }, CHECK_POLL_MS)
+    return () => window.clearInterval(id)
+  }, [checking])
+}
+
 function DeskToday() {
   const v = useTodayView()
   const { ctx, d, now, kind, cards } = v
+  usePollWhileChecking(ctx.data.todayScene.progress !== null)
   const ring = useRing(cards.live.map(p => p.id))
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
-  // The card attached to the composer by its Ask Inhouse: the person edits the question and sends it.
-  const [about, setAbout] = useState<{ id: string; title: string } | null>(null)
+  // The card attached to the composer by its Ask Inhouse: its short question fills the field for the person to edit and
+  // send, and its facts go with it as the question's quote.
+  const [about, setAbout] = useState<{ id: string; title: string; quote: string } | null>(null)
   // The last card set aside from the dock, for its Undo; and whether a question about a card just went.
   const [last, setLast] = useState<{ id: string; kind: HandledReason; title: string } | null>(null)
   const [sent, setSent] = useState(false)
@@ -115,8 +140,8 @@ function DeskToday() {
       setComposerText('')
       return
     }
-    setAbout({ id: p.id, title: p.title })
-    setComposerText(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, d) : null), { focus: true })
+    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null) })
+    setComposerText(findingQuestion(p), { focus: true })
   }
   const act = (kind: DockAction) => {
     const p = cards.live[ring.front]
@@ -140,11 +165,19 @@ function DeskToday() {
   }
 
   const composer = (
+    // A send starts its chat in the background: Today stays, and the line under the ring says where the answer goes.
     <Composer variant="today" showToolsLabel docked flex={{
       about: about?.title ?? null,
+      quote: about?.quote ?? null,
       onClearAbout: () => setAbout(null),
       onOpen: setComposing,
-      onSend: () => { setSent(true); setLast(null) },
+      // The ring's line says it; a scene has no such line, so a toast does.
+      onSend: () => {
+        setSent(true)
+        setLast(null)
+        if (kind !== 'cards') useUi.getState().showToast(SENT_HINT, { icon: 'check', ms: 4000 })
+      },
+      stay: true,
     }} />
   )
 
@@ -156,8 +189,12 @@ function DeskToday() {
   }
   let status: HeaderStatus | null
   let side: ReactNode
+  let headline = v.head.headline
   if (scene) {
-    status = sceneStatus({ kind: scene.kind, line: v.line, sub: v.head.sub, onFix: runFix })
+    const name = sceneOf({ kind: scene.kind, cause: checkStatus(ctx)?.cause ?? null, checking: ctx.data.todayScene.progress !== null, handled: handledToday(ctx, now, d).length })
+    const head = name && sceneHead(ctx, { scene: name, head: v.head, line: v.line, now, d })
+    status = head ? head.status : null
+    if (head) headline = head.headline
     side = <TodaySceneSide {...scene} />
   } else {
     const skipped = skippedNotice(ctx, d)
@@ -186,7 +223,7 @@ function DeskToday() {
   return (
     // The middle scrolls on its own when a state is taller than the room it has, so the composer never leaves the foot.
     <div data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
-      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={v.head.headline} status={status} approvals={v.approvals} right={side} />
+      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} />
       <div data-today-middle className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pb-1">
         <div className="my-auto w-full">
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}

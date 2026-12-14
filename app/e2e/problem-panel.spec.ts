@@ -4,6 +4,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { dock, turnTo } from './support/today-ring.js'
+import { sendFromToday, todayField } from './support/today-ask.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await fx.seed({})
@@ -24,6 +25,8 @@ const STUCK = 'Order #4821 is stuck for 4 days'
 /** The payout's post leans on team memory (its rate card); the oversell is a finding since #726. */
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
+/** The oversell card's one short question (the sample data's), which its Ask Inhouse puts in Today's composer. */
+const OVERSELL_ASK = 'How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?'
 
 test('Problem panel: Ask starts a chat with the question, the panel closes, and a reload keeps the chat', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
@@ -53,12 +56,13 @@ test('Card: Ask Inhouse puts its question in the composer without opening the pa
   await turnTo(page, OVERSELL)
   await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await expect(panel(page)).toHaveCount(0)
-  // The card rides in the composer over its question; the person sends it (e2e/composer-flex.spec.ts has the chip).
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
-  expect(await page.getByRole('textbox', { name: 'Ask Inhouse' }).inputValue()).toContain(asked(OVERSELL))
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-  await expect(sent(page, asked(OVERSELL))).toHaveCount(1)
+  // The card rides in the composer over its one short question; the person sends it (e2e/composer-flex.spec.ts has the
+  // chip). Its chat starts in the background, with the card's facts as the question's quote.
+  await expect(todayField(page)).toBeFocused()
+  await expect(todayField(page)).toHaveValue(OVERSELL_ASK)
+  await sendFromToday(page, () => page.keyboard.press('Enter'))
+  await expect(sent(page, OVERSELL_ASK)).toHaveCount(1)
+  await expect(sent(page, OVERSELL_ASK)).toContainText(OVERSELL)
 
   // A drafted fix that leans on memory opens without the memory line or its Manage button: the review window leaves
   // mechanics out (UI plan 3, round 4). Team memory stays one click away in Settings.

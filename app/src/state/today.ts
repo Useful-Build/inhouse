@@ -124,7 +124,7 @@ export function whenText(at: Instant, now: number, d: Display): string {
   return days === 0 ? fmtTime(at, d) : days === 1 ? `yesterday, ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)}, ${fmtTime(at, d)}`
 }
 /** When the next check runs: "at 6:00 AM" today, "tomorrow at 6:00 AM", "Mon, Nov 23 at 6:00 AM". */
-const nextText = (at: Instant, now: number, d: Display): string => {
+export const nextText = (at: Instant, now: number, d: Display): string => {
   const days = daysBefore(at, now, d)
   return days === 0 ? `at ${fmtTime(at, d)}` : days === -1 ? `tomorrow at ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)} at ${fmtTime(at, d)}`
 }
@@ -174,6 +174,70 @@ export function skippedNotice(ctx: Ctx, d: Display): { text: string; fix: CheckL
     text: `${name} wasn't read at ${fmtTime(at, d)}, so ${what ? `${what} checks were` : 'its checks were'} skipped.`,
     fix: canRun ? { kind: 'run', label: `Check ${name} again` } : routine ? { kind: 'routine', label: 'View routine' } : null,
   }
+}
+
+// ---------- the scenes (Today with no finding cards) ----------
+
+/**
+ * The scenes (TodayScene.dc.html): a check running, a quiet day with its receipt, every card set aside today, day one,
+ * a check that stopped, checks paused (the store isn't connected, or the check is off), today's cards that couldn't be
+ * read, and the lists still being read.
+ */
+export type SceneName = 'checking' | 'clear' | 'handled' | 'first' | 'failed' | 'paused' | 'error' | 'loading'
+
+export interface SceneInput {
+  kind: TodayKind
+  /** The status card that matters most (`checkStatus`), or null. */
+  cause: CheckCause | null
+  /** A check is running now (`todayScene.progress` isn't null). */
+  checking: boolean
+  /** Cards of today's run set aside today (`handledToday`). */
+  handled: number
+}
+
+/**
+ * The scene for a Today with no finding cards; null when it has cards (the ring shows them). A list that failed is the
+ * error whatever else is known. A running check comes before day one and a stopped check, since it is what will change
+ * them. A check that read only part of the store and found nothing is a stopped check, never a clear day.
+ */
+export function sceneOf(i: SceneInput): SceneName | null {
+  if (i.kind === 'cards') return null
+  if (i.kind === 'error') return 'error'
+  if (i.checking) return 'checking'
+  if (i.kind === 'loading') return 'loading'
+  if (i.kind === 'setup') return 'first'
+  if (i.kind === 'check-failed') return i.cause === 'notConnected' || i.cause === 'off' || i.cause === null ? 'paused' : 'failed'
+  return i.handled > 0 ? 'handled' : 'clear'
+}
+
+// ---------- all handled ----------
+
+export interface HandledRow { item: Problem; reason: HandledReason; at: Instant }
+
+const isTodayReason = (r: string | null | undefined): r is HandledReason => r === 'done' || r === 'snoozed' || r === 'dismissed'
+
+/**
+ * Today's run's cards set aside today, in the run's order: what the server lists (`todayScene.handled`), with this
+ * person's own change since when there is one, then the cards set aside in this visit that it doesn't list yet. A card
+ * set aside before today, or turned down as a draft (`declined`, which isn't Today's), isn't one.
+ */
+export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
+  const local = ctx.agent.setAside
+  const rows: HandledRow[] = []
+  const seen = new Set<string>()
+  for (const { item, aside } of ctx.data.todayScene.handled) {
+    seen.add(item.id)
+    const mine = local[item.id]
+    const reason = mine ? mine.reason : aside.reason
+    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at })
+  }
+  for (const p of ctx.data.problems) {
+    const rec = local[p.id]
+    // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
+    if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
+    rows.push({ item: p, reason: rec.reason, at: rec.at })
+  }
+  return rows
 }
 
 // ---------- first day ----------
@@ -296,16 +360,28 @@ export function todaySamples(ctx: Ctx, now: number, d: Display): SampleSet {
   return sampleQuestions({ tools: readingTools(ctx), dayIndex: dayIndexOf(calendarOf(now, d)), findingAreas: todayFindings(ctx).flatMap(p => areaOf(p) ?? []) })
 }
 
+/** A finding's facts as one line: its title, detail and amount ("A chargeback is due in 2 days. Order #1042 ... $189.00."). */
+export function findingFacts(p: Pick<Problem, 'title' | 'sub' | 'costNote'>, amount: string | null): string {
+  return [`${p.title.replace(/\.$/, '')}.`, p.sub.trim(), [amount, p.costNote.trim()].filter(Boolean).join(' ')].filter(Boolean).join(' ').replace(/([^.?!])$/, '$1.')
+}
+
+/** A question for a finding's area, for a card whose kind has no fixed question (an older item, Approvals' drafts). */
+const areaQuestion = (area: string): string => area === 'Stock' ? 'Which products are affected, and what should we do first?'
+  : area === 'Money' ? "What's behind it, and what should we check first?"
+    : 'Which orders are affected, and what should we check first?'
+
 /**
- * The question "Ask Inhouse" sends about a finding: the finding's own facts quoted (title, detail and amount), then a
- * question for its area, so the answer starts from what the check saw rather than from the title alone.
+ * The one short question a card's Ask Inhouse puts in Today's composer: its kind's fixed question, else one for its
+ * area. The card's facts go with it as the question's quote (`findingFacts`), so the field holds only the question.
+ */
+export const findingQuestion = (p: Pick<Problem, 'question' | 'area'>): string => p.question ?? areaQuestion(p.area)
+
+/**
+ * The question "Ask Inhouse" sends at once about a finding (the phone's cards, the problem panel): the finding's own
+ * facts quoted, then a question for its area, so the answer starts from what the check saw rather than from the title alone.
  */
 export function askAboutFinding(p: Pick<Problem, 'title' | 'sub' | 'area' | 'costNote'>, amount: string | null): string {
-  const said = [`${p.title.replace(/\.$/, '')}.`, p.sub.trim(), [amount, p.costNote.trim()].filter(Boolean).join(' ')].filter(Boolean).join(' ').replace(/([^.?!])$/, '$1.')
-  const question = p.area === 'Stock' ? 'Which products are affected, and what should we do first?'
-    : p.area === 'Money' ? "What's behind it, and what should we check first?"
-      : 'Which orders are affected, and what should we check first?'
-  return `${ASK_FINDING_PREFIX}${said}" ${question}`
+  return `${ASK_FINDING_PREFIX}${findingFacts(p, amount)}" ${areaQuestion(p.area)}`
 }
 
 /** How `askAboutFinding` starts: the demo finds the finding a question is about from its quoted title. */

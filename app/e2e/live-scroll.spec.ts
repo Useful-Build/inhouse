@@ -393,8 +393,8 @@ for (const [name, viewport] of ([['desktop', { width: 1440, height: 560 }], ['ph
   test(`${name}: the first message of a new chat; after its answer ends nothing moves the view, a late diagram included`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-    await page.goto('/?demo#/today')
-    await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(DIAGRAM_Q)
+    await page.goto('/?demo#/chats/new')
+    await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(DIAGRAM_Q)
     await page.locator('[data-composer] [data-composer-send]').click()
     await expect(log(page).getByText(DIAGRAM_Q)).toBeVisible()
     // Every frame from here, until stopped.

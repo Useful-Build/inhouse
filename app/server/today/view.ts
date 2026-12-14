@@ -5,7 +5,7 @@ import { ON_TIME_MS } from '../routines/limits.ts'
 import { NEXT_WITHIN_MS, instantOf, intlZone, nextSlot, prevDate, runsOn, timesOn } from '../routines/slots.ts'
 import { gapsOfSummary } from './words.ts'
 import type { CardCause } from './ids.ts'
-import { PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import { GAP_AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { TodayProgress, TodayReceiptRow } from '../../shared/contract/today.ts'
 
 export interface SlotFacts {
@@ -184,8 +184,13 @@ export function shownStanding(view: View, today: string): 'today' | 'previous' |
   return causes.has('not_connected') || causes.has('off') ? 'paused' : 'today'
 }
 
-/** The tool a run couldn't read in full, named with its `incomplete` card: Shopify, the one tool the check reads. Null when nothing went unread (a card for the cap alone). */
-export const skippedToolOf = (cards: readonly Card[]): string | null => (cards.some(c => c.cause === 'incomplete' && c.areas.length > 0) ? 'shopify' : null)
+/**
+ * The tool a run couldn't read at all, named with its `incomplete` card: Shopify, the one tool the check reads, when every
+ * one of its areas went unread. Null for a partial read (the card names the areas it missed, and the cards it did read
+ * still show) and for a card for the cap alone.
+ */
+export const skippedToolOf = (cards: readonly Card[]): string | null =>
+  (cards.some(c => c.cause === 'incomplete' && GAP_AREAS.every(a => c.areas.includes(a))) ? 'shopify' : null)
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
 export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }[] = [

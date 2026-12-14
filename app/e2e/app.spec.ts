@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { openTraceFrom } from './support/steps.js'
 import { frontCard, turnTo } from './support/today-ring.js'
+import { askFromToday } from './support/today-ask.js'
 
 async function start(page: Page, scenario = 'Normal', hash = '#/today') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always', animateMark: true } })
@@ -78,8 +79,7 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
 
 test('Chat: the stuck-orders question always gives the same table and a 6-step, 9.4 s trace', async ({ page }) => {
   await start(page)
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Which orders are stuck over 3 days?')
-  await page.keyboard.press('Enter')
+  await askFromToday(page, 'Which orders are stuck over 3 days?')
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop' })).toBeVisible()
   const chat = page.locator('main')
   // A question from Today starts a chat of its own, so the table shows once. Its answer is the same table the
@@ -146,8 +146,7 @@ test('Pause stops routines', async ({ page }) => {
 test('Tool disconnected: banner, Gorgias question fails with Try again', async ({ page }) => {
   await start(page, 'Tool disconnected')
   await expect(page.getByRole('alert')).toContainText('Gorgias is disconnected.')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('What are customers saying in Gorgias tickets?')
-  await page.keyboard.press('Enter')
+  await askFromToday(page, 'What are customers saying in Gorgias tickets?')
   await expect(page.getByText(/I couldn't read Gorgias/)).toBeVisible({ timeout: 5_000 })
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('disconnected-error.png') })

@@ -236,4 +236,26 @@ describe('the handled list keeps in step with a set-aside', () => {
     expect(ids(agent)).toEqual([ID('a'), ID('b')])
     expect(handledOf(agent)).toEqual([])
   })
+
+  test("after a reload, Undo on a handled card brings it back at once (never a moment with neither), and a handled card's reason can change", async () => {
+    let n = 0
+    const { agent, calls } = await loaded({
+      ...reads(),
+      // The read after the Undo has the card back on Today, as the server keeps it.
+      'GET /api/today': () => ({ body: ++n === 1
+        ? today([], { [ID('a')]: rec('done', 1), [ID('b')]: rec('snoozed', 1) }, [{ item: card('a'), aside: rec('done', 1) }, { item: card('b'), aside: rec('snoozed', 1) }])
+        : today([card('a')], { [ID('a')]: rec(null, 2), [ID('b')]: rec('snoozed', 1) }, [{ item: card('b'), aside: rec('snoozed', 1) }]) }),
+      [`PUT /api/today/${ID('a')}/aside`]: { body: rec(null, 2) },
+      [`PUT /api/today/${ID('b')}/aside`]: { body: rec('dismissed', 2) },
+    })
+    const back = agent.setAside(ID('a'), null)
+    // At once, before the server answers: the card is on Today and out of the handled list.
+    expect(ids(agent)).toEqual([ID('a')])
+    expect(handledOf(agent)).toEqual([[ID('b'), 'snoozed', 1]])
+    await back
+    // A handled card set aside again with another reason: allowed, and its record follows.
+    await agent.setAside(ID('b'), 'dismissed')
+    expect(puts(calls, ID('b'))).toEqual([{ reason: 'dismissed', ifRev: 1 }])
+    expect(handledOf(agent)).toEqual([[ID('b'), 'dismissed', 2]])
+  })
 })

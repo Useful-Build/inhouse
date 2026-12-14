@@ -8,6 +8,7 @@ import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { HTML_PREVIEW_LINKS } from '../shared/files/safe-markup.js'
 import { expect, fxFor, test } from './support/fx.js'
+import { sendFromToday } from './support/today-ask.js'
 
 test('Download: a sent attachment has a Download button that saves a file named like the chip', async ({ page }) => {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -495,8 +496,11 @@ test('Chat title: while the short title is being made the bar and the row draw a
   await page.goto('/?demo#/today')
   const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
   const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
-  await field.fill(question)
-  await page.locator('[data-composer] [data-composer-send]').click()
+  // On a computer Today stays and the chat starts in the background: open it from Recent tasks.
+  await sendFromToday(page, async () => {
+    await field.fill(question)
+    await page.locator('[data-composer] [data-composer-send]').click()
+  })
   const title = page.locator('[data-topbar-title]')
   const recent = page.getByRole('group', { name: 'Recent tasks' })
   // The answer is still coming: a bar where the title goes (its words only for a screen reader), in the bar and the row.

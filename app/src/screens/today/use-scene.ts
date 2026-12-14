@@ -62,7 +62,11 @@ export function useSceneMeter(kind: TodayKind): SceneMeter | null {
   switch (scene) {
     case null: return null
     case 'checking': return sceneMeter({ scene, read: progress?.sources.filter(s => s.state === 'done').length ?? 0, sources: progress?.sources.length ?? 0 })
-    case 'clear': return sceneMeter({ scene, checks: ctx.data.todayScene.receipt?.length || PROBLEM_KEYS.length })
+    case 'clear': {
+      const receipt = ctx.data.todayScene.receipt
+      const next = morningCheck(ctx)?.next
+      return sceneMeter({ scene, checks: receipt === null ? null : receipt.length || PROBLEM_KEYS.length, next: next && next.ms > now ? nextCheckLabel(ctx, now, d) : null })
+    }
     case 'handled': return sceneMeter({ scene, handled: handled.filter(r => !undone[r.item.id]).length, total: handled.length })
     case 'first': {
       const steps = setupSteps(ctx, { now, d, admin })

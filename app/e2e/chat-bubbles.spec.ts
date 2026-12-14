@@ -163,8 +163,8 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
 test('a first question in a new chat leaves no room above it, folded or opened', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(QUESTION)
+  await page.goto('/?demo#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(QUESTION)
   await page.locator('[data-composer] [data-composer-send]').click()
   await expect(log(page).locator('[data-steps-label]')).toHaveText('Worked for 9s', { timeout: 20_000 })
   const padTop = () => log(page).evaluate(el => (el as HTMLElement).style.paddingTop)

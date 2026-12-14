@@ -6,6 +6,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { askFromToday } from './support/today-ask.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.clock.install()
@@ -98,8 +99,7 @@ test('Runs: two chats answer at once, each answer in its own chat, and Stop in o
 
 test('Runs: ask from Today, go to the Library mid-answer, and the chat has the full answer when you come back', async ({ fx, page }) => {
   await start(page, fx)
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(STUCK_Q)
-  await page.keyboard.press('Enter')
+  await askFromToday(page, STUCK_Q)
   await expect(stop(page)).toBeVisible()
   await side(page).getByRole('button', { name: 'Library' }).click()
   // The Library's heading is its place ("All files"), not "Library".

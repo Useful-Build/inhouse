@@ -4,6 +4,7 @@
 // tools that can't be read. No text here comes from the model, so every card is one the agent can answer.
 import type { LeadKind, PickCard, PickIcon } from './contract/picks.ts'
 import { LEAD_VALUE } from './contract/today-kinds.ts'
+import { ROUTINE_TOOLS } from './routine-tools.ts'
 import type { GapArea } from './contract/today-kinds.ts'
 
 /** The tools with starter questions, strongest first: the store sits in the middle of a set. */
@@ -95,9 +96,9 @@ export function starterCard(tool: StarterTool, n: number): PickCard {
 
 /** The routines a set offers: the first whose tools are all readable takes a set's last place. It opens as a draft. */
 export const ROUTINES: readonly { id: string; tools: readonly StarterTool[]; question: string; schedule: string }[] = [
-  { id: 'monday-review', tools: ['shopify'], question: "Every Monday at 8, send me last week's sales and refunds.", schedule: 'Every Monday, 8:00 AM' },
-  { id: 'sell-out-daily', tools: ['shopify'], question: 'Every morning at 9, tell me what will sell out soon.', schedule: 'Every day, 9:00 AM' },
-  { id: 'friday-refunds', tools: ['shopify', 'stripe'], question: "Every Friday at 5, sum up the week's refunds and disputes.", schedule: 'Every Friday, 5:00 PM' },
+  { id: 'monday-review', tools: ROUTINE_TOOLS['monday-review'], question: "Every Monday at 8, send me last week's sales and refunds.", schedule: 'Every Monday, 8:00 AM' },
+  { id: 'sell-out-daily', tools: ROUTINE_TOOLS['sell-out-daily'], question: 'Every morning at 9, tell me what will sell out soon.', schedule: 'Every day, 9:00 AM' },
+  { id: 'friday-refunds', tools: ROUTINE_TOOLS['friday-refunds'], question: "Every Friday at 5, sum up the week's refunds and disputes.", schedule: 'Every Friday, 5:00 PM' },
 ]
 /** What a routine card says under its question. */
 export const ROUTINE_FACT = 'Runs on its own. Pause it any time.'

@@ -6,7 +6,7 @@ import { agent } from '../../../agent'
 import type { ResourceKey } from '../../../agent/types'
 import { PROBLEM_KEYS } from '../../../../shared/contract/today-kinds'
 import { daysBefore, fmtClock, fmtNearDay, fmtTime } from '../../../lib/format'
-import { readingTools } from '../../../state/derive'
+import { vendorTools } from '../../../state/derive'
 import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
 import { MORNING_CHECK, morningCheck, STORE, type CheckCause } from '../../../state/today'
@@ -51,7 +51,7 @@ export function SceneBody(p: SceneProps) {
   if (scene === 'clear') {
     return (
       <div {...scene_}>
-        <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} summary={summary}
+        <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} summary={summary}
           leads={worthALook(ctx.data.todayScene.picks)} storeName={storeName} onAsk={p.onCompose} now={now} d={d} />
       </div>
     )
@@ -67,14 +67,15 @@ export function SceneBody(p: SceneProps) {
   const lastRow: StopRow[] = lastFull ? [{ k: 'Last full check', v: lastFull, tone: 'plain' }] : []
 
   if (scene === 'failed') {
-    return <Failed {...p} cause={status?.cause ?? 'failed'} card={status?.problem ?? null} lastRow={lastRow} viewRoutine={viewRoutine} scene_={scene_} />
+    // Keyed by the status card: a re-run that fails again brings a new card, and with it Run the check now.
+    return <Failed key={status?.problem.id ?? 'failed'} {...p} cause={status?.cause ?? 'failed'} card={status?.problem ?? null} lastRow={lastRow} viewRoutine={viewRoutine} scene_={scene_} />
   }
 
   // Paused: the store isn't connected (a status card, or an established brand whose store was disconnected), or the
   // check is off.
   const off = status?.cause === 'off'
   const others = stillAsk(ctx, { withStore: off })
-  const working = readingTools(ctx).filter(k => k !== STORE).map(k => ctx.data.tools.details[k]?.name ?? k)
+  const working = vendorTools(ctx).readable.filter(t => t.vendor !== STORE).map(t => t.name)
   const rows: StopRow[] = [
     { k: 'Paused', v: `${PROBLEM_KEYS.length} morning checks`, tone: 'warning' },
     ...(!off && working.length > 0 ? [{ k: 'Still working', v: working.length > 3 ? `${working.slice(0, 3).join(', ')} and ${working.length - 3} more` : listWords(working), tone: 'success' as const }] : []),
@@ -112,8 +113,12 @@ function Failed(p: SceneProps & { cause: CheckCause; card: Problem | null; lastR
   const run = () => {
     if (running) return
     setRunning(true)
-    // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now).
-    agent.runRoutine(MORNING_CHECK).then(() => useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 }), () => setRunning(false))
+    // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now). Today reads
+    // again at once, so the running check takes this card's place.
+    agent.runRoutine(MORNING_CHECK).then(() => {
+      void agent.refresh('problems')
+      useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 })
+    }, () => setRunning(false))
   }
   const previous = ctx.data.todayScene.previous
   const asOf = ctx.data.todaySummary?.asOf ?? null

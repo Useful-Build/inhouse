@@ -7,7 +7,8 @@
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back;
-//  - Ask Inhouse sent at once instead of attaching the card to the composer, or the open composer overlapped the ring;
+//  - Ask Inhouse sent at once instead of attaching the card and its short question to the composer, the open composer
+//    overlapped the ring, or a send left Today instead of starting its chat in the background;
 //  - a tool the check couldn't read had no amber notice naming it, or its cards still showed;
 //  - the last card set aside left an empty ring instead of handing over, or remounted the composer;
 //  - reduced motion still turned, tilted or slid anything.
@@ -19,6 +20,8 @@ import { atRest, fontsReady } from './states.js'
 import { bandDots, dock, frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
 
 const DISPUTE = 'A chargeback is due in 2 days'
+/** The dispute card's one short question, which its Ask Inhouse puts in the composer. */
+const DISPUTE_ASK = 'Help me answer the chargeback on #1042 before Dec 16.'
 const UNSHIPPED = 'Paid orders still not shipped'
 const NEGATIVE = 'A product has negative stock'
 const RETURNS = 'Returns open with no progress'
@@ -193,7 +196,9 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await expect(composer(page).locator('[data-composer-about]')).toContainText(`About: ${DISPUTE}`)
   await expect(field(page)).toBeFocused()
-  expect(await field(page).inputValue()).toMatch(/^About this finding from today's check: "A chargeback is due in 2 days\./)
+  // The card's one short question, from its start: the card's facts go with it as the quote, not in the field.
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+  expect(await field(page).evaluate(el => el.scrollTop)).toBe(0)
   await expect(dock(page).getByRole('button', { name: 'In the composer', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/today$/)
   // The ring lifts and shrinks a little, the line under it folds away, and nothing overlaps the open composer.
@@ -209,10 +214,22 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   await expect(composer(page).locator('[data-composer-about]')).toHaveCount(0)
   await expect(field(page)).toHaveValue('')
 
+  // Sent: Today stays, the box empties, and the line under the ring says where the answer goes.
   await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(field(page)).toHaveValue('')
+  await expect(composer(page).locator('[data-composer-about]')).toHaveCount(0)
+  await expect(hint(page)).toHaveText('Asked. The answer opens in a new chat.')
+  await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
+  // Its chat started in the background, in Recent tasks; it holds the question, with the card's facts as its quote.
+  const started = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').filter({ hasText: /chargeback/i })
+  await expect(started).toHaveCount(1)
+  await started.locator('[data-chat-open]').click()
   await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-  await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-chat-msg]:not([data-answer])').filter({ hasText: DISPUTE })).toHaveCount(1)
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log.locator('[data-chat-msg]:not([data-answer])').filter({ hasText: DISPUTE_ASK })).toHaveCount(1)
+  await expect(log).toContainText(DISPUTE)
 })
 
 for (const theme of ['dark', 'light'] as const) {

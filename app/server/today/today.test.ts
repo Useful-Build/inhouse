@@ -493,10 +493,12 @@ describe("the scenes' data on route 57", () => {
     expect((await store().read(NOW + 60_000)).progress).toBeNull()
   })
 
-  it('an incomplete run: the receipt marks its find, the unread kinds and the rest clear, and names Shopify as skipped', async () => {
+  it("an incomplete run: the receipt marks its find, the unread kinds and the rest clear; a partial read names no skipped tool", async () => {
     await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a'], { coverage: 'incomplete', gaps: ['refunds'] }), at('2026-06-01T10:03:00Z'))
     const r = await store().read(NOW)
-    expect(r.skippedTool).toBe('shopify')
+    // Shopify was read (its find shows): the status card names the area it missed instead.
+    expect(r.skippedTool).toBeNull()
+    expect(r.items.map(p => p.title)).toContain("The 6:00 AM check couldn't read everything: refunds")
     expect(r.receipt?.map(row => `${row.key}:${row.state}`)).toEqual([
       'late-orders:found', 'unpaid-orders:clear', 'open-returns:clear', 'returns-not-restocked:clear', 'refund-spike:notRead', 'low-stock:clear', 'out-of-stock:clear', 'oversold:clear',
     ])

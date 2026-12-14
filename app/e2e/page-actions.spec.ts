@@ -290,7 +290,7 @@ test('Counts leave set-aside problems out: the bell and Approvals, and once ever
   // Every card set aside: Today says so, and never "Nothing needs you" while drafts wait in Approvals.
   await go(page, '#/today')
   for (const t of titles.slice(2)) await snooze(t)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText("You're all caught up.")
+  await expect(page.getByRole('heading', { level: 1 })).toContainText("That's everything for today.")
   await expect(page.locator('[data-scene=handled]').getByRole('heading', { level: 2 })).toHaveText(/^You worked through all \d+ cards$/)
   await expect(page.getByText(/Nothing needs you/)).toHaveCount(0)
   await shot(page, 'today-all-set-aside')

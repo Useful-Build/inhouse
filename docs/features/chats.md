@@ -608,16 +608,21 @@ Chat: New Task's ideas (the card fan)
             shared/picks.ts; the fan and its cards load on demand (src/screens/chat/fan-chunk.ts, read ahead at idle),
             not with Today
   Expected: the state from its real trigger (HANDOFF-newtask §6): picks (readable tools and route 57's `picks`: "For you ·
-            Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set asking
-            about a tool paused or disconnected since is left out, and with none left the starter set shows), starter
+            Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set with
+            any card (a lead, a topic or a routine) needing a tool paused or disconnected since is left out, and with none
+            left the starter set shows), starter
             (readable tools, no picks yet: "Your own picks come after the first check", each tool's template whose fact
-            says what it reads, and a routine), Shopify only ("Picked from your store this week", topic tiles instead of
-            one logo five times, the composer's Shopify logo alone), none ("To get started · No tools needed for these",
+            says what it reads, and a routine), Shopify only ("Picked from your store this week" for the day's leads, or
+            "Questions for your store" when the starters fill the set, topic tiles instead of one logo five times, the
+            composer's Shopify logo alone), none ("To get started · No tools needed for these",
             Connect Shopify in the middle, no routine), unreadable ("While your tools are off · These work without
             them", Reconnect <tool> first with when its login failed, or Resume <tool> when paused, no routine), paused
             (the paused notice over the composer, `role="status"`; the label row and cards at 42%, `inert`; hint "The ideas
             come back when an Admin resumes the agent."; a lost connection or another notice over the composer fades them
-            the same way; the hint itself stays readable). While the tools are read, or the fan's code loads: the title
+            the same way; the hint itself stays readable). Which tools are readable is one rule for the demo and the product
+            (`vendorTools`, src/state/derive.ts): a built-in tool connected and live, or a connection by address that
+            works, by its vendor (the product keys those `mcp:<slug>`, so the vendor is the logo Tools shows); a stopped
+            one names the fix (Reconnect, or Resume when paused). While the tools are read, or the fan's code loads: the title
             and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
             face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
@@ -632,7 +637,9 @@ Chat: New Task's ideas (the card fan)
             reached by the keyboard sits over its neighbours. Reduced motion: no deal, lift, drag tilt or
             absorb. The empty list of chats offers the same set's 3 strongest questions as chips
   Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
-            set fits the fan, picks that outlive their tools, strongest-first and an empty set), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
+            set fits the fan, picks that outlive their tools, strongest-first and an empty set),
+            src/state/vendor-tools.test.ts (the product's `mcp:` connections: readable vendors, starters, picks and the
+            fix), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
             shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
             Shuffle, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
