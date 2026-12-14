@@ -7,7 +7,7 @@ import type { MorningCheckLead, TodayProgress, TodayReceiptRow } from '../../sha
 import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, TOOL_NAMES, type StarterTool } from '../../shared/picks'
-import type { Problem } from './types'
+import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
 import { sampleAt } from './data'
@@ -45,20 +45,35 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
   })
 }
 
-/** A scenario's sample run as today-scenes.json writes it: the tools the server could read and the check's leads, strongest first. */
-type RawPicks = { readable: readonly string[]; leads: readonly { kind: string; fact: string; value: string | null }[] }
+/** A scenario's sample run as today-scenes.json writes it: the check's leads, strongest first. */
+type RawPicks = { leads: readonly { kind: string; fact: string; value: string | null }[] }
 
 /**
- * A scenario's picks: exactly what the server builds from its sample run (shared/day-picks.ts), against the areas of the
- * scenario's own Today cards. A lead the check couldn't return (an unknown kind, no fact) stops the app.
+ * The tools a scenario's own tool data lets the agent read, by the server's rule (the morning check's result handler):
+ * a built-in tool that is connected and not disconnected or paused, and a tool connected by address that is everyone's,
+ * live and not paused, by the vendor its address earns. So the cards, the subtitle and the composer name the same tools.
  */
-export function picksOf(what: string, raw: RawPicks, todayAreas: readonly string[]): Picks {
+export function readableOf(tools: ToolsData): string[] {
+  const builtIn = tools.connected.filter(k => tools.connection[k]?.status !== 'disconnected' && tools.details[k]?.paused !== true)
+  const byAddress = Object.values(tools.details).flatMap(d => {
+    const c = d.connection
+    return c !== undefined && c.state === 'live' && c.personal !== true && d.paused !== true && c.logo !== undefined ? [c.logo] : []
+  })
+  return [...builtIn, ...byAddress]
+}
+
+/**
+ * A scenario's picks: exactly what the server builds from its sample run (shared/day-picks.ts), for the tools its own
+ * data reads and against the areas of its own Today cards. A lead the check couldn't return (an unknown kind, no fact)
+ * stops the app.
+ */
+export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tools' | 'problems'>): Picks {
   const leads: MorningCheckLead[] = raw.leads.map((l, i) => {
     if (!Object.hasOwn(LEADS, l.kind) || !l.fact.trim() || (l.value !== null && !l.value.trim())) throw new Error(`Sample data: ${what}'s lead ${i + 1} isn't one the check returns.`)
     return { kind: l.kind as LeadKind, tool: 'shopify', fact: l.fact, value: l.value }
   })
-  const skipAreas = AREAS.filter(a => todayAreas.includes(a))
-  const picks = dayPicks({ leads, skipAreas, readable: raw.readable, fromRun: 'sample' })
+  const skipAreas = AREAS.filter(a => data.problems.some(p => p.area === a))
+  const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), fromRun: 'sample' })
   if (picks === null) throw new Error(`Sample data: ${what} reads no tool with questions.`)
   return picks
 }

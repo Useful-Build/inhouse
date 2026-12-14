@@ -2,14 +2,8 @@
   "note": "Today's scenes and New Task's picks for the demo's scenarios. Loaded after Today's first paint, in its own chunk.",
   "scenes": {
     "Normal": {
-      "note": "This morning's check, as the server builds its picks (shared/day-picks.ts) for four readable tools: Today has Orders, Stock and Money cards, so only the repeat customers lead stays, between the other tools' starters.",
+      "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the sample store reads, leaving out leads of the areas with a card on Today.",
       "picks": {
-        "readable": [
-          "shopify",
-          "stripe",
-          "klaviyo",
-          "slack"
-        ],
         "leads": [
           {
             "kind": "sales-change",
@@ -75,9 +69,6 @@
         ]
       },
       "picks": {
-        "readable": [
-          "shopify"
-        ],
         "leads": [
           {
             "kind": "sales-change",
@@ -464,9 +455,6 @@
     "Shopify only": {
       "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card. Today's cards leave the repeat customers lead, then Shopify's starters.",
       "picks": {
-        "readable": [
-          "shopify"
-        ],
         "leads": [
           {
             "kind": "sales-change",
