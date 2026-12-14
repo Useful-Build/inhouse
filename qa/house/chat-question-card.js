@@ -55,7 +55,10 @@ try {
     await qa.fill(own, WORDS, { label: "Something else" });
     await qa.click(pg.getByRole("button", { name: "Send your answer" }), "Send your answer");
     await qa.waitFor(asking, "The composer is back to normal", { state: "hidden", timeout: 8000 });
-    await qa.waitFor(stop, "The agent carries on and finishes", { state: "hidden", timeout: 22000 });
+    // The resume starts a moment after the card leaves: wait for it to start, then to end. Waiting for the end alone
+    // passed before the resume began, and opening the steps then raced the resumed turn redrawing them.
+    await qa.waitFor(stop, "The agent carries on", { timeout: 15000 });
+    await qa.waitFor(stop, "The agent finishes", { state: "hidden", timeout: 22000 });
     // A settled question folds into the turn's steps (UI polish): open them to read how it ended.
     await openSteps("The steps show the answer");
   });

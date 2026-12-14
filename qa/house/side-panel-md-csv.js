@@ -1,5 +1,5 @@
 // H, the rest. In a chat of its own, a real model saves a Markdown and a CSV file; each previews in
-// the side panel; at 1100 px the sidebar keeps its width and the panel gives way, and back at
+// the side panel; at 1100 px the panel gives way first (the sidebar only once the panel is at its least), and back at
 // 1440 the panel grows again. Needs no other flow to have run.
 // qa-interval: 1000
 const pg = await qa.open("__TARGET__/#/chats/new");
@@ -40,7 +40,11 @@ await qa.step("At 1100 px the panel gives way, not the sidebar", async () => {
   await qa.waitFor(panel, "The panel at 1100", { timeout: 5000 });
   const side = (await sidebar.boundingBox())?.width ?? 0, p = (await panel.boundingBox())?.width ?? 0;
   qa.note(`sidebar ${wide.side} -> ${side} px, panel ${wide.panel} -> ${p} px`);
-  await qa.check("The sidebar keeps its normal width", async () => Math.abs(side - wide.side) <= 4);
+  // The panel narrows first, down to its least (360 px, pane-width.ts); only a sidebar kept wider than the room left then
+  // gives way, never under its own least (200 px). At the default 252 px sidebar the panel's give is enough.
+  const PANEL_MIN = 360, SIDEBAR_MIN = 200;
+  await qa.check("The sidebar keeps its width, or gives way only once the panel is at its least", async () =>
+    Math.abs(side - wide.side) <= 4 || (Math.abs(p - PANEL_MIN) <= 2 && side >= SIDEBAR_MIN && side < wide.side));
   await qa.check("The panel is still open, narrower", async () => p > 0 && p < wide.panel);
 });
 
