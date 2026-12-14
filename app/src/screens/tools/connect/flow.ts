@@ -1,6 +1,6 @@
 // Connecting a tool by address: the screen's pure rules, apart from React so a test can pin each.
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
-import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
+import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { CONNECTION_NAME, personalSlugOf, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
@@ -234,4 +234,18 @@ export function usableLine(name: string, c: ModeCounts, personal: boolean): stri
   const n = c.read + c.write + c.ask
   if (n === 0) return `Your Inhouse agent can't use any ${name} tools yet.`
   return `Your Inhouse agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
+}
+
+/**
+ * Route 161's move back to the sign-in a refused key replaced: "Use an API key instead" moved `from` to the key path as
+ * `moved`, and the tool refused the key. The hub takes it only while no key works, so the connection can sign in again
+ * (or take another key) without Remove and connect again. Null when `from` has no address to go back to.
+ */
+export function backToSignIn(from: ConnectionDetail, moved: ConnectionDetail): PrepareConnectionInput | null {
+  if (from.transport !== 'https' || from.destinations === null) return null
+  return {
+    slug: moved.slug, name: moved.name, about: moved.about, rebind: { generation: moved.generation },
+    binding: { transport: 'https', path: 'signin', destinations: from.destinations, settings: from.settings },
+    ...(moved.personal ? { personal: true } : {}),
+  }
 }
