@@ -329,7 +329,8 @@ for (const size of SIZES) {
           await go(page, '#/chats/new')
           await expect(main.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
           await check(page, `${label} new chat`)
-          await composerMenus(page, `${label} new chat`, phone, noTools(scenario))
+          // A blank New Task names no tool while the tool list is still being read, so Loading shows no stack there.
+          await composerMenus(page, `${label} new chat`, phone, noTools(scenario) || scenario === 'Loading')
         }
 
         // The routine trace is reached by asking for a routine. On the first day the agent answers with the setup note instead.
