@@ -60,7 +60,7 @@ test('a card settled in its chat or on Approvals reads its bell notice at once',
   const before = await unread(page)
 
   // In its chat: the send that needs a check, answered.
-  await cardOf(page, 'Add a tag to order 4377').getByRole('button', { name: 'It went out', exact: true }).click()
+  await cardOf(page, 'Add a tag to order 4377').getByRole('button', { name: 'It went out: Add a tag to order 4377', exact: true }).click()
   await expect(bell(page)).toHaveAccessibleName(`Notifications, ${before - 1} unread`)
 
   // On Approvals: the teammate's refund waiting for an admin, approved.
