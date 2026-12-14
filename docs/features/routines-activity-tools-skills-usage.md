@@ -337,7 +337,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
             with where it goes (`Authorization: Bearer <key>`, editable before the first save, the hub's header rules
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
-            that needs no sign-in goes straight to its tools. On connect (no tool confirmed yet) there is no review: once
+            that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
+            metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
+            signs in (`hub/connections/detect.test.ts`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
