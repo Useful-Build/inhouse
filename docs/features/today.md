@@ -174,7 +174,8 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
   Selector: none yet (the redesigned scenes read these)
   Expected: when the shown run is from an earlier date and a card of today says the check failed or hasn't run, the
             shown run's open items move from `items` to `previous` (only the status card stays listed, so the page
-            shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card.
+            shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card,
+            and its trace goes only where a card's would.
             A run of today that failed after an earlier valid one keeps that one's cards as today's, and a store that
             isn't connected or a check that's off gives no `previous`. `skippedTool` is `shopify` with an `incomplete`
             card that names an unread area (not for the 10-card cap alone). `progress` is set while today's newest slot
@@ -183,7 +184,8 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
             newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
             figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
             that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
-  Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1)
+  Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a
+            previous card's trace for a Member and an Admin)
   Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
             receipt has no per-kind figure ("3, none over 3 days") until the figures task stores one
 
