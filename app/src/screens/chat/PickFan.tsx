@@ -227,7 +227,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
                   className={cn('absolute inset-0 flex touch-none flex-col overflow-hidden rounded-pick border-0 px-4 pt-4 pb-3.5 text-left transition-shadow duration-350 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand',
                     nav ? 'cursor-pointer' : dragged ? 'cursor-grabbing' : 'cursor-grab')}>
                   {(brand || c.kind === 'fix') && <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0', brand ? 'bg-pick-brand' : 'bg-pick-warning')} />}
-                  {/* The card's name is its own words, "<tag>: <question>" (axe's label-in-name); the fact describes it, the rest is drawing. */}
+                  {/* The card's name is its own words, "<tag>: <question>" (axe's label-in-name); the fact describes it, the rest is drawing.
+                      The colon is inline and clear: a hidden one taken out of the flow would put a space before it in the name. */}
                   <span className="relative flex items-center gap-1.75">
                     {logo && c.tool !== null
                       ? <span aria-hidden="true" className="flex flex-none"><LogoTile k={c.tool} size="pick" /></span>
@@ -236,7 +237,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[routine ? 'repeat' : c.icon ?? 'spark']} /></svg>
                         </span>
                       )}
-                    <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="sr-only">:</span></span>
+                    <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="opacity-0 select-none">:</span></span>
                     {!nav && (
                       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="flex-none text-faint">
                         <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
