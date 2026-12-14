@@ -363,7 +363,7 @@ const captureSources = new WeakMap<Response, HubCaptureSource>()
 /** The capture source of a `/hub/` answer: set only for a tool the hub's list named, so a connection's own tokens are its own. */
 export const hubCaptureSource = (res: Response): HubCaptureSource | undefined => captureSources.get(res)
 /** A `/hub/` `tools/list` answer's entries, each with its connection, so the capture takes one connection at a time. */
-export type HubListCapture = { id: Id; entries: { accountId?: string; entry: unknown }[] }
+export type HubListCapture = { id: Id; entries: { accountId?: string; entry: unknown; description: string }[] }
 const listCaptures = new WeakMap<Response, HubListCapture>()
 export const hubListCapture = (res: Response): HubListCapture | undefined => listCaptures.get(res)
 
@@ -549,7 +549,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // Each entry with the connection whose text it carries, as a call's answer names it (the brand's own: none).
       const entries = listed.tools.map(t => {
         const accountId = trustOf(t) !== 'own' ? connectionOf(t) : undefined
-        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }) }
+        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }), description: t.description }
       })
       const response = rpcResult(id, { tools: entries.map(e => e.entry) })
       listCaptures.set(response, { id, entries })

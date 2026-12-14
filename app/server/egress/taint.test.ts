@@ -100,6 +100,10 @@ describe('JSON-aware capture (escapes never glue characters onto a token)', () =
     expect(resultTokens(JSON.stringify({ rows: [{ note }] }), { route: 'files', contentType: 'application/json; charset=utf-8' })).toEqual(want)
   })
 
+  it("a hub result whose data is one string (JSON-encoded in the content text) gives the clean tokens", () => {
+    expect(resultTokens(hubBody(note), { route: 'hub', tool: null })).toEqual(['alice@example.com', '5550000001001', 'ord_abc123def456'])
+  })
+
   it('reads a body that is not JSON, and a text file, as raw text', () => {
     expect(resultTokens('event: message\ndata: alice@example.com', { route: 'mcp' })).toEqual(['alice@example.com'])
     expect(resultTokens('email,order\nprivate@example.com,#4099\n', { route: 'files', contentType: 'text/csv' })).toEqual(['private@example.com', '#4099'])
