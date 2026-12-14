@@ -12,6 +12,7 @@ import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
+import { HELPER_NAME_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -179,13 +180,8 @@ export const TurnTimingSchema = z.object({
 })
 export type TurnTiming = z.infer<typeof TurnTimingSchema>
 
-/** A helper in the chat: the id of the main agent's `Agent` call that started it (the SDK's own, never model text). */
-export const HelperIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
-/** What a helper does, as its kind word says it: `reading` (it reads and searches), `files` (it works on files). A field named `work`, never `kind`, the live frames' tag. */
-export const HelperWorkSchema = z.enum(['reading', 'files'])
-export type HelperWork = z.infer<typeof HelperWorkSchema>
-/** The most characters (UTF-16 units, as zod counts) of a helper's name: the main agent's own short description of it, cut. */
-export const HELPER_NAME_MAX_CHARS = 80
+// A helper's id, kind and name cap live in trace.ts (a saved trace keeps its helpers too); the chat events use them here.
+export { HELPER_NAME_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
 
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),

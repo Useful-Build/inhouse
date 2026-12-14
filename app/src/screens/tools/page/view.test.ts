@@ -6,7 +6,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
+  appRowOf, checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -53,6 +53,15 @@ describe('the status by the name', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
     expect(STATES.filter(state => needsAttention({ state }))).toEqual(['sign_in_again', 'needs_key', 'unavailable'])
   })
+  test('a connected tool whose tools are left out is amber with "Too many tools"; a lost login or key still says its own words, and a tool being set up never says it', () => {
+    for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
+      const c = { ...conn(state, 'signin'), leftOut: true as const }
+      const plain = statusOf(who, conn(state, 'signin'), paused)
+      const words = state === 'live' ? 'Too many tools' : plain
+      expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
+      expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
+    }
+  })
 })
 
 describe('the one notice', () => {
@@ -89,13 +98,21 @@ describe('the one notice', () => {
   })
   test('"unavailable" tells nobody to do anything, and every notice names the tool and leaves out dashes and exclamation marks', () => {
     expect(noticeOf('admin', conn('unavailable', 'signin'), name)).toMatchObject({ ask: 'none', who: null })
-    for (const who of WHO) for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1, 4]) {
-      const n = noticeOf(who, conn(state, path, changed), name)
+    for (const who of WHO) for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1, 4]) for (const leftOut of [undefined, true] as const) {
+      const n = noticeOf(who, { ...conn(state, path, changed), ...(leftOut ? { leftOut } : {}) }, name)
       if (n === null) continue
       expect(`${n.title} ${n.text} ${n.who ?? ''}`, `${who} ${state}`).not.toMatch(/[!–—]/)
       expect(n.title + n.text, `${who} ${state}`).toContain(name)
       if (n.ask !== 'none') expect(n.action, `${who} ${state}`).not.toBeNull()
     }
+  })
+  test('tools left out of the agent\'s list: the notice says so and what to do; an Admin chooses tools in Permissions, a Member asks an admin; it speaks over a change, not over a lost login', () => {
+    const text = "Ledgerline offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest."
+    const left = (state: State, changed = 0) => ({ ...conn(state, 'signin', changed), leftOut: true as const })
+    expect(noticeOf('admin', left('live', 2), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'permissions', action: 'Choose tools', who: null })
+    expect(noticeOf('member', left('live'), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'none', action: null, who: 'Ask an admin.' })
+    expect(noticeOf('admin', left('sign_in_again'), name)?.title).toBe("Ledgerline's sign-in ended")
+    for (const state of ['waiting_signin', 'waiting_key', 'needs_review'] as const) expect(noticeOf('admin', left(state), name), state).toBeNull()
   })
 })
 
@@ -163,5 +180,39 @@ describe('a check of the tools, and when it signed in', () => {
   test('when a sign-in began reads in the Sign-in line\'s sentence', () => {
     expect(signedInWhen('today', '9:41 AM')).toBe('today at 9:41 AM')
     expect(signedInWhen('Dec 2', '9:41 AM')).toBe('on Dec 2 at 9:41 AM')
+  })
+})
+
+describe('Remove', () => {
+  test('the confirm says it signs out only where a login or key is held, then how routines, skills and waiting changes fare', () => {
+    expect(removeWords('Klaviyo', true)).toEqual({
+      text: "Inhouse signs out of Klaviyo and deletes it here. Your Inhouse agent can't use it after that. You can add it again from Tools.",
+      also: 'Routines and skills that use it run without Klaviyo, and its changes waiting for approval are withdrawn.',
+    })
+    expect(removeWords('Notes', false).text).toBe("Inhouse deletes Notes here. Your Inhouse agent can't use it after that. You can add it again from Tools.")
+  })
+  test('the toast says when the tool kept its access, as Disconnect does', () => {
+    expect(removedText('Klaviyo', true)).toBe('Klaviyo is removed.')
+    expect(removedText('Klaviyo', false)).toBe("Klaviyo is removed, but its access wasn't removed on its side. Remove the app there too.")
+  })
+})
+
+describe('the App row of a sign-in', () => {
+  const NO_REG = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: null, authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+  const sign = (o: Partial<Parameters<typeof appRowOf>[0]> = {}): Parameters<typeof appRowOf>[0] => ({ transport: 'https', path: 'signin', destinations: NO_REG, ...o })
+  test('an ID the hub holds is shown, signed in or not', () => {
+    expect(appRowOf(sign({ clientId: 'Iv23' }), false)).toEqual({ clientId: 'Iv23' })
+    expect(appRowOf(sign({ clientId: 'Iv23' }), true)).toEqual({ clientId: 'Iv23' })
+  })
+  test('a login server with no registration that signed in with no ID held has an app whose ID is not known', () => {
+    expect(appRowOf(sign(), true)).toBe('unshown')
+  })
+  test('no row: not signed in yet, a server that registers us, one our ID page signs in at alone, a key or no sign-in', () => {
+    expect(appRowOf(sign(), false)).toBeNull()
+    expect(appRowOf(sign({ destinations: { ...NO_REG, registration: 'https://auth.kestreldesk.com/register' } }), true)).toBeNull()
+    expect(appRowOf(sign({ destinations: { ...NO_REG, mcp: 'https://mcp.xero.com/mcp' } }), true)).toBeNull()
+    expect(appRowOf(sign({ path: 'key' }), true)).toBeNull()
+    expect(appRowOf(sign({ path: 'none' }), true)).toBeNull()
+    expect(appRowOf(sign({ destinations: null }), true)).toBeNull()
   })
 })

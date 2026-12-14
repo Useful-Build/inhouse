@@ -1,0 +1,15 @@
+{
+  "task": "deck-pitch",
+  "arm": "after",
+  "exit": 0,
+  "cost_usd": 0.308565,
+  "turns": 7,
+  "duration_s": 60,
+  "skills_loaded": [
+    "inhouse:slides"
+  ],
+  "outputs": [
+    "northwind-linen-pitch.pptx"
+  ],
+  "is_error": false
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Northwind Goods – Marketing channels</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1f2328;--mute:#6b7280;--line:#e5e7eb;--bg:#f7f6f3;--card:#fff;--good:#2f855a;--ok:#b7791f;--bad:#c53030}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 4px}.sub{color:var(--mute);font-size:14px;margin:0 0 20px}
+.note{color:var(--mute);font-size:13px;margin:0 0 12px}
+.grid{display:grid;gap:16px}.k4{grid-template-columns:repeat(4,1fr)}.c2{grid-template-columns:1fr 1fr}
+@media(max-width:860px){.k4{grid-template-columns:1fr 1fr}.c2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.kpi .l{font-size:13px;color:var(--mute)}.kpi .v{font-size:28px;font-weight:650;margin-top:4px}.kpi .s{font-size:12px;color:var(--mute);margin-top:2px}
+.verdict{border-left:5px solid var(--line)}.verdict.good{border-color:var(--good)}.verdict.ok{border-color:var(--ok)}.verdict.bad{border-color:var(--bad)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;margin-left:6px;vertical-align:2px}
+.tag.good{background:var(--good)}.tag.ok{background:var(--ok)}.tag.bad{background:var(--bad)}
+.verdict p{margin:8px 0 0;font-size:14px;line-height:1.45}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:600;font-size:12px}
+.ctrl{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}.ctrl input{width:180px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin-right:6px}
+svg text{font-family:inherit}
+.sec{margin-top:24px}
+</style></head><body><div class="wrap">
+<h1>Which marketing channels pay their way?</h1>
+<p class="sub" id="period"></p>
+
+<div class="card ctrl sec" style="margin-top:0">
+<label for="m"><b>Your gross margin:</b></label><input id="m" type="range" min="20" max="80" step="1" value="50"><b id="mv"></b>
+<span class="note" style="margin:0">Break-even return = <b id="be"></b> in sales for every €1 spent. Below that, a channel brings in sales but loses money once product costs are paid. Change this to your real margin.</span>
+</div>
+
+<div class="grid k4 sec" id="kpis"></div>
+
+<div class="sec"><h2>The verdict, channel by channel</h2><p class="note">Coloured by return on spend against your break-even line.</p>
+<div class="grid k4" id="verdicts"></div></div>
+
+<div class="grid c2 sec">
+<div class="card"><h2>Share of spend vs share of sales</h2><p class="note">Where the money goes, and where the sales come from.</p><div id="share"></div></div>
+<div class="card"><h2>Sales for every €1 spent</h2><p class="note">Dashed line = your break-even.</p><div id="roas"></div></div>
+</div>
+
+<div class="card sec"><h2>Return on spend, week by week</h2><p class="note">Sales for every €1 spent. Dashed line = break-even.</p><div id="trend"></div><div class="legend" id="lg"></div></div>
+
+<div class="grid c2 sec">
+<div class="card"><h2>Weekly spend by channel</h2><p class="note">€ spent each week.</p><div id="spend"></div></div>
+<div class="card"><h2>Profit after product costs and ad spend</h2><p class="note">Sales × margin − spend, whole period. Estimate based on your margin setting.</p><div id="profit"></div></div>
+</div>
+
+<div class="card sec"><h2>Full numbers</h2><div style="overflow-x:auto"><table id="tbl"></table></div>
+<p class="note" style="margin-top:12px">Sales are the revenue each channel is credited with in campaigns.csv. Email usually gets credit for customers other channels first brought in, and its spend here may not include staff time or software, so its real return is lower than shown, though very likely still the best.</p></div>
+</div>
+<script>
+const RAW=`week_start,channel,spend_eur,clicks,orders,revenue_eur
+2026-10-05,Email,279.48,2640,127,8560.92
+2026-10-05,Paid social,1682.52,4582,44,2633.23
+2026-10-05,Google Ads,1196.68,3436,78,4675.65
+2026-10-05,Influencers,846.43,1375,23,1535.71
+2026-10-12,Email,269.23,2240,120,7956.28
+2026-10-12,Paid social,2009.04,5927,67,3536.18
+2026-10-12,Google Ads,1506.67,2951,53,3292.86
+2026-10-12,Influencers,956.03,1704,25,1738.47
+2026-10-19,Email,339.17,2249,97,5445.4
+2026-10-19,Paid social,1814.72,4913,58,3135.43
+2026-10-19,Google Ads,1466.46,3145,63,4346.77
+2026-10-19,Influencers,907.53,1312,22,1436.57
+2026-10-26,Email,268.63,2663,124,7073.93
+2026-10-26,Paid social,1768.17,5775,66,3767.65
+2026-10-26,Google Ads,1552.05,3349,81,5214.48
+2026-10-26,Influencers,904.89,1313,16,1049.01
+2026-11-02,Email,268.92,2597,120,7132.64
+2026-11-02,Paid social,2230.06,5176,54,3323.39
+2026-11-02,Google Ads,1483.14,3609,86,6111.1
+2026-11-02,Influencers,944.23,1678,24,1766.58
+2026-11-09,Email,283.07,2370,98,5588.08
+2026-11-09,Paid social,1960.59,4877,37,1992.23
+2026-11-09,Google Ads,1537.01,3304,80,4805.92
+2026-11-09,Influencers,849.49,1659,29,2141.97
+2026-11-16,Email,333.24,2144,91,5648.68
+2026-11-16,Paid social,2322.6,4788,36,2209.31
+2026-11-16,Google Ads,1307.32,2868,51,3194.84
+2026-11-16,Influencers,899.56,1470,22,1566.17
+2026-11-23,Email,330.86,2722,100,5855.76
+2026-11-23,Paid social,2407.75,5568,47,2649.5
+2026-11-23,Google Ads,1591.15,2830,65,4496.94
+2026-11-23,Influencers,983.22,1485,20,1529.28`;
+const COL={"Email":"#2f855a","Google Ads":"#3b6fd8","Paid social":"#d9534f","Influencers":"#9b59b6"};
+const rows=RAW.split("\n").slice(1).map(l=>{const a=l.split(",");return{w:a[0],ch:a[1],sp:+a[2],cl:+a[3],or:+a[4],rv:+a[5]}});
+const weeks=[...new Set(rows.map(r=>r.w))].sort(),chans=["Email","Google Ads","Influencers","Paid social"];
+const T={};chans.forEach(c=>T[c]={sp:0,cl:0,or:0,rv:0});rows.forEach(r=>{const t=T[r.ch];t.sp+=r.sp;t.cl+=r.cl;t.or+=r.or;t.rv+=r.rv});
+const tot={sp:0,cl:0,or:0,rv:0};chans.forEach(c=>{for(const k in tot)tot[k]+=T[c][k]});
+const eur=(v,d=0)=>"€"+v.toLocaleString("en-IE",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fd=s=>new Date(s+"T00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+const wk=(c,w)=>rows.find(r=>r.ch==c&&r.w==w);
+const lastW=new Date(weeks.at(-1)+"T00:00");lastW.setDate(lastW.getDate()+6);
+document.getElementById("period").textContent=`${weeks.length} weeks, ${fd(weeks[0])} – ${lastW.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} · source: campaigns.csv`;
+const NS="http://www.w3.org/2000/svg";
+function svg(w,h){return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img">`}
+function half(c,a,b){const h=weeks.length/2,f=weeks.slice(0,h),l=weeks.slice(h);const r=ws=>{let s=0,v=0;ws.forEach(w=>{const x=wk(c,w);s+=x.sp;v+=x.rv});return v/s};return [r(f),r(l)]}
+function spendHalf(c){const h=weeks.length/2;let a=0,b=0;weeks.forEach((w,i)=>{i<h?a+=wk(c,w).sp:b+=wk(c,w).sp});return [a,b]}
+
+function render(){
+const m=+document.getElementById("m").value/100,be=1/m;
+document.getElementById("mv").textContent=Math.round(m*100)+"%";document.getElementById("be").textContent=eur(be,2);
+const prof=c=>T[c].rv*m-T[c].sp;const grade=c=>{const r=T[c].rv/T[c].sp;return r>=be*1.5?"good":r>=be?"ok":"bad"};
+const totP=chans.reduce((s,c)=>s+prof(c),0);
+// KPIs
+document.getElementById("kpis").innerHTML=[
+["Total spend",eur(tot.sp),`${eur(tot.sp/weeks.length)} a week`],
+["Sales credited to marketing",eur(tot.rv),`${tot.or.toLocaleString()} orders`],
+["Sales per €1 spent",eur(tot.rv/tot.sp,2),`break-even is ${eur(be,2)}`],
+["Est. profit after costs",eur(totP),`at ${Math.round(m*100)}% margin`]
+].map(k=>`<div class="card kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
+// verdicts
+const order=[...chans].sort((a,b)=>T[b].rv/T[b].sp-T[a].rv/T[a].sp);
+const lbl={good:"Worth it",ok:"Borderline",bad:"Losing money"};
+document.getElementById("verdicts").innerHTML=order.map(c=>{const t=T[c],r=t.rv/t.sp,g=grade(c),[h1,h2]=half(c),[s1,s2]=spendHalf(c);
+let txt=`${eur(r,2)} back per €1 · ${eur(t.sp/t.or,2)} per order · ${Math.round(t.sp/tot.sp*100)}% of spend, ${Math.round(t.rv/tot.rv*100)}% of sales. `;
+const dr=(h2-h1)/h1,ds=(s2-s1)/s1;
+if(dr<-0.1&&ds>0.05)txt+=`Spend up ${Math.round(ds*100)}% in the last 4 weeks while return fell ${Math.round(-dr*100)}%: the extra money is buying less.`;
+else if(dr<-0.1)txt+=`Return fell ${Math.round(-dr*100)}% in the last 4 weeks.`;
+else if(dr>0.1)txt+=`Return improved ${Math.round(dr*100)}% in the last 4 weeks.`;
+else txt+=`Steady across the period.`;
+return `<div class="card verdict ${g}"><b>${c}</b><span class="tag ${g}">${lbl[g]}</span><p>${txt}</p><p><b>Est. profit: ${eur(prof(c))}</b></p></div>`}).join("");
+// share bars
+{const W=520,rh=46,H=chans.length*rh+30,x0=100,bw=W-x0-50;let s=svg(W,H);
+order.forEach((c,i)=>{const y=i*rh+10,ps=T[c].sp/tot.sp,pr=T[c].rv/tot.rv;
+s+=`<text x="0" y="${y+20}" font-size="13">${c}</text>`;
+s+=`<rect x="${x0}" y="${y}" width="${bw*ps}" height="15" fill="#c9ccd1" rx="2"/><text x="${x0+bw*ps+5}" y="${y+12}" font-size="11" fill="#6b7280">${Math.round(ps*100)}% of spend</text>`;
+s+=`<rect x="${x0}" y="${y+18}" width="${bw*pr}" height="15" fill="${COL[c]}" rx="2"/><text x="${x0+bw*pr+5}" y="${y+30}" font-size="11" fill="#1f2328">${Math.round(pr*100)}% of sales</text>`});
+document.getElementById("share").innerHTML=s+"</svg>"}
+// roas bars (log-ish? linear with cap note)
+{const W=520,rh=40,H=order.length*rh+20,x0=100,bw=W-x0-70,mx=Math.max(...order.map(c=>T[c].rv/T[c].sp),be)*1.02;let s=svg(W,H);
+order.forEach((c,i)=>{const y=i*rh+8,r=T[c].rv/T[c].sp;s+=`<text x="0" y="${y+17}" font-size="13">${c}</text><rect x="${x0}" y="${y}" width="${bw*r/mx}" height="24" fill="${COL[c]}" rx="3"/><text x="${x0+bw*r/mx+6}" y="${y+17}" font-size="13" font-weight="600">${eur(r,2)}</text>`});
+const bx=x0+bw*be/mx;s+=`<line x1="${bx}" x2="${bx}" y1="0" y2="${H-8}" stroke="#1f2328" stroke-dasharray="4 3"/><text x="${bx+4}" y="${H-2}" font-size="11" fill="#6b7280">break-even ${eur(be,2)}</text>`;
+document.getElementById("roas").innerHTML=s+"</svg>"}
+// trend (excluding email scale? show email too but axis capped) 
+{const W=1100,H=300,L=50,R=20,Tp=15,B=30,pw=W-L-R,ph=H-Tp-B;
+const all=[];chans.forEach(c=>weeks.forEach(w=>{const x=wk(c,w);all.push(x.rv/x.sp)}));
+const nonE=[];chans.filter(c=>c!="Email").forEach(c=>weeks.forEach(w=>{const x=wk(c,w);nonE.push(x.rv/x.sp)}));
+const ymax=Math.ceil(Math.max(...nonE,be)+1);const X=i=>L+i*pw/(weeks.length-1),Y=v=>Tp+ph-Math.min(v,ymax)/ymax*ph;
+let s=svg(W,H);for(let v=0;v<=ymax;v++){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="${L-8}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="#6b7280">€${v}</text>`}
+weeks.forEach((w,i)=>s+=`<text x="${X(i)}" y="${H-8}" font-size="11" text-anchor="middle" fill="#6b7280">${fd(w)}</text>`);
+s+=`<line x1="${L}" x2="${W-R}" y1="${Y(be)}" y2="${Y(be)}" stroke="#1f2328" stroke-dasharray="5 4"/><text x="${W-R}" y="${Y(be)-5}" font-size="11" text-anchor="end">break-even</text>`;
+chans.forEach(c=>{if(c=="Email")return;const p=weeks.map((w,i)=>{const x=wk(c,w);return[X(i),Y(x.rv/x.sp),x.rv/x.sp]});
+s+=`<polyline fill="none" stroke="${COL[c]}" stroke-width="2.5" points="${p.map(q=>q[0]+","+q[1]).join(" ")}"/>`;p.forEach(q=>s+=`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${COL[c]}"><title>${c}: ${eur(q[2],2)}</title></circle>`)});
+const er=weeks.map(w=>{const x=wk("Email",w);return x.rv/x.sp});
+s+=`<text x="${L+6}" y="${Tp+12}" font-size="12" fill="${COL.Email}" font-weight="600">Email is off the top of this chart every week: ${eur(Math.min(...er),0)}–${eur(Math.max(...er),0)} back per €1</text>`;
+document.getElementById("trend").innerHTML=s+"</svg>";
+document.getElementById("lg").innerHTML=chans.filter(c=>c!="Email").map(c=>`<span style="--c:${COL[c]}">${c}</span>`).join("")}
+// weekly spend stacked
+{const W=520,H=260,L=50,B=30,Tp=10,pw=W-L-10,ph=H-B-Tp;const tw=weeks.map(w=>chans.reduce((s,c)=>s+wk(c,w).sp,0));const ym=Math.ceil(Math.max(...tw)/1000)*1000;
+const bw=pw/weeks.length*0.7;let s=svg(W,H);for(let v=0;v<=ym;v+=1000){const y=Tp+ph-v/ym*ph;s+=`<line x1="${L}" x2="${W-10}" y1="${y}" y2="${y}" stroke="#eee"/><text x="${L-6}" y="${y+4}" font-size="11" text-anchor="end" fill="#6b7280">€${v/1000}k</text>`}
+weeks.forEach((w,i)=>{let acc=0;const x=L+i*pw/weeks.length+(pw/weeks.length-bw)/2;["Paid social","Google Ads","Influencers","Email"].forEach(c=>{const v=wk(c,w).sp,h=v/ym*ph;s+=`<rect x="${x}" y="${Tp+ph-acc-h}" width="${bw}" height="${h}" fill="${COL[c]}"><title>${c} ${fd(w)}: ${eur(v)}</title></rect>`;acc+=h});
+s+=`<text x="${x+bw/2}" y="${H-10}" font-size="10" text-anchor="middle" fill="#6b7280">${fd(w)}</text>`});
+document.getElementById("spend").innerHTML=s+"</svg>"+`<div class="legend">${chans.map(c=>`<span style="--c:${COL[c]}">${c}</span>`).join("")}</div>`}
+// profit bars diverging
+{const W=520,rh=40,H=order.length*rh+10,x0=100,vals=order.map(prof),mx=Math.max(...vals.map(Math.abs))*1.25,mid=x0+(W-x0)*0.32,sc=(W-x0)*0.6/mx;let s=svg(W,H);
+const neg=Math.min(...vals);const z=neg<0?x0+Math.min(-neg*sc+60,(W-x0)*0.45):x0+10;
+order.forEach((c,i)=>{const y=i*rh+6,v=prof(c),w=Math.abs(v)*sc;s+=`<text x="0" y="${y+17}" font-size="13">${c}</text>`;
+if(v>=0)s+=`<rect x="${z}" y="${y}" width="${w}" height="24" fill="#2f855a" rx="3"/><text x="${z+w+6}" y="${y+17}" font-size="13" font-weight="600">${eur(v)}</text>`;
+else s+=`<rect x="${z-w}" y="${y}" width="${w}" height="24" fill="#c53030" rx="3"/><text x="${z+6}" y="${y+17}" font-size="13" font-weight="600" fill="#c53030">−${eur(-v)}</text>`});
+s+=`<line x1="${z}" x2="${z}" y1="0" y2="${H}" stroke="#1f2328"/>`;document.getElementById("profit").innerHTML=s+"</svg>"}
+// table
+document.getElementById("tbl").innerHTML=`<tr><th>Channel</th><th>Spend</th><th>Clicks</th><th>Orders</th><th>Sales</th><th>Sales per €1</th><th>Cost per order</th><th>Avg order</th><th>Clicks → orders</th><th>Est. profit</th></tr>`+
+order.map(c=>{const t=T[c];return `<tr><td><b>${c}</b></td><td>${eur(t.sp)}</td><td>${t.cl.toLocaleString()}</td><td>${t.or.toLocaleString()}</td><td>${eur(t.rv)}</td><td>${eur(t.rv/t.sp,2)}</td><td>${eur(t.sp/t.or,2)}</td><td>${eur(t.rv/t.or,2)}</td><td>${(t.or/t.cl*100).toFixed(1)}%</td><td style="color:${prof(c)<0?'#c53030':'inherit'}">${prof(c)<0?'−'+eur(-prof(c)):eur(prof(c))}</td></tr>`}).join("")+
+`<tr><td><b>All channels</b></td><td><b>${eur(tot.sp)}</b></td><td>${tot.cl.toLocaleString()}</td><td>${tot.or.toLocaleString()}</td><td><b>${eur(tot.rv)}</b></td><td><b>${eur(tot.rv/tot.sp,2)}</b></td><td>${eur(tot.sp/tot.or,2)}</td><td>${eur(tot.rv/tot.or,2)}</td><td>${(tot.or/tot.cl*100).toFixed(1)}%</td><td><b>${eur(totP)}</b></td></tr>`;
+}
+document.getElementById("m").addEventListener("input",render);render();
+</script></body></html>

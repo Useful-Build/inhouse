@@ -180,6 +180,25 @@ test('Runs: a task that finishes in the background shows a dot until it is opene
   await expect(refunds.locator('[data-unread]')).toHaveCount(0)
 })
 
+test('Runs: a sample task that finished since it was last opened shows its dot; opening it reads it, and a reload keeps it read', async ({ fx, page }) => {
+  await start(page, fx)
+  const FRIDAY = "What to feature in Friday's email"
+  const fridayRow = side(page).getByRole('button', { name: FRIDAY, exact: true })
+  // `has` reads from the row itself, so its button is found from the page, not from the sidebar inside the row.
+  const friday = side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: FRIDAY, exact: true }) })
+  await expect(fridayRow).toHaveAccessibleDescription('Finished, not read yet')
+  await expect(friday.locator('[data-unread]')).toBeVisible()
+  await openSide(page, FRIDAY)
+  await expect(friday.locator('[data-unread]')).toHaveCount(0)
+  await openSide(page, REFUNDS)
+  await expect(friday.locator('[data-unread]')).toHaveCount(0)
+  // The demo's server keeps when it was opened, as the product's does for every device.
+  await page.reload()
+  await expect(fridayRow).toBeVisible()
+  await expect(friday.locator('[data-unread]')).toHaveCount(0)
+  await expect(side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: 'Weekly numbers, Nov 7 to 13', exact: true }) }).locator('[data-unread]')).toBeVisible()
+})
+
 test('Runs: delete an answer, open another chat, and Undo still brings the answer back', async ({ fx, page }) => {
   await start(page, fx, '#/chats/refunds')
   const answer = msgs(page, REFUNDS_A).last()

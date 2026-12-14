@@ -1,0 +1,22 @@
+{
+  "task": "pdf-reorder",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.1089848,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Page 3 is mostly empty; the chart's axis label '( | = supplier lead time )' has awkward spacing; the lead-time tick marks are thin and easy to miss; the speckled mug bar is cut at 100 (it is labelled '200d (cut)')"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 5,
+      "defects": "Page 3 is mostly empty; the chart's bars are in no logical order and don't mark which products need reordering; the 200-day speckled mug bar flattens the scale so the short urgent bars are hard to compare"
+    }
+  },
+  "why": "A puts the answer up front with KPI tiles (6 products, 700 units, \u20ac14,805, 4 suppliers), a clean order list, and a sorted bar chart where blue marks what to reorder and a black tick marks lead time, so you can see the urgency straight away; its stockout-gap table also says how long each item will be out of stock. B has useful extras (sales per day, red days-left figures, a tidy 'no order needed' table), but its unsorted grouped bar chart is hard to read and it has no headline figures, so the key message takes longer to find."
+}

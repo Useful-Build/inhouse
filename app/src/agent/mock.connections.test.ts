@@ -11,7 +11,9 @@
 //  - from the tool's page, a check, a new name or a replaced app doesn't take in the demo (the page and the list disagree, a
 //    stale revision is taken), a replaced app keeps the old login or drops the tools' levels, or its Sign in again doesn't
 //    bring the tool back; or a Member takes any of those steps.
+//  - the demo's drafted about line isn't one the product's line could hold, saves itself, or is given to a Member.
 import { describe, expect, it, vi } from 'vitest'
+import { ConnectionAboutSchema } from '../../shared/contract/connections'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
 const { MockAgent } = await import('./mock')
@@ -20,6 +22,7 @@ const { AgentError } = await import('./types')
 
 const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
+const TIDE = 'mcp:tidewell'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
 describe('a tool the sample holds keeps its setup', () => {
@@ -91,6 +94,22 @@ describe('the connect flow in the demo', () => {
     expect(a.read().tools.details[id]).toMatchObject({ name: 'Kestreldesk', connection: { id, state: 'live', path: 'signin', changed: 0 } })
   })
 
+  it('a connection made here gets the sample draft of what it\'s for, which only an update saves; a Member is refused it', async () => {
+    const a = new MockAgent()
+    const id = 'mcp:kestreldesk'
+    await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+    await a.connections.startSignIn(id)
+    const draft = await a.connections.draftAbout(id)
+    expect(ConnectionAboutSchema.safeParse(draft).success).toBe(true)
+    expect(draft).toBe(connectionsRaw.draftAbout)
+    const before = await a.connections.read(id)
+    expect(before.about).toBe('')
+    await a.connections.update(id, { ifRev: before.rev, about: draft })
+    expect(a.read().tools.details[id]?.desc).toBe(draft)
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    await expect(a.connections.draftAbout(id)).rejects.toBeInstanceOf(AgentError)
+  })
+
   it('trusting a first connect and an old revision: the trust moves the revision on, and a stale one is a conflict', async () => {
     const a = new MockAgent()
     const m = await a.connections.prepare(await prepareInput(a, 'https://mcp.klaviyo.com/mcp', 'klaviyo', 'Klaviyo'))
@@ -131,16 +150,19 @@ describe('the connect flow in the demo', () => {
     const { takeReturnRefusal } = await import('../screens/tools/connect/pending')
     expect(takeReturnRefusal('github')).toMatchObject({ code: 'client_fault' })
     expect(JSON.stringify(await a.connections.read(m.id))).not.toContain('demo-secret')
-    // The move to a key: a stale generation is a conflict, another address or a key back to a sign-in is refused.
+    // The move to a key: a stale generation is a conflict, another address is refused; a key back to a sign-in only
+    // while no key works (a refused key goes back), never once a key works.
     const key = { ...signin, path: 'key' as const, key: { header: 'Authorization', prefix: 'Bearer ' } }
     const at = (await a.connections.read(m.id)).generation
     await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: key })).rejects.toMatchObject({ code: 'conflict' })
     await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: { ...key, destinations: { ...d.destinations, mcp: 'https://elsewhere.example.com/mcp' } } })).rejects.toMatchObject({ code: 'invalid' })
     const moved = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: key })
     expect(moved).toMatchObject({ id: m.id, path: 'key', state: 'waiting_key', generation: at + 1 })
-    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
+    expect(await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).toMatchObject({ path: 'signin', state: 'waiting_signin', generation: at + 2 })
+    await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 2 }, binding: key })
     await a.connections.giveCredential(m.id, { kind: 'key', key: 'demo-key' })
     expect((await a.connections.read(m.id)).state).toBe('needs_review')
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: (await a.connections.read(m.id)).generation }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('a second app given after a turned-away one signs in', async () => {
@@ -209,13 +231,13 @@ describe('the Admin\'s step is a refusing stub', () => {
 })
 
 describe('the tools connected by address, as an Admin reads them', () => {
-  it('the list holds both, in no `connected` list, with a summary that says what the page reads', async () => {
+  it('the list holds all three, in no `connected` list, with a summary that says what the page reads', async () => {
     const a = new MockAgent()
     const t = a.read().tools
-    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([LARK, LEDGER])
+    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([LARK, LEDGER, TIDE])
     expect(t.connected.some(k => k.startsWith('mcp:'))).toBe(false)
     expect(t.connectionsUnreadable).toBeUndefined()
-    for (const id of [LARK, LEDGER]) {
+    for (const id of [LARK, LEDGER, TIDE]) {
       const summary = t.details[id]!.connection!
       const read = await a.connections.read(id)
       const hidden = (await a.connections.tools(id)).tools.filter(x => x.hidden === 'changed').length
@@ -240,6 +262,19 @@ describe('the tools connected by address, as an Admin reads them', () => {
       expect(hosts.length).toBeGreaterThan(0)
       expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
     }
+  })
+  it('Tidewell is live with its tools left out of the agent\'s list: the row says so, and its page reads five tools an Admin can block', async () => {
+    const a = new MockAgent()
+    expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ state: 'live', changed: 0, leftOut: true })
+    expect(a.read().tools.details[LARK]!.connection).not.toHaveProperty('leftOut')
+    const tide = await a.connections.tools(TIDE)
+    expect(tide.tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['find_tickets', 'read', null], ['get_ticket', 'read', null], ['get_requester', 'read', null], ['list_macros', 'read', null], ['search_articles', 'read', null]])
+    const hosts = Object.values((await a.connections.read(TIDE)).destinations!).flat().filter((x): x is string => typeof x === 'string').map(x => new URL(x).hostname)
+    expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
+    // Renaming it or Check now keeps the notice: nothing listed its tools again.
+    await a.connections.update(TIDE, { ifRev: (await a.connections.read(TIDE)).rev, name: 'Tidewell desk' })
+    await a.connections.check(TIDE)
+    expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ leftOut: true })
   })
   it('a connection that isn\'t listed is not found; a Member is refused the connection and reads its tools', async () => {
     const a = new MockAgent()
@@ -313,7 +348,7 @@ describe('which scenarios have them', () => {
     for (const scenario of ['Normal', 'Cap reached'] as const) {
       const a = new MockAgent()
       a.setDemo({ scenario })
-      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(2)
+      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(3)
       expect((await a.connections.read(LARK)).state, scenario).toBe('live')
     }
     for (const scenario of ['First day', 'Loading', 'Tool disconnected'] as const) {
@@ -399,5 +434,70 @@ describe('the tool page\'s own steps in the demo', () => {
     for (const call of [() => a.connections.check(LARK), () => a.connections.update(LARK, { ifRev: 4, name: 'Lark' }), () => a.connections.giveCredential(LARK, { kind: 'client', clientId: 'x', clientSecret: null })]) {
       expect(await call().then(() => null, (x: unknown) => x)).toBeInstanceOf(AgentError)
     }
+  })
+})
+
+describe('removing a tool in the demo, as route 171', () => {
+  it('a sample live tool leaves the list in any state, its name can be added again fresh, and its page is gone', async () => {
+    const a = new MockAgent()
+    await a.setToolPaused(LARK, true)
+    expect(a.getSnapshot().toolPaused[LARK]).toBe(true)
+    expect(await a.connections.remove(LARK)).toEqual({ revoked: true })
+    expect(a.read().tools.details[LARK]).toBeUndefined()
+    expect(a.getSnapshot().toolPaused[LARK]).toBeUndefined()
+    await expect(a.connections.read(LARK)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(a.connections.remove(LARK)).rejects.toMatchObject({ code: 'not_found' })
+    // The same name added again is a new connection: waiting for its sign-in, no tools, no last read of the old one.
+    const again = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk'))
+    expect([again.state, again.list]).toEqual(['waiting_signin', null])
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'waiting_signin', changed: 0 })
+    expect(a.read().tools.details[LARK]?.connection?.lastRead).toBeUndefined()
+  })
+
+  it('one made here and an unfinished sample one go too; a Member is refused and nothing moves', async () => {
+    const a = new MockAgent()
+    const id = await connectKestrel(a)
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    await expect(a.connections.remove(id)).rejects.toBeInstanceOf(AgentError)
+    expect(a.read().tools.details[id]).toBeDefined()
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    await a.connections.remove(id)
+    await a.connections.remove(LEDGER)
+    expect([a.read().tools.details[id], a.read().tools.details[LEDGER]]).toEqual([undefined, undefined])
+  })
+
+  it('its waiting cards are withdrawn in both views and its "members can use changes" mark goes, so the name added again starts clean', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    const larkCards = async () => (await a.actions()).filter(c => c.tool.accountId === LARK)
+    expect((await larkCards()).map(c => [c.title, c.state])).toEqual([['Close ticket in Larkdesk', 'waiting']])
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBe(LARK)
+    const heard: string[] = []
+    a.onActionUpdated(u => { heard.push(u.actionId) })
+    await a.connections.remove(LARK)
+    const withdrawn = { state: 'withdrawn', can: { approve: false, deny: false, withdraw: false }, lapsed: 'The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.' }
+    const [admin] = await larkCards()
+    expect(admin).toMatchObject({ ...withdrawn, rev: 2 })
+    expect(heard).toContain(admin.id)
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBeUndefined()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const member = await larkCards()
+    expect(member).toHaveLength(1)
+    expect(member[0]).toMatchObject(withdrawn)
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk'))
+    expect(a.getSnapshot().settings['t:mcp_member_approve']).toBeUndefined()
+    expect((await larkCards()).filter(c => c.state === 'waiting')).toEqual([])
+  })
+
+  it('a reload keeps it removed; Reset demo brings the sample one back', async () => {
+    await withStorage(async reload => {
+      await new MockAgent().connections.remove(LARK)
+      const again = reload()
+      expect(again.read().tools.details[LARK]).toBeUndefined()
+      again.reset()
+      expect(again.read().tools.details[LARK]?.connection?.state).toBe('live')
+      expect(reload().read().tools.details[LARK]).toBeDefined()
+    })
   })
 })

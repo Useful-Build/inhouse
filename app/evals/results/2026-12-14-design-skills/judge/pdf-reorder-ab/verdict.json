@@ -1,0 +1,22 @@
+{
+  "task": "pdf-reorder",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.1076233,
+  "scores": {
+    "before": {
+      "clarity": 7,
+      "design": 6,
+      "charts": 5,
+      "defects": "Chart is unsorted and its 0\u2013210 axis is stretched by the 200-day speckled mug, which squashes the bars that matter; the chart has no value labels; page 3 is mostly empty and page 1 has a large blank lower half"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "The 'Lead time (days)' header wraps awkwardly and sits lower than the other headers; the speckled-mug bar is cut at 100 (labelled '200d (cut)'); page 3 is mostly empty and page 1 has blank space at the bottom"
+    }
+  },
+  "why": "B opens with KPI tiles (6 products, 700 units, \u20ac14,805, 4 suppliers) and an order list, then adds a table of expected stockout gaps the owner can act on, so the answer and the urgency are faster to grasp. Its chart is sorted, labelled directly and marks lead time on each bar, so the stockout risk is far easier to read than in A's unsorted paired bars on an axis stretched by one outlier."
+}

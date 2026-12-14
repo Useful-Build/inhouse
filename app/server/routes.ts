@@ -13,7 +13,7 @@ import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSe
 import { SECURITY_HEADERS, apiError } from './http.ts'
 import { clientError } from '../worker/client-error.ts'
 // P3's routes (p3-design section 3): each in its owner's file.
-import { createChat, deleteChats, getChat, listChats, pinChat, renameChat, resetSession, restoreChats } from './api/chats.ts'
+import { createChat, deleteChats, getChat, listChats, openedChat, pinChat, renameChat, resetSession, restoreChats } from './api/chats.ts'
 import { activeRuns, getTrace, interruptTurn, sendTurn, stopTurn } from './api/runs.ts'
 import { cancelJob, getChatJob } from './api/jobs.ts'
 import { openSocket } from './api/socket.ts'
@@ -62,6 +62,7 @@ import { setConnectionCredential } from './api/tool-connections/credential.ts'
 import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
+import { draftConnectionAbout } from './api/tool-connections/draft-about.ts'
 import { getConnectionIcon } from './api/tool-connections/icon.ts'
 // P5 (p5-w1 section 9): an Admin connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback } from './api/connect.ts'
@@ -181,6 +182,8 @@ export const routes: readonly Route[] = [
   /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', handler: pinChat, changes: ['chat'] },
   /* 27 */ { method: 'POST', pattern: '/api/chats/delete', handler: deleteChats, changes: ['chat'] },
   /* 28 */ { method: 'POST', pattern: '/api/chats/restore', handler: restoreChats, changes: ['chat'] },
+  // Row 177: the person opened their chat, for the not-read dot on their other tabs and devices.
+  /* 177 */ { method: 'POST', pattern: '/api/chats/:id/opened', handler: openedChat, changes: ['chat'] },
   /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', handler: sendTurn, changes: [] },
   /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', handler: interruptTurn, changes: [] },
   /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', handler: stopTurn, changes: [] },
@@ -299,7 +302,10 @@ export const routes: readonly Route[] = [
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection, changes: ['tools'] },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools, changes: ['tools'] },
-  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools'] },
+  // A remove withdraws the tool's waiting cards in the same batch (outbox/connection-removed.ts).
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools', 'approvals'] },
+  // Row 178: a model drafts the about line from the connection's tools. It writes nothing (route 163 saves what the Admin confirms).
+  /* 178 */ { method: 'POST', pattern: '/api/tools/connections/:id/about/draft', handler: draftConnectionAbout, changes: [] },
   // Row 176: a connected tool's own icon, served from our origin by its hash (api/tool-connections/icon.ts).
   /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', handler: getConnectionIcon },
 ]

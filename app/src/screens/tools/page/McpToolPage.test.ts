@@ -439,7 +439,7 @@ describe('the Permissions tab', () => {
     expect(fake.toast).toHaveBeenCalledWith("Get a customer didn't change. The page shows how it's set now.", { icon: 'info', ms: 8000 })
   })
 
-  test('saved, then the read-back fails: the toast says it saved and to reload, never that it didn\'t change', async () => {
+  test('saved, then the read-back fails: the toast says it saved, never that it didn\'t change, and Retry shows above the rows', async () => {
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live' })
     await openTab('Permissions')
@@ -448,8 +448,9 @@ describe('the Permissions tab', () => {
     await setLevel('Permission for every read-only tool', 'Blocked')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.toast).toHaveBeenCalledWith(
-      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again, so reload it to see them.", { icon: 'info', ms: 8000 })
+      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again.", { icon: 'info', ms: 8000 })
     expect(warn).toHaveBeenCalledWith("Inhouse: the tools' levels could not be read again.", expect.any(AgentError))
+    expect(host.querySelector('[data-levels-unread]')?.textContent).toContain("The levels couldn't be read again")
     warn.mockRestore()
   })
 
@@ -462,7 +463,8 @@ describe('the Permissions tab', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await setLevel('Permission for every read-only tool', 'Blocked')
     expect(fake.toast).toHaveBeenCalledWith(
-      "The change may not have been saved, and the page couldn't read the levels again. Reload it to see how they're set.", { icon: 'info', ms: 8000 })
+      "The change may not have been saved, and the page couldn't read the levels again.", { icon: 'info', ms: 8000 })
+    expect([trigger('Permission for every read-only tool')!.getAttribute('data-level'), button('Retry') !== undefined]).toEqual(['allow', true])
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
   })
@@ -614,7 +616,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     await showLive()
     expect(row()!.getAttribute('data-members-approve')).toBe('off')
     expect(row()!.textContent).toContain('Members can use changes')
-    expect(row()!.textContent).toContain('Off: an admin approves every change a member asks for in Kestrel Desk.')
+    expect(row()!.textContent).toContain("Off: an admin approves every change a member asks for in Kestrel Desk. Turn it on when members who aren't admins work in Kestrel Desk too.")
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')

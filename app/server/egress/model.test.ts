@@ -46,6 +46,9 @@ describe('the gateway request (failure 1)', () => {
     // A turn no request sent names its turn only.
     const bare = gatewayRequest('https://g.example/a', '/v1/messages', { body: '', headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_2' } }, 'x')
     expect(bare.headers.get('cf-aig-metadata')).toBe('{"turn_id":"t_2"}')
+    // A call outside any turn (the about line's draft) names its job and request, and no turn.
+    const job = gatewayRequest('https://g.example/a', '/v1/messages', { body: '', headers: new Headers(), signal: new AbortController().signal, meta: { job: 'about_draft', requestId: 'req-2' } }, 'x')
+    expect(job.headers.get('cf-aig-metadata')).toBe('{"job":"about_draft","request_id":"req-2"}')
   })
 
   it('through the route: the body clamped, only the Messages headers forwarded, the run token nowhere', async () => {

@@ -33,6 +33,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', class: 'personal', allow: ['member', 'admin'] },
   /* 27 */ { method: 'POST', pattern: '/api/chats/delete', class: 'personal', allow: ['member', 'admin'] },
   /* 28 */ { method: 'POST', pattern: '/api/chats/restore', class: 'personal', allow: ['member', 'admin'] },
+  // Row 177: a chat's owner marks it opened (the not-read dot); `personal`, so only their own chat (decision 0032).
+  /* 177 */ { method: 'POST', pattern: '/api/chats/:id/opened', class: 'personal', allow: ['member', 'admin'] },
   /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', class: 'personal', allow: ['member', 'admin'], services: ['smoke'] },
   /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', class: 'personal', allow: ['member', 'admin'] },
   /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', class: 'personal', allow: ['member', 'admin'] },
@@ -177,6 +179,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['member', 'admin'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
+  // Row 178: drafting the about line, for whoever may edit it (row 163).
+  /* 178 */ { method: 'POST', pattern: '/api/tools/connections/:id/about/draft', class: 'baseline', allow: ['admin'] },
   // Row 176: a connected tool's own icon, read only, to whoever may read its tools (row 168): a Member and an Admin; the
   // hub answers a personal connection's to its owner only, and the address is never in it.
   /* 176 */ { method: 'GET', pattern: '/api/tools/connections/:id/icon/:hash', class: 'baseline', allow: ['member', 'admin'] },

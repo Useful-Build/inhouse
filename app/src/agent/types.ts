@@ -115,6 +115,11 @@ export interface ConnectionsClient {
    * the Tools list and the page's header show the new words. A stale revision is `conflict`.
    */
   update(id: string, input: UpdateConnectionInput): Promise<ConnectionDetail>
+  /**
+   * Route 178: a small model's one-sentence draft of what it's for, from its tools' names and descriptions. Nothing is
+   * saved: the screen shows it, and `update` saves it once the Admin confirms. No draft (a failure, a slow model) is `unavailable`.
+   */
+  draftAbout(id: string): Promise<string>
   /** Route 167: reads its tools from the server now and stores them; then the tools are read again. `listed`: how many it lists. */
   check(id: string): Promise<ConnectionCheckResult>
   /** Route 165: where the browser goes to sign in. */
@@ -350,6 +355,12 @@ export interface AgentClient {
   deleteChats(ids: string[]): Promise<void>
   /** Undo a delete (1 to 50). */
   restoreChats(ids: string[]): Promise<void>
+  /**
+   * The person opened the chat now: the server keeps the time (`ChatThread.openedAt`, on every device), so an answer that
+   * ended before it is read. One call per open, never per render. Not found for a chat that isn't theirs. Nothing is sent
+   * for a chat made here whose save hasn't answered: that save marks it opened.
+   */
+  openedChat(id: string): Promise<void>
 
   // ---------- Who is signed in, the team, paging and retry ----------
   // Every write to a record sends the record's last `rev` as `ifRev`. A stale one rejects with `conflict` and `current`; the

@@ -84,6 +84,7 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/chats/:id': { design: d('personal', PEOPLE, ['smoke']), path: `/api/chats/${NO_CHAT}`, passes: 404 },
   'PUT /api/chats/:id/title': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/title`, json: {}, passes: 400 },
   'PUT /api/chats/:id/pin': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/pin`, json: {}, passes: 400 },
+  'POST /api/chats/:id/opened': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/opened`, json: {}, passes: 404 },
   'POST /api/chats/delete': { design: d('personal', PEOPLE), path: '/api/chats/delete', json: {}, passes: 400 },
   'POST /api/chats/restore': { design: d('personal', PEOPLE), path: '/api/chats/restore', json: {}, passes: 400 },
   'POST /api/chats/:id/turns': { design: d('personal', PEOPLE, ['smoke']), path: `/api/chats/${NO_CHAT}/turns`, json: {}, passes: 400 },
@@ -231,6 +232,8 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/tools/connections/:id/tools': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
   'DELETE /api/tools/connections/:id': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
+  // Row 178: a connection nobody has has no tools to draft its about line from.
+  'POST /api/tools/connections/:id/about/draft': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/about/draft`, json: {}, passes: 404 },
   // Row 176: a connected tool's own icon, read as its tools are (row 168); a connection nobody has has no icon.
   'GET /api/tools/connections/:id/icon/:hash': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/icon/0123456789abcdef`, passes: 404 },
   // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through

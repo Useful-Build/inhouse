@@ -21,6 +21,7 @@ import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
+import { NewTaskBelow, NewTaskHead, dockBox, dockColumn, threadColumn } from './chat/new-task'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
@@ -493,26 +494,20 @@ function Thread() {
   ) : null
 
   return (
-    <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
+    <div className={threadColumn(isBlank)}>
       {isBlank ? (
-        // Centred in the room above the composer and lifted a little, so the title and its line stay in the cove's light
-        // (SkyspaceBackground is fixed to the window's top) at any window height. The lift is a translate, not padding:
-        // padding here would grow this block's share of the height and move the composer down.
-        <div data-new-task className="flex grow shrink-0 flex-col justify-center px-(--app-pad-x) pt-8">
-          <div className="mx-auto flex w-full max-w-today-column -translate-y-5 flex-col items-center text-center">
-            <h2 className="text-3xl leading-title font-medium tracking-title">What should we work on today?</h2>
-            {workIn
-              ? <p className="mt-2.5 text-md text-foreground-3">
-                  {workIn.lead}
-                  {workIn.more && <Button variant="link" className="h-auto p-0 text-md underline underline-offset-3" onClick={() => go('apps')}>{workIn.more}</Button>}
-                  {workIn.tail}
-                </p>
-              : emptyTools && <>
-                  <p className="mt-2.5 text-md text-foreground-3">{emptyTools.text}</p>
-                  <Button variant="outline" className="mt-3" onClick={() => go('apps')}>{emptyTools.kind === 'none' ? 'Connect tools' : 'Manage tools'}</Button>
-                </>}
-          </div>
-        </div>
+        <NewTaskHead>
+          {workIn
+            ? <p className="mt-2 text-md text-foreground-3">
+                {workIn.lead}
+                {workIn.more && <Button variant="link" className="h-auto p-0 text-md underline underline-offset-3" onClick={() => go('apps')}>{workIn.more}</Button>}
+                {workIn.tail}
+              </p>
+            : emptyTools && <>
+                <p className="mt-2 text-md text-foreground-3">{emptyTools.text}</p>
+                <Button variant="outline" className="mt-3" onClick={() => go('apps')}>{emptyTools.kind === 'none' ? 'Connect tools' : 'Manage tools'}</Button>
+              </>}
+        </NewTaskHead>
       ) : (
         // Keyed by chat: each chat opens on its own (at its last question), and opening one doesn't read out its whole history.
         // Its diagrams draw in a frame of the chat's own (diagram-scope.ts). A chat the reader had scrolled away in comes back
@@ -712,8 +707,8 @@ function Thread() {
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}
-      <div data-bottom-dock={!isBlank ? '' : undefined} className={cn('relative z-composer flex-none px-(--app-pad-x)', isBlank ? 'pt-6' : 'pb-5')}>
-        <div className={cn('relative mx-auto w-full', isBlank ? 'max-w-today-column' : 'max-w-chat-column')}>
+      <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank)}>
+        <div className={dockColumn(isBlank)}>
           {queue.length > 0 && (
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
@@ -734,11 +729,9 @@ function Thread() {
       </div>
 
       {isBlank && (
-        <div className="flex grow shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
-          <div className="mx-auto w-full max-w-today-column">
-            <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
-          </div>
-        </div>
+        <NewTaskBelow>
+          <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
+        </NewTaskBelow>
       )}
       {replacing && (
         <Confirm label="Replace your draft?" title="Replace your draft?" action="Replace" onCancel={() => setReplacing(null)}

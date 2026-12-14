@@ -7,7 +7,9 @@ import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS, requiresSignIn } from './index'
-import type { McpManifest } from './types'
+import { classes, type McpManifest } from './types'
+import { GORGIAS_MANIFEST } from './gorgias'
+import { KLAVIYO_MANIFEST } from './klaviyo'
 
 describe('manifestFor', () => {
   const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' }, tools: {} }]
@@ -51,18 +53,43 @@ describe('loadManifests', () => {
 })
 
 describe('the catalog\'s manifests', () => {
-  it('each catalog entry has exactly one manifest, for exactly its endpoint, with no settings and no tool classed before its review', () => {
+  it('each catalog entry has exactly one manifest, for exactly its endpoint, with no settings; a closed entry and Linear class no tool', () => {
     for (const e of CATALOG) {
       const matches = MANIFESTS.filter(m => m.endpoint === e.endpoint)
       expect(matches, e.key).toHaveLength(1)
       expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
       expect(matches[0]!.settings, e.key).toEqual({})
-      // Unclassed, every tool is a write: Off on connect, never a read on the server's own word.
-      expect(matches[0]!.tools, e.key).toEqual({})
+      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's docs name no whole list,
+      // and a partial one would make every tool it misses ask, so the server's own hints hold there.
+      const unreviewed = e.closed !== undefined || e.key === 'linear'
+      expect(Object.keys(matches[0]!.tools).length === 0, e.key).toBe(unreviewed)
       // The nightly check reads the catalog's resource; the sign-in takes it because it covers the endpoint, or because
       // the manifest pins it.
       if (e.resource !== undefined) expect(resourceCovers(e.resource, e.endpoint) || matches[0]!.resource === e.resource, e.key).toBe(true)
     }
+  })
+
+  it('no tool a review classes a read is named for a change: its verb never creates, changes, sends, spends or deletes', () => {
+    const CHANGES = new Set(['create', 'update', 'delete', 'remove', 'send', 'post', 'patch', 'put', 'cancel', 'publish', 'submit', 'pay', 'refund', 'merge', 'schedule', 'set', 'add', 'move', 'restore', 'upload', 'bulk', 'write', 'transfer', 'convert', 'checkout', 'accept', 'apply', 'reply', 'archive', 'enable', 'disable', 'trigger', 'run', 'refresh', 'clone', 'spawn', 'connect'])
+    for (const m of MANIFESTS) {
+      for (const [name, cls] of Object.entries(m.tools)) {
+        if (cls !== 'read') continue
+        // A vendor's prefix is stripped, so a generic dispatcher (`stripe_api_write`, `cio_write_api`) shows its verb.
+        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_)/, '').split(/[_-]/)[0]!
+        expect(CHANGES.has(verb), `${m.endpoint} ${name}`).toBe(false)
+      }
+    }
+  })
+
+  it("a tool the vendor marks read-only but that makes a sign-in link, or returns a config or secret that can hold a credential, asks", () => {
+    const asks = (m: McpManifest, names: string[]) => { for (const n of names) expect(m.tools[n], `${m.endpoint} ${n}`).toBe('write') }
+    asks(GORGIAS_MANIFEST, ['request_app_authentication', 'list_integrations', 'get_integration', 'list_http_integrations', 'get_http_integration'])
+    asks(KLAVIYO_MANIFEST, ['get_agent_secret', 'get_agent_secrets', 'get_secrets_for_agent_tool'])
+  })
+
+  it('classes() refuses a name in two lists, so a write can never also be a read', () => {
+    expect(() => classes({ read: ['a'], write: ['a'] })).toThrow('a is classed twice')
+    expect(classes({ read: ['a'], send: ['b'] })).toEqual({ a: 'read', b: 'send' })
   })
 
   it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s); a covering one needs none (Airtable\'s)', () => {

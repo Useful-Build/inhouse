@@ -18,21 +18,30 @@ Product build: startup and initial loading screen
 Product build: shell first on a reload
   Path:     any URL, reloaded (or opened again) in a browser where the app last showed for a signed-in member
   Selector: the sidebar (`#sidebar`) with six skeleton rows under Recent tasks (`[data-chat-skeleton]`), the top bar's
-            title skeleton on a chat (`[data-topbar-title][data-naming]`), the thread's skeleton (`[data-chat-loading]`)
-            for a chat's address or the page skeleton (`[data-page-loading]`) for any other page; the frame is inert and
-            `aria-busy` while the account read runs
+            title skeleton on a chat (`[data-topbar-title][data-naming]`), then the page's own loading shape
+            (`src/shell/frame-page.tsx`): the thread's skeleton (`[data-chat-loading]`) for a chat's address, New Task's
+            title (`[data-new-task]`) over an empty composer (`[data-composer-frame]`), or the page skeleton
+            (`[data-page-loading]`) for any other page, Today included; the frame is inert and `aria-busy` while the account read runs
   Expected: the shell's frame paints at once in place of the full-screen loading screen, which shows in no frame. It holds
             no task title, rows, draft or name until the member is known (the saved session may be another member's).
             The same shell then takes over without remounting: the account row's name, the rows and the page. The browser
             keeps one flag for it (`inhouse.ui.signedIn`, no content), set when the app shows, removed by Sign out and by
             the signed-out and not-on-team screens, kept through a load error. A wrong flag (the Access session ended, the
             person removed) shows the frame for a moment and then that screen, and the next load shows the plain loading
-            screen. A link followed while the frame shows opens its page
+            screen. A link followed while the frame shows opens its page. New Task draws its frame from the same parts
+            as the screen (`screens/chat/new-task.tsx`, the composer's `ComposerFrame`), so the title and the composer
+            land where the screen puts them; the demo never shows the frame
   Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
             frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
             (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
             src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
-            removes it)
+            removes it), src/shell/frame-page.test.ts (which loading shape each page's frame shows)
+  Gaps:     the page skeleton is `wide` (1000 px) while the list pages (Approvals, Routines, Activity, Tools, Skills) are
+            `default` (1040 px), so at 1440 px their title lands 20 px left of the skeleton's; the Library and Settings
+            have a side menu the skeleton lacks. Today still shows the page skeleton and changes shape when it arrives:
+            its own frame waits for Today's redesign. New Task's frame keeps room for the sample questions shown before the
+            tools are read: a brand whose tools are in by then shows its own cards and routine, which moves the composer.
+            No browser spec films a reload of New Task frame by frame (live QA on house does)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
@@ -426,8 +435,33 @@ Notifications
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
             say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
-            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`)
-  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable)
+            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`). A notice is never taken out of the
+            bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
+            (each turns read for everyone it reached, and its count and "waiting" mark go at once, with no reload or
+            reopening the pop-up: the server marks it at the source and tells the open bells to read their list again):
+            - "A question is waiting": appears when the agent asks a question (to the person asked, or every admin for a
+              question asked of the admins); turns read and stops waiting once the question is answered anywhere (its
+              chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
+            - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
+              waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
+              expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
+              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check": once it's
+              resolved. Each card change reaches the deliver task
+              (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
+            - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
+              closed", "An approval expired"): appears when it happens and turns read only when opened or by Mark all
+              as read
+            The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
+            card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
+  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+            e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
+            one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
+            server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
+            src/agent/mock.questions-ceiling.test.ts (the demo)
+  Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
+            card is answered; notices that settled before this release stay unread until opened or Mark all as
+            read; a question closed while loading the open list, or an "Approval waiting" written just after the card
+            was answered, doesn't refresh open bells or stays unread (#1948)
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown

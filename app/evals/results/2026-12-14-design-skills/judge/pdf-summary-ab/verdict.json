@@ -1,0 +1,22 @@
+{
+  "task": "pdf-summary",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.0613994,
+  "scores": {
+    "before": {
+      "clarity": 6,
+      "design": 5,
+      "charts": 5,
+      "defects": "bottom ~20% of the page is empty; body text is small and dense; KPI card labels wrap awkwardly ('-10% vs / Oct'); the weekly chart's single-day bars for 1 and 30 Nov sit beside full weeks and make those days look like slumps; product and channel tables are packed side by side"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "the chart's font and grey background don't match the page and it looks slightly soft; wide empty gap between the Product and Units columns in the table"
+    }
+  },
+  "why": "B leads with a headline that states the point, gives a short summary, four clear KPIs, a fair October vs November channel chart and concrete next steps, so the owner gets the story at a glance. A has similar numbers but buries them in dense small text, uses a weekly chart whose uneven periods mislead, and leaves the bottom of the page empty."
+}

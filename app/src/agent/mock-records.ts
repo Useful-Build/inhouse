@@ -20,10 +20,10 @@ import { packOfConnector } from '../../shared/packs/installed'
 import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
-import { MEMBERS_APPROVE_SETTING, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, linkOf, noticeId, problemOf, DATA, DATA_FOR } from './mock-data'
+import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, DATA_FOR } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -75,12 +75,24 @@ export class MockAgentRecords extends MockAgentCore {
       ),
       giveCredential: (id, input) => step(c => c.giveCredential(id, input)),
       update: (id, input) => step(c => c.update(id, input)),
+      draftAbout: id => step(c => c.draftAbout(id)),
       check: id => step(c => c.check(id)),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: (id, view) => load().then(c => c.tools(id, view)),
       tool: (id, name) => load().then(c => c.tool(id, name)),
-      // As Disconnect: the demo keeps its sample tools, and says so.
-      remove: () => this.rejected('unavailable', "Removing a tool isn't available in this demo.", true),
+      // As route 171: gone from the Tools list (a sample one too), its pause with it, its waiting cards withdrawn and its
+      // "members can use changes" mark taken off, so the same name added again starts fresh.
+      remove: id => step(c => c.remove(id)).then(async r => {
+        if (this.state.toolPaused[id]) await this.setToolPaused(id, false)
+        const a = await this.demoActions()
+        a.connectionRemoved(id)
+        this.persistActions()
+        const marked = membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING])
+        if (marked.includes(id)) await this.setSetting(MEMBERS_APPROVE_SETTING, marked.filter(m => m !== id).join('\n') || null)
+        // The open Approvals list reads again, as route 171's change to it tells the product's.
+        this.approvalsListeners.forEach(l => l())
+        return r
+      }),
     }
   })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
@@ -94,6 +106,7 @@ export class MockAgentRecords extends MockAgentCore {
       now: () => this.stamp().at,
       restored: () => this.savedConnections.made,
       publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },
+      drop: (id, made) => { if (this.resets === resets) this.dropTool(id, made) },
     }))
   }
   /** Reset demo: the connections made here are gone with their rows (the core drops those). */
@@ -138,9 +151,12 @@ export class MockAgentRecords extends MockAgentCore {
   }
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)) }
-  resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
-  withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
+  // A card settled anywhere (its chat or Approvals): the bell's notices that said it waited follow at once, as the server's turn read.
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)).then(this.asksChanged) }
+  resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)).then(this.asksChanged) }
+  withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)).then(this.asksChanged) }
+  /** A question or a card stopped waiting (or a question started): the bell reads what waits again. */
+  private asksChanged = <T>(out: T): T => { this.questionsRev++; this.listeners.forEach(l => l()); return out }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
   onActionUpdated(l: (u: { actionId: string; rev: number }) => void): () => void { this.actionListeners.add(l); return () => { this.actionListeners.delete(l) } }
   // The demo's questions settle in their own card (an answer here), and nothing outside it settles one.
@@ -150,7 +166,7 @@ export class MockAgentRecords extends MockAgentCore {
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
   settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
   answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
-    return this.acted(a => a.answerQuestion(id, answer)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
+    return this.acted(a => a.answerQuestion(id, answer)).then(this.asksChanged)
   }
   /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */
   questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
@@ -312,17 +328,25 @@ export class MockAgentRecords extends MockAgentCore {
     // The product's view (no stages): the same count as Approvals' drafts.
     const nNeed = pendingIds({ S: DEMO_VIEW, agent: st, data, noStages: true }).length
     const actions = scenario === 'Normal'
+    // A notice for something waiting on this person (a card, a question) is unread and waiting only while it waits: once it
+    // is dealt with anywhere, it is read and stays in the bell as what happened (server/notices/settle.ts).
+    const cards = this.actionsInstance
+    const waitingNote = (waits: boolean, id: string) => ({ unread: waits && !st.readNotices[id], ...(waits ? { waiting: true as const } : {}) })
     // A Pause's notices, as the outbox sends them: "Approval sent back", to Approvals, waiting on this person again;
     // then any live/cancelled job notices from MockJobs.
     const sentBackNotes: AgentNotification[] = !actions ? [] : this.sentBack.map(b => ({
-      id: b.id, icon: 'undo', text: APPROVAL_SENT_BACK, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: b.page ?? 'approvals' },
+      id: b.id, icon: 'undo', text: APPROVAL_SENT_BACK, who: 'Inhouse', at: instantOf(b.atMs), ...waitingNote(cards?.waits(b.actionId) === true, b.id), link: { to: 'page', page: b.page ?? 'approvals' },
     }))
     const jobNotes: AgentNotification[] = (this.jobsInstance?.notifications() ?? []).map(n => ({ ...n, unread: !st.readNotices[n.id] }))
     // A card handed to the admins reaches an Admin's bell, as the server's notice does (not the member's: their card says it waits for an admin).
     const handedNotes: AgentNotification[] = !actions || this.demo.viewAs === 'member' ? [] : this.handedOver.map(b => ({
-      id: b.id, icon: 'task_alt', text: APPROVAL_WAITING, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: 'approvals' },
+      id: b.id, icon: 'task_alt', text: APPROVAL_WAITING, who: 'Inhouse', at: instantOf(b.atMs), ...waitingNote(cards?.waits(b.actionId) === true, b.id), link: { to: 'page', page: 'approvals' },
     }))
-    const out: AgentNotification[] = [...handedNotes, ...sentBackNotes, ...jobNotes]
+    // Each question the agent asks in a chat rings the bell of the person it asks, as the server's `qw_` notice does.
+    const askedNotes: AgentNotification[] = !actions ? [] : (cards?.chatAsked() ?? []).reverse().map(q => ({
+      id: `qw_${q.id}`, icon: 'forum', text: QUESTION_WAITING, who: 'Inhouse', at: q.askedAt, ...waitingNote(q.state === 'open', `qw_${q.id}`), link: { to: 'page', page: 'approvals' },
+    }))
+    const out: AgentNotification[] = [...askedNotes, ...handedNotes, ...sentBackNotes, ...jobNotes]
     for (const n of notifications.notifications as RawNotification[]) {
       if (n.approval && !actions) continue
       if (n.drafts !== undefined) {
@@ -344,9 +368,10 @@ export class MockAgentRecords extends MockAgentCore {
       if (link.to === 'tool' && !Object.hasOwn(data.tools.details, link.key)) continue
       const person = data.people.members.some(m => m.name === n.who) ? n.who : undefined
       const id = noticeId(n.text)
-      // "A question is waiting" says so only while one waits: once the last is answered it is read, and waits on no one. (The
-      // questions load with the demo's actions: until then the sample's are all open.)
-      const waits = !n.question || (this.actionsInstance?.questions().length ?? 1) > 0
+      // A sample notice for a card or a question says it waits only while that one waits. (They load with the demo's
+      // actions: until then the sample's all wait. A card this viewer doesn't have keeps the sample's words.)
+      const waits = n.question !== undefined ? cards?.questions().some(q => q.id === n.question) ?? true
+        : n.action !== undefined ? cards?.waits(n.action) ?? true : true
       out.push({
         id, text: n.text, who: n.who, person, at: sampleAt(`the notification "${n.text}"`, n.at), unread: waits && n.unread && !st.readNotices[id], link,
         icon: n.icon ?? (person ? 'check_circle' : link.to === 'tool' ? 'support_agent' : link.to === 'chat' ? 'summarize' : 'notifications'),

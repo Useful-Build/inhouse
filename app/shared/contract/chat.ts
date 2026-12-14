@@ -100,6 +100,11 @@ export const ChatThreadSchema = z.object({
   title: z.string(),
   /** When it was last active: what the list's newest-first order and its day groups follow. */
   at: InstantSchema,
+  /**
+   * When the person last opened it, as the server keeps it (any device); null when they never did. A chat whose `at` is
+   * later has an answer they haven't read.
+   */
+  openedAt: InstantSchema.nullable(),
   turns: z.array(SeedTurnSchema),
 })
 export type ChatThread = z.infer<typeof ChatThreadSchema>

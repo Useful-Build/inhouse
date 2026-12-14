@@ -9,6 +9,7 @@ import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import type { HelperWork } from '../../shared/contract/runs'
+import type { TraceHelper } from '../../shared/contract/trace'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -27,11 +28,14 @@ const recOf = <T,>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> =>
 const flagsOf = (v: unknown) => recOf(v, (x): x is true => x === true)
 const hasStrs = (o: unknown, keys: string[]): o is Rec => isRec(o) && keys.every(k => str(o[k]))
 
-/** What an earlier visit connected in the demo: the Tools list's rows (shown at once) and the connections themselves (loaded with their module). */
-export interface SavedConnections { rows: Record<string, ToolDetail>; made: Record<string, Made> }
+/**
+ * What an earlier visit connected in the demo: the Tools list's rows (shown at once) and the connections themselves (loaded
+ * with their module), and the sample's connections it removed.
+ */
+export interface SavedConnections { rows: Record<string, ToolDetail>; made: Record<string, Made>; removed: string[] }
 /** The saved connections, only the ones whose pieces agree with their id; anything else is left out, with a line in the console. */
 export function readSavedConnections(): SavedConnections {
-  const none: SavedConnections = { rows: {}, made: {} }
+  const none: SavedConnections = { rows: {}, made: {}, removed: [] }
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(CONNECTIONS_KEY) ?? 'null')
     if (!isRec(raw) || raw.v !== 1 || !isRec(raw.rows) || !isRec(raw.made)) return none
@@ -43,7 +47,9 @@ export function readSavedConnections(): SavedConnections {
       made[id] = m as unknown as Made
       rows[id] = row as unknown as ToolDetail
     }
-    return { rows, made }
+    // Saved before a remove was possible: nothing removed.
+    const removed = isArr(raw.removed) ? raw.removed.filter(str).filter(id => !Object.hasOwn(rows, id)) : []
+    return { rows, made, removed }
   } catch (e) { console.warn('Inhouse demo: could not read the saved connections.', e); return none }
 }
 
@@ -119,6 +125,8 @@ export interface Server {
   skillsChanged: Record<string, Instant>
   /** The sample's own skills whose sharing a person changed (by name), over the sample's own. */
   skillsSharing: Record<string, BrandSkillVisibility>
+  /** When the person last opened each chat (`openedChat`), by id, over the sample's own `openedAt`. */
+  chatsOpened: Record<string, Instant>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
@@ -135,7 +143,7 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {}, chatsOpened: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -169,6 +177,7 @@ const savedServer = (v: unknown): Server => {
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
     skillsSharing: recOf(v.skillsSharing, (x): x is BrandSkillVisibility => x === 'private' || x === 'team'),
+    chatsOpened: recOf(v.chatsOpened, isInstant),
   }
 }
 
@@ -309,7 +318,16 @@ export type Script = {
  *  `kept` is a routine an earlier run made that this failed run left standing: the next answer updates it in place, so it
  *  isn't made twice, but never takes it back (this run didn't make it). A failed run carries the earlier `skill` as its own.
  *  One per turn: the first turn's id is the run's, a turn started by `send` is `${runId}-t${n}`. */
-export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string }
+/**
+ * A helper a demo turn started, as the server keeps it with the trace: its start and its end (`helper.ended.ms`) in ms
+ * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
+ */
+export type HelperRun = { startMs: number; helper: TraceHelper }
+export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
+
+const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
+  && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
+  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number' && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')))
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
@@ -334,7 +352,8 @@ export const loadRunInfo = (): Map<string, RunInfo> => {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
     return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
-      && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))))
+      && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))
+      && (e[1].helpers === undefined || (isArr(e[1].helpers) && e[1].helpers.every(isHelperRun)))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)
     return new Map()

@@ -167,6 +167,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'DELETE /api/ops/drain': ['no', 'no', 'no', 'no', 'ok'],
   'POST /api/ops/warmup': ['no', 'no', 'no', 'no', 'ok'],
   'POST /api/chats/:id/session/reset': ['obj', 'obj', 'no', 'no', 'no'],
+  // Row 177: the owner marks their own chat opened; services have none.
+  'POST /api/chats/:id/opened': ['obj', 'obj', 'no', 'no', 'no'],
   // Route 51: revive one quarantined due task, release only.
   'POST /api/ops/tasks/revive': ['no', 'no', 'no', 'no', 'ok'],
   // Route 67 (P4 wave 4): the test build's alarm-now control, release only; its handler answers 404 outside the test build.
@@ -266,6 +268,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/tools/connections/:id/tools': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
+  // Row 178: drafting the about line, as editing it (row 163).
+  'POST /api/tools/connections/:id/about/draft': ['no', 'ok', 'no', 'no', 'no'],
   // Row 176: a connected tool's own icon, to whoever reads its tools (row 168).
   'GET /api/tools/connections/:id/icon/:hash': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.

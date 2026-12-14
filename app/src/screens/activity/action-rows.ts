@@ -3,6 +3,7 @@
 import type { ActionCard, Permission } from '../../agent/types'
 import { kickerOf, outcomeOf } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
+import { cardTitle } from '../chat/item-detail'
 
 /** The most rows the page lists: the newest. The audit log keeps every one. */
 export const ACTION_ROWS_MAX = 20
@@ -34,9 +35,12 @@ export function stopAllowing(card: ActionCard, permissions: readonly Permission[
 
 /**
  * The row's one line: what it did in plain words, then where it got to. A connected tool's call says it in plain words
- * (`plain`), never the tool's id, which its card's title and its sent result both carry.
+ * (`plain`), never the tool's id, which its card's title and its sent result both carry. A built-in write names an order
+ * as its card does (`cardTitle`: the shop's "#1311", not Shopify's id).
  */
 export function actionLine(card: ActionCard, whose: Whose = null): string {
-  const c = card.plain ? { ...card, title: card.plain.title, result: card.plain.result ?? (card.state === 'sent' ? 'Sent.' : card.result) } : card
+  const c = card.plain
+    ? { ...card, title: card.plain.title, result: card.plain.result ?? (card.state === 'sent' ? 'Sent.' : card.result) }
+    : { ...card, title: cardTitle(card) }
   return `${c.title}. ${outcomeOf(c, whose) ?? kickerOf(c, whose)}`
 }

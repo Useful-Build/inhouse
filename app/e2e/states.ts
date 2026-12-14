@@ -352,6 +352,8 @@ export const STATES: UiState[] = [
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
+  // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose tools.
+  page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Your Inhouse agent isn't using Tidewell's tools", true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,

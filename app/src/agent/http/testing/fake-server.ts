@@ -39,7 +39,7 @@ export const ALL_MODELS = [
   { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
 ]
 
-export const chatRow = (id: string, o: Record<string, unknown> = {}) => ({ id, title: `Chat ${id}`, customTitle: null, pinned: false, deleted: false, at: iso(1000), rev: 1, running: false, ...o })
+export const chatRow = (id: string, o: Record<string, unknown> = {}) => ({ id, title: `Chat ${id}`, customTitle: null, pinned: false, deleted: false, at: iso(1000), rev: 1, running: false, openedAt: iso(1000), ...o })
 
 export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown; pause?: unknown; activity?: unknown[]; notifications?: unknown[]; library?: unknown[]; routines?: unknown; today?: unknown } = {}): Record<string, Answer> => ({
   'GET /api/me': { body: me() },

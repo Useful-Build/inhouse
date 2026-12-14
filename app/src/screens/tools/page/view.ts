@@ -2,9 +2,10 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
-import type { ConnectionToolsAnswer } from '../../../../shared/contract/connections'
+import type { ConnectionDetail, ConnectionToolsAnswer } from '../../../../shared/contract/connections'
+import { catalogEntryFor } from '../../../../shared/catalog'
 import { connectReasonText } from '../../../../shared/connect-reasons'
-import { STATE } from './states'
+import { STATE, isLeftOut } from './states'
 
 /**
  * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
@@ -21,7 +22,7 @@ export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
 }
 
 export type { State } from './states'
-export { isConnected, isReview, lostOf, needsAttention } from './states'
+export { isConnected, isLeftOut, isReview, lostOf, needsAttention } from './states'
 
 /**
  * Why the hub's last try failed, in one sentence of ours: the reason's sentence from the connect list, or a plain line for a
@@ -36,11 +37,12 @@ export function failedWhy(c: Pick<ToolConnectionDetail, 'lastError'>): string | 
 export const STEP_UP_WORDS = 'Sign in again to allow this'
 
 /** The tag by the name. */
-export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, paused: boolean): string {
+export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError' | 'leftOut'>, paused: boolean): string {
   const s = STATE[c.state]
   if (s.lost === 'login') return 'Sign in again'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
+  if (isLeftOut(c)) return 'Too many tools'
   if (s.worked) return paused ? 'Access paused' : 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
@@ -51,8 +53,24 @@ export function pausedText(who: Who, name: string): string {
   return who === 'admin' ? `Access is paused. Resume it and you can ask about ${name} again.` : 'Access is paused. An admin can resume it.'
 }
 
-/** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
-export type Ask = 'admin' | 'none'
+/**
+ * Remove's confirm: what it does (it signs out only where the tool holds a login or a key), then what else it touches.
+ * No routine or skill records which connected tool it uses, so the second line says how any of them behaves after.
+ */
+export function removeWords(name: string, signsOut: boolean): { text: string; also: string } {
+  return {
+    text: `${signsOut ? `Inhouse signs out of ${name} and deletes it here.` : `Inhouse deletes ${name} here.`} Your Inhouse agent can't use it after that. You can add it again from Tools.`,
+    also: `Routines and skills that use it run without ${name}, and its changes waiting for approval are withdrawn.`,
+  }
+}
+
+/** The toast once a tool is removed. `revoked: false`: it held a login the tool didn't let go of. */
+export function removedText(name: string, revoked: boolean): string {
+  return revoked ? `${name} is removed.` : `${name} is removed, but its access wasn't removed on its side. Remove the app there too.`
+}
+
+/** What a notice asks of the person. `admin` opens the Admin's connect dialog; `permissions` the page's Permissions tab. */
+export type Ask = 'admin' | 'permissions' | 'none'
 
 export interface Notice {
   /** The icon, from the app's set. */
@@ -73,13 +91,23 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
  * The one notice the page shows, or null when all is well (a connected tool says nothing). Words: what stopped, what it means for
  * the agent, what to do; no dates the page doesn't hold.
  */
-export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed'>, name: string): Notice | null {
+export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut'>, name: string): Notice | null {
   const askFor = (action: string): Pick<Notice, 'ask' | 'action' | 'who'> =>
     who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: 'Ask an admin.' }
   const lost = STATE[c.state].lost
   if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
   if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
   if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your Inhouse agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
+  // Blocking a tool takes it out of the list the agent is offered, so fewer tools fit the check again. The notice goes
+  // once a list fits (the server clears the mark).
+  if (isLeftOut(c)) {
+    return {
+      icon: 'tune',
+      title: `Your Inhouse agent isn't using ${name}'s tools`,
+      text: `${name} offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest.`,
+      ...(who === 'admin' ? { ask: 'permissions' as const, action: 'Choose tools', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin.' }),
+    }
+  }
   if (c.state === 'live' && c.changed > 0) {
     const n = c.changed
     return {
@@ -126,7 +154,7 @@ export function membersApproveWords(name: string, on: boolean, mayChange: boolea
   if (mayChange) {
     // The mark covers every change in this tool, not one kind of change.
     if (on) return { title: 'Members can use changes', text: `A member's change in ${name} works as yours does: Always allow runs it, Needs approval shows them its card.` }
-    return { title: 'Members can use changes', text: `Off: an admin approves every change a member asks for in ${name}.` }
+    return { title: 'Members can use changes', text: `Off: an admin approves every change a member asks for in ${name}. Turn it on when members who aren't admins work in ${name} too.` }
   }
   return on
     ? { title: 'You can use changes', text: `Your changes in ${name} work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.` }
@@ -141,6 +169,17 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
   return trusted
     ? { title: 'Trusted', text: `Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to ${name}. Its scripts can read from ${name} too.` }
     : { title: 'Not trusted', text: `Your Inhouse agent won't send what it reads in your other tools to ${name}, and its scripts can't read from ${name}. It still uses what ${name} gives it.` }
+}
+
+/**
+ * The connect's offer to trust a tool made to receive store data (catalog `receivesStoreData`): it starts ticked, so it
+ * says why, and what ticking it lets the agent do, as the tool page's Confirm does.
+ */
+export function trustOfferWords(name: string): { label: string; text: string } {
+  return {
+    label: `Trust ${name} with your other tools' data`,
+    text: `${name} is made to receive your store's data, so this starts ticked. Your Inhouse agent may then send what it reads in your other tools, such as customers' emails and order numbers, to ${name}.`,
+  }
 }
 
 /** Whether `a` was read after a change `b` hasn't seen (a newer generation, or the same one at a later revision). */
@@ -167,3 +206,19 @@ export const signedInWhen = (day: string, time: string): string => `${day === 't
 /** What a finished check says: no baseline, no change, or how many tools changed. */
 export const checkedWords = (changed: number | null): string =>
   changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`
+
+/** Said for an app the hub holds without its ID (one saved before the hub kept IDs). */
+export const APP_ID_UNSHOWN = "Its ID isn't shown here."
+
+/**
+ * The App row of a sign-in connection's Overview: the ID of the app registered by hand it signs in with, `unshown` for an
+ * app saved before the hub kept its ID, null for none. A login server with no registration signs in only through an app
+ * registered by hand, or our ID page where the catalog says it signs in through that alone; so one of those that has
+ * signed in, with no ID held, holds an app whose ID isn't known, and Replace app is still the way to change it.
+ */
+export function appRowOf(c: Pick<ConnectionDetail, 'transport' | 'path' | 'destinations' | 'clientId'>, signedIn: boolean): { clientId: string } | 'unshown' | null {
+  if (c.transport !== 'https' || c.path !== 'signin') return null
+  if (c.clientId !== undefined) return { clientId: c.clientId }
+  if (!signedIn || c.destinations === null || c.destinations.registration !== null) return null
+  return catalogEntryFor(c.destinations.mcp)?.client === 'cimd' ? null : 'unshown'
+}

@@ -23,6 +23,8 @@
 //   prepare can't tombstone the row the prepare wrote.
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types), and their audit line, guarded on the row this write stamped.
+// - The egress writes one column, `tools_left_out` (`recordToolsLeftOut`): its own observation of the hub's `tools/list`,
+//   not the hub's word, so the sync never writes it.
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write,
 // and, for the prompt only, whose a connection is to name (`owner`, written with `owner_known`; the hub enforces every call).
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
@@ -35,6 +37,8 @@ import type { LogoKey } from '../../shared/known-logo.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
+import { withdrawForRemovedConnection } from '../outbox/connection-removed.ts'
+import { revokeAccountGrantsStmts } from '../permissions/grants.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from './ids.ts'
 import type { At } from './members.ts'
@@ -70,6 +74,8 @@ export interface ToolConnectionRow {
   removed_at_ms: number | null
   req_id: string
   rev: number
+  /** 1 while the leak guard leaves this connection's tools out of the agent's list (migration 0910); never the hub's word. */
+  tools_left_out: 0 | 1
 }
 
 const SLUG = /^[a-z][a-z0-9]{1,23}$/
@@ -167,8 +173,11 @@ export interface SyncDeps {
   beforeBatch?: (n: number) => Promise<void> | void
 }
 
-/** One connection the hub listed, with the copy's text (the slug and an empty about line before a prepare named it). */
-export interface ListedConnection { hub: HubConnection; text: ConnectionText }
+/**
+ * One connection the hub listed, with the copy's text (the slug and an empty about line before a prepare named it) and
+ * whether the egress last left its tools out of the agent's list (false before the copy has a row).
+ */
+export interface ListedConnection { hub: HubConnection; text: ConnectionText; toolsLeftOut: boolean }
 
 export type SyncResult =
   | { ok: true; listed: ListedConnection[]; writes: number }
@@ -236,6 +245,19 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
 }
 
 /**
+ * What the egress saw of each connection's part of the hub's `tools/list` (egress/list-capture.ts): `true` when the leak
+ * guard left its tools out of the agent's list (too many ids to capture), `false` when a later list was captured whole.
+ * Written only where it changes, so a list left out on every turn costs a read and no write. Not a fact of the hub's, so
+ * neither `rev` nor `req_id` moves: the sync's ordering never reads it. Never on a removed row: its tombstone cleared the
+ * mark, so the same name connected again starts unmarked, even when a list kept from before the remove comes late.
+ */
+export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<string, boolean>): Promise<void> {
+  if (seen.size === 0) return
+  await runBatch(db, [...seen].map(([accountId, leftOut]) =>
+    stmt('UPDATE tool_connections SET tools_left_out = ? WHERE account_id = ? AND removed IS NULL AND tools_left_out <> ?', bit(leftOut), accountId, bit(leftOut))))
+}
+
+/**
  * What the prompt's connections step needs of the copy, in one read. `any`: `anyToolConnection`'s answer. `unfilled`: the
  * live rows it hasn't been told the owner of (`owner_known = 0`: every stored row right after migration 0907, until a sync
  * fills it), by account id; the prompt syncs before its read while one is there, so it can name the row.
@@ -278,7 +300,7 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 }
 
 /**
- * A tombstone: `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
+ * A tombstone, which clears the egress's left-out mark (its tools are gone with it): `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
  * list was read before a prepare never tombstones the row the prepare wrote); `removed` (route 171) on any row not
  * already removed and older than the hub's tombstone (`generation`), raising the row to it, so an older remove never
  * tombstones a newer prepare's row.
@@ -286,13 +308,13 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number, generation = 0): Stmt {
   if (kind === 'absent') {
     return stmt(
-      `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, req_id = ?, rev = rev + 1
+      `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, tools_left_out = 0, req_id = ?, rev = rev + 1
        WHERE account_id = ? AND removed IS NULL AND synced_at_ms <= ?`,
       kind, nowMs, stamp, accountId, readAtMs ?? nowMs,
     )
   }
   return stmt(
-    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, generation = max(generation, ?), req_id = ?, rev = rev + 1
+    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, tools_left_out = 0, generation = max(generation, ?), req_id = ?, rev = rev + 1
      WHERE account_id = ? AND removed IS NOT 'removed' AND (? = 0 OR generation < ?)`,
     kind, nowMs, generation, stamp, accountId, generation, generation,
   )
@@ -309,6 +331,19 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
     ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
   ]
 }
+
+/**
+ * What else a removed connection ends, where `when` holds (its tombstone landed; null: always): its waiting cards
+ * (outbox/connection-removed.ts), its live grants (a Slack connection's `slack.channel.post` ones), revoked with their
+ * `permission.revoked` lines as a disconnect revokes them, and the lifecycle row a disconnect left in
+ * `connector_accounts`, so the same name added again starts with no card, no grant, no disconnect and no connect date of
+ * the removed one.
+ */
+const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => [
+  ...withdrawForRemovedConnection(accountId, at, when),
+  ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
+  stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
+]
 
 /** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
 const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
@@ -553,7 +588,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     await d.beforeBatch?.(n)
     await runBatch(d.db, batch)
   }
-  return { ok: true, writes: batches.length, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug) })) }
+  return { ok: true, writes: batches.length, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })) }
 }
 
 const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionText => (row ? { name: row.name, about: row.about } : { name: slug, about: '' })
@@ -700,11 +735,14 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null)])
+        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)])
         return
       }
       const stamp = writeStamp(at.requestId)
-      await runBatch(db, [...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp)])
+      await runBatch(db, [
+        ...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp),
+        ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
+      ])
     },
   }
 }

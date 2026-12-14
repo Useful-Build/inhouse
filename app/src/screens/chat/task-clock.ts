@@ -4,19 +4,23 @@
 //
 // A task is named by the person's turn it answers (its anchor): the newest turn they wrote at or before the one running.
 // While a send is on its way the anchor isn't known yet (null), and the clock it started carries on once it is. A task
-// first seen with its anchor known (a reload, the chat opened mid-task) counts from that turn's time; one that follows
-// another seen here (the next queued message) starts as it is seen. While the chat waits on the person's answer to a
+// first seen with its anchor known (a reload, the chat first opened mid-task) counts from that turn's time; one seen
+// here before (the chat opened again after another) carries its clock on; one that follows another seen here (the next
+// queued message) starts as it is seen. While the chat waits on the person's answer to a
 // question (its turn over), a clock already running carries on, and none starts: a chat opened on a question asked days
 // ago shows no clock.
 import type { ChatView } from './view'
 
 /** The task's anchor and that turn's time. `keep`: the chat waits on the person, so only a running clock carries on. */
 export interface TaskAnchor { anchor: string | null; at: number | null; keep?: true }
+/** A chat's clock. `ended`: its task stopped (no turn and no card). */
+interface Clock { anchor: string | null; start: number; ended?: true }
 /**
- * The open chat's clock. `ended`: its task stopped (no turn and no card): kept so the same task back, a frame later (the
- * person's answer to a question, before the turn it resumes is known), carries the clock on instead of counting again.
+ * Each chat's clock, kept while another chat is open: coming back to a task seen here carries its clock on rather than
+ * counting from its message's time (the demo's are hours before this tab's clock). An ended clock is kept so the same
+ * task back, a frame later (the person's answer to a question, before the turn it resumes is known), carries it on too.
  */
-let clock: { chatId: string; anchor: string | null; start: number; ended?: true } | null = null
+const clocks = new Map<string, Clock>()
 
 /**
  * The person's turn the chat's task answers: the newest turn they wrote (no `source`) at or before the turn running or
@@ -35,33 +39,34 @@ export function taskAnchorOf(v: ChatView | undefined, asked: string | null): Tas
   return { anchor: current, at: null }
 }
 
-/**
- * When open chat `chatId`'s task started (ms since the epoch), or null with no task (`task` null), which ends its clock.
- * Another chat's clock ends as this one is asked for.
- */
+/** When open chat `chatId`'s task started (ms since the epoch), or null with no task (`task` null), which ends its clock. */
 export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.now()): number | null {
-  const had = clock?.chatId === chatId ? clock : null
+  const had = clocks.get(chatId) ?? null
+  const set = (c: Clock | null): void => {
+    if (c === null) clocks.delete(chatId)
+    else clocks.set(chatId, c)
+  }
   if (task === null) {
-    clock = had !== null && had.anchor !== null ? { ...had, ended: true } : null
+    set(had !== null && had.anchor !== null ? { ...had, ended: true } : null)
     return null
   }
   if (had?.ended) {
-    if (had.anchor !== task.anchor) clock = null
+    if (had.anchor !== task.anchor) set(null)
     else if (task.keep) return null
     else {
-      clock = { chatId, anchor: had.anchor, start: had.start }
+      set({ anchor: had.anchor, start: had.start })
       return had.start
     }
   } else if (had !== null && (had.anchor === null || task.anchor === null || had.anchor === task.anchor)) {
-    if (had.anchor === null && task.anchor !== null) clock = { ...had, anchor: task.anchor }
+    if (had.anchor === null && task.anchor !== null) set({ ...had, anchor: task.anchor })
     return had.start
   }
   if (task.keep) {
-    clock = null
+    set(null)
     return null
   }
   const start = had === null && task.at !== null ? Math.min(task.at, now) : now
-  clock = { chatId, anchor: task.anchor, start }
+  set({ anchor: task.anchor, start })
   return start
 }
 

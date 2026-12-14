@@ -194,6 +194,26 @@
         "lastRead": "0d 05:41"
       }
     },
+    "mcp:tidewell": {
+      "accountId": "mcp:tidewell",
+      "name": "Tidewell",
+      "desc": "Support tickets, macros and help articles",
+      "ex": [],
+      "read": "",
+      "draft": "",
+      "run": "",
+      "conn": "",
+      "site": "",
+      "paused": false,
+      "connection": {
+        "id": "mcp:tidewell",
+        "state": "live",
+        "path": "signin",
+        "trusted": false,
+        "changed": 0,
+        "leftOut": true
+      }
+    },
     "mcp:ledgerline": {
       "accountId": "mcp:ledgerline",
       "name": "Ledgerline",

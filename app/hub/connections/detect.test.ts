@@ -58,6 +58,8 @@ const refusedWith = (r: HubResult<DetectResult>): string => {
   return e.message.slice('connect refused by the provider: '.length)
 }
 const rpcOf = (s: Seen) => (s.body !== null && s.method === 'POST' ? (JSON.parse(s.body) as { method?: string }).method : undefined)
+/** A request as one line: the RPC method of a POST, or `GET` and the path of a metadata read. */
+const stepOf = (s: Seen) => rpcOf(s) ?? `GET ${new URL(s.url).pathname}`
 
 describe('six addresses, six outcomes', () => {
   const expected = {
@@ -166,7 +168,8 @@ describe('six addresses, six outcomes', () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     expect(value(await detect(ctx, DETECT_HOSTILE.legacyOpen.url))).toMatchObject({ outcome: 'open', era: 'legacy' })
-    expect(seen.map(rpcOf)).toEqual(['server/discover', 'initialize', 'tools/list'])
+    // The open list is followed by the resource-metadata reads that would say it signs in for calls: none answers here.
+    expect(seen.map(stepOf)).toEqual(['server/discover', 'initialize', 'tools/list', 'GET /.well-known/oauth-protected-resource/mcp', 'GET /.well-known/oauth-protected-resource'])
     expect(seen[2]!.headers['mcp-session-id']).toMatch(/^legacy-session-/)
     // The streamed variety answers the same way.
     const sse = rig(fx.fetch)
@@ -255,7 +258,7 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     expect(value(await detect(ctx, DETECT_HOSTILE.redirectSameOrigin.url))).toMatchObject({ outcome: 'open', era: 'modern', destinations: { mcp: `${MODERN}/open/mcp` } })
-    expect(seen.map(s => `${rpcOf(s)} ${new URL(s.url).pathname}`)).toEqual(['server/discover /moved/mcp', 'server/discover /open/mcp', 'tools/list /open/mcp'])
+    expect(seen.map(s => `${stepOf(s)} ${new URL(s.url).pathname}`)).toEqual(['server/discover /moved/mcp', 'server/discover /open/mcp', 'tools/list /open/mcp', 'GET /.well-known/oauth-protected-resource/open/mcp /.well-known/oauth-protected-resource/open/mcp', 'GET /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource'])
     // A second move, a 302, a move to another scheme or port, or a move a reviewed address's probe got is never followed.
     const moving = (status: number, to: (u: URL) => string): Upstream => async req => new Response(null, { status, headers: { Location: to(new URL(req.url)) } })
     for (const [status, to] of [[308, (u: URL) => `${u.pathname}x`], [302, () => '/other/mcp'], [307, () => 'https://site.example.com:8443/mcp'], [308, () => 'http://site.example.com/mcp']] as const) {
@@ -470,6 +473,7 @@ describe('the request and byte caps hold', () => {
   it('an open server\'s list as big as a call\'s answer (1 MiB) is read whole: open', async () => {
     const tools = Array.from({ length: 2000 }, (_, i) => ({ name: `tool_${i}`, description: 'd'.repeat(480), inputSchema: { type: 'object' } }))
     const big: Upstream = async req => {
+      if (req.method === 'GET') return new Response(null, { status: 404 })
       const body = JSON.parse(await req.text()) as { id: number; method: string }
       const result = body.method === 'tools/list' ? { tools } : { capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } }
       return Response.json({ jsonrpc: '2.0', id: body.id, result })
@@ -483,6 +487,7 @@ describe('the request and byte caps hold', () => {
   it('an open server\'s whole catalog past 4 MiB in one list page is read whole: open', async () => {
     const catalog = vendorCatalog(KLAVIYO_LIKE)
     const big: Upstream = async req => {
+      if (req.method === 'GET') return new Response(null, { status: 404 })
       const body = JSON.parse(await req.text()) as { id: number; method: string }
       if (body.method === 'tools/list') return new Response(listAnswer(body.id, catalog), { status: 200, headers: { 'Content-Type': 'application/json' } })
       return Response.json({ jsonrpc: '2.0', id: body.id, result: { capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } } })
@@ -556,8 +561,9 @@ describe('known-server settings hold on every step', () => {
     // The second endpoint on the same origin has no manifest: no query, on any step.
     seen.length = 0
     expect(value(await detect(ctx, `${MODERN}/codemode-other/mcp`)).outcome).toBe('open')
-    expect(seen.map(s => pathOf(s.url))).toEqual(['/codemode-other/mcp', '/codemode-other/mcp'])
-    expect(seen.map(s => queryOf(s.url))).toEqual(['', ''])
+    const posts = seen.filter(s => s.method === 'POST')
+    expect(posts.map(s => pathOf(s.url))).toEqual(['/codemode-other/mcp', '/codemode-other/mcp'])
+    expect(posts.map(s => queryOf(s.url))).toEqual(['', ''])
   })
 
   it('a legacy server\'s three steps carry it too, and the destination returned has no query', async () => {
@@ -566,7 +572,7 @@ describe('known-server settings hold on every step', () => {
     const { ctx, seen } = rig(fx.fetch)
     const r = value(await detectConnection(ctx, { url: `${LEGACY}/mcp` }, { manifests }))
     expect(r.destinations.mcp).toBe(`${LEGACY}/mcp`)
-    expect(seen.map(s => queryOf(s.url))).toEqual(['?mode=tools', '?mode=tools', '?mode=tools'])
+    expect(seen.filter(s => s.method === 'POST').map(s => queryOf(s.url))).toEqual(['?mode=tools', '?mode=tools', '?mode=tools'])
   })
 
   it('a setting that isn\'t one name=value pair is `settings_invalid`, and nothing is sent', async () => {
@@ -666,6 +672,43 @@ describe('a reason carries no request or response text', () => {
   it('every reason is a plain code the product accepts', () => {
     for (const c of CONNECT_REASONS) expect(c).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
     expect(new Set(CONNECT_REASONS).size).toBe(CONNECT_REASONS.length)
+  })
+})
+
+describe('a server that lists its tools to anyone but signs in for calls', () => {
+  // Google's Workspace servers as read on 2026-12-14: no `server/discover`, `initialize` and `tools/list` answer with no
+  // credential, and the resource metadata at the well-known address for the path names a login server.
+  const endpoint = 'https://ws.example.com/mcp/v1'
+  const prmAt = 'https://ws.example.com/.well-known/oauth-protected-resource/mcp/v1'
+  const login = { issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/o/auth', token_endpoint: 'https://login.example.com/token', code_challenge_methods_supported: ['plain', 'S256'] }
+  const world = (o: { prm?: unknown; doc?: Record<string, unknown> }): Upstream => async req => {
+    if (req.method === 'POST') {
+      const body = JSON.parse(await req.text()) as { id: number; method: string }
+      if (body.method === 'server/discover') return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'Method not found' } })
+      const result = body.method === 'tools/list' ? { tools: [{ name: 'send_message', inputSchema: { type: 'object' } }] } : { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } }
+      return Response.json({ jsonrpc: '2.0', id: body.id, result })
+    }
+    if (req.url === prmAt && o.prm !== undefined) return Response.json(o.prm)
+    if (req.url === 'https://login.example.com/.well-known/oauth-authorization-server' && o.doc !== undefined) return Response.json(o.doc)
+    return new Response(null, { status: 404 })
+  }
+  const prm = (over: Record<string, unknown> = {}) => ({ resource: endpoint, authorization_servers: ['https://login.example.com'], scopes_supported: ['mail.send'], ...over })
+
+  it('is a sign-in, never open: one with no registration needs the team\'s own app, one that takes our ID page signs in', async () => {
+    expect(value(await detect(rig(world({ prm: prm(), doc: login })).ctx, endpoint))).toMatchObject({ outcome: 'signin_needs_app', era: 'legacy', destinations: { mcp: endpoint, issuer: 'https://login.example.com', metadata: [prmAt, 'https://login.example.com/.well-known/oauth-authorization-server'] } })
+    expect(value(await detect(rig(world({ prm: prm(), doc: { ...login, client_id_metadata_document_supported: true } })).ctx, endpoint))).toMatchObject({ outcome: 'signin', era: 'legacy' })
+  })
+
+  it('metadata that says less still never reads as open: another resource, another issuer, or no login document is refused or a key', async () => {
+    expect(refusedWith(await detect(rig(world({ prm: prm({ resource: 'https://other.example.com/mcp' }), doc: login })).ctx, endpoint))).toBe('metadata_mismatch')
+    expect(refusedWith(await detect(rig(world({ prm: prm(), doc: { ...login, issuer: 'https://login.example.com/' } })).ctx, endpoint))).toBe('metadata_mismatch')
+    expect(value(await detect(rig(world({ prm: prm() })).ctx, endpoint))).toMatchObject({ outcome: 'key' })
+  })
+
+  it('stays open when it publishes no resource metadata, or one that names no login server (the control)', async () => {
+    expect(value(await detect(rig(world({})).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
+    expect(value(await detect(rig(world({ prm: prm({ authorization_servers: [] }) })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
+    expect(value(await detect(rig(world({ prm: { resource: endpoint } })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
   })
 })
 

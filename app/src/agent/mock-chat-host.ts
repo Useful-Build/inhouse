@@ -24,9 +24,9 @@ export interface Host {
   rejected(code: AgentErrorCode, text: string, tell: boolean, extra?: { reason?: ErrorReason; current?: Record<string, unknown> }): Promise<never>
   notify(n: import('./types').AgentNotice): void
   knownChat(id: string): boolean
-  chatBase(id: string): { id: string; title: string; at: Instant } | undefined
-  chatUniverse(): { id: string; title: string; at: Instant }[]
-  summary(c: { id: string; title: string; at: Instant }): import('./types').ChatSummary
+  chatBase(id: string): { id: string; title: string; at: Instant; openedAt: Instant | null } | undefined
+  chatUniverse(): { id: string; title: string; at: Instant; openedAt: Instant | null }[]
+  summary(c: { id: string; title: string; at: Instant; openedAt: Instant | null }): import('./types').ChatSummary
   lastAt(id: string, began: Instant): Instant
   cursorOf(key: string): string
   keyOf(cursor: string): string | null

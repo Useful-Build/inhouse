@@ -93,11 +93,27 @@ describe("a connection's description is captured as its own", () => {
       { route: 'hub', tool: null, accountId: 'mcp:desk' },
       { route: 'hub', tool: null, accountId: 'mcp:crm' },
     ])
-    expect(seen[1]!.body).toBe(JSON.stringify([listedTool(NOTES)]))
+    expect(seen[1]!.body).toBe(JSON.stringify({ tools: [listedTool(NOTES)], descriptions: [NOTES.description] }))
     expect(await store.ownTokens('mcp:notes', ['fern.desc@example.com'])).toEqual(new Set(['fern.desc@example.com']))
     expect(await store.anyTainted(['fern.desc@example.com'])).toBe(true)
     const own = await egress(f.hub, recording(store, []), call('notes_search', { q: 'fern.desc@example.com' }), store)
     expect(await isRefused(own.res)).toBe(false)
+    expect(f.calls).toEqual(['notes_search'])
+  })
+
+  // A connection's description is quoted JSON-encoded inside our words, so an escape sits right before the id.
+  it.each([
+    ['a newline', 'Search notes.\nfern.desc@example.com'],
+    ['a tab', 'Search notes.\tfern.desc@example.com'],
+    ['a carriage return', 'Search notes.\r\nfern.desc@example.com'],
+    ['a quote', 'Search notes for "fern.desc@example.com".'],
+    ['a backslash', 'Search notes in C:\\fern.desc@example.com'],
+  ])("an id after %s in one connection's description is refused toward another untrusted connection", async (_what, description) => {
+    const store = await freshStore()
+    const f = fakeHub(() => [{ ...NOTES, description }, DESK])
+    expect((await egress(f.hub, recording(store, []), LIST, store)).res.status).toBe(200)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('desk_find', { q: 'fern.desc@example.com' }), store)).res)).toBe(true)
+    expect(await isRefused((await egress(f.hub, recording(store, []), call('notes_search', { q: 'fern.desc@example.com' }), store)).res)).toBe(false)
     expect(f.calls).toEqual(['notes_search'])
   })
 
@@ -208,5 +224,57 @@ describe('once per list text', () => {
     expect(memo.size).toBe(LIST_CAPTURE_MEMO_MAX)
     expect([memo.has('k0', NOW), memo.has(`k${LIST_CAPTURE_MEMO_MAX}`, NOW)]).toEqual([false, true])
     expect(memo.has('k1', NOW - 1)).toBe(false)
+  })
+})
+
+describe("the copy's mark on a connection whose tools are left out", () => {
+  const BIG: ToolInfo = { ...NOTES, description: Array.from({ length: 6_000 }, (_, i) => `n${i}@example.com`).join(' ') }
+  const mark = async (id: string) => (await db.prepare('SELECT tools_left_out AS v FROM tool_connections WHERE account_id = ?').bind(id).first<{ v: number }>())?.v
+  const copyRow = (slug: string, leftOut: 0 | 1) => db.prepare(
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, tools_left_out)
+     VALUES (?, ?, ?, '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_list', ?)`,
+  ).bind(`mcp:${slug}`, slug, slug, leftOut)
+  /** One list through the egress over the real D1, with the background writes it left settled. */
+  async function list(tools: ToolInfo[], store: TaintStore, memo?: ListCaptureMemo) {
+    const h = await harness({ now: () => NOW })
+    const res = await handleEgress(egressRequest('/hub/', { body: LIST, headers: { 'content-type': 'application/json' } }), { ...h.deps, db, hub: routeDeps(fakeHub(() => tools).hub, store) }, recording(store, [], memo))
+    await Promise.all(h.waits)
+    return { res, logs: h.logs }
+  }
+  beforeEach(async () => {
+    await db.batch([db.prepare('DELETE FROM tool_connections'), copyRow('notes', 0), copyRow('crm', 1)])
+  })
+
+  it('a list too big to capture marks that connection only, and a later list that fits clears it', async () => {
+    const store = await freshStore()
+    const { res, logs } = await list([SHOPIFY, BIG, CRM], store)
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+    expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([1, 0])
+    expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
+    await list([SHOPIFY, NOTES, CRM], store)
+    expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([0, 0])
+  })
+
+  it('a part the memo serves counts as fit: it clears a mark an overflow left in between, and a connection the copy has no row for is no error', async () => {
+    const store = await freshStore()
+    const memo = new ListCaptureMemo()
+    await list([SHOPIFY, NOTES, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(0)
+    // An overflow in between (more tools unblocked), then the same part again (blocked back): the memo serves it.
+    await list([SHOPIFY, BIG, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(1)
+    const { logs } = await list([SHOPIFY, NOTES, DESK], store, memo)
+    expect(await mark('mcp:notes')).toBe(0)
+    expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
+  })
+
+  it('a mark that cannot be written is logged, and the list is answered all the same', async () => {
+    const store = await freshStore()
+    const h = await harness({ now: () => NOW })
+    const broken = { batch: () => Promise.reject(new Error('d1 down')), prepare: (q: string) => db.prepare(q) } as unknown as D1Database
+    const res = await handleEgress(egressRequest('/hub/', { body: LIST, headers: { 'content-type': 'application/json' } }), { ...h.deps, db: broken, hub: routeDeps(fakeHub(() => [SHOPIFY, BIG]).hub, store) }, recording(store, []))
+    await Promise.all(h.waits)
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY)] } })
+    expect(h.logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([{ event: 'egress_list_left_out_unrecorded', error: expect.any(String), runner: 'runner-0' }])
   })
 })

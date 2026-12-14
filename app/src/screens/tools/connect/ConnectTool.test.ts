@@ -20,6 +20,7 @@ import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
   detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(),
+  draftAbout: vi.fn(), update: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   /** The open questions route 140 lists: the chat card's own, unless a test settles it. */
   questions: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock('../../../agent', () => ({
       for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
       return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
     }, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
-    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
+    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, draftAbout: fake.draftAbout, update: fake.update },
   },
   get demo() { return fake.demo },
 }))
@@ -99,7 +100,9 @@ const confirmed = (tools: ConnectionTool[]) => tools.map(t => ({ ...t, confirmed
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard, fake.update]) f.mockReset()
+  // No draft unless a test gives one: the field stays empty, as when the model fails.
+  fake.draftAbout.mockReset().mockRejectedValue(new AgentError('unavailable', 'No draft.'))
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
@@ -537,6 +540,110 @@ describe('no sign-in needed', () => {
   })
 })
 
+describe('the about line on connect', () => {
+  const DRAFT = 'Helpdesk tickets: find them, read them, reply and close them.'
+  // Signed in with no line on what it's for: the defaults go, and Connected opens with the about field.
+  const connecting = async (about = '') => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', about })).mockResolvedValue(conn({ state: 'live', rev: 4, about }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+  }
+  const about = () => page().querySelector<HTMLTextAreaElement>('#connected-about')
+  const hint = () => page().querySelector('#connected-about-hint')?.textContent
+  const type = async (value: string) => {
+    const el = about()!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  test('the drafted line shows in the field, marked as drafted, and is saved only when the Admin leaves by a button (Done here)', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4, about: DRAFT }))
+    await connecting()
+    expect(fake.draftAbout).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk')
+    expect(about()?.value).toBe(DRAFT)
+    expect(hint()).toBe("Drafted from Kestreldesk's tools. Your Inhouse agent reads this to pick the right tool.")
+    expect(fake.update).not.toHaveBeenCalled()
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: DRAFT })
+    expect(useUi.getState().page).toBe('apps')
+  })
+  test('Try it in a task saves the line first, then opens the task; a line that fails to save keeps the dialog', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockRejectedValueOnce(new AgentError('unavailable', 'Down.')).mockResolvedValue(conn({ state: 'live', rev: 4, about: DRAFT }))
+    await connecting()
+    await press('Try it in a task')
+    expect(step('connected').textContent).toContain("We couldn't save that. Try again.")
+    expect(useUi.getState().page).toBe('connect')
+    await press('Try it in a task')
+    expect(fake.update).toHaveBeenLastCalledWith('mcp:kestreldesk', { ifRev: 4, about: DRAFT })
+    expect(useUi.getState().page).not.toBe('connect')
+  })
+  test('a changed line drops the drafted mark and saves as changed; one the line can\'t hold holds Done until it\'s fixed', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4 }))
+    await connecting()
+    await type('Tickets <and> replies')
+    expect(page().querySelector('#connected-about-problem')?.textContent).toContain('160 at most')
+    expect(['Done', 'Try it in a task', 'Review each tool'].map(n => button(n)?.disabled)).toEqual([true, true, true])
+    await type('Tickets and replies ')
+    expect(hint()).toBe('Your Inhouse agent reads this to pick the right tool.')
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: 'Tickets and replies' })
+  })
+  test('a draft that fails leaves the field empty with its usual hint, and Done closes saving nothing', async () => {
+    await connecting()
+    expect(fake.draftAbout).toHaveBeenCalledTimes(1)
+    expect(about()?.value).toBe('')
+    expect(hint()).toBe('Your Inhouse agent reads this to pick the right tool.')
+    expect(page().querySelector('[role="alert"]')).toBeNull()
+    await press('Done')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(useUi.getState().page).toBe('apps')
+  })
+  test('a slow draft never holds Done, and words typed meanwhile are never replaced by it', async () => {
+    let answer: (d: string) => void = () => {}
+    fake.draftAbout.mockImplementation(() => new Promise<string>(r => { answer = r }))
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4 }))
+    await connecting()
+    expect(about()?.placeholder).toBe("Drafting from Kestreldesk's tools…")
+    expect(page().querySelector('[data-about-draft]')?.getAttribute('data-about-draft')).toBe('drafting')
+    expect(button('Done')?.disabled).toBe(false)
+    await type('My own words')
+    await act(async () => answer(DRAFT))
+    await flush()
+    expect(about()?.value).toBe('My own words')
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: 'My own words' })
+  })
+  test('Done while it drafts closes at once, and nothing is saved when the draft lands after', async () => {
+    let answer: (d: string) => void = () => {}
+    fake.draftAbout.mockImplementation(() => new Promise<string>(r => { answer = r }))
+    await connecting()
+    await press('Done')
+    expect(useUi.getState().page).toBe('apps')
+    await act(async () => answer(DRAFT))
+    await flush()
+    expect(fake.update).not.toHaveBeenCalled()
+  })
+  test('a save that fails keeps the dialog and says so; a connection that has its line gets no field and no draft', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockRejectedValue(new AgentError('unavailable', 'Down.'))
+    await connecting()
+    await press('Done')
+    expect(step('connected').textContent).toContain("We couldn't save that. Try again.")
+    expect(useUi.getState().page).toBe('connect')
+    act(() => root.unmount()); root = createRoot(host)
+    fake.draftAbout.mockClear()
+    await connecting('Tickets and replies')
+    expect(about()).toBeNull()
+    expect(fake.draftAbout).not.toHaveBeenCalled()
+  })
+})
+
 describe('a first connect takes the defaults', () => {
   const opening = async (tools = TICKETS) => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
@@ -809,18 +916,113 @@ describe('the review after connect', () => {
 
 describe("trust with other tools' data on a first connect", () => {
   const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
-  test('no connect trusts a tool by itself, not even one made to receive the store\'s data (Klaviyo): the defaults alone, and Connected says nothing of trust', async () => {
+  const klaviyo = (o: Partial<ConnectionDetail> = {}) => conn({ destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', ...o })
+  const connectKlaviyo = async () => {
     fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
-      .mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.read.mockResolvedValueOnce(klaviyo({ state: 'needs_review' })).mockResolvedValue(klaviyo({ state: 'live', rev: 4 }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     useUi.setState({ connectKey: 'klaviyo' })
     await show()
-    expect(fake.setTrusted).not.toHaveBeenCalled()
+  }
+  const trustBox = () => step('connected').querySelector<HTMLButtonElement>('[data-connect-trust] [role="checkbox"]')
+
+  test('no connect trusts a tool by itself: Klaviyo, made to receive store data, is offered trust ticked, and only Done saves it, at the revision the confirm left', async () => {
+    await connectKlaviyo()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ generation: 2, ifRev: 3 })
     expect(step('connected').textContent).toContain('Klaviyo is connected')
-    expect(step('connected').textContent).not.toContain('trusted')
+    expect(trustBox()?.getAttribute('aria-checked')).toBe('true')
+    expect(step('connected').querySelector('[data-connect-trust]')?.textContent).toContain("Klaviyo is made to receive your store's data, so this starts ticked.")
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 5 })
+    await press('Done')
+    expect(fake.setTrusted.mock.calls).toEqual([['mcp:klaviyo', { trusted: true, ifRev: 4 }]])
+    expect(useUi.getState().page).toBe('apps')
+    expect(useUi.getState().toasts.map(t => t.text)).toContain("Klaviyo is trusted with your other tools' data.")
+  })
+
+  test('a trust that is refused keeps the step, says so under the box and leaves nothing; unticked, Done leaves without trusting', async () => {
+    await connectKlaviyo()
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.read.mockResolvedValue(klaviyo({ state: 'live', rev: 6 }))
+    await press('Try it in a task')
+    expect(useUi.getState().page).toBe('connect')
+    expect(step('connected').querySelector('[data-connect-trust-error]')?.textContent).toBe('Someone changed this tool meanwhile. Try again.')
+    // The connection was read again, so the next try is at its revision now.
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await press('Done')
+    expect(fake.setTrusted.mock.calls.map(c => c[1])).toEqual([{ trusted: true, ifRev: 4 }, { trusted: true, ifRev: 6 }])
+    expect(step('connected').querySelector('[data-connect-trust-error]')?.textContent).toBe("Trusting Klaviyo didn't save. Try again, or untick it.")
+    expect(useUi.getState().page).toBe('connect')
+    await act(async () => { trustBox()!.click() })
+    expect(step('connected').querySelector('[data-connect-trust-error]')).toBeNull()
+    await press('Done')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(2)
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test("a trust save that seemed to fail but landed says trusted, never didn't save, and Done leaves without saving again", async () => {
+    await connectKlaviyo()
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.read.mockResolvedValue(klaviyo({ state: 'live', rev: 5, trusted: true }))
+    await press('Done')
+    expect(useUi.getState().page).toBe('connect')
+    expect(step('connected').querySelector('[data-connect-trust-error]')).toBeNull()
+    expect(step('connected').querySelector('[data-connect-trust-saved]')?.textContent).toBe("Klaviyo is trusted with your other tools' data.")
+    expect(trustBox()?.getAttribute('aria-checked')).toBe('true')
+    expect(trustBox()?.disabled).toBe(true)
+    await press('Done')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test('Done saves a drafted line, then trust at the revision that save left; a trust that fails after it keeps every button usable', async () => {
+    const DRAFT = 'Email and SMS campaigns: find them, read them and see how they did.'
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    await connectKlaviyo()
+    expect(step('connected').querySelector('[data-about-draft="drafted"]')).not.toBeNull()
+    fake.update.mockResolvedValue(klaviyo({ state: 'live', rev: 5, about: DRAFT }))
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.read.mockResolvedValue(klaviyo({ state: 'live', rev: 5, about: DRAFT }))
+    await press('Done')
+    expect(fake.update.mock.calls).toEqual([['mcp:klaviyo', { ifRev: 4, about: DRAFT }]])
+    expect(fake.setTrusted.mock.calls).toEqual([['mcp:klaviyo', { trusted: true, ifRev: 5 }]])
+    expect(useUi.getState().page).toBe('connect')
+    for (const name of ['Done', 'Try it in a task', 'Review each tool']) expect(button(name)?.disabled, name).toBe(false)
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 6 })
+    await press('Done')
+    expect(fake.setTrusted.mock.calls.map(c => c[1])).toEqual([{ trusted: true, ifRev: 5 }, { trusted: true, ifRev: 5 }])
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test('two clicks on Done in the same tick send one trust save', async () => {
+    await connectKlaviyo()
+    let land!: (v: { trusted: boolean; rev: number }) => void
+    fake.setTrusted.mockImplementation(() => new Promise(r => { land = r }))
+    const done = button('Done')!
+    await act(async () => { done.click(); done.click() })
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    await act(async () => land({ trusted: true, rev: 5 })); await flush()
+    expect(useUi.getState().page).toBe('apps')
+  })
+
+  test('a tool not made to receive store data (a tool by address), or one already trusted, is offered nothing', async () => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
+    expect(trustBox()).toBeNull()
+    await act(async () => root.unmount()); root = createRoot(host)
+    fake.read.mockReset(); fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(klaviyo({ state: 'needs_review', trusted: true })).mockResolvedValue(klaviyo({ state: 'live', trusted: true }))
+    useUi.setState({ page: 'connect', connectKey: 'klaviyo' })
+    await show()
+    expect(step('connected').textContent).toContain('Klaviyo is connected')
+    expect(trustBox()).toBeNull()
+    await press('Done')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
   })
   test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, it connects", async () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
@@ -1690,6 +1892,27 @@ describe("a chat card's address", () => {
     expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
   })
 
+  test('a connect a chat card started offers no trust, even for a tool made to receive store data, also when the card could not be answered', async () => {
+    const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
+    const klaviyo = (o: Partial<ConnectionDetail> = {}) => conn({ destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', ...o })
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, address: 'https://mcp.klaviyo.com/mcp', slug: 'klaviyo' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValue(new Error('gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(klaviyo({ state: 'needs_review' })).mockResolvedValue(klaviyo({ state: 'live', rev: 4 }))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(step('connected').textContent).toContain('Klaviyo is connected')
+    expect(step('connected').querySelector('[data-connect-trust]')).toBeNull()
+    await press('Done')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    warn.mockRestore()
+  })
+
   test('a card the connect couldn\'t answer stays in the dialog, and Done goes back to the task', async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
@@ -1887,6 +2110,17 @@ describe("the team's own app and an API key instead", () => {
     expect(document.body.innerHTML).not.toContain('CANARY-secret')
   })
 
+  test('an app this tab never saved (Replace app on the tool page, another tab) turned away: step 2 with the ID the hub holds', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    rememberReturnRefusal({ slug: 'github', code: 'client_fault', reason: null, vendor: { error: 'invalid_client', description: null } })
+    fake.read.mockResolvedValue(github({ clientId: 'Iv23-held-by-hub' }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(notice()?.textContent).toContain("github.com didn't accept that app")
+    expect(field('connect-client-id').value).toBe('Iv23-held-by-hub')
+    expect(field('connect-client-secret').value).toBe('')
+  })
+
   test('a client the login server turned away at a server that registers Inhouse itself is a plain refusal, not the app form', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     rememberReturnRefusal({ slug: 'kestreldesk', code: 'client_fault', reason: null })
@@ -1963,6 +2197,26 @@ describe("the team's own app and an API key instead", () => {
       expect(fake.giveCredential, state).toHaveBeenCalledWith('mcp:github', { kind: 'key', key: 'CANARY-pat-2' })
       await act(async () => root.unmount()); root = createRoot(host)
     }
+  })
+
+  test('a key the tool refuses, on a sign-in that just moved to the key path, moves it back to its sign-in', async () => {
+    fake.read.mockResolvedValue(github({ state: 'sign_in_again', generation: 3 }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    await press('Use an API key instead')
+    fake.prepare.mockResolvedValueOnce(github({ path: 'key', state: 'waiting_key', generation: 4 }))
+    fake.prepare.mockResolvedValueOnce(github({ state: 'waiting_signin', generation: 5 }))
+    fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'refused'))
+    await fill('connect-key', 'CANARY-pat-4')
+    await press('Save key and connect')
+    expect(fake.prepare).toHaveBeenLastCalledWith({
+      slug: 'github', name: 'GitHub', about: '', rebind: { generation: 4 },
+      binding: { transport: 'https', path: 'signin', destinations: GITHUB, settings: {} },
+    })
+    // The refusal is told, and the step is the sign-in again, with the key still offered.
+    expect(notice()).not.toBeNull()
+    expect(button('Continue to GitHub')).toBeDefined()
+    expect(button('Use an API key instead')).toBeDefined()
   })
 
   test('Use an API key instead is never offered for a key connection or a built connector, and a refused move keeps the sign-in', async () => {

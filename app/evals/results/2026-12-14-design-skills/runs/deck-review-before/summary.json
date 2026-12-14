@@ -1,0 +1,15 @@
+{
+  "task": "deck-review",
+  "arm": "before",
+  "exit": 0,
+  "cost_usd": 0.37889390000000006,
+  "turns": 17,
+  "duration_s": 80,
+  "skills_loaded": [
+    "inhouse:slides"
+  ],
+  "outputs": [
+    "nov-vs-oct-review.pptx"
+  ],
+  "is_error": false
+}

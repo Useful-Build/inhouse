@@ -9,7 +9,9 @@ Chat: ask a question
   Path:     Today or a chat -> composer -> Send
   Selector: composer field, Send, Stop
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
-            was changed; Send is off while the field is empty
+            was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
+            square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
+            it keeps its look
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -64,7 +66,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
-            reload or a chat opened mid-task counts from the message's time; a chat opened on a question asked days ago
+            reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
+            mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
@@ -109,7 +112,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
-            src/screens/chat/task-clock.test.ts (the anchor; send, reload, a follow-on task, a waiting question; property:
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
             src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
             a same-revision read never undoes it; a refusal puts the card back),
@@ -226,21 +229,31 @@ Chat: helpers in the thread (#1797, version A with the spark)
             still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
             their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
             don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
-            times.
+            times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
+            gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
+            same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
             the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
             keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
-            are worked out from them in their own chunk, outside Today's first load.
+            are worked out from them in their own chunk, outside Today's first load. A chat opened after the turn ended
+            (a reload, another tab) draws the same steps row: the server keeps each helper's name and kind with its
+            `Agent` step's trace record and its end as a record of its own, so the trace's step carries `helper` (name,
+            kind, how and when it ended) and the stored answer's steps summary its helper counts ("Worked for 46s · 3
+            helpers, 1 didn't finish" in the first frame); opening the row lists the rows in their final states (the demo
+            keeps its turns' helpers with their run, so a reload's trace has them too).
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
             server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
-            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
+            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
+            the helpers kept with the trace), shared/contract/trace.test.ts (a step's helper),
+            src/agent/mock.helpers-reload.test.ts (the demo's summary and trace after a reload),
             shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
-            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
+            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words; a working helper's seconds with the browser's clock ahead, behind and on a replay), src/state/frame-clock.test.ts,
             e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
-  Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the
-            stored trace keeps the helper steps but not the helper's name or kind, so history can't draw the rows yet.
+  Gaps:     a stopped or failed turn opened after it ended (a reload, another tab) says "Worked for 46s · 3 helpers"
+            and its unfinished helpers read Stopped: the saved trace doesn't say how the turn ended, so it never says
+            "Stopped · 3 helpers" or Didn't finish for them.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
@@ -570,8 +583,9 @@ Chat: near and at the spending cap (S-45)
 
 Chat: empty chat tool status
   Path:     New Task with no messages
-  Selector: copy and action under "What should we work on today?" (`[data-new-task]`, centred in the room above the
-            composer and lifted a little, so it stays in the Skyspace cove's light at any window height)
+  Selector: copy and action under "What should we work on today?" (`[data-new-task]`): the title, 8px, its line, 24px,
+            the composer, 20px, the sample questions, one group with fixed gaps resting a little above the middle (the
+            free height splits 2:3 above and below it), so it stays in the Skyspace cove's light at any window height
   Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
             them up to four ("I can work in Shopify, Klaviyo and Gorgias."), else the first three and "and N more of
             your tools.", where "N more" is a link that opens Tools (`workInLine`). If
@@ -689,7 +703,9 @@ Chat: answer actions
             (its natural width and height kept by source and theme in local storage under a hash, never the source, so a
             reload or a new tab knows it too), else, for a flowchart without subgraphs, the size its source gives (read
             from its nodes, links and labels with Mermaid's own spacing: to the pixel in height for chains, forks,
-            merges, link labels and wrapped labels, and any tree drawn down whose nodes branch at most two ways), else
+            merges, link labels and wrapped labels, and any tree drawn down whose nodes branch at most two ways), for a
+            pie or a plain sequence diagram (participants, messages, notes, a title, numbers and activations) Mermaid's
+            own sum for its height, else
             150 px tall (a usual drawn card), so the rows under it don't move when it lands, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
@@ -881,7 +897,8 @@ Chat: answer actions
             drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, a
             never-drawn flowchart's size from its source, 150 px for any other), `figure-estimate.test.ts` (a
             flowchart's size from its source against real Mermaid and ELK laid out under jsdom: fixed shapes and a
-            property over trees drawn down, each within a pixel; no size for a source it can't read), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
+            property over trees drawn down, each within a pixel; a pie's and a sequence diagram's height and width
+            against Mermaid's own viewBox, within a pixel; no size for a source it can't read), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
             and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
@@ -1151,16 +1168,27 @@ Chat: runs in the background
             reduced motion, or a browser without a box `offset-path`, it's a still 1px `--border-strong` outline; it
             goes when the turn ends; a turn that ends while its task isn't open leaves a 6px sapphire dot at the row's
             end (it fades in over 220ms, at once with reduced motion) and the title in ink, until the task is opened;
-            the open task never gets one; which tasks wait to be read is kept in this browser per person (task ids and
-            the member id, no titles), since the server keeps no "last opened"; a task where a card or question waits
+            the open task never gets one; the server keeps when the person last opened each task (`openedAt` on the
+            chat list, route 177 `POST /api/chats/:id/opened`, written once per open and again when the open task's
+            turn ends, never per render), so a task whose last answer ended after that carries the dot on every device,
+            a turn that ends with no tab open included, and opening it on one device clears it on the others at their
+            next list read (the write tells their tabs to read it); a task started here counts as opened as it's
+            saved (no separate write); a task on screen in a hidden tab isn't being read: a turn ending there marks it,
+            and coming back into view on it writes the open; the open time only moves forward, even when a read from
+            before an open lands after it; stored tasks counted as opened at their last answer when this came in; the browser keeps no list;
+            the demo's sample has three tasks finished since last opened (Friday's email, Order 4601, Weekly numbers),
+            and its opens are kept with the demo's state until Reset demo; a task where a card or question waits
             on the person (the Approvals badge's own lists, matched by the card's or question's `chatId`) shows a
             "Needs you" pill instead, title in ink; one mark per row: Needs you, then working, then not read; on hover
             the "···" button keeps the row's end and the dot or pill moves left of it, the title's start never moves;
             the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
-  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules), src/state/unread.test.ts
-            (kept per person, cleared on open), src/shell/asks-count.test.ts (the tasks that show Needs you)
-  Gaps:     a turn that ends while no tab of the app is open isn't marked, and reading a task on another device
-            doesn't clear its dot here (no server record of when a person last opened a task)
+  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules, the not-read rule as a
+            property), src/state/unread.test.ts (server times, one write per open, another device's open, a hidden
+            tab, two writes on their way, sign out), src/agent/http/chat-client.test.ts (the open time never goes back,
+            no write for a chat not saved yet),
+            server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept), server/migrations/
+            0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
+  Gaps:     a dot from a turn that ended in the demo doesn't survive a reload (the demo keeps no turn's end)
 
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)
@@ -1340,8 +1368,10 @@ Chat: frame checks for switching, opening, reloading, coming back and sending
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run); what the reader had open on coming back: e2e/chat-return.spec.ts
-  Gaps:     a diagram this browser never drew that isn't a flowchart (or has a subgraph) still holds the 150 px box while
-            it draws, and a flowchart across (LR) whose branches fork again lands up to about a node's height off, so
+  Gaps:     a diagram this browser never drew that isn't a flowchart, a pie or a plain sequence diagram (a flowchart
+            with a subgraph, a sequence with a loop, alt, box or a config block, a class, state, ER, Gantt or any other
+            type) still holds the 150 px box while it draws; the sequence sums take text 18 px a line as the harness
+            measures it, so a browser whose font measures otherwise lands a few pixels off per line; a flowchart across (LR) whose branches fork again lands up to about a node's height off, so
             the rows under it move by that much the first time
 
 Chat: tool calls wait less (audit record and the hub's per-turn read)

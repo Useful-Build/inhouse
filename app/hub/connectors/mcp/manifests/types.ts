@@ -36,8 +36,8 @@ export type McpManifest = {
   /** For example `{ plain_tools: 'yes' }` for a server with its own code mode. */
   settings: Readonly<Record<string, string>>
   /**
-   * Each tool the review classed, by the server's own name. A tool it doesn't name is a `write`: Off on connect, and
-   * never a read (connections/defaults.ts).
+   * Each tool the review classed, by the server's own name. A tool it doesn't name is a `write`: Needs approval on
+   * connect, and never a read (connections/defaults.ts). Empty: no review yet, so each tool's own hint holds.
    */
   tools: Readonly<Record<string, ToolClass>>
   /** Tools the hub drops from every list and refuses by name, unless an enabled policy `shows` one. */
@@ -82,4 +82,19 @@ export type McpManifest = {
    * connection's own tokens, to end them: a refused sign-in's, a disconnect's, a remove's (oauth/flow.ts).
    */
   bearerRevoke?: string
+}
+
+/**
+ * A review's classes written as one list per class, the way a vendor's docs group them. A name in two lists throws when
+ * the manifest loads, so a slip can never quietly leave a write classed a read.
+ */
+export function classes(groups: Readonly<Partial<Record<ToolClass, readonly string[]>>>): Readonly<Record<string, ToolClass>> {
+  const out: Record<string, ToolClass> = {}
+  for (const [cls, names] of Object.entries(groups) as [ToolClass, readonly string[]][]) {
+    for (const name of names) {
+      if (Object.hasOwn(out, name)) throw new Error(`manifest: ${name} is classed twice`)
+      out[name] = cls
+    }
+  }
+  return out
 }

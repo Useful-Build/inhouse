@@ -27,6 +27,8 @@ import { rememberReturnRefusal } from '../screens/tools/connect/pending'
 type RawDetail = Omit<ConnectionDetail, 'list' | 'signedInAt'> & { list: { fetchedAt: string; ttlMs: number; complete: boolean } | null; signedInAt?: string }
 type RawTool = ConnectionToolsAnswer['tools'][number]
 const connections = raw.connections as unknown as Record<string, { detail: RawDetail; tools: RawTool[] }>
+/** The demo's draft of a connection's about line (route 178): every connection made here has the same sample tools. */
+const DRAFT_ABOUT: string = raw.draftAbout
 /** The sample tools every connection made in the demo gets. */
 const NEW_TOOLS = raw.newConnectionTools as unknown as (Pick<RawTool, 'name' | 'title' | 'description' | 'inputSchema' | 'defHash' | 'readOnlyHint' | 'class'>)[]
 const LIST_TTL_MS = 3_600_000
@@ -50,6 +52,8 @@ export interface MockConnectionsHost {
   restored(): Record<string, Made>
   /** The Tools list's row for a connection made here, and every connection made here as it now stands: the host keeps both until Reset demo. */
   publish(id: string, row: ToolDetail, made: Record<string, Made>): void
+  /** A connection removed here (one made here or a sample one), and every connection made here that's left. */
+  drop(id: string, made: Record<string, Made>): void
 }
 
 /** A connection made in the demo: what route 162 and 168 answer for it. */
@@ -126,9 +130,18 @@ export class MockConnections {
       accountId: detail.id, name: detail.name, desc: detail.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
       connection: {
         id: detail.id, state: detail.state, path: detail.path, trusted: detail.trusted, changed: m.tools.filter(t => t.hidden === 'changed').length,
-        ...(logo !== null ? { logo } : {}), ...(lastRead !== undefined ? { lastRead } : {}), ...(was?.stepUp === true && detail.state === STATE.live ? { stepUp: true as const } : {}),
+        ...(logo !== null ? { logo } : {}), ...(lastRead !== undefined ? { lastRead } : {}), ...(was?.stepUp === true && detail.state === STATE.live ? { stepUp: true as const } : {}), ...(was?.leftOut === true ? { leftOut: true as const } : {}),
       },
     }, Object.fromEntries(this.made))
+  }
+
+  /** Route 171: one made here or a sample one, gone in any state. Nothing is held at a tool in the demo, so nothing is left to revoke. */
+  remove(id: string): { revoked: boolean } {
+    this.find(id)
+    this.made.delete(id)
+    this.apps.delete(id)
+    this.h.drop(id, Object.fromEntries(this.made))
+    return { revoked: true }
   }
 
   /** Route 162: the connection as the hub says it stands. No credential, ever. */
@@ -152,7 +165,8 @@ export class MockConnections {
     const earlier = this.made.get(id)
     if (input.rebind !== undefined) return this.rebind(id, input)
     if (earlier !== undefined && earlier.detail.state !== STATE.live) return this.read(id)
-    if (earlier !== undefined || Object.hasOwn(connections, id)) throw new AgentError('invalid', 'That name is taken.')
+    // A sample one's name is taken while it's listed; once removed here, it can be added again.
+    if (earlier !== undefined || (Object.hasOwn(connections, id) && this.h.listed(id))) throw new AgentError('invalid', 'That name is taken.')
     if (input.binding.transport !== 'https' || input.binding.path === 'none') throw new AgentError('unavailable', "Only a tool with a sign-in or a key can be connected in this demo.")
     const { path } = input.binding
     const detail: ConnectionDetail = {
@@ -168,12 +182,18 @@ export class MockConnections {
 
   /**
    * Route 161's rebind, as the hub takes it for one made here: a sign-in waiting for its login moves to an API key at the
-   * same address (Use an API key instead), at the generation read; anything else is refused.
+   * same address (Use an API key instead), and one still waiting for its key goes back to the sign-in, at the generation
+   * read; anything else is refused.
    */
   private rebind(id: string, input: PrepareConnectionInput): ConnectionDetail {
     const m = this.madeFor(id)
     if (input.rebind?.generation !== m.detail.generation) throw new AgentError('conflict', 'Someone changed this first.')
     const b = input.binding
+    if (b.transport === 'https' && b.path === 'signin' && m.detail.path === 'key' && m.detail.state === STATE.waiting_key && b.destinations.mcp === m.detail.destinations?.mcp) {
+      m.detail = { ...m.detail, path: 'signin', generation: m.detail.generation + 1, rev: m.detail.rev + 1, state: STATE.waiting_signin }
+      this.publish(m)
+      return this.read(id)
+    }
     if (b.transport !== 'https' || b.path !== 'key' || m.detail.path !== 'signin' || m.detail.state !== STATE.waiting_signin || b.destinations.mcp !== m.detail.destinations?.mcp) {
       throw new AgentError('invalid', "That isn't allowed. Check it and try again.")
     }
@@ -231,6 +251,13 @@ export class MockConnections {
     m.detail = { ...m.detail, ...(input.name !== undefined ? { name: input.name } : {}), ...(input.about !== undefined ? { about: input.about } : {}) }
     this.publish(m)
     return m.detail
+  }
+
+  /** Route 178: the sample draft for a connection made here; a sample one has its line, and nothing is drafted for it. */
+  draftAbout(id: string): string {
+    const m = this.madeFor(id)
+    if (!m.tools.some(t => t.hidden === null)) throw new AgentError('unavailable', 'No tools to draft from.')
+    return DRAFT_ABOUT
   }
 
   /** Route 167: the demo's server lists the same tools again, so nothing changes but when they were checked. */

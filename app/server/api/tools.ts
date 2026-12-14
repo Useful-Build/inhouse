@@ -106,6 +106,8 @@ export interface RuntimeConnection {
   stepUp?: true
   /** When the hub last answered a read, in ms; absent: never. */
   lastReadAtMs?: number
+  /** The leak guard left its tools out of the agent's list (the copy's `tools_left_out`); absent: offered. */
+  toolsLeftOut?: true
 }
 
 /**
@@ -151,12 +153,12 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
       if (!r.ok) return r
       return {
         ok: true,
-        listed: r.listed.map(({ hub, text }) => ({
+        listed: r.listed.map(({ hub, text, toolsLeftOut }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
           paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner, ...(hub.logo === undefined ? {} : { logo: hub.logo }),
           ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
           ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
-          ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}),
+          ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}), ...(toolsLeftOut ? { toolsLeftOut: true as const } : {}),
           ...(hub.icon === undefined ? {} : { icon: hub.icon }), ...(hub.iconDue ? { iconDue: true as const } : {}),
         })),
       }
@@ -263,14 +265,15 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     channels.push({ key: 'slack', name: 'Slack', desc: SLACK_CHANNEL_DESC, need: SLACK_CHANNEL_NEED, since: instant(slack.status.connectedAt.ms), site: 'slack.com' })
   }
 
-  // Each tool connected by address the hub listed, by its account id, with the hub's word. Never in
+  // Each tool connected by address the hub listed, by its account id, with the hub's word. A paused one lists no tools, so
+  // its left-out mark can't clear and isn't shown: "Access paused" says all there is. Never in
   // `connected` (no connect date), `catalog` or `channels`.
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
       connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
-        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }) },
+        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut && !c.paused ? { leftOut: true as const } : {}) },
     }
   }
 
