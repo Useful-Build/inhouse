@@ -44,10 +44,29 @@ describe("Stripe's generic read", () => {
     expect(read({ params: '"{\\"expand\\":[\\"number\\"]}"' })).toBe('expand number')
   })
 
+  it('refuses the shapes from the Neon review too, and the other fields that hold a secret or an ID', () => {
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand%5B]=number' })).toBe('expand number')
+    expect(read({ params: { expand: 'cardholder%2Cnumber' } })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand=foo%2,num%62er' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[]=num%2562er' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand=cardholder, number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand=+number' })).toBe('expand number')
+    expect(read({ query: '{"raw":"expand[]=number"}' })).toBe('expand number')
+    expect(read({ params: [{ name: 'expand', value: 'number' }] })).toBe('expand number')
+    expect(read({ path: '/v1/apps/' + 'secrets/find?name=k&scope[type]=account&expand[]=payload' })).toBe('expand payload')
+    expect(read({ path: '/v1/identity/verification_sessions/vs_1', params: { expand: ['verified_outputs.id_number'] } })).toBe('expand id_number')
+    expect(read({ params: { expand: ['verified_outputs'] } })).toBe('expand verified_outputs')
+  })
+
+  it('reads a tool name only as its own: no inherited name like `constructor` is a refused tool', () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(expandRefusal(STRIPE_MANIFEST, name, { expand: ['number'] }), name).toBeNull()
+  })
+
   it('lets every other read through: other expands, and "number" or "cvc" anywhere but an expand', () => {
     expect(read({})).toBeNull()
     expect(read({ method: 'GetIssuingCardsCard', params: { card: 'ic_1', expand: ['cardholder', 'replaced_by'] } })).toBeNull()
     expect(read({ path: '/v1/charges?limit=10', params: { description: 'number cvc', number: 'cvc' } })).toBeNull()
+    expect(read({ path: '/v1/invoices/search', params: { query: "number:'INV-1'", expand: ['data.customer'] } })).toBeNull()
     expect(read({ path: '/v1/invoices?expand[]=data.customer', expanded: ['number'] })).toBeNull()
     expect(read({ expand: ['phone_number_details'] })).toBeNull()
   })

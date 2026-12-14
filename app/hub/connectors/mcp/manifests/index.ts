@@ -143,8 +143,8 @@ function decodedFully(s: string): string {
  * A target is refused by its last segment (`number` refuses `number` and `data.number`), any case.
  */
 export function expandRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>): string | null {
-  const fields = m?.refusedExpands?.[tool]
-  if (!fields || fields.length === 0) return null
+  const fields = m?.refusedExpands && Object.hasOwn(m.refusedExpands, tool) ? m.refusedExpands[tool] : undefined
+  if (!Array.isArray(fields) || fields.length === 0) return null
   const refusedField = (target: string): string | null => {
     const last = target.replace(/[[\]"'{}()\s]/g, '').split('.').pop()?.toLowerCase() ?? ''
     return fields.find(f => f.toLowerCase() === last) ?? null

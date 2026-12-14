@@ -3,7 +3,9 @@
 // `stripe_api_read` takes any GET and is a read, as Wasim decided: Stripe reads run freely like any other tool's. The
 // one secret a GET can return, an Issuing card's full number and CVC, comes back only when a call expands `number` or
 // `cvc` by name ("Retrieve a card", https://docs.stripe.com/api/issuing/cards/object), so the hub refuses any call that
-// expands either (`refusedExpands`). `stripe_list_available_accounts_or_orgs` isn't in the table; the server lists it
+// expands either (`refusedExpands`). So are the other fields Stripe returns only when expanded that hold a secret or a
+// person's ID: a Secret Store secret's `payload` and an Identity session's `verified_outputs` (with its `id_number`),
+// though neither endpoint is among the GETs Stripe's MCP lists today (Neon review of #1965). `stripe_list_available_accounts_or_orgs` isn't in the table; the server lists it
 // (seen on house, 2026-12-14), and by its name and answer it only lists the accounts the sign-in reaches.
 // `stripe_api_write` takes every POST, PATCH, PUT and DELETE (refunds, voids, cancels and deletes among them).
 // `stripe_analytics` is a write: it runs the Queries API, which Stripe prices by use from 2027-02-01
@@ -23,5 +25,5 @@ export const STRIPE_MANIFEST: McpManifest = {
     send: ['send_money', 'send_stripe_feedback'],
     destructive: ['stripe_api_write'],
   }),
-  refusedExpands: { stripe_api_read: ['number', 'cvc'] },
+  refusedExpands: { stripe_api_read: ['number', 'cvc', 'payload', 'verified_outputs', 'id_number'] },
 }
