@@ -29,6 +29,8 @@ const HINT = {
 const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Slack)$/
 /** Shopify's topics, when it is the only tool (shared/picks.ts `LEADS` and `STARTERS`). */
 const STORE_TOPIC = /^(Stock|Orders|Sales|Refunds|Customers)$/
+/** Card `i` of `n` at rest: `d` steps from the middle, 206px apart, dropping 12px and turning 1.8deg per step. */
+const restOf = (i: number, n: number) => { const d = i - (n - 1) / 2; const r = (v: number) => Math.round(v * 10) / 10; return { x: r(d * 206), y: r(Math.abs(d) * 12), deg: r(d * 1.8), scale: 1 } }
 
 async function open(page: Page, fx: Fx, scenario: string, theme: Theme = 'dark') {
   await fx.seed({ scenario, theme, demo: { ambient: 'Off' } })
@@ -103,11 +105,12 @@ test.describe('the six states, each from its trigger', () => {
       await picksIn(page)
       await expect(label(page)).toContainText('For you')
       await expect(label(page).getByRole('button', { name: 'Shuffle, show other ideas' })).toBeVisible()
-      // Four questions, each named "<tool>: <question>" by its own words, then the routine.
+      // Four questions, each named "<tag>: <question>" by its own words, then the routine. The sample brand reads one
+      // tool with questions (Shopify), so the day's leads show their topics, as one logo on every card would say nothing.
       for (let i = 0; i < 5; i++) {
         const c = cards(page).nth(i)
         const { tag, question } = await wordsOf(c)
-        if (i < 4) { await expect(c).toHaveAttribute('data-pick-card', 'lead'); expect(tag).toMatch(TOOL_TAG) }
+        if (i < 4) { await expect(c).toHaveAttribute('data-pick-card', /^(lead|topic)$/); expect(tag).toMatch(new RegExp(`${TOOL_TAG.source}|${STORE_TOPIC.source}`)) }
         else { await expect(c).toHaveAttribute('data-pick-card', 'routine'); expect(tag).toBe('Routine') }
         await expect(c).toHaveAccessibleName(`${tag}: ${question}`)
       }
@@ -310,9 +313,11 @@ test('Shuffle gathers the cards and deals the next set', async ({ fx, page }) =>
   const before = await questions(page)
   await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
   await expect.poll(() => questions(page)).not.toEqual(before)
-  await expect(cards(page)).toHaveCount(5)
-  for (let i = 0; i < 5; i++) await expect.poll(() => opacity(slot(cards(page).nth(i)))).toBe(1)
-  for (let i = 0; i < 5; i++) await expect.poll(() => placeOf(cards(page).nth(i))).toEqual({ x: (i - 2) * 206, y: Math.abs(i - 2) * 12, deg: (i - 2) * 1.8, scale: 1 })
+  // The next set may be shorter (the day's last questions): its cards fan out from the middle all the same.
+  const n = await cards(page).count()
+  expect(n).toBeGreaterThan(0)
+  for (let i = 0; i < n; i++) await expect.poll(() => opacity(slot(cards(page).nth(i)))).toBe(1)
+  for (let i = 0; i < n; i++) await expect.poll(() => placeOf(cards(page).nth(i))).toEqual(restOf(i, n))
 })
 
 test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
@@ -330,5 +335,5 @@ test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
   await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
   // The next set is there at once, in its place.
   await expect.poll(() => questions(page)).not.toEqual(before)
-  expect(await placeOf(cards(page).nth(0))).toEqual({ x: -412, y: 24, deg: -3.6, scale: 1 })
+  expect(await placeOf(cards(page).nth(0))).toEqual(restOf(0, await cards(page).count()))
 })
