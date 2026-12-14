@@ -119,6 +119,8 @@ export interface Server {
   skillsChanged: Record<string, Instant>
   /** The sample's own skills whose sharing a person changed (by name), over the sample's own. */
   skillsSharing: Record<string, BrandSkillVisibility>
+  /** When the person last opened each chat (`openedChat`), by id, over the sample's own `openedAt`. */
+  chatsOpened: Record<string, Instant>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
@@ -135,7 +137,7 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {}, chatsOpened: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -169,6 +171,7 @@ const savedServer = (v: unknown): Server => {
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
     skillsSharing: recOf(v.skillsSharing, (x): x is BrandSkillVisibility => x === 'private' || x === 'team'),
+    chatsOpened: recOf(v.chatsOpened, isInstant),
   }
 }
 

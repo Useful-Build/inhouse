@@ -266,7 +266,7 @@ export class MockAgentCore {
     const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
     const revs = this.server.revs
     const sampleSkills = this.skillBodies
-    const { skillsDeleted, skillsChanged, skillsSharing } = this.server
+    const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
     return {
@@ -274,6 +274,8 @@ export class MockAgentCore {
       problems: this.slackPosts(base.problems),
       ...(Object.keys(this.addedTools).length === 0 ? {} : { tools: { ...base.tools, details: { ...base.tools.details, ...this.addedTools } } }),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
+      // When the person last opened each sample chat, as the demo's server keeps it.
+      ...(Object.keys(chatsOpened).length === 0 ? {} : { chat: { ...base.chat, chats: base.chat.chats.map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
       // whole team (`visibility`), as every skill made before sharing came in.

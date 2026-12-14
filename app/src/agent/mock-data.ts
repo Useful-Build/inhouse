@@ -160,6 +160,8 @@ const chatPart = (a: Record<string, unknown>): MessagePart => {
 function loadChats(): ChatThread[] {
   const out = chatList.chats.map((c): ChatThread => ({
     id: c.id, title: c.title, at: sampleAt(`the chat "${c.id}"`, c.at),
+    // A sample chat finished since the person last opened it names when they did; the rest were read at their last answer.
+    openedAt: sampleAt(`when the chat "${c.id}" was opened`, 'openedAt' in c && c.openedAt !== undefined ? c.openedAt : c.at),
     turns: c.turns === 'seedThread' ? seedThread : (c.turns as RawTurn[]).map((turn): SeedTurn => {
       if (turn.user) return { role: 'user', text: turn.user }
       if ('stage' in turn) throw new Error(`Sample data: chat "${c.id}" has a turn for a stage; the demo has none.`)
@@ -169,9 +171,10 @@ function loadChats(): ChatThread[] {
   // All chats lists them in this order, so it must be newest first by a real time (never by the shown `at`).
   out.forEach((c, i) => {
     if (i > 0 && c.at.ms > out[i - 1].at.ms) throw new Error(`Sample data: chat "${c.id}" is newer than "${out[i - 1].id}", so the chats aren't newest first.`)
+    if (c.openedAt !== null && c.openedAt.ms > c.at.ms) throw new Error(`Sample data: chat "${c.id}" was opened after its last answer; leave "openedAt" out for a chat that was read.`)
   })
   // The hook's long chat: one the agent keeps (no sample turns), so it reads its history in pages like a stored chat. The oldest, so the lists above it don't move.
-  return override.longChat ? [...out, { id: LONG_THREAD_ID, title: 'Catalog review, a long one', at: sampleAt('the long chat hook', '-30d 09:00'), turns: [] }] : out
+  return override.longChat ? [...out, { id: LONG_THREAD_ID, title: 'Catalog review, a long one', at: sampleAt('the long chat hook', '-30d 09:00'), openedAt: sampleAt('the long chat hook', '-30d 09:00'), turns: [] }] : out
 }
 export const chats = loadChats()
 

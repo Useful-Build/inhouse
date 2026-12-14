@@ -181,7 +181,7 @@ export class HttpAgentReads extends HttpAgentBase {
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
       defaultModel: this.s.served?.default ?? '',
-      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })),  },
+      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
       more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
       resources: this.s.res,

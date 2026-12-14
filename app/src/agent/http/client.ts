@@ -10,7 +10,7 @@ import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, P
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
-import { postDeleted, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
+import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
 import { postLibraryWrite } from './library'
 import { putAside } from './today'
@@ -44,7 +44,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const body = k.BODIES.createChat.safeParse(chat)
     if (!body.success) return this.refuseLocal('invalid', 'Check the name of the task.')
     const known = this.s.chats.some(c => c.id === body.data.id)
-    const temp: ChatSummary = { id: body.data.id, title: body.data.title, customTitle: null, pinned: false, deleted: false, at: instantOf(this.now()), rev: 1, running: false }
+    // Its maker is in it: opened as it's made, as the server saves it.
+    const at = instantOf(this.now())
+    const temp: ChatSummary = { id: body.data.id, title: body.data.title, customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false, openedAt: at }
     const saved = this.write({
       lane: `chat:${temp.id}`,
       apply: s => (known ? s : { ...s, chats: [temp, ...s.chats].sort(byRecent) }),
@@ -75,6 +77,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const page = await readChat(this.http, id, cursor)
     this.patch({ chats: this.mergeChats([page.chat]) })
     return page
+  }
+  /** Route 177: the person opened the chat now. A chat made a moment ago is marked after its own save has answered. */
+  openedChat = async (id: string): Promise<void> => {
+    await this.lanes.get(`chat:${id}`)
+    const chat = await postOpened(this.http, id)
+    this.patch({ chats: this.mergeChats([chat]) })
   }
 
   /** What a refused chat write goes back to: the chat as the server last confirmed it, unless a later write to it is on screen. */

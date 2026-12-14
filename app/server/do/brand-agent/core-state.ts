@@ -388,6 +388,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       await writeProjection(this.d.db, p)
       this.sql.exec('UPDATE turns SET d1_flushed = 1 WHERE turn_id = ?', turnId)
       this.d.scheduler.cancel(`${FLUSH_TURN_PREFIX}${turnId}`)
+      // The chat's last activity moved with the rows (its place in the list, and the not-read dot when it ended after the
+      // owner last opened it): the run's end told the tabs before these rows may have landed, so they read it again now.
+      const owner = this.turn(turnId)?.owner_id
+      if (owner !== undefined) this.changed(['chat'], owner)
       return true
     } catch (err) {
       console.error({ event: 'flush_turn_failed', turnId, error: safeError(err) })

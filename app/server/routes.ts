@@ -13,7 +13,7 @@ import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSe
 import { SECURITY_HEADERS, apiError } from './http.ts'
 import { clientError } from '../worker/client-error.ts'
 // P3's routes (p3-design section 3): each in its owner's file.
-import { createChat, deleteChats, getChat, listChats, pinChat, renameChat, resetSession, restoreChats } from './api/chats.ts'
+import { createChat, deleteChats, getChat, listChats, openedChat, pinChat, renameChat, resetSession, restoreChats } from './api/chats.ts'
 import { activeRuns, getTrace, interruptTurn, sendTurn, stopTurn } from './api/runs.ts'
 import { cancelJob, getChatJob } from './api/jobs.ts'
 import { openSocket } from './api/socket.ts'
@@ -181,6 +181,8 @@ export const routes: readonly Route[] = [
   /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', handler: pinChat, changes: ['chat'] },
   /* 27 */ { method: 'POST', pattern: '/api/chats/delete', handler: deleteChats, changes: ['chat'] },
   /* 28 */ { method: 'POST', pattern: '/api/chats/restore', handler: restoreChats, changes: ['chat'] },
+  // Row 177: the person opened their chat, for the not-read dot on their other tabs and devices.
+  /* 177 */ { method: 'POST', pattern: '/api/chats/:id/opened', handler: openedChat, changes: ['chat'] },
   /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', handler: sendTurn, changes: [] },
   /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', handler: interruptTurn, changes: [] },
   /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', handler: stopTurn, changes: [] },

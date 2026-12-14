@@ -128,7 +128,7 @@ describe('createChat', () => {
     expect(agent.allChatIds()).toEqual(['c_a'])
     await p
     expect(json(calls.at(-1)!)).toEqual({ id: 'c_a', title: 'Hello' })
-    expect(agent.read().chat.chats).toEqual([{ id: 'c_a', title: 'Hello', at: iso(5000), turns: [] }])
+    expect(agent.read().chat.chats).toEqual([{ id: 'c_a', title: 'Hello', at: iso(5000), openedAt: iso(1000), turns: [] }])
   })
 
   test('a failed save takes the chat back, rejects with the error and sends one notice', async () => {

@@ -48,7 +48,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0)
 const AT = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
 const T = 't_AAAAAAAAAAAAAAAAAAAAAA', R = 'r_AAAAAAAAAAAAAAAAAAAAAA'
 const page = (id: string, text = `words of ${id}`) => ({
-  chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: AT, rev: 1, running: false },
+  chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: AT, rev: 1, running: false, openedAt: null },
   messages: [{ id: `${T}.0`, role: 'user' as const, text, turnId: T, runId: R, pos: 0, at: AT }],
   files: [], nextCursor: null, runs: [],
 })

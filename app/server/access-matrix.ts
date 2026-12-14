@@ -33,6 +33,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', class: 'personal', allow: ['member', 'admin'] },
   /* 27 */ { method: 'POST', pattern: '/api/chats/delete', class: 'personal', allow: ['member', 'admin'] },
   /* 28 */ { method: 'POST', pattern: '/api/chats/restore', class: 'personal', allow: ['member', 'admin'] },
+  // Row 177: a chat's owner marks it opened (the not-read dot); `personal`, so only their own chat (decision 0032).
+  /* 177 */ { method: 'POST', pattern: '/api/chats/:id/opened', class: 'personal', allow: ['member', 'admin'] },
   /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', class: 'personal', allow: ['member', 'admin'], services: ['smoke'] },
   /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', class: 'personal', allow: ['member', 'admin'] },
   /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', class: 'personal', allow: ['member', 'admin'] },

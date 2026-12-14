@@ -84,6 +84,7 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/chats/:id': { design: d('personal', PEOPLE, ['smoke']), path: `/api/chats/${NO_CHAT}`, passes: 404 },
   'PUT /api/chats/:id/title': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/title`, json: {}, passes: 400 },
   'PUT /api/chats/:id/pin': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/pin`, json: {}, passes: 400 },
+  'POST /api/chats/:id/opened': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/opened`, json: {}, passes: 404 },
   'POST /api/chats/delete': { design: d('personal', PEOPLE), path: '/api/chats/delete', json: {}, passes: 400 },
   'POST /api/chats/restore': { design: d('personal', PEOPLE), path: '/api/chats/restore', json: {}, passes: 400 },
   'POST /api/chats/:id/turns': { design: d('personal', PEOPLE, ['smoke']), path: `/api/chats/${NO_CHAT}/turns`, json: {}, passes: 400 },

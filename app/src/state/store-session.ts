@@ -225,7 +225,7 @@ export function endSession(): void {
   forgetSession()
   // The diagram sizes kept across tabs (hashes and two numbers each) go with the person.
   localStorage.removeItem(FIGURE_SIZES_KEY)
-  // So do the tasks not read yet (task ids and whose they are).
+  // The tasks not read yet stop being marked, and no task is saved as opened.
   forgetUnread()
 }
 
