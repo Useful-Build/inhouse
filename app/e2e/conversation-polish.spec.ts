@@ -356,7 +356,7 @@ test.describe('desktop', () => {
 
     // A new chat mid-edit: no reply bar either.
     await replyThenEdit()
-    await page.getByRole('button', { name: 'New task' }).click()
+    await page.getByRole('button', { name: 'New Task' }).click()
     await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
     await expect(editing).toHaveCount(0)
     await expect(replying).toHaveCount(0)

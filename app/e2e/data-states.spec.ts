@@ -74,7 +74,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(toolsCount(page)).toContainText('6 of 7')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
   // The composer: Shopify isn't among the tools read, and the count agrees with Tools' (Larkdesk too).
-  await side(page).getByRole('button', { name: 'New task' }).click()
+  await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/6 of 7 tools connected$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
   await expect(page.locator('main')).not.toContainText('I can work in Shopify')
@@ -120,7 +120,7 @@ test('First day: a tool being connected shows when it connects, as Today says, n
 
 test('First day: one task in Recent tasks has See all under it and the account row at the foot of the sidebar', async ({ page }) => {
   await start(page, 'First day', '#/today')
-  await side(page).getByRole('button', { name: 'New task' }).click()
+  await side(page).getByRole('button', { name: 'New Task' }).click()
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Where is order 4821?')
   await page.keyboard.press('Enter')
   const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')

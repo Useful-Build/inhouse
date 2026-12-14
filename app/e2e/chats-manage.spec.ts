@@ -179,8 +179,8 @@ test('Chats: the top bar menu has Export, and a new chat with nothing asked has 
   await expect(page.getByRole('menu', { name: 'Message actions' }).getByRole('menuitem', { name: 'Pin' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await side(page).getByRole('button', { name: 'New task' }).click()
-  await expect(header(page)).toContainText('New task')
+  await side(page).getByRole('button', { name: 'New Task' }).click()
+  await expect(header(page)).toContainText('New Task')
   await expect(header(page).getByRole('button', { name: 'Task actions' })).toHaveCount(0)
 
   // Deleting the only chats left ends in a new chat.
@@ -194,7 +194,7 @@ test('Chats: the top bar menu has Export, and a new chat with nothing asked has 
   await expect(main(page).getByText('No tasks yet', { exact: true })).toBeVisible()
   await expect(side(page).getByRole('group', { name: 'Recent tasks' }).getByRole('button')).toHaveCount(0)
   await page.goto('/?demo#/chats')
-  await expect(header(page)).toContainText('New task')
+  await expect(header(page)).toContainText('New Task')
   expect(await hash(page)).toBe('#/chats/new')
 })
 
@@ -289,14 +289,14 @@ test('Chats: focus never drops to the page after deleting from See all, in bulk,
   await expect(sideRows).toHaveCount(1)
   await rowMenu(side(page), await sideRows.locator('[data-chat-title]').innerText(), 'Delete')
   await expect(side(page).getByRole('group', { name: 'Recent tasks' })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: 'New task', exact: true })).toBeFocused()
+  await expect(side(page).getByRole('button', { name: 'New Task', exact: true })).toBeFocused()
 
   // Deleting the open last chat from the top bar ends in a new chat with the composer focused.
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]').click()
   await header(page).getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(header(page)).toContainText('New task')
+  await expect(header(page)).toContainText('New Task')
   await expect.poll(() => focused(page)).not.toBe('body')
   await expect.poll(() => focused(page)).toBe('composer')
 })

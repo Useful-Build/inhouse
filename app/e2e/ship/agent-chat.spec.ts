@@ -367,7 +367,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await shot(page, 'S7-your-memory-has-the-fact')
   // A NEW chat uses it: the scripted agent searches memory and says what the search returned, so the fact shows only if the
   // session got it.
-  await goTo(page, 'New task')
+  await goTo(page, 'New Task')
   await ask(page, 'scenario:memory-recall how do I like my stock report?')
   await expect(log(page).getByText(`From memory: ${MEMORY_PERSON}`, { exact: true })).toBeVisible({ timeout: 150_000 })
   await closeDrawer(page)
@@ -387,7 +387,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await shot(admin, 'S7-team-fact-not-in-team-memory')
   // And a new chat doesn't use it: the same kind of search, for the team fact, finds nothing. (The words "waiting for an admin"
   // are P6's approvals; what P3 can show is that the fact is not in use.)
-  await goTo(admin, 'New task')
+  await goTo(admin, 'New Task')
   await ask(admin, 'scenario:memory-recall-team when do we restock?')
   await expect(log(admin).getByText('Nothing saved matches that.', { exact: true })).toBeVisible({ timeout: 150_000 })
   await expect(log(admin).getByText(MEMORY_TEAM)).toHaveCount(0)

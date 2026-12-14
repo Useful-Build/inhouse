@@ -28,7 +28,7 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   // With no chats yet (day one, loading) the link opens a blank new chat.
   ['#/chats/stuck', p => p.getByRole('main').getByText(/^(Which orders are stuck over 3 days\?|What should we work on today\?)$/).first()],
   // The top bar names the chat; on the first day and while loading there are no chats, so the link opens a new chat.
-  ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New task)$/)],
+  ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New Task)$/)],
   ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All tasks' })],
   ['#/library', p => p.getByRole('heading', { level: 1, name: 'All files' })],
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],

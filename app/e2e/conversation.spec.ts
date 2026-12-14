@@ -274,7 +274,7 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   // Gorgias is disconnected, so the new task's sentence leaves it out. This scenario's hub couldn't read the tools connected
   // by address, so Larkdesk isn't listed either: the sentence names what the composer lists. Past four tools it names the
   // first three, the store first, and the rest is a count that opens Tools.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New task' }).click()
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New Task' }).click()
   await expect(main(page).getByText('I can work in Shopify, Amazon, ShipBob and 2 more of your tools.')).toBeVisible()
   await main(page).getByRole('button', { name: '2 more', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools$/)

@@ -263,7 +263,7 @@ test('New task: blank task shows three questions and the routine; Search is 20px
   await expect(keys).toBeVisible()
   await page.mouse.move(800, 600)
   await expect(keys).toBeHidden()
-  // The bell sits between Search and New task.
+  // The bell sits between Search and New Task.
   await side.getByRole('button', { name: /^Notifications/ }).focus()
   await page.keyboard.press('Tab')
   await expect(row).toBeFocused()

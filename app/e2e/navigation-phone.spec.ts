@@ -128,7 +128,7 @@ test('Phone (U-11): the drawer starts with New chat (44px, closes the drawer); c
   await start(page, fx, '#/today')
   const bar = page.getByRole('banner')
   // Not on Today: the icon is for chat pages only.
-  await expect(bar.getByRole('button', { name: 'New task' })).toHaveCount(0)
+  await expect(bar.getByRole('button', { name: 'New Task' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Menu' }).click()
   const side = page.getByRole('complementary', { name: 'Sidebar' })
   const row = side.locator('[data-new-chat]')
@@ -138,7 +138,7 @@ test('Phone (U-11): the drawer starts with New chat (44px, closes the drawer); c
   await expect(side).toHaveCount(0)
   // In a chat: one tap from the top bar.
   await page.evaluate(() => { location.hash = '#/chats/refunds' })
-  const icon = bar.getByRole('button', { name: 'New task' })
+  const icon = bar.getByRole('button', { name: 'New Task' })
   await expect(icon).toBeVisible()
   await atLeast44(icon)
   await icon.click()

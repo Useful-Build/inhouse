@@ -59,13 +59,13 @@ test('Palette: open a task and a settings page, run New task, Escape gives focus
     await page.keyboard.press('Escape')
   }
 
-  // Run New task from its Actions: its shortcut shows as one chip per key.
+  // Run New Task from its Actions: its shortcut shows as one chip per key.
   await page.keyboard.press('ControlOrMeta+k')
   await paletteInput(page).fill('new task')
-  await expect(palette(page).getByRole('option', { name: /New task/ }).locator('kbd')).toHaveText([/⇧|Ctrl/, /⌘|Shift/, 'O'])
+  await expect(palette(page).getByRole('option', { name: /New Task/ }).locator('kbd')).toHaveText([/⇧|Ctrl/, /⌘|Shift/, 'O'])
   await page.keyboard.press('Enter')
   await expect.poll(() => hash(page)).toBe('#/chats/new')
-  await expect(header(page)).toContainText('New task')
+  await expect(header(page)).toContainText('New Task')
 
   // The visible entry (U-11): Search in the sidebar's head, where New chat was. Escape closes the palette and focus goes back to it.
   const search = side(page).getByRole('button', { name: 'Search', exact: true })
@@ -102,8 +102,8 @@ test('Sidebar (U-11): New task is the first row, above Today, and selected on a 
     newChat: els.findIndex(e => e.hasAttribute('data-new-chat')),
     today: els.findIndex(e => (e.textContent ?? '').includes('Today')),
   }))
-  expect(order.newChat, 'New task is a sidebar row').toBeGreaterThanOrEqual(0)
-  expect(order.search, 'Search comes before New task (the head)').toBeLessThan(order.newChat)
+  expect(order.newChat, 'New Task is a sidebar row').toBeGreaterThanOrEqual(0)
+  expect(order.search, 'Search comes before New Task (the head)').toBeLessThan(order.newChat)
   expect(order.newChat).toBeLessThan(order.today)
   const row = side(page).locator('[data-new-chat]')
   await expect(row).toContainText(/⌘\s*⇧\s*O|Ctrl\+Shift\+O/)

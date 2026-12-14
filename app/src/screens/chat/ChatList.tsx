@@ -83,7 +83,7 @@ export function ChatList() {
             {selecting ? 'Done' : 'Select'}
           </Button>
           <Button variant="outline" size="lg" onClick={() => newChat()} className="flex-none gap-2">
-            <Icon name="add" size={18} />New task
+            <Icon name="add" size={18} />New Task
           </Button>
         </div>
         {groups.map(([day, rows]) => (

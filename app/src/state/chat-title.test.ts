@@ -12,7 +12,7 @@ test('a question up to the longest title is its title whole, on one line', () =>
   const q = 'Create for me a nice dashboard about our sales in the last 30 days,\n  by channel and by product'
   expect(titleOf(q)).toBe('Create for me a nice dashboard about our sales in the last 30 days, by channel and by product')
   expect(titleOf('x'.repeat(CHAT_TITLE_LONGEST))).toBe(`X${'x'.repeat(CHAT_TITLE_LONGEST - 1)}`)
-  expect(titleOf('   ')).toBe('New task')
+  expect(titleOf('   ')).toBe('New Task')
 })
 
 test('a longer question is cut at a word break, never on a little word, with an ellipsis', () => {
@@ -48,7 +48,7 @@ test.each([
   ['Which products will run out before Black Friday?', 'Which products will run out before Black Friday?'],
   ['Hi! Where is order 4821?', 'Where is order 4821'],
   ['Hi!', 'Hi!'],
-  ['   ', 'New task'],
+  ['   ', 'New Task'],
 ])('the demo names %j as %j', (q, want) => {
   expect(shortTitleOf(titleOf(q))).toBe(want)
 })
