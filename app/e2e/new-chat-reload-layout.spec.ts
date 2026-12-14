@@ -1,6 +1,6 @@
 // New chat keeps its layout across a reload and on a direct load: the heading above the composer, the composer in the
 // middle band (never docked at the bottom) and steady, and the ideas' places below it in every frame the composer shows
-// (the bug #355 fixed: the cards arrived late and the composer jumped). On a computer that is the card fan's five places
+// (the cards once arrived late and the composer jumped). On a computer that is the card fan's five places
 // (empty slots while the tools are read, then the cards: four questions and a routine); on the phone the three
 // suggestion cards and the Routine row. A frame sampler (requestAnimationFrame) records every frame from page start.
 import { expect, fxFor, test } from './support/fx.js'
