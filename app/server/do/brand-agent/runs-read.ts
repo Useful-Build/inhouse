@@ -19,7 +19,7 @@
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
-import type { StepsSummary, Trace, TraceStep, TraceUsage } from '../../../shared/contract/trace.ts'
+import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
@@ -104,6 +104,19 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
   return out
 }
 
+/**
+ * A step's helper from its record, or null for a step that started none. The record holds what `helper.started` sent
+ * (map-events.ts cleaned and cut the name), read back through the same schema, so a row that doesn't fit is left out
+ * (logged) rather than failing the whole trace.
+ */
+function helperOf(id: string, name: string | undefined, work: string | undefined): TraceHelper | null {
+  if (name === undefined && work === undefined) return null
+  const parsed = TraceHelperSchema.safeParse({ id, name, work })
+  if (parsed.success) return parsed.data
+  console.error({ event: 'trace_helper_unreadable', helperId: id.slice(0, 64) })
+  return null
+}
+
 const fmtTokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`)
 
 /**
@@ -144,6 +157,8 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     const io = new Map<string, NonNullable<TraceStep['io']>>()
     const denied = new Set<string>()
     const toolSteps: [TraceStep, string][] = []
+    // The helpers this turn's steps started, by id, for their ends (`helperEnded` records, after their steps).
+    const helpers = new Map<string, TraceStep>()
     for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
       const rec = JSON.parse(r.json) as Record<string, string>
       if (rec.step !== undefined) {
@@ -158,8 +173,16 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
           ...(outcome !== undefined ? { outcome } : {}),
           ...(errorText !== undefined ? { errorText } : {}),
         }
+        const helper = rec.id === undefined ? null : helperOf(rec.id, rec.helperName, rec.helperWork)
+        if (helper !== null) {
+          step.helper = helper
+          helpers.set(helper.id, step)
+        }
         steps.push(step)
         if (rec.id !== undefined) toolSteps.push([step, rec.id])
+      } else if (rec.helperEnded !== undefined) {
+        const step = helpers.get(rec.helperEnded)
+        if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome } }
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
         if (kept !== null) io.set(kept[0], kept[1])

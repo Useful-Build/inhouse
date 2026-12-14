@@ -299,7 +299,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
     // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
-    for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r)
+    for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r, now)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
     let parts = t.parts_n
@@ -316,7 +316,11 @@ export class AgentCoreIngest extends AgentCoreStart {
         })
         // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
         if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
-        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }) })
+        // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
+        this.trace(t.turn_id, now, {
+          step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
+          ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
+        })
         steps++
       }
     }
@@ -328,21 +332,24 @@ export class AgentCoreIngest extends AgentCoreStart {
    * A deferred call's result comes in its resume turn, which never records the call's tool_use again, so that one id
    * pairs onto the parked turn's step (the same chat's, never another's).
    */
-  private recordToolOutcome(t: TurnRow, result: ToolResult): void {
+  private recordToolOutcome(t: TurnRow, result: ToolResult, now: number): void {
     let turnId = t.turn_id
     if (t.resume_json !== null) {
       const resume = JSON.parse(t.resume_json) as Resume
       const parked = this.turn(parkedTurnIdOf(resume.questionId))
       if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
     }
-    const row = this.sql.exec<{ tool: string | null; parent: string | null }>(
-      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+    const row = this.sql.exec<{ tool: string | null; parent: string | null; helper: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent, json_extract(json, '$.helperName') AS helper FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
-      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome: result.isError ? 'failed' : 'done' })
+      const outcome = result.isError ? 'failed' : 'done'
+      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome })
+      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended and how long it took.
+      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome })
     }
     const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return
