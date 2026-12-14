@@ -22,6 +22,8 @@ import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
+import { sendSystemNotice } from '../../notify-slack/send.ts'
+import { noticeReader } from '../../notices/read.ts'
 
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
@@ -193,6 +195,52 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     await asks(h).deliver(id)
     expect(updates().map(e => e.type === 'action.updated' && e.state)).toEqual(['waiting', 'denied'])
     expect(notices).toHaveBeenCalledTimes(2)
+  }))
+
+  it("the bell's notices that said a card waited turn read once it is answered, and the bells read their list again", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await action(h, turnId, chat)
+    const other = await action(h, turnId, chat, 2)
+    const notice = async (key: string, kind: 'approval_waiting' | 'approval_lapsed' | 'needs_check', actionId: string) =>
+      expect(await sendSystemNotice(env, { key, source: 'approvals', kind, to: { members: [ASKER] }, link: { kind: 'approval', id: actionId } }, { nowMs: h.clock.now })).toMatchObject({ ok: true })
+    await notice(`approval-waiting:${id}`, 'approval_waiting', id)
+    await notice(`lapsed:${id}:1`, 'approval_lapsed', id)
+    await notice(`lapsed:${other}:1`, 'approval_lapsed', other)
+    const unread = async () => (await noticeReader({ db }).list({ id: ASKER, admin: false })).rows.filter(r => r.unread === 1).length
+    const notices = vi.spyOn(h.core, 'changed')
+    // Still waiting: nothing is read.
+    await asks(h).deliver(id)
+    expect(await unread()).toBe(3)
+    expect(notices.mock.calls).not.toContainEqual([['notifications'], null])
+    const row = (await rowOf(db, id))!
+    await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
+    await asks(h).deliver(id)
+    // Its two are read; the other card's, still waiting, is not.
+    expect(await unread()).toBe(1)
+    expect(notices.mock.calls).toContainEqual([['notifications'], null])
+    // A pass with nothing new to read tells no bell.
+    notices.mockClear()
+    await asks(h).deliver(id)
+    expect(notices).not.toHaveBeenCalled()
+  }))
+
+  it("a card withdrawn after it was approved keeps its own \"Approval sent back\" unread; an earlier one is read", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await action(h, turnId, chat)
+    const notice = async (key: string) =>
+      expect(await sendSystemNotice(env, { key, source: 'approvals', kind: 'approval_lapsed', to: { members: [ASKER] }, link: { kind: 'approval', id } }, { nowMs: h.clock.now })).toMatchObject({ ok: true })
+    const unread = async () => (await noticeReader({ db }).list({ id: ASKER, admin: false })).rows.filter(r => r.unread === 1).length
+    const before = await unread()
+    const row = (await rowOf(db, id))!
+    // The dispatcher withdraws it at a new revision and sends the notice keyed to that revision.
+    await db.prepare("UPDATE outbox_actions SET state = 'withdrawn', rev = ? WHERE id = ?").bind(row.rev + 1, id).run()
+    await notice(`lapsed:${id}:${row.rev}`)
+    await notice(`lapsed:${id}:${row.rev + 1}`)
+    await asks(h).deliver(id)
+    // The earlier one is read; the withdrawal's own stays unread.
+    expect(await unread()).toBe(before + 1)
+    const read = await db.prepare('SELECT s.system_key AS key FROM notify_sends s JOIN notice_reads r ON r.notice_id = s.id WHERE r.member_id = ? AND s.system_key LIKE ?').bind(ASKER, `lapsed:${id}:%`).all<{ key: string }>()
+    expect(read.results.map(r => r.key)).toEqual([`lapsed:${id}:${row.rev}`])
   }))
 
   it('changed() schedules the deliver task now', () => inAgent(async h => {

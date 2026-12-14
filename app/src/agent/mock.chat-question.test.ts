@@ -47,7 +47,12 @@ describe('the demo agent asks a question in a chat', () => {
   it('answering it settles it; a second answer is a conflict holding the answered question', async () => {
     const a = fresh()
     const [id] = await asked(a)
+    // Its own bell notice, as the server's: unread and waiting on this person until it's answered, then read, waiting on no one.
+    const bell = () => a.listNotifications().find(n => n.id === `qw_${id}`)
+    expect(bell()).toMatchObject({ text: 'A question is waiting', unread: true, waiting: true, link: { to: 'page', page: 'approvals' } })
     expect(await a.answerQuestion(id!, 'Keep it in this task')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this task' })
+    expect(bell()).toMatchObject({ unread: false })
+    expect(bell()?.waiting).toBeUndefined()
     expect((await a.questions()).some(q => q.id === id)).toBe(false)
     expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this task' } })
   })

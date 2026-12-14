@@ -1,0 +1,15 @@
+{
+  "task": "pdf-summary",
+  "arm": "after",
+  "exit": 0,
+  "cost_usd": 0.35040479999999996,
+  "turns": 11,
+  "duration_s": 59,
+  "skills_loaded": [
+    "inhouse:pdf"
+  ],
+  "outputs": [
+    "november-summary.pdf"
+  ],
+  "is_error": false
+}

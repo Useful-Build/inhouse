@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Goods — October vs November 2026</title>
+<style>
+  :root { --oct:#9aa5b1; --nov:#2f6f5e; --ink:#1f2933; --muted:#616e7c; --line:#e4e7eb; --bg:#f7f6f3; --up:#2f855a; --down:#c53030; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1180px; margin:0 auto; padding:32px 28px 48px; }
+  header h1 { margin:0 0 4px; font-size:26px; }
+  header p { margin:0; color:var(--muted); font-size:14px; }
+  .legend { display:inline-flex; gap:16px; margin-top:10px; font-size:13px; color:var(--muted); }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin:24px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .kpi .label { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .kpi .val { font-size:26px; font-weight:650; margin:6px 0 2px; }
+  .kpi .sub { font-size:13px; color:var(--muted); }
+  .up { color:var(--up); font-weight:600; } .down { color:var(--down); font-weight:600; }
+  .notes { margin-bottom:24px; }
+  .notes h2, .card h2 { font-size:16px; margin:0 0 12px; }
+  .notes ul { margin:0; padding-left:20px; line-height:1.6; font-size:14.5px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .full { margin-bottom:14px; }
+  .card .hint { font-size:12.5px; color:var(--muted); margin:-6px 0 10px; }
+  svg text { font-family:inherit; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  .tip { position:fixed; pointer-events:none; background:#1f2933; color:#fff; font-size:12.5px; padding:6px 9px; border-radius:6px; opacity:0; transition:opacity .1s; white-space:nowrap; }
+  footer { font-size:12.5px; color:var(--muted); margin-top:18px; line-height:1.5; }
+  @media (max-width:900px){ .kpis{grid-template-columns:repeat(2,1fr);} .grid2{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>October vs November 2026</h1>
+    <p>Northwind Goods · online orders · 810 orders, 1–31 Oct and 1–30 Nov · all amounts in euros</p>
+    <div class="legend"><span><i style="background:var(--oct)"></i>October</span><span><i style="background:var(--nov)"></i>November</span></div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card notes">
+    <h2>What stands out</h2>
+    <ul>
+      <li><b>More orders, smaller baskets.</b> November had 50 more orders (+13%), but the average order fell from €60.88 to €55.01, so sales only grew about 2%.</li>
+      <li><b>More orders had a discount.</b> 13% of November orders were sold at 15% off, up from 8% in October. That accounts for part of the smaller average order.</li>
+      <li><b>Returning customers grew; new-customer sales fell.</b> Orders from returning customers rose from 111 to 150 (+35%). Sales from new customers fell 10%.</li>
+      <li><b>Linen napkins and the oak serving board grew.</b> Napkin orders went from 45 to 73 (+62%). The canvas tote (−24% sales), beeswax candle (−16%) and linen shirt (−11%) all dropped.</li>
+      <li><b>Email was the biggest channel and grew 12%.</b> Organic search sales fell 12%.</li>
+      <li><b>Refunds were similar in number, higher in value.</b> 13 refunds in November against 14, but worth €957 against €660, mostly from five refunded wool throws (€582).</li>
+      <li><b>The busiest days were the week of 23 November</b> (Black Friday week). 25 November was the best day of both months at €1,768.</li>
+    </ul>
+  </section>
+
+  <section class="card full">
+    <h2>Daily sales</h2>
+    <p class="hint">Sales for each day of the month, October and November on the same scale. Hover for values.</p>
+    <div id="daily"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>Sales by channel</h2><div id="channel"></div></section>
+    <section class="card"><h2>New vs returning customers</h2><div id="cust"></div></section>
+  </div>
+
+  <section class="card full"><h2>Sales by product</h2><div id="product"></div></section>
+
+  <section class="card full">
+    <h2>Product detail</h2>
+    <table id="ptable"></table>
+  </section>
+
+  <footer>
+    “Sales” means order revenue before refunds. “Net sales” leaves out the revenue from refunded orders.
+    “Discounted” means an order whose price was below the product's usual price (all of them were 15% off).
+    Source: inputs/orders.csv.
+  </footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const D = {"K": {"Oct": {"orders": 380, "gross": 23133.25, "net": 22473.25, "aov": 60.88, "units": 525, "refunds": 14, "refund_eur": 660.0, "disc_share": 8.2, "returning_share": 29.2}, "Nov": {"orders": 430, "gross": 23654.95, "net": 22697.7, "aov": 55.01, "units": 542, "refunds": 13, "refund_eur": 957.25, "disc_share": 13.0, "returning_share": 34.9}}, "channel": [{"name": "Email", "rev_oct": 7446.55, "rev_nov": 8356.35, "ord_oct": 119, "ord_nov": 135}, {"name": "Organic search", "rev_oct": 5656.75, "rev_nov": 4962.55, "ord_oct": 100, "ord_nov": 107}, {"name": "Paid social", "rev_oct": 4514.95, "rev_nov": 4801.2, "ord_oct": 72, "ord_nov": 90}, {"name": "Direct", "rev_oct": 3161.7, "rev_nov": 3151.3, "ord_oct": 56, "ord_nov": 56}, {"name": "Referral", "rev_oct": 2353.3, "rev_nov": 2383.55, "ord_oct": 33, "ord_nov": 42}], "product": [{"name": "Wool throw", "rev_oct": 6252.0, "rev_nov": 6696.0, "ord_oct": 40, "ord_nov": 45}, {"name": "Linen shirt", "rev_oct": 5128.0, "rev_nov": 4568.0, "ord_oct": 50, "ord_nov": 48}, {"name": "Oak serving board", "rev_oct": 2704.5, "rev_nov": 3325.5, "ord_oct": 44, "ord_nov": 61}, {"name": "Canvas tote", "rev_oct": 2625.0, "rev_nov": 1999.5, "ord_oct": 62, "ord_nov": 54}, {"name": "Linen napkins (set of 4)", "rev_oct": 1678.6, "rev_nov": 2557.8, "ord_oct": 45, "ord_nov": 73}, {"name": "Cotton apron", "rev_oct": 1933.75, "rev_nov": 1842.75, "ord_oct": 39, "ord_nov": 46}, {"name": "Beeswax candle", "rev_oct": 1662.1, "rev_nov": 1403.6, "ord_oct": 54, "ord_nov": 49}, {"name": "Ceramic mug", "rev_oct": 1149.3, "rev_nov": 1261.8, "ord_oct": 46, "ord_nov": 54}], "cust": [{"name": "new", "rev_oct": 17275.75, "rev_nov": 15542.6, "ord_oct": 269, "ord_nov": 280}, {"name": "returning", "rev_oct": 5857.5, "rev_nov": 8112.35, "ord_oct": 111, "ord_nov": 150}], "daily": {"Oct": [578.0, 1178.4, 1155.8, 407.0, 523.0, 224.0, 1056.3, 672.75, 379.0, 707.0, 421.5, 593.0, 1023.75, 244.75, 700.0, 851.4, 370.0, 913.75, 512.5, 940.0, 736.5, 864.0, 1084.0, 752.0, 872.3, 801.75, 1205.0, 738.8, 1257.0, 828.3, 541.7], "Nov": [398.3, 972.0, 477.5, 1188.0, 495.8, 782.0, 474.45, 575.25, 682.25, 872.25, 443.25, 389.0, 178.0, 307.0, 641.0, 417.1, 757.05, 1185.75, 869.0, 1272.9, 1135.2, 511.5, 1374.9, 686.0, 1767.7, 1191.55, 914.55, 900.1, 562.1, 1233.5]}};
+const eur = (v, dp=0) => "€" + v.toLocaleString("en-GB", {minimumFractionDigits:dp, maximumFractionDigits:dp});
+const pct = (a, b) => b ? (a - b) / b * 100 : 0;
+const chg = (a, b, invert=false) => {
+  const p = pct(a, b); const good = invert ? p < 0 : p > 0;
+  if (Math.abs(p) < 0.05) return '<span>no change</span>';
+  return `<span class="${good ? "up" : "down"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p).toFixed(1)}%</span>`;
+};
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs={}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const tip = document.getElementById("tip");
+const hover = (node, html) => {
+  node.addEventListener("mousemove", ev => { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = (ev.clientX + 12) + "px"; tip.style.top = (ev.clientY - 30) + "px"; });
+  node.addEventListener("mouseleave", () => tip.style.opacity = 0);
+};
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// KPI cards
+const o = D.K.Oct, n = D.K.Nov;
+const cards = [
+  ["Sales", eur(n.gross), `${chg(n.gross, o.gross)} vs ${eur(o.gross)} in Oct`],
+  ["Net sales (after refunds)", eur(n.net), `${chg(n.net, o.net)} vs ${eur(o.net)} in Oct`],
+  ["Orders", n.orders.toLocaleString(), `${chg(n.orders, o.orders)} vs ${o.orders} in Oct`],
+  ["Average order", eur(n.aov, 2), `${chg(n.aov, o.aov)} vs ${eur(o.aov, 2)} in Oct`],
+  ["Discounted orders", n.disc_share + "%", `${o.disc_share}% in Oct`],
+];
+document.getElementById("kpis").innerHTML = cards.map(([l, v, s]) =>
+  `<div class="card kpi"><div class="label">${l}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join("");
+
+// Daily line chart
+(function(){
+  const W = 1120, H = 280, m = {l:56, r:16, t:12, b:32};
+  const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, width:"100%"}, document.getElementById("daily"));
+  const max = Math.ceil(Math.max(...D.daily.Oct, ...D.daily.Nov) / 500) * 500;
+  const x = d => m.l + (d - 1) / 30 * (W - m.l - m.r);
+  const y = v => H - m.b - v / max * (H - m.t - m.b);
+  for (let v = 0; v <= max; v += 500) {
+    el("line", {x1:m.l, x2:W - m.r, y1:y(v), y2:y(v), stroke:css("--line")}, svg);
+    el("text", {x:m.l - 8, y:y(v) + 4, "text-anchor":"end", "font-size":11, fill:css("--muted")}, svg).textContent = eur(v);
+  }
+  for (let d = 1; d <= 31; d += (d === 1 ? 4 : 5)) el("text", {x:x(d), y:H - 10, "text-anchor":"middle", "font-size":11, fill:css("--muted")}, svg).textContent = d;
+  [["Oct", "--oct"], ["Nov", "--nov"]].forEach(([k, c]) => {
+    const pts = D.daily[k].map((v, i) => `${x(i + 1)},${y(v)}`).join(" ");
+    el("polyline", {points:pts, fill:"none", stroke:css(c), "stroke-width":k === "Nov" ? 2.5 : 2}, svg);
+    D.daily[k].forEach((v, i) => {
+      const dot = el("circle", {cx:x(i + 1), cy:y(v), r:3.5, fill:css(c)}, svg);
+      const hit = el("circle", {cx:x(i + 1), cy:y(v), r:9, fill:"transparent"}, svg);
+      hover(hit, `${i + 1} ${k === "Oct" ? "October" : "November"}: <b>${eur(v)}</b>`);
+    });
+  });
+})();
+
+// Grouped horizontal bars
+function bars(id, rows, labelFn = r => r.name) {
+  const rowH = 46, W = Math.max(document.getElementById(id).clientWidth, 420), lab = 170, H = rows.length * rowH + 8;
+  const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, width:"100%"}, document.getElementById(id));
+  const max = Math.max(...rows.flatMap(r => [r.rev_oct, r.rev_nov]));
+  const w = v => v / max * (W - lab - 120);
+  rows.forEach((r, i) => {
+    const y0 = i * rowH + 4;
+    el("text", {x:0, y:y0 + 22, "font-size":13, fill:css("--ink")}, svg).textContent = labelFn(r);
+    [["rev_oct", "--oct", "ord_oct", "October"], ["rev_nov", "--nov", "ord_nov", "November"]].forEach(([k, c, ok, mn], j) => {
+      const b = el("rect", {x:lab, y:y0 + j * 18, width:Math.max(w(r[k]), 1), height:15, rx:3, fill:css(c)}, svg);
+      hover(b, `${labelFn(r)} · ${mn}: <b>${eur(r[k])}</b> from ${r[ok]} orders`);
+      el("text", {x:lab + w(r[k]) + 6, y:y0 + j * 18 + 12, "font-size":11.5, fill:css("--muted")}, svg).textContent =
+        eur(r[k]) + (j === 1 ? (() => { const p = Math.round(pct(r.rev_nov, r.rev_oct)); return p === 0 ? "  (no change)" : `  (${p > 0 ? "+" : "−"}${Math.abs(p)}%)`; })() : "");
+    });
+  });
+}
+bars("channel", D.channel);
+bars("cust", D.cust, r => r.name === "new" ? "New customers" : "Returning customers");
+bars("product", D.product);
+
+// Product table
+document.getElementById("ptable").innerHTML =
+  `<tr><th>Product</th><th>Orders Oct</th><th>Orders Nov</th><th>Change</th><th>Sales Oct</th><th>Sales Nov</th><th>Change</th></tr>` +
+  D.product.map(r => `<tr><td>${r.name}</td><td>${r.ord_oct}</td><td>${r.ord_nov}</td><td>${chg(r.ord_nov, r.ord_oct)}</td>
+    <td>${eur(r.rev_oct)}</td><td>${eur(r.rev_nov)}</td><td>${chg(r.rev_nov, r.rev_oct)}</td></tr>`).join("");
+</script>
+</body>
+</html>
