@@ -16,6 +16,7 @@ import { AgentError } from '../../../agent/types'
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  draftAbout: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
@@ -30,7 +31,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential, draftAbout: fake.draftAbout },
   },
   demo: null,
   now: () => Date.now(),
@@ -76,7 +77,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   sessionStorage.clear()
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting, fake.draftAbout]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -318,6 +319,43 @@ describe('the name and what it\'s for', () => {
     await press('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(host.querySelector('h1')?.textContent).toBe('Kestrel Desk')
+  })
+  // A live tool with no line on what it's for, rendered as the Tools route does.
+  const showUnsaid = async () => {
+    const { detail, connection } = detailFor({ state: 'live' }, 'Kestrel Desk', '')
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: connection.id, detail, connection }))))
+    await flush()
+  }
+  test('with no line yet, an Admin\'s Draft it opens the form with the draft in place, marked; only Save changes keeps it', async () => {
+    const DRAFT = 'Helpdesk tickets: find them, reply and close them.'
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7, about: '' }))
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(detailOf({ state: 'live', about: DRAFT }))
+    await showUnsaid()
+    expect(host.querySelector('[data-no-about]')?.textContent).toBe("No line on what it's for yet.Draft it")
+    await press('Draft it')
+    expect(fake.draftAbout).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(field('tool-about').value).toBe(DRAFT)
+    expect(document.activeElement).toBe(field('tool-about'))
+    expect(host.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's tools. Your Inhouse agent reads this to pick the right tool.")
+    await press('Save changes')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: DRAFT })
+  })
+  test('a draft that fails says so and opens nothing; Cancel on a draft saves nothing; a Member sees no Draft it', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', about: '' }))
+    fake.draftAbout.mockRejectedValueOnce(new AgentError('unavailable', 'No draft.')).mockResolvedValue('Tickets.')
+    await showUnsaid()
+    await press('Draft it')
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    await press('Draft it')
+    await press('Cancel')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(button('Draft it')).toBeDefined()
+    fake.me = { name: 'Max', can: MEMBER }
+    await showUnsaid()
+    expect(host.querySelector('[data-no-about]')).toBeNull()
   })
   test('a stale revision says someone changed it, reads the connection again and keeps the form', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))

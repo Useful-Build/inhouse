@@ -39,6 +39,10 @@ export async function updateConnection(http: Transport, id: string, input: Updat
 export const checkConnection = (http: Transport, id: string): Promise<ConnectionCheckResult> =>
   http.call({ method: 'POST', path: at(id, '/check'), schema: 'connectionChecked', json: {} })
 
+/** Route 178: a model's draft of what it's for, from its tools. Nothing is saved: route 163 saves what the Admin confirms. */
+export const draftConnectionAbout = async (http: Transport, id: string): Promise<string> =>
+  (await http.call({ method: 'POST', path: at(id, '/about/draft'), schema: 'connectionAboutDraft', json: {} })).about
+
 /** Route 165: where the browser goes to sign in. The caller navigates there. */
 export const startConnectionSignIn = (http: Transport, id: string): Promise<ConnectionSignInStart> =>
   http.call({ method: 'POST', path: at(id, '/signin/start'), schema: 'connectionSignIn', json: {} })

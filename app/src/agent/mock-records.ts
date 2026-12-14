@@ -75,6 +75,7 @@ export class MockAgentRecords extends MockAgentCore {
       ),
       giveCredential: (id, input) => step(c => c.giveCredential(id, input)),
       update: (id, input) => step(c => c.update(id, input)),
+      draftAbout: id => step(c => c.draftAbout(id)),
       check: id => step(c => c.check(id)),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: (id, view) => load().then(c => c.tools(id, view)),
