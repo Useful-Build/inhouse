@@ -236,14 +236,14 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[routine ? 'repeat' : c.icon ?? 'spark']} /></svg>
                         </span>
                       )}
-                    <span className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="sr-only">:</span></span>
+                    <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="sr-only">:</span></span>
                     {!nav && (
                       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="flex-none text-faint">
                         <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
                       </svg>
                     )}
                   </span>
-                  <span className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
+                  <span data-pick-question className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
                   <span aria-hidden="true" className="flex-1" />
                   <span id={`${ids}-${i}`} aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
                   <span aria-hidden="true" className="relative mt-2.5 flex items-center border-t border-border pt-2.5 text-xs text-muted-foreground">

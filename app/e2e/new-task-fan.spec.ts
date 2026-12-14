@@ -25,14 +25,10 @@ const HINT = {
   routine: 'In the composer. Send it and we set up the routine together.',
   paused: 'The ideas come back when an Admin resumes the agent.',
 }
-const PICKS = [
-  'Klaviyo: Which Klaviyo flows bring in the most revenue?',
-  'Stripe: Which disputes need a reply this week?',
-  'Shopify: What drove the 12.4% jump in sales this week?',
-  'Slack: What shipping problems did the team raise in Slack?',
-  "Routine: Every Monday at 8, send me last week's sales and refunds.",
-]
-const STRONGEST = 'What drove the 12.4% jump in sales this week?'
+/** The tags a tool's question card may carry beside its logo (shared/picks.ts `TOOL_NAMES`). */
+const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Slack)$/
+/** Shopify's topics, when it is the only tool (shared/picks.ts `LEADS` and `STARTERS`). */
+const STORE_TOPIC = /^(Stock|Orders|Sales|Refunds|Customers)$/
 
 async function open(page: Page, fx: Fx, scenario: string, theme: Theme = 'dark') {
   await fx.seed({ scenario, theme, demo: { ambient: 'Off' } })
@@ -50,6 +46,19 @@ const line = (page: Page) => page.locator('main [data-new-task] p')
 /** The card's place: its slot (the element the fan moves). */
 const slot = (card: Locator) => card.locator('xpath=..')
 const opacity = (l: Locator) => l.evaluate(el => Number(getComputedStyle(el).opacity))
+/** A card's words as it draws them (the day's picks are the demo's sample leads, so a spec reads them, never pins them). */
+async function wordsOf(card: Locator) {
+  const tag = (await card.locator('[data-pick-tag]').textContent())!.replace(/:$/, '')
+  const question = (await card.locator('[data-pick-question]').textContent())!
+  return { tag, question }
+}
+/** Every card's question, in the fan's order. */
+const questions = (page: Page) => cards(page).locator('[data-pick-question]').allTextContents()
+/** The day's picks have landed (the scenes' sample data loads in its own chunk, after the first frame). */
+async function picksIn(page: Page) {
+  await expect(label(page)).toContainText('Picked from your tools this week')
+  await expect(cards(page)).toHaveCount(5)
+}
 
 /** A slot's transform as translate, rotation (deg) and scale. */
 async function placeOf(card: Locator) {
@@ -91,10 +100,17 @@ test.describe('the six states, each from its trigger', () => {
   for (const theme of THEMES) {
     test(`${theme}: picks (Normal): For you, today's four questions and a routine, Shuffle, the tools line`, async ({ fx, page }) => {
       await open(page, fx, 'Normal', theme)
+      await picksIn(page)
       await expect(label(page)).toContainText('For you')
-      await expect(label(page)).toContainText('Picked from your tools this week')
       await expect(label(page).getByRole('button', { name: 'Shuffle, show other ideas' })).toBeVisible()
-      for (const [i, name] of PICKS.entries()) await expect(cards(page).nth(i)).toHaveAccessibleName(name)
+      // Four questions, each named "<tool>: <question>" by its own words, then the routine.
+      for (let i = 0; i < 5; i++) {
+        const c = cards(page).nth(i)
+        const { tag, question } = await wordsOf(c)
+        if (i < 4) { await expect(c).toHaveAttribute('data-pick-card', 'lead'); expect(tag).toMatch(TOOL_TAG) }
+        else { await expect(c).toHaveAttribute('data-pick-card', 'routine'); expect(tag).toBe('Routine') }
+        await expect(c).toHaveAccessibleName(`${tag}: ${question}`)
+      }
       await expect(line(page)).toHaveText(/^I can work in Shopify, Amazon, ShipBob and \d+ more of your tools\.$/)
       await expect(hint(page)).toHaveText(HINT.idle)
       await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
@@ -125,8 +141,8 @@ test.describe('the six states, each from its trigger', () => {
     test(`${theme}: Shopify only: the store's topics, not its logo five times`, async ({ fx, page }) => {
       await open(page, fx, 'Shopify only', theme)
       await expect(label(page)).toContainText('Picked from your store this week')
-      await expect(cards(page).nth(0)).toHaveAccessibleName('Stock: Which products will sell out in the next 14 days?')
-      await expect(cards(page).nth(2)).toHaveAccessibleName(`Sales: ${STRONGEST}`)
+      await expect(cards(page)).toHaveCount(5)
+      for (let i = 0; i < 4; i++) expect((await wordsOf(cards(page).nth(i))).tag).toMatch(STORE_TOPIC)
       await expect(fan(page).locator('img')).toHaveCount(0)
       await expect(line(page)).toHaveText('I can work in Shopify.')
       await shot(page, `new-task-shopify-${theme}`)
@@ -160,7 +176,7 @@ test.describe('the six states, each from its trigger', () => {
 
     test(`${theme}: paused: the notice over the composer, the ideas faded and out of reach`, async ({ fx, page }) => {
       await pausedNewTask(page, fx, theme)
-      await expect(cards(page).nth(0)).toHaveAccessibleName(PICKS[0]!)
+      await picksIn(page)
       await expect(page.locator('[data-chat-notice]')).toContainText("Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.")
       await expect(hint(page)).toHaveText(HINT.paused)
       await expect.poll(() => opacity(fan(page))).toBe(0.42)
@@ -175,10 +191,12 @@ test.describe('the six states, each from its trigger', () => {
 test.describe('a card fills the composer, never sends', () => {
   test('click: the question in the box, focused, the caret at the end', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
+    await picksIn(page)
+    const { question } = await wordsOf(cards(page).nth(2))
     await cards(page).nth(2).click()
-    await expect(field(page)).toHaveValue(STRONGEST)
+    await expect(field(page)).toHaveValue(question)
     await expect(field(page)).toBeFocused()
-    expect(await field(page).evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([STRONGEST.length, STRONGEST.length])
+    expect(await field(page).evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([question.length, question.length])
     await expect(hint(page)).toHaveText(HINT.filled)
     // Still a blank New Task: nothing was sent.
     await expect(page).toHaveURL(/#\/chats\/new$/)
@@ -188,24 +206,27 @@ test.describe('a card fills the composer, never sends', () => {
     // Sent from the box, it starts the task.
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-    await expect(page.getByRole('log', { name: 'Conversation' })).toContainText(STRONGEST)
+    await expect(page.getByRole('log', { name: 'Conversation' })).toContainText(question)
   })
 
   test('keyboard: Enter and Space do what a click does; the routine says it opens as a draft', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
+    await picksIn(page)
+    const [first, , , , routine] = await questions(page)
     await cards(page).nth(0).focus()
     await page.keyboard.press('Enter')
-    await expect(field(page)).toHaveValue('Which Klaviyo flows bring in the most revenue?')
+    await expect(field(page)).toHaveValue(first!)
     await expect(field(page)).toBeFocused()
     await cards(page).nth(4).focus()
     await page.keyboard.press(' ')
-    await expect(field(page)).toHaveValue("Every Monday at 8, send me last week's sales and refunds.")
+    await expect(field(page)).toHaveValue(routine!)
     await expect(hint(page)).toHaveText(HINT.routine)
     await expect(page).toHaveURL(/#\/chats\/new$/)
   })
 
   test('hover lifts a card 14px and straightens it, and its arrow turns primary', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
+    await picksIn(page)
     const c = cards(page).nth(3)
     await c.hover()
     await expect.poll(() => placeOf(c)).toEqual({ x: 206, y: -14, deg: 0, scale: 1.03 })
@@ -215,11 +236,13 @@ test.describe('a card fills the composer, never sends', () => {
 
   test('drag up onto the composer: the box lights up, the drop fills it and the card deals back', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
+    await picksIn(page)
     const c = cards(page).nth(1)
+    const { question } = await wordsOf(c)
     await dragBy(page, c, -170, true)
     await expect(box(page)).toHaveClass(/shadow-composer-glow/)
     await page.mouse.up()
-    await expect(field(page)).toHaveValue('Which disputes need a reply this week?')
+    await expect(field(page)).toHaveValue(question)
     await expect(field(page)).toBeFocused()
     await expect(box(page)).not.toHaveClass(/shadow-composer-glow/)
     await expect.poll(() => placeOf(c)).toEqual({ x: -206, y: 12, deg: -1.8, scale: 1 })
@@ -229,6 +252,7 @@ test.describe('a card fills the composer, never sends', () => {
 
   test('a drop short of the composer springs back and fills nothing', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
+    await picksIn(page)
     const c = cards(page).nth(2)
     await dragBy(page, c, -60, true)
     await expect(box(page)).not.toHaveClass(/shadow-composer-glow/)
@@ -263,6 +287,7 @@ test.describe('a card fills the composer, never sends', () => {
 
 test('typing your own words fades the ideas to 38%; clearing them brings them back', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
+  await picksIn(page)
   await field(page).fill('Where is order 4821?')
   await expect.poll(() => opacity(fan(page))).toBe(0.38)
   await expect.poll(() => opacity(label(page))).toBe(0.38)
@@ -276,20 +301,19 @@ test('typing your own words fades the ideas to 38%; clearing them brings them ba
 
 test('Shuffle gathers the cards and deals the next set', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
-  await expect(cards(page).nth(0)).toHaveAccessibleName(PICKS[0]!)
+  await picksIn(page)
+  const before = await questions(page)
   await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
-  await expect(cards(page).nth(0)).toHaveAccessibleName("Klaviyo: How did last week's campaign sends perform?")
-  await expect(cards(page).nth(4)).toHaveAccessibleName('Routine: Every morning at 9, tell me what will sell out soon.')
+  await expect.poll(() => questions(page)).not.toEqual(before)
+  await expect(cards(page)).toHaveCount(5)
   for (let i = 0; i < 5; i++) await expect.poll(() => opacity(slot(cards(page).nth(i)))).toBe(1)
-  await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
-  await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
-  // Three sets, then the first again.
-  await expect(cards(page).nth(0)).toHaveAccessibleName(PICKS[0]!)
+  for (let i = 0; i < 5; i++) await expect.poll(() => placeOf(cards(page).nth(i))).toEqual({ x: (i - 2) * 206, y: Math.abs(i - 2) * 12, deg: (i - 2) * 1.8, scale: 1 })
 })
 
 test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, fx, 'Normal')
+  await picksIn(page)
   const c = cards(page).nth(3)
   expect(await slot(c).evaluate(el => getComputedStyle(el).transitionProperty)).toBe('none')
   await c.hover()
@@ -297,8 +321,9 @@ test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
   await dragBy(page, c, -40, true)
   expect(await placeOf(c)).toEqual({ x: 216, y: -28, deg: 1.8, scale: 1 })
   await page.mouse.up()
+  const before = await questions(page)
   await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
-  // The next set is there at once.
-  await expect(cards(page).nth(0)).toHaveAccessibleName("Klaviyo: How did last week's campaign sends perform?")
+  // The next set is there at once, in its place.
+  await expect.poll(() => questions(page)).not.toEqual(before)
   expect(await placeOf(cards(page).nth(0))).toEqual({ x: -412, y: 24, deg: -3.6, scale: 1 })
 })
