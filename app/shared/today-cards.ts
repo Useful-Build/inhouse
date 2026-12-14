@@ -1,0 +1,37 @@
+// What a Today card shows beside the check's own words, derived in code, never model text: its band (now, today or this
+// week), its clock note ("Waiting 5 days") and its facts row; and a scene with nothing to show. Plain values only (no
+// schema), so the demo and the HTTP client can use them without loading zod.
+import type { Band, ProblemFact } from './contract/problem.ts'
+import type { DueStyle } from './contract/today-kinds.ts'
+import type { TodayScene } from './contract/today.ts'
+
+/** The check's red: what makes a card urgent (shared/contract/today.ts `SEVERITIES`). */
+const RED = '#b23c22'
+const DAY_MS = 86_400_000
+
+/** A card's band: red is now; amber Stock can wait for the week; any other amber (Orders, Money) is today. */
+export function bandOf(card: { sev: string; area: string }): Band {
+  if (card.sev === RED) return 'now'
+  return card.area === 'Stock' ? 'week' : 'today'
+}
+
+/**
+ * The clock note from when the problem started, in whole days elapsed (so it reads the same in every time zone):
+ * "Waiting 5 days" for what is waiting on someone, "Started 2 days ago" for what began on its own. Null with no start,
+ * or a start after now (a clock the card can't trust).
+ */
+export function dueOf(style: DueStyle, sinceMs: number | null, nowMs: number): string | null {
+  if (sinceMs === null || sinceMs > nowMs) return null
+  const days = Math.floor((nowMs - sinceMs) / DAY_MS)
+  if (style === 'waiting') return days === 0 ? 'Waiting under a day' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`
+  return days === 0 ? 'Started under a day ago' : `Started ${days} ${days === 1 ? 'day' : 'days'} ago`
+}
+
+/** Today's scenes with nothing to show: before the first read, and in the demo's scenarios that set none. */
+export const NO_TODAY_SCENE: TodayScene = { handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null }
+
+/** The card's facts row when the check gave none: its first 3 `found` rows (the check lists the most important first). */
+export function factsOf(found: readonly (readonly [string, string])[]): ProblemFact[] | undefined {
+  const facts = found.slice(0, 3).map(([label, value]) => ({ label, value, note: '' }))
+  return facts.length > 0 ? facts : undefined
+}

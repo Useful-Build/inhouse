@@ -16,7 +16,7 @@ const SPLIT_PARTS = [
   'src/state/store-approvals.ts', 'src/state/store-demo.ts', 'src/state/store-helpers.ts', 'src/state/store-hooks.ts',
   'src/state/store-navigation.ts', 'src/state/store-session.ts', 'src/state/store-toasts.ts', 'src/state/store-types.ts',
 ]
-const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes']
+const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes', 'today-kinds']
 /** Every non-test .ts/.tsx file under dir. */
 const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })
   .flatMap(e => (e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : []))

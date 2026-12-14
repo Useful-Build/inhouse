@@ -147,7 +147,10 @@ export interface ConnectionsClient {
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
-export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
+export const SCENARIOS: Scenario[] = [
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+]
 /** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
 export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
 export type LinkState = 'live' | 'held' | 'reload'

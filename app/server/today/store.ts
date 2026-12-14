@@ -4,7 +4,7 @@
 import type { Problem } from '../../shared/contract/problem.ts'
 import { TodayItemSchema, TodaySummarySchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
-import type { TodayAnswer, TodayAside, TodaySummary } from '../../shared/contract/today.ts'
+import type { TodayAnswer, TodayAside, TodayAsideReason, TodayHandled, TodaySummary } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
@@ -24,7 +24,7 @@ export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
 
 interface AsideRow {
   item_id: string
-  reason: 'snoozed' | 'dismissed' | 'declined' | null
+  reason: 'snoozed' | 'dismissed' | 'declined' | 'done' | null
   by: string
   at_ms: number
   rev: number
@@ -40,7 +40,7 @@ const record = (r: AsideRow): TodayAside => ({ reason: r.reason, at: instant(r.a
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
-/** Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal for good (`declined` is hidden too). */
+/** Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal or a done for good (`declined` is hidden too). */
 export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone: (ms: number) => { date: string }): boolean {
   if (r.reason === null) return false
   if (r.reason === 'snoozed') return zone(nowMs).date <= zone(r.at_ms).date
@@ -50,6 +50,8 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
 interface Shown {
   /** The cards to list, in order: the shown run's items, then the status cards. */
   problems: Problem[]
+  /** Which of them are the shown run's items (not status cards): what the handled list may hold. */
+  itemIds: Set<string>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
@@ -87,7 +89,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     )
     const items = rows.map(r => ({ item: TodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency)))
-    const problems = [...items.map(i => toProblem(i.item, currency, i.row.created_at_ms)), ...cards]
+    const problems = [...items.map(i => toProblem(i.item, currency, i.row.created_at_ms, nowMs)), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
     // first slot and carries no mark; neither does yesterday's run).
     const newAt = Object.fromEntries(items
@@ -98,7 +100,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       lastAt: view.shown === null ? null : instant(endedAt(view.shown)),
       nextAt: nextMs === null ? null : instant(nextMs),
     }
-    return { problems, ids: problems.map(p => p.id), zone, newAt, check }
+    return { problems, itemIds: new Set(items.map(i => i.item.id)), ids: problems.map(p => p.id), zone, newAt, check }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -129,12 +131,24 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       const byId = new Map(rows.map(r => [r.item_id, r]))
       const items = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
       const listed = new Set(items.map(p => p.id))
+      // The shown run's items a person set aside on the brand's local today (the "All handled" list); a status card isn't one.
+      const today = s.zone(nowMs).date
+      const handled: TodayHandled[] = s.problems.flatMap(p => {
+        const r = byId.get(p.id)
+        return r !== undefined && !listed.has(p.id) && s.itemIds.has(p.id) && s.zone(r.at_ms).date === today ? [{ item: p, aside: record(r) }] : []
+      })
       return {
         items,
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,
         summary: await summary(nowMs),
+        handled,
+        previous: [],
+        progress: null,
+        receipt: null,
+        skippedTool: null,
+        picks: null,
       }
     },
 
@@ -142,7 +156,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
      * line, in one batch. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
-    async setAside(w: { id: string; reason: 'snoozed' | 'dismissed' | null; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
+    async setAside(w: { id: string; reason: TodayAsideReason | null; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
       const known = current.ids.includes(w.id) || (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM today_items WHERE id = ?', w.id))) !== null
       if (!known) return { refused: 'not_found' }
@@ -160,7 +174,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       const batch: D1PreparedStatement[] = [prep(change), prep(hook(line))]
       if (w.reason !== null) {
         batch.push(recordActivity(
-          db, { template: 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
+          db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
           { sql: 'EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)', params: [w.id, stamp] },
         ))

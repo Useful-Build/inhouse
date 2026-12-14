@@ -9,6 +9,7 @@ import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
+import type { TodayAsideReason } from '../../../shared/contract/today'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
@@ -449,7 +450,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   restoreFiles = this.needs((k, ids: string[]) => this.libraryWrite(k, ids, 'restore'))
 
   /**
-   * Route 58: a snooze or a dismissal (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
+   * Route 58: a snooze, a dismissal or a done (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
@@ -457,7 +458,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     if (reason === 'declined') return this.refuse()
     if (reason !== null && !this.s.problems.some(p => p.id === id)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const me = this.s.me?.memberId ?? ''
-    const hide = (s: Slices, why: 'snoozed' | 'dismissed'): Slices => {
+    const hide = (s: Slices, why: TodayAsideReason): Slices => {
       const index = s.problems.findIndex(p => p.id === id)
       if (index < 0) return s
       const at = instantOf(this.now())

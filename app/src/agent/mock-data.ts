@@ -2,12 +2,14 @@
 import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { draftTimes, routineIdOf, sampleAt } from './data'
 import type { ProblemSeed, TraceKey } from './data'
-import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES, isFirstDayScenario } from './types'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
-import { PRODUCT_STAGE } from '../state/derive'
+import { PRODUCT_STAGE, hasDraft } from '../state/derive'
+import { NO_TODAY_SCENE } from '../../shared/today-cards'
+import { findingsOf, picksOf, progressOf, receiptOf } from './sample-scenes'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
@@ -208,6 +210,8 @@ export const DATA: AgentData = {
   meta,
   problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
   todaySummary: null,
+  // The day's picks from this morning's check; nothing set aside today, no check running.
+  todayScene: { ...NO_TODAY_SCENE, picks: picksOf('the Normal scenario', scenarios.Normal.picks) },
   tools,
   routines: routineDefs(),
   skills,
@@ -233,9 +237,9 @@ const noUsage = (u: UsageData): UsageData => ({
   ...u, total: { ...u.total, minor: 0 }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: u.daily.map(d => ({ ...d, minor: 0 })),
   breakdown: { person: [], job: [], model: [], tool: [] },
 })
-/** Nothing found or done yet: no problems, chats, Activity lines, audit lines or usage. */
+/** Nothing found or done yet: no problems, picks, chats, Activity lines, audit lines or usage. */
 const NOTHING_YET = {
-  problems: [], activity: { today: [], earlier: [] }, auditLog: [],
+  problems: [], todayScene: NO_TODAY_SCENE, activity: { today: [], earlier: [] }, auditLog: [],
   usage: noUsage(usage), usageMonths: [noUsage(usage)],
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>
@@ -305,7 +309,20 @@ const QUIET_DAY: AgentData = {
   problems: [],
   todaySummary: quietDaySummary,
   routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
+  todayScene: { ...DATA.todayScene, receipt: receiptOf('the Quiet day scenario', scenarios['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenarios['Quiet day'].picks) },
 }
+/** A busier morning than Normal's: six findings across Shopify and Stripe, in all three bands (the design board's). */
+const BUSY_FINDINGS = findingsOf('the Busy morning scenario', scenarios['Busy morning'].findings)
+/** The problems with a draft: they wait in Approvals whatever Today shows. */
+const DRAFTS = DATA.problems.filter(p => hasDraft(p))
+/** The morning check's last run, yesterday at 6:01 AM: what a scenario whose check hasn't finished today shows. */
+const YESTERDAYS_CHECK = withMorningLast({ at: sampleAt('the morning check yesterday', '-1d 06:01'), result: 'found 6 things' })
+const busy = (id: string, what: string): Problem => {
+  const p = BUSY_FINDINGS.find(x => x.id === id)
+  if (!p) throw new Error(`Sample data: ${what} names "${id}", which isn't a Busy morning finding.`)
+  return p
+}
+
 /** The status card's id, as the server makes it (server/today/ids.ts `cardId`): Today reads the cause from it. */
 const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
 const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
@@ -324,15 +341,98 @@ const CHECK_FAILED: AgentData = {
   }],
   todaySummary: checkFailedSummary,
   routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
+  // Yesterday's cards still open, beside the status card.
+  todayScene: {
+    ...DATA.todayScene,
+    previous: scenarios['Check failed'].previous.map(id => busy(id, "the Check failed scenario's cards from yesterday")),
+  },
 }
-/** A problem by id: the sample problems, and the Check failed scenario's status card (not a sample problem: it's the server's). */
-export const problemOf = (id: string): ProblemSeed => CHECK_FAILED.problems.find(p => p.id === id) ?? problemById(id)
+const BUSY_MORNING: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, problems: [...DRAFTS, ...BUSY_FINDINGS] }
+
+/** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */
+const PARTLY = scenarios['Partly checked']
+const PARTLY_AT = sampleAt('the Partly checked scenario', '0d 06:03')
+const PARTLY_CHECKED: AgentData = {
+  ...BUSY_MORNING,
+  problems: [...DRAFTS, ...BUSY_FINDINGS.filter(p => !p.logos.includes(PARTLY.skippedTool)), {
+    id: `p_check_${demoDateOf(PARTLY_AT)}_incomplete_demo0000000000000000000`, sev: PARTLY.card.sev, area: 'Orders', title: PARTLY.card.title, sub: PARTLY.card.sub, logos: [PARTLY.skippedTool],
+    cost: { minor: 0, currency: 'USD' }, costNote: '', next: PARTLY.card.next, doneText: 'Nothing done yet', found: [], sources: [],
+    draft: { title: PARTLY.card.next, lines: [], cta: 'Approve' }, draftedAt: PARTLY_AT,
+  }],
+  todayScene: { ...DATA.todayScene, skippedTool: PARTLY.skippedTool },
+}
+/** The morning check is reading the store now: no cards of today's yet, its progress, and yesterday's picks. */
+const CHECKING_NOW: AgentData = {
+  ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
+  problems: DRAFTS,
+  routines: YESTERDAYS_CHECK,
+  todayScene: { ...DATA.todayScene, progress: progressOf('the Checking now scenario', scenarios['Checking now']) },
+}
+const HANDLED_REASONS = ['done', 'snoozed', 'dismissed'] as const
+/** Every card of this morning's check set aside today: none left on Today, each in the handled list with its record. */
+const ALL_HANDLED: AgentData = {
+  ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
+  problems: DRAFTS,
+  todayScene: {
+    ...DATA.todayScene,
+    handled: scenarios['All handled'].handled.map(([id, reason, when], i) => {
+      const item = busy(id, 'the All handled scenario')
+      const why = HANDLED_REASONS.find(r => r === reason)
+      if (!why) throw new Error(`Sample data: the All handled scenario sets "${id}" aside as "${reason}", not done, snoozed or dismissed.`)
+      const at = sampleAt('the All handled scenario', when)
+      return { item, aside: { reason: why, at, by: ME_ID, loggedAt: at, rev: i + 1 } }
+    }),
+  },
+}
+/** An established store disconnected after its first check: no cards, the checks paused, yesterday's last run. */
+const STORE_DISCONNECTED: AgentData = {
+  ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
+  problems: DRAFTS,
+  routines: YESTERDAYS_CHECK,
+  tools: (() => {
+    const connected = DATA.tools.connected.filter(k => k !== 'shopify')
+    return { ...DATA.tools, connected, readDone: connected.length }
+  })(),
+}
+/** Today's cards couldn't be read (route 57 failed): the error with its Retry, never a quiet day. */
+const COULDNT_LOAD: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } }
+/** The store is connected and its first check hasn't run: nothing read yet, the tools named in scenarios.json readable. */
+const FIRST_CHECK_TOOLS = scenarios['First check due'].tools.filter(k => Object.hasOwn(tools.details, k))
+const FIRST_CHECK_DUE: AgentData = {
+  ...DATA,
+  ...NOTHING_YET,
+  tools: { ...withoutAddressTools(DATA.tools), connected: FIRST_CHECK_TOOLS, channels: [], beingConnected: [], readDone: FIRST_CHECK_TOOLS.length },
+  routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
+}
+if (FIRST_CHECK_DUE.tools.connected.length !== scenarios['First check due'].tools.length) throw new Error('Sample data: the First check due scenario names an unknown tool.')
+/** Shopify is the only tool connected: its picks show their topics. */
+const SHOPIFY_ONLY: AgentData = {
+  ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
+  tools: { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 },
+  todayScene: { ...DATA.todayScene, picks: picksOf('the Shopify only scenario', scenarios['Shopify only'].picks) },
+}
+/** Every connected tool's login expired (scenarios.json `at`): they stay connected, and none can be read. */
+const UNREADABLE_SINCE = sampleAt('the Tools unreadable scenario', scenarios['Tools unreadable'].at)
+const TOOLS_UNREADABLE: AgentData = {
+  ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
+  tools: { ...withoutAddressTools(DATA.tools), connection: Object.fromEntries(DATA.tools.connected.map(k => [k, { status: 'disconnected' as const, since: UNREADABLE_SINCE }])) },
+}
+
+/** A problem by id: the sample problems, and the status cards (not sample problems: they're the server's). */
+export const problemOf = (id: string): ProblemSeed => [...CHECK_FAILED.problems, ...PARTLY_CHECKED.problems, ...BUSY_FINDINGS].find(p => p.id === id) ?? problemById(id)
 export const DATA_FOR: Record<Scenario, AgentData> = {
   Normal: DATA, 'Tool disconnected': TOOL_DISCONNECTED, 'Cap reached': CAP_REACHED, 'First day': FIRST_DAY, 'Setup hidden': FIRST_DAY,
   'Quiet day': QUIET_DAY, 'Check failed': CHECK_FAILED, Loading: LOADING,
+  'Busy morning': BUSY_MORNING, 'Partly checked': PARTLY_CHECKED, 'Checking now': CHECKING_NOW, 'All handled': ALL_HANDLED, 'Store disconnected': STORE_DISCONNECTED,
+  "Couldn't load": COULDNT_LOAD, 'First check due': FIRST_CHECK_DUE, 'Shopify only': SHOPIFY_ONLY, 'Tools unreadable': TOOLS_UNREADABLE,
 }
-/** The scenarios where the agent has read nothing yet. */
-export const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'Loading'
+/** The scenarios where the agent has read nothing yet: day one, a store whose first check hasn't run, and loading. */
+export const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'First check due' || sc === 'Loading'
 
 /** A seeded chat's first question, so a notification can open the chat that holds its answer. */
 const chatAsking = (q: string): string => {

@@ -5,38 +5,11 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
+import { PicksSchema } from './picks.ts'
+import { AREAS, GAP_AREAS, ITEMS_MAX, PROBLEM_KEYS, SEVERITIES } from './today-kinds.ts'
 
-/** The sample data's severity and area values (src/agent/sample-data/problems.json): the only values a card draws. */
-export const SEVERITIES = ['#b97a14', '#b23c22'] as const
-export const AREAS = ['Orders', 'Stock', 'Money'] as const
-/** The store's areas a read can fail on (what `gaps` names). */
-export const GAP_AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns'] as const
-/** The server-only gap: more than 10 items came back and 10 are shown. Never in the wire schema. */
-export const TOO_MANY = 'too_many'
-export const ITEMS_MAX = 10
-
-type GapArea = (typeof GAP_AREAS)[number]
-type Severity = (typeof SEVERITIES)[number]
-type Area = (typeof AREAS)[number]
-
-/** The store check's eight problem kinds (prompt v1, the p4-w3 addendum's list): a card's `key` is its kind. */
-export const PROBLEM_KEYS = ['late-orders', 'unpaid-orders', 'open-returns', 'returns-not-restocked', 'refund-spike', 'low-stock', 'out-of-stock', 'oversold'] as const
-export type ProblemKey = (typeof PROBLEM_KEYS)[number]
-
-/**
- * Each kind's card area, the severities it may take (the first is the one a wrong value becomes) and the store areas
- * it is read from (a later check that couldn't read one of them keeps the earlier card: Today build 2, dedupe rule 4).
- */
-export const PROBLEM_KINDS: Readonly<Record<ProblemKey, { area: Area; sevs: readonly Severity[]; reads: readonly GapArea[] }>> = {
-  'late-orders': { area: 'Orders', sevs: ['#b97a14', '#b23c22'], reads: ['orders'] },
-  'unpaid-orders': { area: 'Money', sevs: ['#b97a14'], reads: ['orders'] },
-  'open-returns': { area: 'Orders', sevs: ['#b97a14'], reads: ['returns', 'orders'] },
-  'returns-not-restocked': { area: 'Stock', sevs: ['#b97a14'], reads: ['returns', 'inventory'] },
-  'refund-spike': { area: 'Money', sevs: ['#b23c22'], reads: ['refunds'] },
-  'low-stock': { area: 'Stock', sevs: ['#b97a14'], reads: ['orders', 'products', 'inventory'] },
-  'out-of-stock': { area: 'Stock', sevs: ['#b23c22'], reads: ['orders', 'products', 'inventory'] },
-  oversold: { area: 'Stock', sevs: ['#b23c22'], reads: ['products', 'inventory'] },
-}
+export { AREAS, GAP_AREAS, ITEMS_MAX, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
+export type { DueStyle, ProblemKey } from './today-kinds.ts'
 
 /** A stored item's key: a kind, or (on rows saved before the kinds were enforced) any slug the old schema took. */
 const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
@@ -98,6 +71,60 @@ export const TodaySummarySchema = z.strictObject({
 })
 export type TodaySummary = z.infer<typeof TodaySummarySchema>
 
+/** One source the running check reads, as the "Checking now" card lists it: Orders on Shopify, read, being read or next. */
+export const TodayProgressSourceSchema = z.strictObject({
+  /** The tool's key (`shopify`): its logo and name. */
+  tool: z.string(),
+  /** What part of the tool it is ("Orders", "Stock"). */
+  label: z.string(),
+  /** What was read, once it's done ("214 orders since Nov 1"); null while it's being read or waiting, or when unknown. */
+  reads: z.string().nullable(),
+  state: z.enum(['done', 'reading', 'waiting']),
+})
+export type TodayProgressSource = z.infer<typeof TodayProgressSourceSchema>
+
+/** The check that is running now: when it started, its sources in reading order, and how many problems it found so far. */
+export const TodayProgressSchema = z.strictObject({
+  startedAt: InstantSchema,
+  sources: z.array(TodayProgressSourceSchema),
+  found: z.number().int().nonnegative(),
+})
+export type TodayProgress = z.infer<typeof TodayProgressSchema>
+
+/**
+ * One row of the clear day's receipt: a problem kind the check covers and where it stands. `clear`: read and nothing
+ * found; `found`: it has a card; `notRead`: the run couldn't read what it needs. `note` is a short figure when there is
+ * one ("3, none over 3 days").
+ */
+export const TodayReceiptRowSchema = z.strictObject({
+  key: z.enum(PROBLEM_KEYS),
+  label: z.string(),
+  state: z.enum(['clear', 'found', 'notRead']),
+  note: z.string().nullable(),
+})
+export type TodayReceiptRow = z.infer<typeof TodayReceiptRowSchema>
+
+/** A card of the shown run set aside today, with its record (for the "All handled" scene's list and its Undo). */
+export const TodayHandledSchema = z.strictObject({ item: ProblemSchema, aside: TodayAsideSchema })
+export type TodayHandled = z.infer<typeof TodayHandledSchema>
+
+/** What Today's scenes read beside the cards (Today and New Task redesign): see each field on `TodayAnswerSchema`. */
+export const TodaySceneSchema = z.strictObject({
+  /** The shown run's items set aside today, in the run's order. */
+  handled: z.array(TodayHandledSchema),
+  /** When today's check failed or hasn't run: the previous valid run's items still open (the right column), else empty. */
+  previous: z.array(ProblemSchema),
+  /** Null unless a check is running now. */
+  progress: TodayProgressSchema.nullable(),
+  /** Null, or one row per problem kind the shown run covers (all of `PROBLEM_KEYS`, in that order). */
+  receipt: z.array(TodayReceiptRowSchema).nullable(),
+  /** With the `incomplete` status card: the tool the run couldn't read in full (`shopify`). Null otherwise. */
+  skippedTool: z.string().nullable(),
+  /** The day's picked questions (New Task, the clear day's "Worth a look"), built after the check; null until built. */
+  picks: PicksSchema.nullable(),
+})
+export type TodayScene = z.infer<typeof TodaySceneSchema>
+
 /** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
 export const TodayAnswerSchema = z.strictObject({
   items: z.array(ProblemSchema),
@@ -108,12 +135,15 @@ export const TodayAnswerSchema = z.strictObject({
   check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
   /** Today build 2, PR 3: the store's figures from the newest check that read them, up to 7 days old; null when there are none. */
   summary: TodaySummarySchema.nullable(),
+  ...TodaySceneSchema.shape,
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
-/** Route 58 `PUT /api/today/:id/aside`: `declined` isn't Today's, so Today takes only a snooze, a dismissal or an Undo (null). */
+/** Route 58 `PUT /api/today/:id/aside`: `declined` isn't Today's, so Today takes a snooze, a dismissal, a done or an Undo (null). */
+export const TODAY_ASIDE_REASONS = ['snoozed', 'dismissed', 'done'] as const
+export type TodayAsideReason = (typeof TODAY_ASIDE_REASONS)[number]
 export const SetAsideBodySchema = z.strictObject({
-  reason: z.enum(['snoozed', 'dismissed']).nullable(),
+  reason: z.enum(TODAY_ASIDE_REASONS).nullable(),
   ifRev: z.number().int().min(0),
 })
 

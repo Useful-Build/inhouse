@@ -131,6 +131,39 @@ Today: the store's figures (product, Today build 2 PR 3)
             isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
+Today: card data and scene fields (Today and New Task redesign, contract)
+  Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
+  Selector: none yet (the redesigned screens read these; until then nothing on screen changes)
+  Expected: each item carries `band` (now, today or week: red is now, amber Stock is the week, other amber is today),
+            `rule` (the card back's "The rule:", fixed per problem kind in `shared/contract/today-kinds.ts`, written
+            from the morning check prompt's definitions; a key from before the kinds has none) and `due` (the clock
+            note from `since` in whole days elapsed: "Waiting 5 days" for orders and returns, "Started 2 days ago" for
+            refunds and stock; null with no start or one after now), all from fixed tables (`shared/today-cards.ts`),
+            never model text; `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
+            rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its
+            CHECK): it hides for good like a dismissal, writes the `today_done` Activity line and the
+            `today.set_aside` audit line, and Undo (null) brings the card back. The answer adds `handled` (the shown
+            run's items set aside on the brand's local today, each with its record; a status card is never one),
+            `previous`, `progress`, `receipt`, `skippedTool` and `picks` (cards `{ id, kind, tool, tag, question,
+            fact, minutes, icon, schedule }` in sets of up to 5, the first today's); the client reads every one with a
+            default of nothing to show, so a rollback still opens Today. The picks' fixed texts live in
+            `shared/picks.ts`: each lead kind's question (with the lead's value and a plain one), the starter
+            questions of Shopify, Stripe, Klaviyo and Slack (what each reads, no number), the routines, and the
+            no-tools and unreadable sets; a starter set takes one question per readable tool, strongest (the store) in
+            the middle, then the first routine those tools can run, and one tool's logo on every card becomes topics.
+            The demo has a scenario for every scene: Busy morning (the board's six findings across Shopify and
+            Stripe, in all three bands), Partly checked (Stripe not read: its card gone, the `incomplete` card and
+            `skippedTool`), Checking now (`progress`), Quiet day (`receipt` and picks), All handled (`handled`), First
+            day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
+            Normal (the board's picks across four tools), First check due (no picks: the starter set), Shopify only
+            (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Routine schedules read in 12-hour
+            time ("Every Monday, 8:00 AM"), never the board's 24-hour
+  Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
+            server/today/today.test.ts (done, the handled list, the answer's keys), server/migrations/0911.test.ts,
+            server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
+  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
+            and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+
 Today: snooze and dismiss
   Path:     Today -> card "···" menu -> Snooze or Dismiss
   Selector: card menu items, Approvals badge

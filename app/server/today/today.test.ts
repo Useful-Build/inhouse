@@ -333,7 +333,7 @@ describe('the coverage backstop and incomplete runs', () => {
 
 describe('set aside', () => {
   const store = () => todayStore({ db })
-  const w = (id: string, reason: 'snoozed' | 'dismissed' | null, ifRev: number, nowMs = NOW) => store().setAside({ id, reason, ifRev }, { actorId: MEMBER, requestId: `req-${Math.random()}`, nowMs })
+  const w = (id: string, reason: 'snoozed' | 'dismissed' | 'done' | null, ifRev: number, nowMs = NOW) => store().setAside({ id, reason, ifRev }, { actorId: MEMBER, requestId: `req-${Math.random()}`, nowMs })
   const seed = async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, result(['a', 'b']), at('2026-06-01T10:03:00Z'))
@@ -397,6 +397,36 @@ describe('set aside', () => {
     expect(activity).toEqual([{ template: 'today_set_aside', actor_id: MEMBER, source_key: `${a.id}|1` }])
   })
 
+  it('a done hides its card for good, past the next local midnight, with its own Activity line; Undo brings it back', async () => {
+    const [a] = await seed()
+    const activityBefore = (await db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM activity_lines').first<number>('n'))!
+    const before = await lastLineId(db)
+    expect(await w(a.id, 'done', 0)).toMatchObject({ ok: { reason: 'done', rev: 1, by: MEMBER } })
+    expect(await titles()).toEqual(['Title of b'])
+    // 00:30 June 2 in New York, before the next check: yesterday's list stands, and the done card stays gone.
+    expect(await titles(at('2026-06-02T04:30:00Z'))).toEqual(['Title of b'])
+    expect((await linesSince(db, before)).map(l => JSON.parse(l.args_json))).toEqual([{ itemId: a.id, reason: 'done' }])
+    const activity = (await db.prepare("SELECT template, source_key FROM activity_lines WHERE source = 'today-aside' AND n > ?").bind(activityBefore).all<{ template: string; source_key: string }>()).results
+    expect(activity).toEqual([{ template: 'today_done', source_key: `${a.id}|1` }])
+    expect(await w(a.id, null, 1)).toMatchObject({ ok: { reason: null, rev: 2 } })
+    expect(await titles()).toEqual(['Title of a', 'Title of b'])
+  })
+
+  it("the handled list holds the shown run's items set aside on the local today, with their records; an Undo leaves it", async () => {
+    const [a, b] = await seed()
+    expect((await store().read(NOW)).handled).toEqual([])
+    await w(a.id, 'done', 0)
+    await w(b.id, 'snoozed', 0, NOW + 60_000)
+    const r = await store().read(NOW + 120_000)
+    expect(r.items.map(p => p.id).filter(id => id === a.id || id === b.id)).toEqual([])
+    expect(r.handled.map(h => [h.item.title, h.aside.reason, h.aside.rev, h.aside.by])).toEqual([['Title of a', 'done', 1, MEMBER], ['Title of b', 'snoozed', 1, MEMBER]])
+    expect(r.handled[0]!.aside).toEqual(r.aside[a.id])
+    await w(b.id, null, 1, NOW + 180_000)
+    expect((await store().read(NOW + 240_000)).handled.map(h => h.item.title)).toEqual(['Title of a'])
+    // After local midnight the done card is still hidden, but it was set aside yesterday: no longer today's handled.
+    expect((await store().read(at('2026-06-02T04:30:00Z'))).handled).toEqual([])
+  })
+
   it('a conflicting write writes no audit line and no Activity line', async () => {
     const [a] = await seed()
     await w(a.id, 'snoozed', 0)
@@ -430,7 +460,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })

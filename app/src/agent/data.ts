@@ -21,6 +21,7 @@ import libraryRaw from '@sample/library.json'
 import { keepTimesTogether } from './clock'
 import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
+import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
@@ -98,7 +99,10 @@ export type ProblemSeed = Omit<Problem, 'draftedAt'>
 type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown }
 /** When the agent made each problem's draft or finding, by problem id: what Approvals sorts by. */
 export const draftTimes: Record<string, Instant> = {}
-/** Each problem with its amount checked and, when the agent did it by itself in Run, what it did and when (`done.times.at`). */
+/**
+ * Each problem with its amount checked, its band from its severity and area (as the server derives it) and, when the
+ * agent did it by itself in Run, what it did and when (`done.times.at`).
+ */
 export const problems: ProblemSeed[] = (problemsJson.problems as unknown as RawProblem[]).map(p => {
   const what = `the problem "${p.id}"`
   const { done, draft, draftedAt, ...rest } = p
@@ -106,6 +110,7 @@ export const problems: ProblemSeed[] = (problemsJson.problems as unknown as RawP
   draftTimes[p.id] = sampleAt(`${what}'s draftedAt`, draftedAt)
   return {
     ...rest,
+    band: bandOf(rest),
     cost: moneyIn(what, p.cost),
     ...(done !== undefined ? { done: proseIn(`${what}'s done`, done, ['at']) } : {}),
     draft: { ...dr, ...(doneNote !== undefined ? { doneNote: proseIn(`${what}'s doneNote`, doneNote) } : {}) },

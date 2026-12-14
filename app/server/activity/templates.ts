@@ -80,6 +80,12 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} set aside an item on Today', why: '{actor} chose to', result: 'It leaves Today\'s list', who: '{actor}',
     fields: {},
   },
+  // "<person> marked an item on Today done", the person as `actorId`: Done on a card, its own line beside a set-aside.
+  today_done: {
+    kind: 'change', source: 'today-aside',
+    text: '{actor} marked an item on Today done', why: '{actor} handled it', result: 'It leaves Today\'s list for good', who: '{actor}',
+    fields: {},
+  },
   // The uploader as `actorId`.
   library_uploaded: {
     kind: 'change', source: 'library',

@@ -240,20 +240,29 @@ describe('the Problem mapping', () => {
     since: { iso: '2026-05-30T13:00:00.000Z', ms: at('2026-05-30T13:00:00Z') }, foundAt, routineRun: 'r_run1',
   }
   it('maps a literal item to a literal Problem that ProblemSchema parses', () => {
-    // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2).
-    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'))
+    // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2). The band, the rule, the
+    // clock note and the facts come from the fixed tables: red is now, and the item started 2 days and 21 hours ago.
+    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'), at('2026-06-02T10:00:00Z'))
     expect(p).toEqual({
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
-      found: [['Late orders', '4']], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
+      band: 'now', rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.', due: 'Waiting 2 days',
+      found: [['Late orders', '4']], facts: [{ label: 'Late orders', value: '4', note: '' }], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('a null cost is zero in the brand currency with an empty note', () => {
-    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms)
+    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms, foundAt.ms)
     expect(p.cost).toEqual({ minor: 0, currency: 'GBP' })
     expect(p.costNote).toBe('')
+    expect(ProblemSchema.safeParse(p).success).toBe(true)
+  })
+  it('an item with no start has no clock note; a key from before the kinds has no rule, and no found rows means no facts', () => {
+    const p = toProblem({ ...item, key: 'old-slug', sev: '#b97a14', area: 'Stock', since: null, found: [] }, 'USD', foundAt.ms, foundAt.ms)
+    expect(p).toMatchObject({ band: 'week', due: null })
+    expect(p).not.toHaveProperty('rule')
+    expect(p).not.toHaveProperty('facts')
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('the item still parses as the model returned it, without since (the server sets it)', () => {

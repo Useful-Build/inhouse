@@ -15,7 +15,7 @@ const card = (id: string, title = id) => ({
   found: [], sources: [], draft: { title: 'n', lines: [], cta: 'Approve' }, draftedAt: iso(1000),
 })
 const ID = (k: string) => card(k).id
-const rec = (reason: 'snoozed' | 'dismissed' | null, rev: number) => ({ reason, at: iso(2000), by: 'm_me', loggedAt: iso(2000), rev })
+const rec = (reason: 'snoozed' | 'dismissed' | 'done' | null, rev: number) => ({ reason, at: iso(2000), by: 'm_me', loggedAt: iso(2000), rev })
 async function loaded(routes: Routes) {
   const s = server(routes)
   const agent = new HttpAgent({ fetch: s.fetch, now: () => 10_000 })
@@ -57,6 +57,32 @@ describe('reading Today', () => {
     await agent.retry('problems')
     expect(agent.read().todaySummary).toBeNull()
   })
+  test('the scene fields reach read().todayScene, a newer server\'s extra keys dropped at every level; a server without them is nothing to show', async () => {
+    const extra = { later: 1 }
+    const pick = { id: 'lead:sales-change', kind: 'lead', tool: 'shopify', tag: 'Shopify', question: 'Q?', fact: 'F.', minutes: 1, icon: null, schedule: null }
+    const scene = {
+      handled: [{ item: card('h'), aside: { ...rec('done', 1), ...extra }, ...extra }],
+      previous: [card('p')],
+      progress: { startedAt: iso(3000), found: 1, sources: [{ tool: 'shopify', label: 'Orders', reads: '214 orders', state: 'done', ...extra }], ...extra },
+      receipt: [{ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'clear', note: null, ...extra }],
+      skippedTool: 'shopify',
+      picks: { sets: [[{ ...pick, ...extra }]], fromRun: 'run', ...extra },
+    }
+    let n = 0
+    const base = { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => ({ body: ++n === 1 ? { ...base, ...scene } : base }) })
+    const read = agent.read().todayScene
+    expect(read.handled.map(h => [h.item.id, h.aside.reason])).toEqual([[ID('h'), 'done']])
+    expect(read.handled[0]).not.toHaveProperty('later')
+    expect(read.handled[0]!.aside).not.toHaveProperty('later')
+    expect(read.previous.map(p => p.id)).toEqual([ID('p')])
+    expect(read.progress).toEqual({ startedAt: iso(3000), found: 1, sources: [{ tool: 'shopify', label: 'Orders', reads: '214 orders', state: 'done' }] })
+    expect(read.receipt).toEqual([{ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'clear', note: null }])
+    expect(read.skippedTool).toBe('shopify')
+    expect(read.picks).toEqual({ sets: [[pick]], fromRun: 'run' })
+    await agent.retry('problems')
+    expect(agent.read().todayScene).toEqual({ handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null })
+  })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0
     const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }) })
@@ -77,6 +103,15 @@ describe('setting a card aside', () => {
     await done
     expect(puts(calls, ID('b'))).toEqual([{ reason: 'snoozed', ifRev: 0 }])
     expect(agent.getSnapshot().setAside[ID('b')]).toMatchObject({ reason: 'snoozed', by: 'm_me' })
+  })
+
+  test('a done leaves at once and sends done', async () => {
+    const { agent, calls } = await start({ [`PUT /api/today/${ID('a')}/aside`]: { body: rec('done', 1) } })
+    const done = agent.setAside(ID('a'), 'done')
+    expect(ids(agent)).toEqual([ID('b'), ID('c')])
+    await done
+    expect(puts(calls, ID('a'))).toEqual([{ reason: 'done', ifRev: 0 }])
+    expect(agent.getSnapshot().setAside[ID('a')]).toMatchObject({ reason: 'done', by: 'm_me' })
   })
 
   test('a newer server\'s extra key on the set-aside answer is dropped, not refused (Fable\'s low on #939)', async () => {
