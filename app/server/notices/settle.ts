@@ -35,14 +35,15 @@ const prefixRange = (prefix: string): [string, string] => [prefix, prefix.slice(
  * isn't `needs_check`. A card withdrawn after it was approved (its connection or rules changed, a pause) sends its own
  * "Approval sent back" at its current revision: that one is news, so it stays unread. Their rows are the server's own
  * sends (notify_sends: the notice's id and the member it reached). One statement per key or range, each with
- * `source <> 'agent'`, so it reads the partial dedupe index instead of every send. True when it marked any, so the
+ * `source <> 'agent'` (and `+s.kind`, so the planner doesn't pick the day index), so it reads the partial dedupe index
+ * instead of every send. True when it marked any, so the
  * open bells read their list again.
  */
 export async function settleActionNotices(db: D1Database, action: { id: string; state: string; rev: number }, atMs: number): Promise<boolean> {
   const read = (where: string, ...binds: string[]) => stmt(
     `INSERT OR IGNORE INTO notice_reads (member_id, notice_id, at_ms)
      SELECT m.id, n.id, ? FROM notify_sends s JOIN notices n ON n.id = s.id JOIN members m ON m.id = s.target
-     WHERE s.source <> 'agent' AND s.source = 'approvals' AND s.kind = 'bell' AND ${where}`,
+     WHERE s.source <> 'agent' AND s.source = 'approvals' AND +s.kind = 'bell' AND ${where}`,
     atMs, ...binds,
   )
   const range = (prefix: string) => read('s.system_key >= ? AND s.system_key < ?', ...prefixRange(prefix))

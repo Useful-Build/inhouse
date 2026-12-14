@@ -239,6 +239,8 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     await asks(h).deliver(id)
     // The earlier one is read; the withdrawal's own stays unread.
     expect(await unread()).toBe(before + 1)
+    const read = await db.prepare('SELECT s.system_key AS key FROM notify_sends s JOIN notice_reads r ON r.notice_id = s.id WHERE r.member_id = ? AND s.system_key LIKE ?').bind(ASKER, `lapsed:${id}:%`).all<{ key: string }>()
+    expect(read.results.map(r => r.key)).toEqual([`lapsed:${id}:${row.rev}`])
   }))
 
   it('changed() schedules the deliver task now', () => inAgent(async h => {
