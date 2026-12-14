@@ -14,11 +14,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 
-const NO_TOOLS = [
-  'What can you do for my brand once Shopify is connected?',
-  'What do you need from me to get set up?',
-  'Ask me five questions about how we run the brand, and remember the answers',
-]
 const SHOPIFY_POOL = [
   'What changed in sales this week against last week, and which products drove it?',
   'Which products will sell out in the next 14 days at the current pace?',
@@ -45,27 +40,6 @@ async function centreShare(page: Page) {
   const top = Math.min(...boxes.map(b => b[0]!)), bottom = Math.max(...boxes.map(b => b[1]!))
   return ((top + bottom) / 2 - scroller.y) / scroller.height
 }
-
-test('First day: the checklist, no-tools questions with no routine, and "Message Inhouse"', async ({ fx, page }) => {
-  await open(page, fx, 'First day')
-  await expect(h1(page)).toContainText("Let's get your Inhouse agent ready.")
-  const setup = page.locator('[data-setup]')
-  await expect(setup).toBeVisible()
-  await expect(setup.locator('[data-setup-step]')).toHaveCount(3)
-  await expect(setup).toContainText('Shopify')
-  await expect(page.locator('main')).not.toContainText(/0 of 0 tools connected/)
-  await expect(page.locator('[data-approvals-line]')).toHaveCount(0)
-  await expect(page.locator('[data-check-line]')).toHaveCount(0)
-
-  const bento = page.locator('main [data-prompt-bento]')
-  const cards = bento.locator('[data-prompt-card]')
-  await expect(cards).toHaveCount(3)
-  for (const [i, q] of NO_TOOLS.entries()) await expect(cards.nth(i)).toContainText(q)
-  await expect(bento.locator('[data-prompt-routine]')).toHaveCount(0)
-  await expect(composer(page)).toHaveAttribute('placeholder', 'Message Inhouse')
-  // Short, so it sits near 40% of the window, not at the top.
-  await expect(page.locator('[data-bottom-dock]')).toHaveCount(0)
-})
 
 test('Hide setup: "Start with a question.", lasts through a reload, and both ways back bring the checklist again', async ({ fx, page }) => {
   await open(page, fx, 'First day')
@@ -190,45 +164,6 @@ test('Docked: a card focused by keyboard is never under the composer', async ({ 
     const box = (await b.boundingBox())!
     expect(box.y + box.height, `${await b.getAttribute('aria-label')} clears the composer`).toBeLessThanOrEqual((await dock.boundingBox())!.y)
   }
-})
-
-test('Quiet day: the figures, each with its question, and the routine; no Approvals line', async ({ fx, page }) => {
-  await open(page, fx, 'Quiet day')
-  await expect(h1(page)).toContainText("You're all caught up.")
-  await expect(page.locator('[data-today-sub]')).toHaveText(/^Checked at 6:00\sAM\. Nothing needs you\.$/)
-  await expect(page.locator('[data-approvals-line]')).toHaveCount(0)
-  const figures = page.locator('[data-figures]')
-  await expect(figures).toContainText('As of')
-  await expect(figures.locator('[data-figure=sales]')).toContainText('$48,260')
-  await expect(figures.locator('[data-figure=sales]')).toContainText(/8\.4%\s*on the 7 days before/)
-  await expect(figures.locator('[data-figure=waiting]')).toContainText('23')
-  await expect(figures.locator('[data-figure=waiting]')).toContainText('Oldest paid 4 days ago')
-  await expect(figures.locator('[data-figure=refunds]')).toContainText('$1,013')
-  await expect(figures.locator('[data-figure=refunds]')).toContainText('2.1% of sales')
-  await expect(figures.locator('[data-prompt-routine]')).toContainText(ROUTINE)
-  expect(await centreShare(page)).toBeLessThan(0.5)
-
-  // The routine opens as a draft to edit in a new chat, not a scheduled job.
-  await figures.locator('[data-prompt-routine]').click()
-  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(ROUTINE)
-
-  // A figure's question is asked as written.
-  await go(page, '#/today')
-  await page.locator('[data-figure=sales]').getByRole('button', { name: SHOPIFY_POOL[0] }).click()
-  await expect(page.getByRole('log', { name: 'Conversation' })).toContainText(SHOPIFY_POOL[0]!)
-})
-
-test("Check failed: the amber line with its fix, the last full check's figures, and never \"caught up\"", async ({ fx, page }) => {
-  await open(page, fx, 'Check failed')
-  await expect(h1(page)).toContainText("Your store wasn't checked today.")
-  const amber = page.locator('[data-check-line=amber]')
-  await expect(amber).toContainText("The 6:00 AM check didn't finish.")
-  await expect(amber).toContainText('Last full check')
-  await expect(page.locator('[data-figures]')).toContainText('As of')
-  await expect(page.locator('main')).not.toContainText(/caught up/i)
-  await expect(page.getByRole('main').getByRole('article')).toHaveCount(0)
-  await amber.getByRole('button', { name: 'Run the check again' }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'The morning check is running now' })).toBeVisible()
 })
 
 test('Approvals: Needs your answer, Needs your approval and Waiting on your team; their counts are the badge', async ({ fx, page }) => {

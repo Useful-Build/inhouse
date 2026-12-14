@@ -59,7 +59,8 @@ function cardOf(what: string, c: RawCard, id: string): PickCard {
   if (c.topic === undefined) return { id: `lead:${id}`, kind: 'lead', tool, tag: TOOL_NAMES[tool], question: c.question, fact: c.fact, minutes: minutesOf(what, c.minutes), icon: null, schedule: null }
   const icon = ICONS.find(i => i === c.glyph)
   if (!icon) throw new Error(`Sample data: ${what} has the icon "${String(c.glyph)}", which isn't one.`)
-  return { id: `topic:${id}`, kind: 'topic', tool, tag: c.topic, question: c.question, fact: c.fact, minutes: minutesOf(what, c.minutes), icon, schedule: null }
+  // A lead shown with its topic (shared/picks.ts `withTopics`) keeps its lead id, as the server's does.
+  return { id: `lead:${id}`, kind: 'topic', tool, tag: c.topic, question: c.question, fact: c.fact, minutes: minutesOf(what, c.minutes), icon, schedule: null }
 }
 
 /** A scenario's picks: its sets of up to 5 cards, from a sample run. */

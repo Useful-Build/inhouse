@@ -60,9 +60,15 @@ export const STATES: UiState[] = [
   page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
-  page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
-  page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
-  page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
+  page_('act-quiet-day', 'Quiet day', '#/today', 'None need you.', true),
+  page_('act-check-failed', 'Check failed', '#/today', 'Run the check now', true),
+  page_('act-loading', 'Loading', '#/today', 'Good morning'),
+  // Today's scenes with no finding cards (TodayScene.dc.html): a check running, every card set aside, checks paused and
+  // the load error. Day one, the quiet day and the stopped check are the states above.
+  page_('act-today-checking', 'Checking now', '#/today', 'Reading your store', true),
+  page_('act-today-handled', 'All handled', '#/today', 'You worked through all 6 cards', true),
+  page_('act-today-paused', 'Store disconnected', '#/today', 'CHECKS PAUSED', true),
+  page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
   // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.

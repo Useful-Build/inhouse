@@ -31,6 +31,10 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // A working helper's mark (the chat's helper rows): one four-point spark, filled, its points on the grid's axes. A shape,
   // not a stroke, so it ignores the stroke width; it spans 1.8 to 22.2 so it reads at Material's size at 16px.
   spark: <path fill="currentColor" stroke="none" d="M12 1.8c.6 5.55 4.65 9.6 10.2 10.2-5.55.6-9.6 4.65-10.2 10.2-.6-5.55-4.65-9.6-10.2-10.2 5.55-.6 9.6-4.65 10.2-10.2Z" />,
+  // The mark inside Today's ring when the check stopped or is paused (the font subset has no priority_high), from the board.
+  priority_high: <path d="M12 6.5v7M12 17.5h.01" />,
+  // Today's load error: a cloud struck through (the font subset has no cloud_off), from the approved board's glyph.
+  cloud_off: <><path d="M3 3 21 21" /><path d="M8.5 8.6A6 6 0 0 0 6 13.5a4.5 4.5 0 0 0 4.5 4.5H17" /><path d="M12.8 6.1A6 6 0 0 1 18 11.5a3.6 3.6 0 0 1 2.4 5.6" /></>,
 }
 
 /**
