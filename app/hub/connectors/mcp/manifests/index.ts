@@ -128,7 +128,8 @@ const DECODE_ROUNDS = 8
 
 /**
  * A string as the server may read it, at each step: as sent, then with `+` as a space and every `%XX` decoded, again
- * until it stops changing. Null when it's still changing after `DECODE_ROUNDS`: such a call is refused, never read part way.
+ * until it stops changing. Null when it hasn't settled within `DECODE_ROUNDS` decodings: such a call is refused, never
+ * read part way.
  */
 function decodings(s: string): string[] | null {
   const steps = [s]
@@ -163,7 +164,9 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
     for (const t of text.split(/[,;\s]+/)) { const f = refusedField(t); if (f !== null) return f }
     return null
   }
-  const isExpandName = (v: unknown): boolean => typeof v === 'string' && EXPAND_NAME.test(decodedFully(v) ?? v)
+  // A name, as sent and at each decoding: a server that decodes once reads `expand[%5D]` as an expand name.
+  const namesExpand = (v: string): boolean => (decodings(v) ?? [v]).some(step => EXPAND_NAME.test(step))
+  const isExpandName = (v: unknown): boolean => typeof v === 'string' && namesExpand(v)
   const walk = (v: unknown, underExpand: boolean, depth: number): string | null => {
     if (depth > EXPAND_DEPTH) return 'expand'
     if (typeof v === 'string') {
@@ -171,7 +174,9 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
       if (steps === null) return 'expand'
       const text = steps[steps.length - 1]!
       if (underExpand) { const f = inTargets(text); if (f !== null) return f }
-      for (const match of text.matchAll(EXPAND_PARAM)) { const f = inTargets(decodedFully(match[1] ?? '') ?? ''); if (f !== null) return f }
+      for (const step of steps) {
+        for (const match of step.matchAll(EXPAND_PARAM)) { const f = inTargets(decodedFully(match[1] ?? '') ?? ''); if (f !== null) return f }
+      }
       // JSON inside the string, read as the server may parse it: as sent and at each decoding (decoding can break JSON
       // that was valid as sent, `1e+2` or an encoded quote, so no one step is enough).
       for (const step of steps) {
@@ -196,7 +201,7 @@ export function expandRefusal(m: McpManifest | null, tool: string, args: Record<
       for (const [k, x] of Object.entries(v)) {
         const key = decodedFully(k)
         if (key === null) return 'expand'
-        const r = walk(x, underExpand || pair || EXPAND_NAME.test(key), depth + 1)
+        const r = walk(x, underExpand || pair || namesExpand(k), depth + 1)
         if (r !== null) return r
       }
     }

@@ -70,6 +70,14 @@ describe("Stripe's generic read", () => {
     expect(read({ q: nested })).toBe('expand')
   })
 
+  it('reads an expand name or parameter as sent and at each decoding too (Opus delta check, round 2)', () => {
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[%5D]=number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[%255D]=number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[a%5Db]=cvc' })).toBe('expand cvc')
+    expect(read({ query: { 'expand[%5D]': 'number' } })).toBe('expand number')
+    expect(read({ query: { 'expand[%255D]': 'cvc' } })).toBe('expand cvc')
+  })
+
   it('reads a tool name only as its own: no inherited name like `constructor` is a refused tool', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(expandRefusal(STRIPE_MANIFEST, name, { expand: ['number'] }), name).toBeNull()
   })
