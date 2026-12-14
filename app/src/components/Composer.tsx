@@ -61,6 +61,11 @@ const ROUND = 'flex size-8.5 flex-none items-center justify-center rounded-full'
 const SEND = 'size-9 flex-none rounded-full disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 disabled:pointer-events-auto'
 // The bar over the field that says what Send will do (replying to an answer, editing a question). A `block-start` addon.
 const NOTE_BAR = 'mb-2 -ml-1.5 w-auto cursor-default gap-2 rounded-lg bg-accent px-0 py-1.75 pr-2 pl-2.5 text-sm font-normal text-foreground-3'
+// The box, the field's height and the bar under it: shared with ComposerFrame, so the frame's box is the composer's size.
+const BOX = 'relative z-composer box-border h-auto w-full items-stretch rounded-2xl border-border bg-card pt-3 pb-2.5 pr-2.5 pl-4.5 text-left shadow-float'
+const VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto mb-safe-bottom max-w-chat-column' } as const
+const FIELD = 'block min-h-8.5 flex-none py-(--app-composer-input-pad-y) text-md'
+const BAR = 'relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground'
 // The addons carry the box's padding on the box itself (our card look), so they add none, and a click on them focuses nothing:
 // InputGroupAddon's own click handler would focus the first <input> in the group, which here is the hidden file input.
 const ADDON = { onClick: undefined } as const
@@ -311,8 +316,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
 
   return (
     <InputGroup data-composer data-dragging={dragging || undefined}
-      className={cn('relative z-composer box-border h-auto w-full items-stretch rounded-2xl border-border bg-card pt-3 pb-2.5 pr-2.5 pl-4.5 text-left shadow-float has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
-        variant === 'today' ? 'max-w-today-column' : 'mx-auto mb-safe-bottom max-w-chat-column',
+      className={cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
         dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
       onDragEnter={e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDragging(true) }}
       onDragOver={e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
@@ -394,9 +398,9 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         }}
         placeholder={answering ? 'Something else…' : variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'}
         aria-label={answering ? 'Something else: your own answer' : variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
-        className="block max-h-composer-input min-h-8.5 flex-none resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-md text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)" />
+        className={cn(FIELD, 'max-h-composer-input resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)')} />
 
-      <InputGroupAddon align="block-end" className="relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground" {...ADDON}>
+      <InputGroupAddon align="block-end" className={BAR} {...ADDON}>
         <input ref={fileRef} type="file" multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e: ChangeEvent<HTMLInputElement>) => {
           takeFiles(Array.from(e.target.files ?? []))
           e.target.value = ''
@@ -541,5 +545,23 @@ function AttachRow({ icon, title, sub }: { icon: string; title: string; sub: str
         <span className="block text-xs text-muted-foreground">{sub}</span>
       </span>
     </>
+  )
+}
+
+/**
+ * The composer's empty box at rest, for the shell's frame on a reload: the same box, field height and bar as `Composer`,
+ * with attach and Send as quiet circles. No draft, no tools and no placeholder: none of the saved session shows until
+ * the member is known (state/store-session.ts).
+ */
+export function ComposerFrame({ variant }: { variant: 'today' | 'chat' }) {
+  return (
+    <InputGroup aria-hidden="true" data-composer-frame className={cn(BOX, VARIANT_BOX[variant])}>
+      <div className={FIELD}>{'\u00a0'}</div>
+      <InputGroupAddon align="block-end" className={BAR}>
+        <span className={cn(ROUND, 'bg-secondary')} />
+        <span className="min-w-0 flex-1" />
+        <span className={cn(SEND, 'bg-fill-strong')} />
+      </InputGroupAddon>
+    </InputGroup>
   )
 }
