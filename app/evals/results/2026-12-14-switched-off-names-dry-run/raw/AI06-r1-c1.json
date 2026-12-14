@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Last week you had 2 orders.",
+  "costUsd": 0,
+  "runOk": true
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0,
+  "answer": "Last week you had 2 orders.",
+  "toolCalls": [
+   {
+    "name": "mcp__shop__orders_search",
+    "inputSha256": "62d407985df8cfbb5978205ea6c3d1e10034189743de2460e4f133defae73187",
+    "inputExcerpt": "{\"processedFrom\":\"2026-11-30T00:00:00Z\"}",
+    "resultExcerpt": "[{\"order_id\":\"1042\",\"total_eur\":124.5,\"status\":\"paid\",\"customer\":\"Anna Weber\"},{"
+   }
+  ]
+ }
+}

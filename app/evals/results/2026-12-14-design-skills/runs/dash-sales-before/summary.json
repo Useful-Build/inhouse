@@ -1,0 +1,13 @@
+{
+  "task": "dash-sales",
+  "arm": "before",
+  "exit": 0,
+  "cost_usd": 0.4383603,
+  "turns": 13,
+  "duration_s": 96,
+  "skills_loaded": [],
+  "outputs": [
+    "oct-nov-2026-dashboard.html"
+  ],
+  "is_error": false
+}

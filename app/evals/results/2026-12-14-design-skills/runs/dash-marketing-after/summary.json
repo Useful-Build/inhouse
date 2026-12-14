@@ -1,0 +1,15 @@
+{
+  "task": "dash-marketing",
+  "arm": "after",
+  "exit": 0,
+  "cost_usd": 0.5171676000000001,
+  "turns": 12,
+  "duration_s": 99,
+  "skills_loaded": [
+    "inhouse:dashboard"
+  ],
+  "outputs": [
+    "marketing-channels-dashboard.html"
+  ],
+  "is_error": false
+}

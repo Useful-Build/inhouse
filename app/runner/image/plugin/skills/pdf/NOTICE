@@ -1,0 +1,16 @@
+Inhouse pdf skill
+
+Parts of this skill are adapted from Anthropic's pdf, pptx and frontend-design skills:
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pdf
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pptx
+  https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design
+Copyright Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Changes made by Inhouse (2026-12-14):
+- SKILL.md is Inhouse's own file, written for this product: its tools, its safety rules, its folders and its code
+  samples. Only some of its guidance is adapted, rewritten in our words.
+- Adapted from pdf: making documents with reportlab's platypus, and the rule that Helvetica has no arrow, tick or
+  sub- and superscript glyphs, so use words or <super> instead.
+- Adapted from pptx and frontend-design: answer first with a clear hierarchy, one type scale and one palette, and
+  avoiding the generated look (no coloured header bands, boxes round every section or centred body text).
+- Not copied: the upstream scripts, references, form filling and anything that runs outside the agent's container.

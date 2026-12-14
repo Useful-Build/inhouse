@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>October and November 2026 sales</title>
+<style>
+  :root {
+    --page: #F6F7F9; --card: #FFFFFF; --text: #1F2328; --muted: #5B6470; --grid: #E5E7EB; --soft: #C9CED6;
+    --s1: #3B5BDB; --up: #2B8A3E; --down: #C92A2A;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #15181D; --card: #1D2127; --text: #E6E8EB; --muted: #9AA3AE; --grid: #2C313A; --soft: #4A515C;
+      --s1: #748FFC; --up: #51CF66; --down: #FF6B6B;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; font-weight: 650; }
+  .source { color: var(--muted); font-size: 12px; margin: 0 0 24px; }
+  .grid { display: grid; gap: 24px; grid-template-columns: repeat(12, 1fr); }
+  .card { grid-column: span 12; background: var(--card); border: 1px solid var(--grid); border-radius: 12px; padding: 20px 24px; min-width: 0; }
+  .card h2 { font-size: 16px; font-weight: 600; margin: 0; }
+  .card .sub { color: var(--muted); font-size: 12px; margin: 2px 0 12px; }
+  .kpis { grid-column: span 12; display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .kpis .card { grid-column: auto; }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 32px; font-weight: 650; line-height: 1.2; margin: 4px 0; }
+  .kpi .prev { color: var(--muted); font-size: 12px; }
+  .delta { font-size: 13px; } .up { color: var(--up); } .down { color: var(--down); }
+  .value, td.n { font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  table { width: 100%; border-collapse: collapse; }
+  th { color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); }
+  td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); }
+  th.n, td.n { text-align: right; }
+  .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  @media (min-width: 900px) { .span-6 { grid-column: span 6; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>How October and November went</h1>
+  <p class="source">From the orders export (orders.csv): 810 orders, Oct 1 to Nov 30 2026. Revenue counts every order, including ones later refunded.</p>
+  <div class="grid">
+    <section class="kpis" id="kpis"></section>
+    <section class="card"><h2>Sales dipped in mid-November, then the last two weeks were the best of both months</h2>
+      <p class="sub">Revenue per week (Monday to Sunday), EUR. The first bar covers Oct 1–4 only and the last covers Nov 30 only.</p>
+      <div class="legend"><span style="--c:var(--soft)">October</span><span style="--c:var(--s1)">November</span></div>
+      <div id="trend"></div></section>
+    <section class="card span-6"><h2>Email and paid social grew, organic search fell 12%</h2>
+      <p class="sub">Revenue by channel, EUR</p>
+      <div class="legend"><span style="--c:var(--soft)">October</span><span style="--c:var(--s1)">November</span></div>
+      <div id="channels"></div></section>
+    <section class="card span-6"><h2>Linen napkins and serving boards rose, totes and shirts fell</h2>
+      <p class="sub">Revenue by product, EUR</p>
+      <div class="legend"><span style="--c:var(--soft)">October</span><span style="--c:var(--s1)">November</span></div>
+      <div id="products"></div></section>
+    <section class="card"><h2>Products, October against November</h2>
+      <p class="sub">Sorted by November revenue</p>
+      <table id="table"></table>
+      <p class="note">Unit prices stayed the same. Discounted orders (15% off) went from 31 in October to 56 in November, part of why the average order got smaller.</p></section>
+  </div>
+</main>
+<script>
+const DATA = {"kpi": {"rev": [23133.25, 23654.95], "orders": [380, 430], "aov": [60.88, 55.01], "refund": [660.0, 957.25], "refundN": [14.0, 13.0], "ret": [29.21, 34.88], "retN": [111.0, 150.0]}, "weeks": [{"label": "Oct 1", "days": 4, "rev": 3319.2, "orders": 53, "m": 10}, {"label": "Oct 5", "days": 7, "rev": 3983.55, "orders": 76, "m": 10}, {"label": "Oct 12", "days": 7, "rev": 4696.65, "orders": 85, "m": 10}, {"label": "Oct 19", "days": 7, "rev": 5761.3, "orders": 83, "m": 10}, {"label": "Oct 26", "days": 7, "rev": 5770.85, "orders": 91, "m": 10}, {"label": "Nov 2", "days": 7, "rev": 4965.0, "orders": 90, "m": 11}, {"label": "Nov 9", "days": 7, "rev": 3512.75, "orders": 57, "m": 11}, {"label": "Nov 16", "days": 7, "rev": 6148.5, "orders": 120, "m": 11}, {"label": "Nov 23", "days": 7, "rev": 7396.9, "orders": 132, "m": 11}, {"label": "Nov 30", "days": 1, "rev": 1233.5, "orders": 23, "m": 11}], "channels": [["Email", 7446.55, 8356.35, 119, 135, 163, 175], ["Organic search", 5656.75, 4962.55, 100, 107, 143, 134], ["Paid social", 4514.95, 4801.2, 72, 90, 106, 111], ["Direct", 3161.7, 3151.3, 56, 56, 71, 69], ["Referral", 2353.3, 2383.55, 33, 42, 42, 53]], "products": [["Wool throw", 6252.0, 6696.0, 40, 45, 53, 57], ["Linen shirt", 5128.0, 4568.0, 50, 48, 65, 58], ["Oak serving board", 2704.5, 3325.5, 44, 61, 61, 76], ["Linen napkins (set of 4)", 1678.6, 2557.8, 45, 73, 61, 93], ["Canvas tote", 2625.0, 1999.5, 62, 54, 89, 68], ["Cotton apron", 1933.75, 1842.75, 39, 46, 56, 54], ["Beeswax candle", 1662.1, 1403.6, 54, 49, 76, 65], ["Ceramic mug", 1149.3, 1261.8, 46, 54, 64, 71]]};
+
+const NS = 'http://www.w3.org/2000/svg'; // the SVG namespace name, not a load
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const eur = n => '€' + (Math.abs(n) >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : Math.round(n).toLocaleString('en'));
+const eurFull = n => '€' + Math.round(n).toLocaleString('en');
+const pct = (a, b) => (b - a) / a * 100;
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const text = (parent, x, y, s, anchor = 'start') => { const t = el('text', { x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t; };
+const niceMax = v => { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= v); };
+const arrow = ch => (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(1) + '%';
+
+function kpis(root) {
+  const K = DATA.kpi;
+  const items = [
+    { label: 'Revenue, November', v: K.rev, f: eurFull },
+    { label: 'Orders, November', v: K.orders, f: n => n.toLocaleString('en') },
+    { label: 'Average order, November', v: K.aov, f: n => '€' + n.toFixed(2) },
+    { label: 'Refunded, November', v: K.refund, f: eurFull, bad: true, extra: K.refundN[1] + ' orders' },
+    { label: 'Orders from returning customers', v: K.ret, f: n => n.toFixed(1) + '%', pts: true, extra: K.retN[1] + ' orders' },
+  ];
+  for (const k of items) {
+    const [a, b] = k.v, ch = k.pts ? b - a : pct(a, b), good = k.bad ? ch <= 0 : ch >= 0;
+    const card = document.createElement('div'); card.className = 'card kpi';
+    card.innerHTML = '<div class="label"></div><div class="value"></div><div class="delta"></div><div class="prev"></div>';
+    card.children[0].textContent = k.label;
+    card.children[1].textContent = k.f(b);
+    card.children[2].textContent = (k.pts ? (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(1) + ' pts' : arrow(ch)) + ' vs October';
+    card.children[2].classList.add(good ? 'up' : 'down');
+    card.children[3].textContent = 'October: ' + k.f(a) + (k.extra ? ' · ' + k.extra + ' in Nov' : '');
+    root.appendChild(card);
+  }
+}
+
+function weekly(root) {
+  const W = DATA.weeks, w = root.clientWidth || 800, h = 280, pad = { l: 52, r: 8, t: 20, b: 44 };
+  const svg = el('svg', { width: '100%', height: h, viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': 'Weekly revenue' }, root);
+  const max = niceMax(Math.max(...W.map(x => x.rev))), iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+  const y = v => pad.t + ih - v / max * ih, step = iw / W.length, bw = step * 0.62;
+  for (let i = 0; i <= 4; i++) { const v = max * i / 4; el('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: css('--grid') }, svg); text(svg, pad.l - 8, y(v) + 4, eur(v), 'end'); }
+  W.forEach((d, i) => {
+    const cx = pad.l + (i + 0.5) * step;
+    el('rect', { x: cx - bw / 2, y: y(d.rev), width: bw, height: y(0) - y(d.rev), rx: 2, fill: css(d.m === 11 ? '--s1' : '--soft') }, svg);
+    text(svg, cx, y(d.rev) - 6, eur(d.rev), 'middle');
+    text(svg, cx, h - 24, 'w/c ' + d.label, 'middle');
+    text(svg, cx, h - 8, d.days < 7 ? d.days + (d.days === 1 ? ' day' : ' days') : d.orders + ' orders', 'middle');
+  });
+}
+
+// Paired horizontal bars: October (soft) above November (series 1), change at the end.
+function paired(root, rows) {
+  const w = root.clientWidth || 500, bh = 12, rowH = 2 * bh + 2 + 16, labelW = Math.min(170, w * 0.38), h = rows.length * rowH;
+  const svg = el('svg', { width: '100%', height: h, viewBox: `0 0 ${w} ${h}`, role: 'img' }, root);
+  const max = Math.max(...rows.flatMap(r => [r[1], r[2]])), iw = w - labelW - 120;
+  rows.forEach((r, i) => {
+    const y0 = i * rowH, ch = pct(r[1], r[2]);
+    text(svg, 0, y0 + bh + 5, r[0]).style.fill = css('--text');
+    el('rect', { x: labelW, y: y0, width: Math.max(1, r[1] / max * iw), height: bh, rx: 2, fill: css('--soft') }, svg);
+    el('rect', { x: labelW, y: y0 + bh + 2, width: Math.max(1, r[2] / max * iw), height: bh, rx: 2, fill: css('--s1') }, svg);
+    text(svg, labelW + r[1] / max * iw + 6, y0 + bh - 2, eur(r[1]));
+    const t = text(svg, labelW + r[2] / max * iw + 6, y0 + 2 * bh, eur(r[2]) + '  ' + arrow(ch));
+    t.style.fill = css(Math.abs(ch) < 0.5 ? '--muted' : ch > 0 ? '--up' : '--down');
+  });
+}
+
+function table(root) {
+  const head = ['Product', 'Orders Oct', 'Orders Nov', 'Units Oct', 'Units Nov', 'Revenue Oct', 'Revenue Nov', 'Change'];
+  const tr = document.createElement('tr');
+  head.forEach((x, i) => { const th = document.createElement('th'); th.textContent = x; if (i) th.className = 'n'; tr.appendChild(th); });
+  root.appendChild(tr);
+  const tot = [0, 0, 0, 0, 0, 0];
+  for (const r of DATA.products) {
+    const ch = pct(r[1], r[2]);
+    addRow(root, [r[0], r[3], r[4], r[5], r[6], eurFull(r[1]), eurFull(r[2])], ch);
+    [r[3], r[4], r[5], r[6], r[1], r[2]].forEach((v, i) => tot[i] += v);
+  }
+  const last = addRow(root, ['Total', tot[0], tot[1], tot[2], tot[3], eurFull(tot[4]), eurFull(tot[5])], pct(tot[4], tot[5]));
+  last.style.fontWeight = '600';
+}
+function addRow(root, cells, ch) {
+  const row = document.createElement('tr');
+  cells.forEach((c, i) => { const td = document.createElement('td'); td.textContent = typeof c === 'number' ? c.toLocaleString('en') : c; if (i) td.className = 'n'; row.appendChild(td); });
+  const td = document.createElement('td'); td.className = 'n ' + (ch >= 0 ? 'up' : 'down'); td.textContent = arrow(ch); row.appendChild(td);
+  root.appendChild(row); return row;
+}
+
+function draw() {
+  for (const id of ['kpis', 'trend', 'channels', 'products', 'table']) document.getElementById(id).replaceChildren();
+  kpis(document.getElementById('kpis'));
+  weekly(document.getElementById('trend'));
+  paired(document.getElementById('channels'), DATA.channels);
+  paired(document.getElementById('products'), DATA.products);
+  table(document.getElementById('table'));
+}
+draw();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 150); });
+</script>
+</body>
+</html>
