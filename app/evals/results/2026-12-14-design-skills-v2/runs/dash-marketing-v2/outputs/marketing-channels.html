@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketing channels: what spend returns</title>
+<style>
+:root{color-scheme:light dark;
+--page:light-dark(#FFFFFF,#0F1115);
+--ink:light-dark(#101828,#ECEEF1);
+--muted:light-dark(#475467,#A4ADBA);
+--hair:light-dark(rgb(16 24 40 / .12),rgb(236 238 241 / .14));
+--grid:light-dark(rgb(16 24 40 / .08),rgb(236 238 241 / .09));
+--track:light-dark(rgb(16 24 40 / .06),rgb(236 238 241 / .08));
+--band1:light-dark(rgb(16 24 40 / .16),rgb(236 238 241 / .20));
+--band2:light-dark(rgb(16 24 40 / .09),rgb(236 238 241 / .12));
+--band3:light-dark(rgb(16 24 40 / .04),rgb(236 238 241 / .05));
+--accent:light-dark(#0F766E,#3FBFAD);
+--prev:light-dark(#7D8796,#7F8997);
+--pale:light-dark(#B8C0CC,#4A525F);
+--good:light-dark(#237A37,#5CC97E);
+--bad:light-dark(#B42318,#FF8B7E);
+--warn:light-dark(#A15C07,#E9A23B);
+--s2:light-dark(#2F5FB3,#7FA6EB);
+--s3:light-dark(#B4530F,#F0955A);
+--s4:light-dark(#8A3A73,#D88BC3);
+--s5:light-dark(#5B6B12,#B5C95B);
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--serif:"Iowan Old Style",Charter,"Sitka Text",Cambria,Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+main{max-width:1360px;margin:0 auto;padding:24px 32px 64px}
+.mast{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--hair);color:var(--muted)}
+.mast b{color:var(--ink);font-weight:600}
+.head{padding:48px 0 40px;max-width:920px}
+h1{font:500 40px/1.12 var(--serif);letter-spacing:-.012em;margin:0 0 16px;text-wrap:balance}
+.lede{font-size:16px;color:var(--muted);margin:0;max-width:68ch}
+.kpis{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border-top:1px solid var(--ink);border-bottom:1px solid var(--hair);margin:0 0 48px}
+.kpi{display:flex;flex-direction:column;padding:16px 24px 24px;border-left:1px solid var(--hair);min-width:0}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi-label{color:var(--muted)}
+.kpi-value{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.015em;margin:4px 0 4px}
+.good{color:var(--good)}.bad{color:var(--bad)}.flat,.vs{color:var(--muted)}.warn-t{color:var(--warn)}
+.spark{display:block;width:100%;height:auto;margin-top:auto;padding-top:16px;overflow:visible}
+.meter{display:block;width:100%;height:8px;margin-top:16px}
+.meter-note{color:var(--muted);margin-top:4px}
+.findings{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px 32px;margin:0 0 48px}
+.findings h2{grid-column:span 3;font-size:16px;font-weight:600;line-height:1.4;margin:0;padding-top:12px;border-top:1px solid var(--ink)}
+.findings ol{grid-column:span 9;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:32px;counter-reset:f}
+.findings li{font-size:16px;line-height:1.5;padding-top:12px;border-top:1px solid var(--hair);counter-increment:f}
+.findings li::before{content:counter(f);display:block;color:var(--accent);font-weight:600;font-size:14px;margin-bottom:4px}
+.findings strong{font-weight:600}
+.row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:48px 32px;margin:0 0 48px}
+.panel{grid-column:span 12;min-width:0;border-top:1px solid var(--ink);padding-top:12px}
+.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-9{grid-column:span 9}
+.panel h2{font-size:16px;font-weight:600;line-height:1.4;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 24px}
+.panel-note{color:var(--muted);font-size:12px;margin:16px 0 0}
+.empty{color:var(--muted);margin:0;padding:24px 0}
+.chart>svg{display:block;width:100%;height:auto;overflow:visible}
+.ax{font-size:12px;fill:var(--muted)}
+.dl{font-size:14px;font-weight:500}
+.gl{stroke:var(--grid)}.base{stroke:var(--hair)}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.ln-cur{stroke-width:2.5}.ln-prev{stroke-width:1.5;stroke-dasharray:4 4}.ln-part{stroke-dasharray:3 5}
+.lead{stroke:var(--muted);stroke-width:1}
+.hit{fill:transparent}.hit:hover{fill:var(--track)}
+.f-accent{fill:var(--accent)}.s-accent{stroke:var(--accent)}.t-accent{fill:var(--accent)}.f-pale{fill:var(--pale)}.s-pale{stroke:var(--pale)}.t-pale{fill:var(--pale)}.f-prev{fill:var(--prev)}.s-prev{stroke:var(--prev)}.t-prev{fill:var(--prev)}.f-good{fill:var(--good)}.s-good{stroke:var(--good)}.t-good{fill:var(--good)}.f-bad{fill:var(--bad)}.s-bad{stroke:var(--bad)}.t-bad{fill:var(--bad)}.f-warn{fill:var(--warn)}.s-warn{stroke:var(--warn)}.t-warn{fill:var(--warn)}.f-ink{fill:var(--ink)}.s-ink{stroke:var(--ink)}.t-ink{fill:var(--ink)}.f-muted{fill:var(--muted)}.s-muted{stroke:var(--muted)}.t-muted{fill:var(--muted)}.f-s2{fill:var(--s2)}.s-s2{stroke:var(--s2)}.t-s2{fill:var(--s2)}.f-s3{fill:var(--s3)}.s-s3{stroke:var(--s3)}.t-s3{fill:var(--s3)}.f-s4{fill:var(--s4)}.s-s4{stroke:var(--s4)}.t-s4{fill:var(--s4)}.f-s5{fill:var(--s5)}.s-s5{stroke:var(--s5)}.t-s5{fill:var(--s5)}
+.trk{fill:var(--track)}.b1{fill:var(--band1)}.b2{fill:var(--band2)}.b3{fill:var(--band3)}
+.tick{stroke:var(--ink);stroke-width:2}
+.ranked{list-style:none;margin:0;padding:0}
+.ranked li{display:grid;grid-template-columns:minmax(0,1fr) auto 48px 88px;column-gap:16px;align-items:baseline;padding:8px 0 12px}
+.ranked .val{font-weight:500;text-align:right}.ranked .shr,.ranked .chg{text-align:right}.ranked .shr{color:var(--muted)}
+.ranked svg{grid-column:1/-1;display:block;width:100%;height:4px;margin-top:8px}
+.brs{display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr) auto;column-gap:16px;row-gap:8px;align-items:center}
+.brs .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brs .nm small{display:block;color:var(--muted);font-size:12px}
+.brs svg{display:block;width:100%;height:24px}
+.brs .v{text-align:right;white-space:nowrap}
+.brs .v small{color:var(--muted);font-size:12px;margin-left:8px}
+.brs-axis{grid-column:2;position:relative;height:16px;color:var(--muted);font-size:12px}
+.brs-axis span{position:absolute;transform:translateX(-50%)}
+.brs-axis span:first-child{transform:none}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);margin:0 0 16px}
+.key i{display:inline-block;vertical-align:middle;width:16px;height:8px;margin-right:8px}
+.key i.k-tick{width:2px;height:12px;background:var(--ink)}
+.key i.k-dash{height:0;border-top:2px dashed var(--prev)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;vertical-align:bottom;padding:8px 16px 8px 0;border-bottom:1px solid var(--ink)}
+td{padding:8px 16px 8px 0;border-bottom:1px solid var(--hair)}
+th:last-child,td:last-child{padding-right:0}
+.n{text-align:right}
+tbody tr:hover td{background:var(--track)}
+tr.total td{font-weight:600;border-top:1px solid var(--ink);border-bottom:0}
+.notes{color:var(--muted);font-size:12px;border-top:1px solid var(--hair);padding-top:16px;margin:0;max-width:110ch}
+.notes p{margin:0 0 4px}
+@media (max-width:960px){
+main{padding:16px 16px 48px}
+.row>.panel,.findings h2,.findings ol{grid-column:span 12}
+.findings ol{grid-template-columns:1fr;gap:16px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kpi,.kpi:first-child{border-left:0;padding:16px 16px 16px 0;border-top:1px solid var(--hair)}
+.chart{overflow-x:auto}.chart>svg{min-width:560px}
+h1{font-size:32px}}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+:root{color-scheme:light}
+main{max-width:none;padding:0}
+.panel,.kpi,.findings li,tr,.brs>*{break-inside:avoid}
+.row,.kpis,.findings{break-inside:avoid-page}
+.hit{display:none}
+tbody tr:hover td{background:none}}
+</style>
+</head>
+<body>
+<main>
+<header class="mast"><b>Northwind Goods</b><span>Channel review, Oct 5 to Nov 29 2026</span></header>
+<div class="head"><h1>Paid social takes 43% of ad spend but returns only €1.44 per €1, while email returns €22.45</h1><p class="lede">From campaigns.csv: 8 weeks of spend, clicks, orders and revenue for 4 channels, Oct 5 to Nov 29 2026, in euros. November (4 weeks) is compared with October (4 weeks). Revenue is what each channel&#x27;s tracking credits to it, before costs of goods.</p></div>
+<section class="kpis" style="--n:4"><div class="kpi"><div class="kpi-label">Ad spend in November</div><div class="kpi-value" data-key="spend" data-value="19732.21">€19,732</div><div class="kpi-delta"><span class="d flat">▲ 11.1%</span><span class="vs"> vs €17,768 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Spend, weekly, 8 weeks from Oct 5 to Nov 23"><title>Spend, weekly, 8 weeks from Oct 5 to Nov 23</title><polyline class="ln s-pale" stroke-width="1.5" points="2,37 35.4,17.9 68.9,23.4 102.3,24.3 135.7,13.1"/><polyline class="ln s-accent" stroke-width="2" points="135.7,13.1 169.1,20.8 202.6,14.7 236,3"/><circle class="f-accent" cx="236" cy="3" r="3"/></svg></div><div class="kpi"><div class="kpi-label">Revenue from campaigns</div><div class="kpi-value" data-key="revenue" data-value="60012.39">€60,012</div><div class="kpi-delta"><span class="d bad">▼ 8.2%</span><span class="vs"> vs €65,399 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Revenue, weekly, 8 weeks from Oct 5 to Nov 23"><title>Revenue, weekly, 8 weeks from Oct 5 to Nov 23</title><polyline class="ln s-pale" stroke-width="1.5" points="2,8.5 35.4,13.8 68.9,26.6 102.3,10.3 135.7,3"/><polyline class="ln s-accent" stroke-width="2" points="135.7,3 169.1,25.6 202.6,37 236,25.6"/><circle class="f-accent" cx="236" cy="25.6" r="3"/></svg></div><div class="kpi" title="Campaign revenue divided by ad spend (ROAS)"><div class="kpi-label">Revenue per €1 spent</div><div class="kpi-value" data-key="roas" data-value="3.04">€3.04</div><div class="kpi-delta"><span class="d flat">−€0.64, was €3.68 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Revenue per euro spent, weekly, 8 weeks from Oct 5 to Nov 23"><title>Revenue per euro spent, weekly, 8 weeks from Oct 5 to Nov 23</title><polyline class="ln s-pale" stroke-width="1.5" points="2,3 35.4,19.7 68.9,25.8 102.3,13.5 135.7,15.1"/><polyline class="ln s-accent" stroke-width="2" points="135.7,15.1 169.1,26.5 202.6,37 236,34.3"/><circle class="f-accent" cx="236" cy="34.3" r="3"/></svg></div><div class="kpi" title="Ad spend divided by orders"><div class="kpi-label">Cost per order</div><div class="kpi-value" data-key="cpo" data-value="20.5544">€20.55</div><div class="kpi-delta"><span class="d bad">▲ 23.1%</span><span class="vs"> vs €16.70 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Cost per order, weekly, 8 weeks from Oct 5 to Nov 23"><title>Cost per order, weekly, 8 weeks from Oct 5 to Nov 23</title><polyline class="ln s-pale" stroke-width="1.5" points="2,37 35.4,25.8 68.9,22.3 102.3,33.7 135.7,27.7"/><polyline class="ln s-accent" stroke-width="2" points="135.7,27.7 169.1,21.9 202.6,3 236,8"/><circle class="f-accent" cx="236" cy="8" r="3"/></svg></div></section>
+<section class="findings"><h2>What stands out</h2><ol style="--n:4"><li><strong>Paid social is the weak spot.</strong> It took €16,195 (43% of spend) and brought 19% of revenue. In November its spend rose by €1,647 while its revenue fell from €13,072 to €10,174, so each €1 now returns €1.14.</li><li><strong>Email is the best value by far.</strong> 6% of spend brought 42% of revenue, at €2.71 per order. Its return slipped in November, from €25.11 to €19.92, but it is still the top channel.</li><li><strong>Google Ads pays its way; influencers barely do.</strong> Google Ads returned €3.10 per €1 at €20.90 per order. Influencers returned €1.75, improving to €1.91 in November.</li><li><strong>Overall, November bought less for more.</strong> Spend rose to €19,732 while campaign revenue fell to €60,012, so the return per €1 dropped from €3.68 to €3.04.</li></ol></section>
+<div class="row"><section class="panel span-7"><h2>Email returns the most per €1; paid social the least, and it fell</h2><p class="sub">Revenue per €1 of ad spend, by channel. Bar: November. Tick: October.</p><div class="chart brs" role="img" aria-label="Revenue per euro spent in November: Email €19.92 highest, Paid social €1.14 lowest; ticks show October" data-key="roas_ch" data-values="[19.92, 3.14, 1.91, 1.14]"><span class="nm" title="Email: €19.92 in Nov, €25.11 in Oct">Email</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-accent" y="5" height="14" width="79.3"><title>Email: €19.92 in Nov, €25.11 in Oct</title></rect><line class="tick" x1="100" x2="100" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Email: €19.92 in Nov, €25.11 in Oct">€19.92</span><span class="nm" title="Google Ads: €3.14 in Nov, €3.06 in Oct">Google Ads</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="12.5"><title>Google Ads: €3.14 in Nov, €3.06 in Oct</title></rect><line class="tick" x1="12.2" x2="12.2" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Google Ads: €3.14 in Nov, €3.06 in Oct">€3.14</span><span class="nm" title="Influencers: €1.91 in Nov, €1.59 in Oct">Influencers</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="7.6"><title>Influencers: €1.91 in Nov, €1.59 in Oct</title></rect><line class="tick" x1="6.3" x2="6.3" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Influencers: €1.91 in Nov, €1.59 in Oct">€1.91</span><span class="nm" title="Paid social: €1.14 in Nov, €1.80 in Oct">Paid social</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-bad" y="5" height="14" width="4.5"><title>Paid social: €1.14 in Nov, €1.80 in Oct</title></rect><line class="tick" x1="7.2" x2="7.2" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Paid social: €1.14 in Nov, €1.80 in Oct">€1.14</span></div></section><section class="panel span-5"><h2>Paid social takes 43% of spend</h2><p class="sub">Ad spend by channel, EUR, 8 weeks, with each channel&#x27;s share of revenue</p><ol class="ranked" data-key="spend_ch" data-values="[16195.45, 11640.48, 7291.38, 2372.6]"><li title="Paid social: €16,195, 43.2% of the total"><span class="nm">Paid social</span><span class="val">€16,195</span><span class="shr">43%</span><span class="chg">19% of revenue</span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-accent" width="43.2" height="4"/></svg></li><li title="Google Ads: €11,640, 31.0% of the total"><span class="nm">Google Ads</span><span class="val">€11,640</span><span class="shr">31%</span><span class="chg">29% of revenue</span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="31" height="4"/></svg></li><li title="Influencers: €7,291, 19.4% of the total"><span class="nm">Influencers</span><span class="val">€7,291</span><span class="shr">19%</span><span class="chg">10% of revenue</span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="19.4" height="4"/></svg></li><li title="Email: €2,373, 6.3% of the total"><span class="nm">Email</span><span class="val">€2,373</span><span class="shr">6%</span><span class="chg">42% of revenue</span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="6.3" height="4"/></svg></li></ol></section></div>
+<div class="row"><section class="panel span-6"><h2>Every November week of paid social returned less than the same week in October, and one fell below €1</h2><p class="sub">Paid social revenue per €1, by week of the month. October dashed.</p><div class="chart"><svg viewBox="0 0 588 300" role="img" aria-label="Paid social revenue per euro by week. November fell from €1.49 to €1.10, low €0.95; October ranged €1.57 to €2.13" data-key="ps_weekly" data-values="[1.49, 1.02, 0.95, 1.1]"><line class="base" x1="40" x2="460" y1="268" y2="268"/><text class="ax" x="32" y="272" text-anchor="end">€0.0</text><line class="gl" x1="40" x2="460" y1="186.7" y2="186.7"/><text class="ax" x="32" y="190.7" text-anchor="end">€1.0</text><line class="gl" x1="40" x2="460" y1="105.3" y2="105.3"/><text class="ax" x="32" y="109.3" text-anchor="end">€2.0</text><line class="gl" x1="40" x2="460" y1="24" y2="24"/><text class="ax" x="32" y="28" text-anchor="end">€3.0</text><text class="ax" x="40" y="292" text-anchor="start">Week 1</text><text class="ax" x="180" y="292" text-anchor="middle">Week 2</text><text class="ax" x="320" y="292" text-anchor="middle">Week 3</text><text class="ax" x="460" y="292" text-anchor="middle">Week 4</text><rect class="hit" x="40" y="24" width="70" height="244"><title>Week 1
+Nov: €1.49
+Oct: €1.57</title></rect><rect class="hit" x="110" y="24" width="140" height="244"><title>Week 2
+Nov: €1.02
+Oct: €1.76</title></rect><rect class="hit" x="250" y="24" width="140" height="244"><title>Week 3
+Nov: €0.95
+Oct: €1.73</title></rect><rect class="hit" x="390" y="24" width="70" height="244"><title>Week 4
+Nov: €1.10
+Oct: €2.13</title></rect><polyline class="ln ln-prev s-prev" points="40,140.3 180,124.9 320,127.3 460,94.8"/><circle class="f-prev" cx="460" cy="94.8" r="3"/><polyline class="ln ln-cur s-accent" points="40,146.8 180,185 320,190.7 460,178.5"/><circle class="f-accent" cx="460" cy="178.5" r="4"/><text class="dl t-muted" x="470" y="99.8">Oct €2.13</text><text class="dl t-accent" x="470" y="183.5">Nov €1.10</text></svg></div></section><section class="panel span-6"><h2>A paid social order cost €51.27 in November</h2><p class="sub">Ad spend per order, EUR, by channel. Bar: November. Tick: October.</p><div class="chart brs" role="img" aria-label="Cost per order in November: Paid social €51.27 highest, Email €2.97 lowest; ticks show October" data-key="cpo_ch" data-values="[51.27, 38.7, 20.99, 2.97]"><span class="nm" title="Paid social: €51.27 per order in Nov, €30.96 in Oct">Paid social</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-bad" y="5" height="14" width="100"><title>Paid social: €51.27 per order in Nov, €30.96 in Oct</title></rect><line class="tick" x1="60.4" x2="60.4" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Paid social: €51.27 per order in Nov, €30.96 in Oct">€51.27</span><span class="nm" title="Influencers: €38.70 per order in Nov, €42.03 in Oct">Influencers</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="75.5"><title>Influencers: €38.70 per order in Nov, €42.03 in Oct</title></rect><line class="tick" x1="82" x2="82" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Influencers: €38.70 per order in Nov, €42.03 in Oct">€38.70</span><span class="nm" title="Google Ads: €20.99 per order in Nov, €20.81 in Oct">Google Ads</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="40.9"><title>Google Ads: €20.99 per order in Nov, €20.81 in Oct</title></rect><line class="tick" x1="40.6" x2="40.6" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Google Ads: €20.99 per order in Nov, €20.81 in Oct">€20.99</span><span class="nm" title="Email: €2.97 per order in Nov, €2.47 in Oct">Email</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="5.8"><title>Email: €2.97 per order in Nov, €2.47 in Oct</title></rect><line class="tick" x1="4.8" x2="4.8" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Email: €2.97 per order in Nov, €2.47 in Oct">€2.97</span></div></section></div>
+<div class="row"><section class="panel span-12"><h2>Every channel over the 8 weeks</h2><p class="sub">Totals Oct 5 to Nov 29 2026, EUR. Last column: change in revenue per €1, November against October.</p><table data-key="table_spend" data-values="[2372.6, 11640.48, 7291.38, 16195.45]"><thead><tr><th>Channel</th><th class="n">Spend</th><th class="n">Revenue</th><th class="n">Orders</th><th class="n">Revenue per €1</th><th class="n">Cost per order</th><th class="n">Nov vs Oct, per €1</th></tr></thead><tbody><tr><td>Email</td><td class="n">€2,373</td><td class="n">€53,262</td><td class="n">877</td><td class="n">€22.45</td><td class="n">€2.71</td><td class="n"><span class="d bad">▼ 20.7%</span><span class="vs"></span></td></tr><tr><td>Google Ads</td><td class="n">€11,640</td><td class="n">€36,139</td><td class="n">557</td><td class="n">€3.10</td><td class="n">€20.90</td><td class="n"><span class="d flat">was 3</span></td></tr><tr><td>Influencers</td><td class="n">€7,291</td><td class="n">€12,764</td><td class="n">181</td><td class="n">€1.75</td><td class="n">€40.28</td><td class="n"><span class="d flat">was 2</span></td></tr><tr><td>Paid social</td><td class="n">€16,195</td><td class="n">€23,247</td><td class="n">409</td><td class="n">€1.44</td><td class="n">€39.60</td><td class="n"><span class="d flat">was 2</span></td></tr><tr class="total"><td>Total</td><td class="n">€37,500</td><td class="n">€125,411</td><td class="n">2,024</td><td class="n">€3.34</td><td class="n">€18.53</td><td class="n"><span class="d flat">was 4</span></td></tr></tbody></table></section></div>
+<footer class="notes"><p>Revenue per €1 spent (ROAS) is campaign revenue divided by ad spend. It ignores product costs, so a channel needs well above €1 to make a profit.</p><p>Cost per order is ad spend divided by orders credited to the channel.</p><p>Each row in the file is one week, starting on the Monday shown.</p></footer>
+</main>
+</body>
+</html>

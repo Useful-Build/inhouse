@@ -1,0 +1,22 @@
+{
+  "task": "dash-marketing",
+  "order": "ba",
+  "winner_arm": "before",
+  "margin": "clear",
+  "cost_usd": 0.10072199999999999,
+  "scores": {
+    "after": {
+      "clarity": 7,
+      "design": 7,
+      "charts": 6,
+      "defects": "Table's last column is broken ('was 3', 'was 2', 'was 4' instead of % changes; only Email shows \u25bc20.7%); the Oct tick in the return-per-\u20ac1 chart sits far outside the Email bar's scale; big empty area under that chart; 'What stands out' label column left mostly blank; only one channel's weekly trend shown"
+    },
+    "before": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Cards write '\u20ac-910'/'\u20ac-4,572' but the chart and table write '\u2212\u20ac910'; the dashed break-even line runs through the \u20ac1.44 label; Email is off the top of the weekly line chart (it is annotated); four channel colours plus red/green status is a bit busy"
+    }
+  },
+  "why": "B answers 'is each channel worth its spend' directly: it sets a break-even line from gross margin, labels each channel 'Worth it' or 'Losing money' and shows estimated profit, so the owner sees the verdict at a glance. A has a strong headline and good, restrained typography, but it stops at return per \u20ac1 with no profit view, and its broken last table column and stray chart ticks hurt trust."
+}

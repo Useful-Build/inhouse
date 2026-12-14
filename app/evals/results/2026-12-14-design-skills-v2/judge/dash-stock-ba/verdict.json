@@ -1,0 +1,22 @@
+{
+  "task": "dash-stock",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.108046,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Large empty area under the 'What stands out' label; the days-left labels sit far from their bars on the right; the speckled mug bar is cut at 120 (this is noted on the chart)"
+    },
+    "before": {
+      "clarity": 7,
+      "design": 7,
+      "charts": 6,
+      "defects": "Day labels overlap the lead-time ticks (11, 13 and 20 days); the 'Sitting on the shelf' panel is mostly empty; canvas tote and beeswax candle are marked green 'Healthy' but also listed as sitting on the shelf; the legend threshold (120+ days) doesn't match the 60+ days in the KPI; 'Click a column heading to sort' appears on a static page"
+    }
+  },
+  "why": "A opens with a headline that answers both halves of the request, and its numbers, charts and table all use the same thresholds, so the owner sees what to reorder and where cash is stuck straight away. B's split into 'about to run out' and 'sitting on the shelf' is useful, but it labels the same products as both healthy and overstocked and has overlapping chart labels, which undermines trust in it."
+}

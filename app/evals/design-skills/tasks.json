@@ -4,5 +4,8 @@
   {"id": "deck-review", "kind": "pptx", "inputs": ["orders.csv"], "prompt": "Make a short slide deck for Monday's team meeting reviewing November against October, from inputs/orders.csv."},
   {"id": "deck-pitch", "kind": "pptx", "inputs": ["linen-wholesale.csv"], "prompt": "Make a 6-slide deck pitching our linen range to a boutique buyer. We're Northwind Goods, a small sustainable homeware brand from Porto. The wholesale price list is in inputs/linen-wholesale.csv."},
   {"id": "pdf-summary", "kind": "pdf", "inputs": ["orders.csv"], "prompt": "Make a one-page PDF summary of November for the owner, from inputs/orders.csv."},
-  {"id": "pdf-reorder", "kind": "pdf", "inputs": ["stock.csv"], "prompt": "Make a PDF report on what we should reorder this week and how much, from inputs/stock.csv."}
+  {"id": "pdf-reorder", "kind": "pdf", "inputs": ["stock.csv"], "prompt": "Make a PDF report on what we should reorder this week and how much, from inputs/stock.csv."},
+  {"id": "dash-stock", "kind": "html", "inputs": ["stock.csv"], "prompt": "Make me a stock dashboard from inputs/stock.csv so I can see at a glance what's about to run out and what's sitting on the shelf too long."},
+  {"id": "deck-channels", "kind": "pptx", "inputs": ["campaigns.csv"], "prompt": "Make a 5-slide deck for the founders on where we should move marketing budget next month, from inputs/campaigns.csv."},
+  {"id": "pdf-marketing", "kind": "pdf", "inputs": ["campaigns.csv"], "prompt": "Make a PDF report on how our marketing channels did over the last 8 weeks, from inputs/campaigns.csv. I'll send it to my co-founder."}
 ]

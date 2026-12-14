@@ -1,0 +1,13 @@
+{
+  "task": "dash-stock",
+  "arm": "main",
+  "exit": 0,
+  "cost_usd": 0.27670979999999995,
+  "turns": 5,
+  "duration_s": 69,
+  "skills_loaded": [],
+  "outputs": [
+    "stock-dashboard.html"
+  ],
+  "is_error": false
+}

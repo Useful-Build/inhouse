@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>October and November sales</title>
+<style>
+:root{color-scheme:light dark;
+--page:light-dark(#FFFFFF,#0F1115);
+--ink:light-dark(#101828,#ECEEF1);
+--muted:light-dark(#475467,#A4ADBA);
+--hair:light-dark(rgb(16 24 40 / .12),rgb(236 238 241 / .14));
+--grid:light-dark(rgb(16 24 40 / .08),rgb(236 238 241 / .09));
+--track:light-dark(rgb(16 24 40 / .06),rgb(236 238 241 / .08));
+--band1:light-dark(rgb(16 24 40 / .16),rgb(236 238 241 / .20));
+--band2:light-dark(rgb(16 24 40 / .09),rgb(236 238 241 / .12));
+--band3:light-dark(rgb(16 24 40 / .04),rgb(236 238 241 / .05));
+--accent:light-dark(#0F766E,#3FBFAD);
+--prev:light-dark(#7D8796,#7F8997);
+--pale:light-dark(#B8C0CC,#4A525F);
+--good:light-dark(#237A37,#5CC97E);
+--bad:light-dark(#B42318,#FF8B7E);
+--warn:light-dark(#A15C07,#E9A23B);
+--s2:light-dark(#2F5FB3,#7FA6EB);
+--s3:light-dark(#B4530F,#F0955A);
+--s4:light-dark(#8A3A73,#D88BC3);
+--s5:light-dark(#5B6B12,#B5C95B);
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--serif:"Iowan Old Style",Charter,"Sitka Text",Cambria,Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+main{max-width:1360px;margin:0 auto;padding:24px 32px 64px}
+.mast{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--hair);color:var(--muted)}
+.mast b{color:var(--ink);font-weight:600}
+.head{padding:48px 0 40px;max-width:920px}
+h1{font:500 40px/1.12 var(--serif);letter-spacing:-.012em;margin:0 0 16px;text-wrap:balance}
+.lede{font-size:16px;color:var(--muted);margin:0;max-width:68ch}
+.kpis{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border-top:1px solid var(--ink);border-bottom:1px solid var(--hair);margin:0 0 48px}
+.kpi{display:flex;flex-direction:column;padding:16px 24px 24px;border-left:1px solid var(--hair);min-width:0}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi-label{color:var(--muted)}
+.kpi-value{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.015em;margin:4px 0 4px}
+.good{color:var(--good)}.bad{color:var(--bad)}.flat,.vs{color:var(--muted)}.warn-t{color:var(--warn)}
+.spark{display:block;width:100%;height:auto;margin-top:auto;padding-top:16px;overflow:visible}
+.meter{display:block;width:100%;height:8px;margin-top:16px}
+.meter-note{color:var(--muted);margin-top:4px}
+.findings{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px 32px;margin:0 0 48px}
+.findings h2{grid-column:span 3;font-size:16px;font-weight:600;line-height:1.4;margin:0;padding-top:12px;border-top:1px solid var(--ink)}
+.findings ol{grid-column:span 9;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:32px;counter-reset:f}
+.findings li{font-size:16px;line-height:1.5;padding-top:12px;border-top:1px solid var(--hair);counter-increment:f}
+.findings li::before{content:counter(f);display:block;color:var(--accent);font-weight:600;font-size:14px;margin-bottom:4px}
+.findings strong{font-weight:600}
+.row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:48px 32px;margin:0 0 48px}
+.panel{grid-column:span 12;min-width:0;border-top:1px solid var(--ink);padding-top:12px}
+.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-9{grid-column:span 9}
+.panel h2{font-size:16px;font-weight:600;line-height:1.4;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 24px}
+.panel-note{color:var(--muted);font-size:12px;margin:16px 0 0}
+.empty{color:var(--muted);margin:0;padding:24px 0}
+.chart>svg{display:block;width:100%;height:auto;overflow:visible}
+.ax{font-size:12px;fill:var(--muted)}
+.dl{font-size:14px;font-weight:500}
+.gl{stroke:var(--grid)}.base{stroke:var(--hair)}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.ln-cur{stroke-width:2.5}.ln-prev{stroke-width:1.5;stroke-dasharray:4 4}.ln-part{stroke-dasharray:3 5}
+.lead{stroke:var(--muted);stroke-width:1}
+.hit{fill:transparent}.hit:hover{fill:var(--track)}
+.f-accent{fill:var(--accent)}.s-accent{stroke:var(--accent)}.t-accent{fill:var(--accent)}.f-pale{fill:var(--pale)}.s-pale{stroke:var(--pale)}.t-pale{fill:var(--pale)}.f-prev{fill:var(--prev)}.s-prev{stroke:var(--prev)}.t-prev{fill:var(--prev)}.f-good{fill:var(--good)}.s-good{stroke:var(--good)}.t-good{fill:var(--good)}.f-bad{fill:var(--bad)}.s-bad{stroke:var(--bad)}.t-bad{fill:var(--bad)}.f-warn{fill:var(--warn)}.s-warn{stroke:var(--warn)}.t-warn{fill:var(--warn)}.f-ink{fill:var(--ink)}.s-ink{stroke:var(--ink)}.t-ink{fill:var(--ink)}.f-muted{fill:var(--muted)}.s-muted{stroke:var(--muted)}.t-muted{fill:var(--muted)}.f-s2{fill:var(--s2)}.s-s2{stroke:var(--s2)}.t-s2{fill:var(--s2)}.f-s3{fill:var(--s3)}.s-s3{stroke:var(--s3)}.t-s3{fill:var(--s3)}.f-s4{fill:var(--s4)}.s-s4{stroke:var(--s4)}.t-s4{fill:var(--s4)}.f-s5{fill:var(--s5)}.s-s5{stroke:var(--s5)}.t-s5{fill:var(--s5)}
+.trk{fill:var(--track)}.b1{fill:var(--band1)}.b2{fill:var(--band2)}.b3{fill:var(--band3)}
+.tick{stroke:var(--ink);stroke-width:2}
+.ranked{list-style:none;margin:0;padding:0}
+.ranked li{display:grid;grid-template-columns:minmax(0,1fr) auto 48px 88px;column-gap:16px;align-items:baseline;padding:8px 0 12px}
+.ranked .val{font-weight:500;text-align:right}.ranked .shr,.ranked .chg{text-align:right}.ranked .shr{color:var(--muted)}
+.ranked svg{grid-column:1/-1;display:block;width:100%;height:4px;margin-top:8px}
+.brs{display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr) auto;column-gap:16px;row-gap:8px;align-items:center}
+.brs .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brs .nm small{display:block;color:var(--muted);font-size:12px}
+.brs svg{display:block;width:100%;height:24px}
+.brs .v{text-align:right;white-space:nowrap}
+.brs .v small{color:var(--muted);font-size:12px;margin-left:8px}
+.brs-axis{grid-column:2;position:relative;height:16px;color:var(--muted);font-size:12px}
+.brs-axis span{position:absolute;transform:translateX(-50%)}
+.brs-axis span:first-child{transform:none}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);margin:0 0 16px}
+.key i{display:inline-block;vertical-align:middle;width:16px;height:8px;margin-right:8px}
+.key i.k-tick{width:2px;height:12px;background:var(--ink)}
+.key i.k-dash{height:0;border-top:2px dashed var(--prev)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;vertical-align:bottom;padding:8px 16px 8px 0;border-bottom:1px solid var(--ink)}
+td{padding:8px 16px 8px 0;border-bottom:1px solid var(--hair)}
+th:last-child,td:last-child{padding-right:0}
+.n{text-align:right}
+tbody tr:hover td{background:var(--track)}
+tr.total td{font-weight:600;border-top:1px solid var(--ink);border-bottom:0}
+.notes{color:var(--muted);font-size:12px;border-top:1px solid var(--hair);padding-top:16px;margin:0;max-width:110ch}
+.notes p{margin:0 0 4px}
+@media (max-width:960px){
+main{padding:16px 16px 48px}
+.row>.panel,.findings h2,.findings ol{grid-column:span 12}
+.findings ol{grid-template-columns:1fr;gap:16px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kpi,.kpi:first-child{border-left:0;padding:16px 16px 16px 0;border-top:1px solid var(--hair)}
+.chart{overflow-x:auto}.chart>svg{min-width:560px}
+h1{font-size:32px}}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+:root{color-scheme:light}
+main{max-width:none;padding:0}
+.panel,.kpi,.findings li,tr,.brs>*{break-inside:avoid}
+.row,.kpis,.findings{break-inside:avoid-page}
+.hit{display:none}
+tbody tr:hover td{background:none}}
+</style>
+</head>
+<body>
+<main>
+<header class="mast"><b>Northwind Goods</b><span>Sales review, October to November 2026</span></header>
+<div class="head"><h1>November brought 50 more orders than October, but each order was smaller, so sales grew only 2.3%</h1><p class="lede">From the orders export (orders.csv): 810 orders, Oct 1 to Nov 30 2026. Sales are order revenue in euros before refunds.</p></div>
+<section class="kpis" style="--n:4"><div class="kpi" title="Order revenue before refunds, EUR"><div class="kpi-label">Sales in November</div><div class="kpi-value" data-key="sales" data-value="23654.95">€23,655</div><div class="kpi-delta"><span class="d good">▲ 2.3%</span><span class="vs"> vs €23,133 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Sales, 7-day totals, Oct 7 to Nov 30"><title>Sales, 7-day totals, Oct 7 to Nov 30</title><polyline class="ln s-pale" stroke-width="1.5" points="2,22.9 6.3,22.3 10.7,27.9 15,31.1 19.3,31 23.7,30.5 28,24.8 32.3,30.6 36.7,30.4 41,27 45.3,29.4 49.7,25.9 54,26.5 58.3,27.1 62.7,23.6 67,22.5 71.3,20.8 75.7,18.1 80,18.4 84.3,16.4 88.7,14.5 93,14.5 97.3,11.7 101.7,13.5 106,15 110.3,18.3"/><polyline class="ln s-accent" stroke-width="2" points="110.3,18.3 114.7,17.1 119,22.3 123.3,19.1 127.7,24.5 132,24.8 136.3,25.3 140.7,24 145,26.1 149.3,23.3 153.7,28.6 158,29.3 162.3,33.6 166.7,34.8 171,34.3 175.3,36.2 179.7,37 184,31.7 188.3,28.4 192.7,20.6 197,14.8 201.3,15.7 205.7,8.9 210,9.4 214.3,5.3 218.7,3 223,5.5 227.3,7.2 231.7,6.8 236,7.8"/><circle class="f-accent" cx="236" cy="7.8" r="3"/></svg></div><div class="kpi"><div class="kpi-label">Orders</div><div class="kpi-value" data-key="orders" data-value="430">430</div><div class="kpi-delta"><span class="d good">▲ 13.2%</span><span class="vs"> vs 380 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Orders, 7-day totals, Oct 7 to Nov 30"><title>Orders, 7-day totals, Oct 7 to Nov 30</title><polyline class="ln s-pale" stroke-width="1.5" points="2,25.3 6.3,24.5 10.7,27.6 15,27.9 19.3,28.7 23.7,29.1 28,26.8 32.3,29.1 36.7,27.6 41,26.8 45.3,28.7 49.7,25.3 54,24.5 58.3,24.5 62.7,23.8 67,25.3 71.3,25.3 75.7,24.5 80,26 84.3,24.9 88.7,23.8 93,24.2 97.3,24.2 101.7,21.5 106,21.5 110.3,23"/><polyline class="ln s-accent" stroke-width="2" points="110.3,23 114.7,21.1 119,24.2 123.3,22.6 127.7,24.2 132,26.4 136.3,25.7 140.7,23.4 145,25.7 149.3,25.3 153.7,27.2 158,27.9 162.3,31.3 166.7,33.6 171,35.9 175.3,37 179.7,35.1 184,31.7 188.3,27.9 192.7,21.9 197,14.3 201.3,12.1 205.7,6 210,6 214.3,3 218.7,3.8 223,3.8 227.3,7.2 231.7,7.5 236,8.7"/><circle class="f-accent" cx="236" cy="8.7" r="3"/></svg></div><div class="kpi"><div class="kpi-label">Average order</div><div class="kpi-value" data-key="aov" data-value="55.0115">€55.01</div><div class="kpi-delta"><span class="d bad">▼ 9.6%</span><span class="vs"> vs €60.88 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Average order, 7-day totals, Oct 7 to Nov 30"><title>Average order, 7-day totals, Oct 7 to Nov 30</title><polyline class="ln s-pale" stroke-width="1.5" points="2,24.4 6.3,24.8 10.7,30.3 15,37 19.3,35 23.7,32.8 28,24.9 32.3,33 36.7,36.2 41,30.1 45.3,31.1 49.7,31.1 54,34.1 58.3,35.4 62.7,29.5 67,23.4 71.3,19.7 75.7,15.8 80,12.2 84.3,10.9 88.7,10.1 93,9 97.3,3 101.7,14.1 106,17.1 110.3,20.2"/><polyline class="ln s-accent" stroke-width="2" points="110.3,20.2 114.7,22.3 119,25.8 123.3,22.7 127.7,30.5 132,25.8 136.3,28.8 140.7,31.3 145,30.6 149.3,25.3 153.7,32.7 158,32.7 162.3,35 166.7,31.9 171,22.6 175.3,24.6 179.7,34 184,28.8 188.3,30.4 192.7,27.5 197,31.4 201.3,36.5 205.7,35.2 210,35.9 214.3,34.3 218.7,30.3 223,33.6 227.3,31.2 231.7,30.1 236,29.8"/><circle class="f-accent" cx="236" cy="29.8" r="3"/></svg></div><div class="kpi" title="Revenue of orders marked as refunded"><div class="kpi-label">Refunded</div><div class="kpi-value" data-key="refunded" data-value="957.25">€957</div><div class="kpi-delta"><span class="d bad">▲ 45.0%</span><span class="vs"> vs €660 in Oct</span></div><svg class="spark" viewBox="0 0 240 40" role="img" aria-label="Refunded, 7-day totals, Oct 7 to Nov 30"><title>Refunded, 7-day totals, Oct 7 to Nov 30</title><polyline class="ln s-pale" stroke-width="1.5" points="2,25 6.3,15.8 10.7,20.1 15,20.1 19.3,14.3 23.7,19.7 28,16.1 32.3,16.1 36.7,20.7 41,23 45.3,23 49.7,28.7 54,28.7 58.3,32.3 62.7,32.3 67,33.3 71.3,33.3 75.7,33.3 80,33.3 84.3,26.4 88.7,26.4 93,26.4 97.3,30.1 101.7,26.4 106,24.1 110.3,24.1"/><polyline class="ln s-accent" stroke-width="2" points="110.3,24.1 114.7,31 119,31 123.3,31 127.7,31 132,10 136.3,12.3 140.7,12.3 145,12.3 149.3,12.3 153.7,12.3 158,12.3 162.3,37 166.7,34.5 171,34.5 175.3,34.5 179.7,27.2 184,17.3 188.3,17.3 192.7,17.3 197,17.5 201.3,17.5 205.7,17.5 210,24.9 214.3,21.6 218.7,21.6 223,3 227.3,5.3 231.7,5.3 236,5.3"/><circle class="f-accent" cx="236" cy="5.3" r="3"/></svg></div></section>
+<section class="findings"><h2>What stands out</h2><ol style="--n:4"><li><strong>More orders, smaller baskets.</strong> Orders rose from 380 to 430, but the average order fell from €60.88 to €55.01, so sales rose just €522.</li><li><strong>Returning customers drove the growth.</strong> Their sales rose 38.5% to €8,112, while sales to new customers fell 10.0% to €15,543.</li><li><strong>Linen napkins (set of 4) grew the most.</strong> Sales rose 52.4%, from €1,679 to €2,558; Canvas tote fell the most, from €2,625 to €2,000.</li><li><strong>Refunds rose, mostly on wool throws.</strong> Refunds came to €957 against €660 in October, from fewer refunded orders (13 against 14); €582 of it was wool throws.</li></ol></section>
+<div class="row"><section class="panel span-8"><h2>November trailed October until the 20th, then pulled ahead from its best day on the 25th</h2><p class="sub">Running total of sales by day of month, EUR. October dashed.</p><div class="chart"><svg viewBox="0 0 808 300" role="img" aria-label="Nov from €398 on 1 to €23,655 on 30, highest €23,655 on 30. Oct ended at €23,133 on 31." data-key="running" data-values="[398.3, 1370.3, 1847.8, 3035.8, 3531.6, 4313.6, 4788.05, 5363.3, 6045.55, 6917.8, 7361.05, 7750.05, 7928.05, 8235.05, 8876.05, 9293.15, 10050.2, 11235.95, 12104.95, 13377.85, 14513.05, 15024.55, 16399.45, 17085.45, 18853.15, 20044.7, 20959.25, 21859.35, 22421.45, 23654.95, null]"><line class="base" x1="40" x2="680" y1="268" y2="268"/><text class="ax" x="32" y="272" text-anchor="end">€0</text><line class="gl" x1="40" x2="680" y1="186.7" y2="186.7"/><text class="ax" x="32" y="190.7" text-anchor="end">€10k</text><line class="gl" x1="40" x2="680" y1="105.3" y2="105.3"/><text class="ax" x="32" y="109.3" text-anchor="end">€20k</text><line class="gl" x1="40" x2="680" y1="24" y2="24"/><text class="ax" x="32" y="28" text-anchor="end">€30k</text><text class="ax" x="40" y="292" text-anchor="start">1</text><text class="ax" x="146.7" y="292" text-anchor="middle">6</text><text class="ax" x="253.3" y="292" text-anchor="middle">11</text><text class="ax" x="360" y="292" text-anchor="middle">16</text><text class="ax" x="466.7" y="292" text-anchor="middle">21</text><text class="ax" x="573.3" y="292" text-anchor="middle">26</text><text class="ax" x="680" y="292" text-anchor="middle">31</text><rect class="hit" x="40" y="24" width="10.7" height="244"><title>1
+Nov: €398
+Oct: €578</title></rect><rect class="hit" x="50.7" y="24" width="21.3" height="244"><title>2
+Nov: €1,370
+Oct: €1,756</title></rect><rect class="hit" x="72" y="24" width="21.3" height="244"><title>3
+Nov: €1,848
+Oct: €2,912</title></rect><rect class="hit" x="93.3" y="24" width="21.3" height="244"><title>4
+Nov: €3,036
+Oct: €3,319</title></rect><rect class="hit" x="114.7" y="24" width="21.3" height="244"><title>5
+Nov: €3,532
+Oct: €3,842</title></rect><rect class="hit" x="136" y="24" width="21.3" height="244"><title>6
+Nov: €4,314
+Oct: €4,066</title></rect><rect class="hit" x="157.3" y="24" width="21.3" height="244"><title>7
+Nov: €4,788
+Oct: €5,122</title></rect><rect class="hit" x="178.7" y="24" width="21.3" height="244"><title>8
+Nov: €5,363
+Oct: €5,795</title></rect><rect class="hit" x="200" y="24" width="21.3" height="244"><title>9
+Nov: €6,046
+Oct: €6,174</title></rect><rect class="hit" x="221.3" y="24" width="21.3" height="244"><title>10
+Nov: €6,918
+Oct: €6,881</title></rect><rect class="hit" x="242.7" y="24" width="21.3" height="244"><title>11
+Nov: €7,361
+Oct: €7,303</title></rect><rect class="hit" x="264" y="24" width="21.3" height="244"><title>12
+Nov: €7,750
+Oct: €7,896</title></rect><rect class="hit" x="285.3" y="24" width="21.3" height="244"><title>13
+Nov: €7,928
+Oct: €8,920</title></rect><rect class="hit" x="306.7" y="24" width="21.3" height="244"><title>14
+Nov: €8,235
+Oct: €9,164</title></rect><rect class="hit" x="328" y="24" width="21.3" height="244"><title>15
+Nov: €8,876
+Oct: €9,864</title></rect><rect class="hit" x="349.3" y="24" width="21.3" height="244"><title>16
+Nov: €9,293
+Oct: €10,716</title></rect><rect class="hit" x="370.7" y="24" width="21.3" height="244"><title>17
+Nov: €10,050
+Oct: €11,086</title></rect><rect class="hit" x="392" y="24" width="21.3" height="244"><title>18
+Nov: €11,236
+Oct: €11,999</title></rect><rect class="hit" x="413.3" y="24" width="21.3" height="244"><title>19
+Nov: €12,105
+Oct: €12,512</title></rect><rect class="hit" x="434.7" y="24" width="21.3" height="244"><title>20
+Nov: €13,378
+Oct: €13,452</title></rect><rect class="hit" x="456" y="24" width="21.3" height="244"><title>21
+Nov: €14,513
+Oct: €14,188</title></rect><rect class="hit" x="477.3" y="24" width="21.3" height="244"><title>22
+Nov: €15,025
+Oct: €15,052</title></rect><rect class="hit" x="498.7" y="24" width="21.3" height="244"><title>23
+Nov: €16,399
+Oct: €16,136</title></rect><rect class="hit" x="520" y="24" width="21.3" height="244"><title>24
+Nov: €17,085
+Oct: €16,888</title></rect><rect class="hit" x="541.3" y="24" width="21.3" height="244"><title>25
+Nov: €18,853
+Oct: €17,761</title></rect><rect class="hit" x="562.7" y="24" width="21.3" height="244"><title>26
+Nov: €20,045
+Oct: €18,562</title></rect><rect class="hit" x="584" y="24" width="21.3" height="244"><title>27
+Nov: €20,959
+Oct: €19,767</title></rect><rect class="hit" x="605.3" y="24" width="21.3" height="244"><title>28
+Nov: €21,859
+Oct: €20,506</title></rect><rect class="hit" x="626.7" y="24" width="21.3" height="244"><title>29
+Nov: €22,421
+Oct: €21,763</title></rect><rect class="hit" x="648" y="24" width="21.3" height="244"><title>30
+Nov: €23,655
+Oct: €22,592</title></rect><rect class="hit" x="669.3" y="24" width="10.7" height="244"><title>31
+Oct: €23,133</title></rect><polyline class="ln ln-prev s-prev" points="40,263.3 61.3,253.7 82.7,244.3 104,241 125.3,236.8 146.7,234.9 168,226.3 189.3,220.9 210.7,217.8 232,212 253.3,208.6 274.7,203.8 296,195.5 317.3,193.5 338.7,187.8 360,180.8 381.3,177.8 402.7,170.4 424,166.2 445.3,158.6 466.7,152.6 488,145.6 509.3,136.8 530.7,130.6 552,123.5 573.3,117 594.7,107.2 616,101.2 637.3,91 658.7,84.3 680,79.8"/><circle class="f-prev" cx="680" cy="79.8" r="3"/><polyline class="ln ln-cur s-accent" points="40,264.8 61.3,256.9 82.7,253 104,243.3 125.3,239.3 146.7,232.9 168,229.1 189.3,224.4 210.7,218.8 232,211.7 253.3,208.1 274.7,205 296,203.5 317.3,201 338.7,195.8 360,192.4 381.3,186.3 402.7,176.6 424,169.5 445.3,159.2 466.7,150 488,145.8 509.3,134.6 530.7,129 552,114.7 573.3,105 594.7,97.5 616,90.2 637.3,85.6 658.7,75.6"/><circle class="f-accent" cx="658.7" cy="75.6" r="4"/><text class="dl t-accent" x="668.7" y="73.7">Nov €23,655</text><text class="dl t-muted" x="690" y="91.7">Oct €23,133</text><line class="lead" x1="552" x2="552" y1="80.7" y2="106.7"/><text class="ax" x="552" y="74.7" text-anchor="middle">Best day, Nov 25</text></svg></div></section><section class="panel span-4"><h2>Email led and grew 12.2%; organic search fell 12.3%</h2><p class="sub">Sales by channel in November, EUR, change against October</p><ol class="ranked" data-key="channels" data-values="[8356.35, 4962.55, 4801.2, 3151.3, 2383.55]"><li title="Email: €8,356 in Nov, €7,447 in Oct"><span class="nm">Email</span><span class="val">€8,356</span><span class="shr">35%</span><span class="chg"><span class="d good">▲ 12.2%</span><span class="vs"></span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-accent" width="35.3" height="4"/></svg></li><li title="Organic search: €4,963 in Nov, €5,657 in Oct"><span class="nm">Organic search</span><span class="val">€4,963</span><span class="shr">21%</span><span class="chg"><span class="d bad">▼ 12.3%</span><span class="vs"></span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="21" height="4"/></svg></li><li title="Paid social: €4,801 in Nov, €4,515 in Oct"><span class="nm">Paid social</span><span class="val">€4,801</span><span class="shr">20%</span><span class="chg"><span class="d good">▲ 6.3%</span><span class="vs"></span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="20.3" height="4"/></svg></li><li title="Direct: €3,151 in Nov, €3,162 in Oct"><span class="nm">Direct</span><span class="val">€3,151</span><span class="shr">13%</span><span class="chg"><span class="d bad">▼ 0.3%</span><span class="vs"></span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="13.3" height="4"/></svg></li><li title="Referral: €2,384 in Nov, €2,353 in Oct"><span class="nm">Referral</span><span class="val">€2,384</span><span class="shr">10%</span><span class="chg"><span class="d good">▲ 1.3%</span><span class="vs"></span></span><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" width="100" height="4"/><rect class="f-pale" width="10.1" height="4"/></svg></li></ol></section></div>
+<div class="row"><section class="panel span-7"><h2>Linen napkins (set of 4) grew the most; Canvas tote and Linen shirt slipped</h2><p class="sub">Sales by product, EUR. Bar: November. Tick: October.</p><div class="chart brs" role="img" aria-label="Sales by product in November, with October as a tick" data-key="products" data-values="[6696.0, 4568.0, 3325.5, 2557.8, 1999.5, 1842.75, 1403.6, 1261.8]"><span class="nm" title="Wool throw: €6,696">Wool throw</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="100"><title>Wool throw: €6,696</title></rect><line class="tick" x1="93.4" x2="93.4" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Wool throw: €6,696">€6,696</span><span class="nm" title="Linen shirt: €4,568">Linen shirt</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="68.2"><title>Linen shirt: €4,568</title></rect><line class="tick" x1="76.6" x2="76.6" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Linen shirt: €4,568">€4,568</span><span class="nm" title="Oak serving board: €3,326">Oak serving board</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="49.7"><title>Oak serving board: €3,326</title></rect><line class="tick" x1="40.4" x2="40.4" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Oak serving board: €3,326">€3,326</span><span class="nm" title="Linen napkins (set of 4): €2,558">Linen napkins (set of 4)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-accent" y="5" height="14" width="38.2"><title>Linen napkins (set of 4): €2,558</title></rect><line class="tick" x1="25.1" x2="25.1" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Linen napkins (set of 4): €2,558">€2,558</span><span class="nm" title="Canvas tote: €2,000">Canvas tote</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="29.9"><title>Canvas tote: €2,000</title></rect><line class="tick" x1="39.2" x2="39.2" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Canvas tote: €2,000">€2,000</span><span class="nm" title="Cotton apron: €1,843">Cotton apron</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="27.5"><title>Cotton apron: €1,843</title></rect><line class="tick" x1="28.9" x2="28.9" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Cotton apron: €1,843">€1,843</span><span class="nm" title="Beeswax candle: €1,404">Beeswax candle</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="21"><title>Beeswax candle: €1,404</title></rect><line class="tick" x1="24.8" x2="24.8" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Beeswax candle: €1,404">€1,404</span><span class="nm" title="Ceramic mug: €1,262">Ceramic mug</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="18.8"><title>Ceramic mug: €1,262</title></rect><line class="tick" x1="17.2" x2="17.2" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Ceramic mug: €1,262">€1,262</span></div></section><section class="panel span-5"><h2>Returning customers added the growth</h2><p class="sub">Sales by customer type, EUR. Bar: November. Tick: October.</p><div class="chart brs" role="img" aria-label="Sales by customer type in November, with October as a tick" data-key="customers" data-values="[15542.6, 8112.35]"><span class="nm" title="New customers: €15,543">New customers<small>280 orders, was 269</small></span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="90"><title>New customers: €15,543</title></rect><line class="tick" x1="100" x2="100" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="New customers: €15,543">€15,543</span><span class="nm" title="Returning customers: €8,112">Returning customers<small>150 orders, was 111</small></span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-accent" y="5" height="14" width="47"><title>Returning customers: €8,112</title></rect><line class="tick" x1="33.9" x2="33.9" y1="2" y2="22" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Returning customers: €8,112">€8,112</span></div></section></div>
+<div class="row"><section class="panel span-12"><h2>Every product, October against November</h2><p class="sub">Sales in EUR before refunds</p><table data-key="table_sales" data-values="[6696.0, 4568.0, 3325.5, 2557.8, 1999.5, 1842.75, 1403.6, 1261.8]"><thead><tr><th>Product</th><th class="n">Sales Oct</th><th class="n">Sales Nov</th><th class="n">Change</th></tr></thead><tbody><tr><td>Wool throw</td><td class="n">€6,252</td><td class="n">€6,696</td><td class="n"><span class="d good">▲ 7.1%</span><span class="vs"></span></td></tr><tr><td>Linen shirt</td><td class="n">€5,128</td><td class="n">€4,568</td><td class="n"><span class="d bad">▼ 10.9%</span><span class="vs"></span></td></tr><tr><td>Oak serving board</td><td class="n">€2,704</td><td class="n">€3,326</td><td class="n"><span class="d good">▲ 23.0%</span><span class="vs"></span></td></tr><tr><td>Linen napkins (set of 4)</td><td class="n">€1,679</td><td class="n">€2,558</td><td class="n"><span class="d good">▲ 52.4%</span><span class="vs"></span></td></tr><tr><td>Canvas tote</td><td class="n">€2,625</td><td class="n">€2,000</td><td class="n"><span class="d bad">▼ 23.8%</span><span class="vs"></span></td></tr><tr><td>Cotton apron</td><td class="n">€1,934</td><td class="n">€1,843</td><td class="n"><span class="d bad">▼ 4.7%</span><span class="vs"></span></td></tr><tr><td>Beeswax candle</td><td class="n">€1,662</td><td class="n">€1,404</td><td class="n"><span class="d bad">▼ 15.6%</span><span class="vs"></span></td></tr><tr><td>Ceramic mug</td><td class="n">€1,149</td><td class="n">€1,262</td><td class="n"><span class="d good">▲ 9.8%</span><span class="vs"></span></td></tr><tr class="total"><td>Total</td><td class="n">€23,133</td><td class="n">€23,655</td><td class="n"><span class="d good">▲ 2.3%</span><span class="vs"></span></td></tr></tbody></table></section></div>
+<footer class="notes"><p>Sales count every order, including ones later refunded.</p><p>Net of refunds, sales were €22,698 in November and €22,473 in October.</p></footer>
+</main>
+</body>
+</html>

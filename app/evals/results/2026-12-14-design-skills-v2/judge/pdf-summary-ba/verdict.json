@@ -1,0 +1,22 @@
+{
+  "task": "pdf-summary",
+  "order": "ba",
+  "winner_arm": "before",
+  "margin": "slight",
+  "cost_usd": 0.056969599999999995,
+  "scores": {
+    "after": {
+      "clarity": 8,
+      "design": 8,
+      "charts": 6,
+      "defects": "No chart at all; numbered insights only span about two-thirds of the width, leaving an empty right side; large blank area at the bottom of the page"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 8,
+      "defects": "Grey plot background and a heavier chart style that don't match the rest of the page; light, thin title type; page feels dense with little white space"
+    }
+  },
+  "why": "Both open with the same clear message (more orders, smaller baskets) and the same key figures, but B adds an honest, clearly labelled channel chart, a fuller product table with refunds, and more specific next steps, so the page gives the owner more to act on. A is calmer and better set as type, but it has no visual and leaves space unused, so B is the more useful page to receive."
+}

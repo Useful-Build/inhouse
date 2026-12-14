@@ -1,0 +1,22 @@
+{
+  "task": "deck-pitch",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "slight",
+  "cost_usd": 0.1399185,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 7,
+      "defects": "slide 3 title wraps leaving 'retail' alone on line 2; chart has a faintly tinted background box that doesn't match the slide; large empty lower areas on slides 2 and 4; closing footer repeats 'Northwind Goods'"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 6,
+      "charts": 7,
+      "defects": "accent rule under each title starts left of the title text; chart uses a different (matplotlib) font, a tinted background box and an axis running to 120 that leaves empty space; the legend calls the green segment 'Retail price' when it shows margin; sparse cover; text-only closing slide with a large empty area; no source notes"
+    }
+  },
+  "why": "A's slide titles each state the point, so the buyer can't miss the 50%+ margin, the \u20ac880 starter order, the \u20ac946 gross margin and the 3\u20134 week lead time, and its type, colour and footers stay consistent throughout. B has good substance, including a stacked cost-versus-margin chart and a minimum-order table with a total row, but it looks less finished: misaligned accent rules, a chart that doesn't match the deck's style, and a weak text-only close."
+}

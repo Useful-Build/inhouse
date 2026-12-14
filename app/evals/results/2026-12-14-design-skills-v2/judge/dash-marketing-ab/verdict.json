@@ -1,0 +1,22 @@
+{
+  "task": "dash-marketing",
+  "order": "ab",
+  "winner_arm": "before",
+  "margin": "clear",
+  "cost_usd": 0.10351020000000001,
+  "scores": {
+    "before": {
+      "clarity": 9,
+      "design": 7,
+      "charts": 8,
+      "defects": "inconsistent negative format (\u20ac-910 in cards vs \u2212\u20ac910 in chart/table); empty space under the profit chart; many colours, with red as both the Paid social colour and the 'losing money' signal"
+    },
+    "after": {
+      "clarity": 7,
+      "design": 8,
+      "charts": 7,
+      "defects": "last table column broken ('was 3', 'was 2', 'was 4' instead of percentages); large empty area under the return-per-\u20ac1 chart; Email's October tick floats far from its bar and label; KPI cards cover November only while the table covers 8 weeks"
+    }
+  },
+  "why": "A answers 'is each channel worth the spend' directly: it has a margin-based break-even line, a verdict for each channel and estimated profit, so the owner can see at once that Email and Google Ads pay and Paid social and Influencers lose money. B has a stronger editorial headline and calmer typography, but it stops at revenue per \u20ac1, which ignores product costs, splits its focus between November and the full 8 weeks, and has a broken last column in its table."
+}

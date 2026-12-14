@@ -1,0 +1,4 @@
+{"date": "2026-12-14", "by": "Wasim", "shown": "blind A/B sheets, order dash-sales, dash-marketing, dash-stock, deck-review, deck-pitch, deck-channels, pdf-summary, pdf-reorder, pdf-marketing",
+ "picks": {"dash-sales": "B", "dash-marketing": "B", "dash-stock": "A", "deck-review": "B", "deck-pitch": "A", "deck-channels": "A", "pdf-summary": "B", "pdf-reorder": "B", "pdf-marketing": "A"},
+ "picks_by_arm": {"dash-sales": "v2", "dash-marketing": "v2", "dash-stock": "v2", "deck-review": "v2", "deck-pitch": "v2", "deck-channels": "v2", "pdf-summary": "v2", "pdf-reorder": "main", "pdf-marketing": "v2"},
+ "note": "Wasim had seen the main arm's dash-sales, dash-marketing, deck-review and deck-pitch labelled earlier the same day, so those four were not fully blind."}

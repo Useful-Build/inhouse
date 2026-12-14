@@ -1,0 +1,38 @@
+{
+ "dash-sales": {
+  "A": "main",
+  "B": "v2"
+ },
+ "dash-marketing": {
+  "A": "main",
+  "B": "v2"
+ },
+ "dash-stock": {
+  "A": "v2",
+  "B": "main"
+ },
+ "deck-review": {
+  "A": "main",
+  "B": "v2"
+ },
+ "deck-pitch": {
+  "A": "v2",
+  "B": "main"
+ },
+ "deck-channels": {
+  "A": "v2",
+  "B": "main"
+ },
+ "pdf-summary": {
+  "A": "main",
+  "B": "v2"
+ },
+ "pdf-reorder": {
+  "A": "v2",
+  "B": "main"
+ },
+ "pdf-marketing": {
+  "A": "v2",
+  "B": "main"
+ }
+}

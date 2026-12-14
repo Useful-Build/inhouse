@@ -1,0 +1,45 @@
+Inhouse slides
+
+This skill (SKILL.md, scripts/deck.py, scripts/check_deck.py) is written by Inhouse. It adapts ideas, rules and
+thresholds from the sources below. No code or text was copied from them; everything was rewritten for python-pptx,
+matplotlib and Inhouse's runner.
+
+1. Anthropic's pptx skill
+   https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pptx
+   https://github.com/anthropics/skills/tree/main/skills/pptx (as of 2026-12-14)
+   Copyright 2026 Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+   Adapted: one message per slide, a visual on every content slide, titles in one fixed place, the Cambria and
+   Calibri pairing, dominant colour with one accent, dark or brand opener and closer, type sizes, the defaults to
+   avoid (lines under titles, edge stripes, text-only slides, overflowing text), number split from unit as a check,
+   and a capped fix loop.
+
+2. bassimeledath/beautiful-slides
+   https://github.com/bassimeledath/beautiful-slides
+   Copyright (c) 2026 Bassim Eledath. Licensed under the MIT License:
+     Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+     documentation files (the "Software"), to deal in the Software without restriction, including without
+     limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+     Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+     conditions: The above copyright notice and this permission notice shall be included in all copies or
+     substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+     OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
+     AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+     OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+   Adapted: the mood-to-register choice, the 12-column grid, slide archetype names (Marquee, Verdict, Number
+   Hammer, Proof Plot, Counterweight, Triptych, Runway, Resolution) and their copy limits, the bounds check and the
+   must-include audit.
+
+3. genspark-ai/genoffice, layout-audit
+   https://github.com/genspark-ai/genoffice
+   Copyright 2026 Mainfunc, Inc. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+   Adapted: the audit's thresholds (8 px off-canvas tolerance, 4 px overflow tolerance, overlap at 12% of the
+   smaller box and 400 px², boxes of 70% of the canvas skipped) and the "fix now, at most two rounds" loop,
+   reimplemented in Python.
+
+Changes made by Inhouse (2026-12-14):
+- Rewritten for python-pptx and matplotlib (the runner has no pptxgenjs, Node, LibreOffice scripts or icon
+  libraries): helpers, grid, registers, the team's palette and chart helpers drawn at box size.
+- Added: a Keynote fix (python-pptx leaves the notes master out of presentation.xml), text measured with the
+  runner's metric-compatible fonts, and balanced two-line headlines.
+- Not taken: the sources' scripts, templates, editing workflows, web fonts and visual QA by rendering.

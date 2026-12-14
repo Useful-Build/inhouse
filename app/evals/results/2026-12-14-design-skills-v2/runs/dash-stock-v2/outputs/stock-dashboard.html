@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock check</title>
+<style>
+:root{color-scheme:light dark;
+--page:light-dark(#FFFFFF,#0F1115);
+--ink:light-dark(#101828,#ECEEF1);
+--muted:light-dark(#475467,#A4ADBA);
+--hair:light-dark(rgb(16 24 40 / .12),rgb(236 238 241 / .14));
+--grid:light-dark(rgb(16 24 40 / .08),rgb(236 238 241 / .09));
+--track:light-dark(rgb(16 24 40 / .06),rgb(236 238 241 / .08));
+--band1:light-dark(rgb(16 24 40 / .16),rgb(236 238 241 / .20));
+--band2:light-dark(rgb(16 24 40 / .09),rgb(236 238 241 / .12));
+--band3:light-dark(rgb(16 24 40 / .04),rgb(236 238 241 / .05));
+--accent:light-dark(#0F766E,#3FBFAD);
+--prev:light-dark(#7D8796,#7F8997);
+--pale:light-dark(#B8C0CC,#4A525F);
+--good:light-dark(#237A37,#5CC97E);
+--bad:light-dark(#B42318,#FF8B7E);
+--warn:light-dark(#A15C07,#E9A23B);
+--s2:light-dark(#2F5FB3,#7FA6EB);
+--s3:light-dark(#B4530F,#F0955A);
+--s4:light-dark(#8A3A73,#D88BC3);
+--s5:light-dark(#5B6B12,#B5C95B);
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--serif:"Iowan Old Style",Charter,"Sitka Text",Cambria,Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+main{max-width:1360px;margin:0 auto;padding:24px 32px 64px}
+.mast{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--hair);color:var(--muted)}
+.mast b{color:var(--ink);font-weight:600}
+.head{padding:48px 0 40px;max-width:920px}
+h1{font:500 40px/1.12 var(--serif);letter-spacing:-.012em;margin:0 0 16px;text-wrap:balance}
+.lede{font-size:16px;color:var(--muted);margin:0;max-width:68ch}
+.kpis{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border-top:1px solid var(--ink);border-bottom:1px solid var(--hair);margin:0 0 48px}
+.kpi{display:flex;flex-direction:column;padding:16px 24px 24px;border-left:1px solid var(--hair);min-width:0}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi-label{color:var(--muted)}
+.kpi-value{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.015em;margin:4px 0 4px}
+.good{color:var(--good)}.bad{color:var(--bad)}.flat,.vs{color:var(--muted)}.warn-t{color:var(--warn)}
+.spark{display:block;width:100%;height:auto;margin-top:auto;padding-top:16px;overflow:visible}
+.meter{display:block;width:100%;height:8px;margin-top:16px}
+.meter-note{color:var(--muted);margin-top:4px}
+.findings{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px 32px;margin:0 0 48px}
+.findings h2{grid-column:span 3;font-size:16px;font-weight:600;line-height:1.4;margin:0;padding-top:12px;border-top:1px solid var(--ink)}
+.findings ol{grid-column:span 9;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:32px;counter-reset:f}
+.findings li{font-size:16px;line-height:1.5;padding-top:12px;border-top:1px solid var(--hair);counter-increment:f}
+.findings li::before{content:counter(f);display:block;color:var(--accent);font-weight:600;font-size:14px;margin-bottom:4px}
+.findings strong{font-weight:600}
+.row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:48px 32px;margin:0 0 48px}
+.panel{grid-column:span 12;min-width:0;border-top:1px solid var(--ink);padding-top:12px}
+.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-9{grid-column:span 9}
+.panel h2{font-size:16px;font-weight:600;line-height:1.4;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 24px}
+.panel-note{color:var(--muted);font-size:12px;margin:16px 0 0}
+.empty{color:var(--muted);margin:0;padding:24px 0}
+.chart>svg{display:block;width:100%;height:auto;overflow:visible}
+.ax{font-size:12px;fill:var(--muted)}
+.dl{font-size:14px;font-weight:500}
+.gl{stroke:var(--grid)}.base{stroke:var(--hair)}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.ln-cur{stroke-width:2.5}.ln-prev{stroke-width:1.5;stroke-dasharray:4 4}.ln-part{stroke-dasharray:3 5}
+.lead{stroke:var(--muted);stroke-width:1}
+.hit{fill:transparent}.hit:hover{fill:var(--track)}
+.f-accent{fill:var(--accent)}.s-accent{stroke:var(--accent)}.t-accent{fill:var(--accent)}.f-pale{fill:var(--pale)}.s-pale{stroke:var(--pale)}.t-pale{fill:var(--pale)}.f-prev{fill:var(--prev)}.s-prev{stroke:var(--prev)}.t-prev{fill:var(--prev)}.f-good{fill:var(--good)}.s-good{stroke:var(--good)}.t-good{fill:var(--good)}.f-bad{fill:var(--bad)}.s-bad{stroke:var(--bad)}.t-bad{fill:var(--bad)}.f-warn{fill:var(--warn)}.s-warn{stroke:var(--warn)}.t-warn{fill:var(--warn)}.f-ink{fill:var(--ink)}.s-ink{stroke:var(--ink)}.t-ink{fill:var(--ink)}.f-muted{fill:var(--muted)}.s-muted{stroke:var(--muted)}.t-muted{fill:var(--muted)}.f-s2{fill:var(--s2)}.s-s2{stroke:var(--s2)}.t-s2{fill:var(--s2)}.f-s3{fill:var(--s3)}.s-s3{stroke:var(--s3)}.t-s3{fill:var(--s3)}.f-s4{fill:var(--s4)}.s-s4{stroke:var(--s4)}.t-s4{fill:var(--s4)}.f-s5{fill:var(--s5)}.s-s5{stroke:var(--s5)}.t-s5{fill:var(--s5)}
+.trk{fill:var(--track)}.b1{fill:var(--band1)}.b2{fill:var(--band2)}.b3{fill:var(--band3)}
+.tick{stroke:var(--ink);stroke-width:2}
+.ranked{list-style:none;margin:0;padding:0}
+.ranked li{display:grid;grid-template-columns:minmax(0,1fr) auto 48px 88px;column-gap:16px;align-items:baseline;padding:8px 0 12px}
+.ranked .val{font-weight:500;text-align:right}.ranked .shr,.ranked .chg{text-align:right}.ranked .shr{color:var(--muted)}
+.ranked svg{grid-column:1/-1;display:block;width:100%;height:4px;margin-top:8px}
+.brs{display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr) auto;column-gap:16px;row-gap:8px;align-items:center}
+.brs .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brs .nm small{display:block;color:var(--muted);font-size:12px}
+.brs svg{display:block;width:100%;height:24px}
+.brs .v{text-align:right;white-space:nowrap}
+.brs .v small{color:var(--muted);font-size:12px;margin-left:8px}
+.brs-axis{grid-column:2;position:relative;height:16px;color:var(--muted);font-size:12px}
+.brs-axis span{position:absolute;transform:translateX(-50%)}
+.brs-axis span:first-child{transform:none}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);margin:0 0 16px}
+.key i{display:inline-block;vertical-align:middle;width:16px;height:8px;margin-right:8px}
+.key i.k-tick{width:2px;height:12px;background:var(--ink)}
+.key i.k-dash{height:0;border-top:2px dashed var(--prev)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;vertical-align:bottom;padding:8px 16px 8px 0;border-bottom:1px solid var(--ink)}
+td{padding:8px 16px 8px 0;border-bottom:1px solid var(--hair)}
+th:last-child,td:last-child{padding-right:0}
+.n{text-align:right}
+tbody tr:hover td{background:var(--track)}
+tr.total td{font-weight:600;border-top:1px solid var(--ink);border-bottom:0}
+.notes{color:var(--muted);font-size:12px;border-top:1px solid var(--hair);padding-top:16px;margin:0;max-width:110ch}
+.notes p{margin:0 0 4px}
+@media (max-width:960px){
+main{padding:16px 16px 48px}
+.row>.panel,.findings h2,.findings ol{grid-column:span 12}
+.findings ol{grid-template-columns:1fr;gap:16px}
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kpi,.kpi:first-child{border-left:0;padding:16px 16px 16px 0;border-top:1px solid var(--hair)}
+.chart{overflow-x:auto}.chart>svg{min-width:560px}
+h1{font-size:32px}}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+:root{color-scheme:light}
+main{max-width:none;padding:0}
+.panel,.kpi,.findings li,tr,.brs>*{break-inside:avoid}
+.row,.kpis,.findings{break-inside:avoid-page}
+.hit{display:none}
+tbody tr:hover td{background:none}}
+</style>
+</head>
+<body>
+<main>
+<header class="mast"><b>Northwind Goods</b><span>Stock check, 14 December 2026</span></header>
+<div class="head"><h1>6 of 10 products will sell out before a reorder can arrive, while €4,370 sits in 3 slow sellers</h1><p class="lede">From stock.csv: 10 products, stock on hand today, sales from the last 30 days. Days left assume sales keep the last 30 days&#x27; pace. Values in euros at unit cost.</p></div>
+<section class="kpis" style="--n:4"><div class="kpi"><div class="kpi-label">Products to reorder now</div><div class="kpi-value" data-key="short" data-value="6">6</div><div class="kpi-delta"><span class="vs">of 10 products sell out before a new order could arrive</span></div></div><div class="kpi"><div class="kpi-label">Longest gap with no stock</div><div class="kpi-value" data-key="worst_gap" data-value="28">28 days</div><div class="kpi-delta"><span class="vs">Wool throw (charcoal), if ordered today</span></div></div><div class="kpi" title="Products with more than 60 days of stock at the current sales pace"><div class="kpi-label">Stock value in slow sellers</div><div class="kpi-value" data-key="slow_val" data-value="4370.0">€4,370</div><div class="kpi-delta"><span class="vs">51% of all stock, in 3 products</span></div></div><div class="kpi"><div class="kpi-label">Total stock value</div><div class="kpi-value" data-key="total_val" data-value="8572.5">€8,572</div><div class="kpi-delta"><span class="vs">on hand, at unit cost</span></div></div></section>
+<section class="findings"><h2>What stands out</h2><ol style="--n:4"><li><strong>Both wool throws are the most urgent.</strong> With a 35-day lead time from Highland Mills, the throws have only 7 to 10 days of stock left, so they would be out for about 4 weeks even if ordered today.</li><li><strong>6 reorders, 4 suppliers.</strong> Grouped by supplier: Baltic Linen Co: linen napkins (set of 4), linen shirt; Highland Mills: wool throw (charcoal), wool throw; Porto Textiles: cotton apron; Stoke Ceramics: ceramic mug.</li><li><strong>The speckled mug barely moves.</strong> 160 on hand against 24 sold last month is 200 days of stock, while the plain mug from the same supplier runs out in 20 days.</li><li><strong>Totes and candles are overstocked too.</strong> The canvas tote has 62 days and the beeswax candle 75 days of stock, against lead times of 2 weeks or less.</li></ol></section>
+<div class="row"><section class="panel span-7"><h2>6 products run out before a new order could land</h2><p class="sub">Days of stock left at the current pace. Tick and dark band: supplier lead time. Red: reorder now; amber: more than 60 days.</p><div class="chart brs" role="img" aria-label="Days of stock left per product, from 7 (Linen napkins and Wool throw charcoal) to 200 (Ceramic mug speckled). 6 products are below their supplier lead time." data-key="cover" data-values="[7, 10, 7, 12, 20, 10, 50, 62, 75, 200]"><span class="nm" title="Wool throw (charcoal): 7 days of stock, lead time 35 days">Wool throw (charcoal)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="29.2" height="24"/><rect class="f-bad" y="8" height="8" width="5.8"><title>Wool throw (charcoal): 7 days of stock, lead time 35 days</title></rect><line class="tick" x1="29.2" x2="29.2" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Wool throw (charcoal): 7 days of stock, lead time 35 days">7 days<small>out 28 days before restock</small></span><span class="nm" title="Wool throw: 10 days of stock, lead time 35 days">Wool throw</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="29.2" height="24"/><rect class="f-bad" y="8" height="8" width="8.3"><title>Wool throw: 10 days of stock, lead time 35 days</title></rect><line class="tick" x1="29.2" x2="29.2" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Wool throw: 10 days of stock, lead time 35 days">10 days<small>out 25 days before restock</small></span><span class="nm" title="Linen napkins (set of 4): 7 days of stock, lead time 21 days">Linen napkins (set of 4)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="17.5" height="24"/><rect class="f-bad" y="8" height="8" width="5.8"><title>Linen napkins (set of 4): 7 days of stock, lead time 21 days</title></rect><line class="tick" x1="17.5" x2="17.5" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Linen napkins (set of 4): 7 days of stock, lead time 21 days">7 days<small>out 14 days before restock</small></span><span class="nm" title="Linen shirt: 12 days of stock, lead time 21 days">Linen shirt</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="17.5" height="24"/><rect class="f-bad" y="8" height="8" width="10"><title>Linen shirt: 12 days of stock, lead time 21 days</title></rect><line class="tick" x1="17.5" x2="17.5" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Linen shirt: 12 days of stock, lead time 21 days">12 days<small>out 9 days before restock</small></span><span class="nm" title="Ceramic mug: 20 days of stock, lead time 28 days">Ceramic mug</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="23.3" height="24"/><rect class="f-bad" y="8" height="8" width="16.7"><title>Ceramic mug: 20 days of stock, lead time 28 days</title></rect><line class="tick" x1="23.3" x2="23.3" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Ceramic mug: 20 days of stock, lead time 28 days">20 days<small>out 8 days before restock</small></span><span class="nm" title="Cotton apron: 10 days of stock, lead time 18 days">Cotton apron</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="15" height="24"/><rect class="f-bad" y="8" height="8" width="8.3"><title>Cotton apron: 10 days of stock, lead time 18 days</title></rect><line class="tick" x1="15" x2="15" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Cotton apron: 10 days of stock, lead time 18 days">10 days<small>out 8 days before restock</small></span><span class="nm" title="Oak serving board: 50 days of stock, lead time 42 days">Oak serving board</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="35" height="24"/><rect class="f-ink" y="8" height="8" width="41.7"><title>Oak serving board: 50 days of stock, lead time 42 days</title></rect><line class="tick" x1="35" x2="35" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Oak serving board: 50 days of stock, lead time 42 days">50 days</span><span class="nm" title="Canvas tote: 62 days of stock, lead time 14 days">Canvas tote</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="11.7" height="24"/><rect class="f-warn" y="8" height="8" width="51.7"><title>Canvas tote: 62 days of stock, lead time 14 days</title></rect><line class="tick" x1="11.7" x2="11.7" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Canvas tote: 62 days of stock, lead time 14 days">62 days</span><span class="nm" title="Beeswax candle: 75 days of stock, lead time 10 days">Beeswax candle</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="8.3" height="24"/><rect class="f-warn" y="8" height="8" width="62.5"><title>Beeswax candle: 75 days of stock, lead time 10 days</title></rect><line class="tick" x1="8.3" x2="8.3" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Beeswax candle: 75 days of stock, lead time 10 days">75 days</span><span class="nm" title="Ceramic mug (speckled): 200 days of stock, lead time 28 days">Ceramic mug (speckled)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="b1" x="0" width="23.3" height="24"/><rect class="f-warn" y="8" height="8" width="100"><title>Ceramic mug (speckled): 200 days of stock, lead time 28 days</title></rect><line class="tick" x1="23.3" x2="23.3" y1="3" y2="21" vector-effect="non-scaling-stroke"/></svg><span class="v" title="Ceramic mug (speckled): 200 days of stock, lead time 28 days">200 days<small>bar cut at 120</small></span><div class="brs-axis"><span style="left:0%">0</span><span style="left:25%">30</span><span style="left:50%">60</span><span style="left:75%">90</span><span style="left:100%">120</span></div></div></section><section class="panel span-5"><h2>Totes, candles and speckled mugs hold half the stock value</h2><p class="sub">Stock on hand at unit cost, EUR. Amber: more than 60 days of stock.</p><div class="chart brs" role="img" aria-label="Stock value by product at unit cost, from €132 to €2,170 (Canvas tote). Slow sellers highlighted." data-key="values" data-values="[2170.0, 1320.0, 1120.0, 1024.0, 1012.0, 880.0, 522.5, 230.0, 162.0, 132.0]"><span class="nm" title="Canvas tote: €2,170 on hand, 62 days of stock">Canvas tote</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-warn" y="5" height="14" width="100"><title>Canvas tote: €2,170 on hand, 62 days of stock</title></rect></svg><span class="v" title="Canvas tote: €2,170 on hand, 62 days of stock">€2,170</span><span class="nm" title="Beeswax candle: €1,320 on hand, 75 days of stock">Beeswax candle</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-warn" y="5" height="14" width="60.8"><title>Beeswax candle: €1,320 on hand, 75 days of stock</title></rect></svg><span class="v" title="Beeswax candle: €1,320 on hand, 75 days of stock">€1,320</span><span class="nm" title="Linen shirt: €1,120 on hand, 12 days of stock">Linen shirt</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="51.6"><title>Linen shirt: €1,120 on hand, 12 days of stock</title></rect></svg><span class="v" title="Linen shirt: €1,120 on hand, 12 days of stock">€1,120</span><span class="nm" title="Oak serving board: €1,024 on hand, 50 days of stock">Oak serving board</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="47.2"><title>Oak serving board: €1,024 on hand, 50 days of stock</title></rect></svg><span class="v" title="Oak serving board: €1,024 on hand, 50 days of stock">€1,024</span><span class="nm" title="Wool throw: €1,012 on hand, 10 days of stock">Wool throw</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="46.6"><title>Wool throw: €1,012 on hand, 10 days of stock</title></rect></svg><span class="v" title="Wool throw: €1,012 on hand, 10 days of stock">€1,012</span><span class="nm" title="Ceramic mug (speckled): €880 on hand, 200 days of stock">Ceramic mug (speckled)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-warn" y="5" height="14" width="40.6"><title>Ceramic mug (speckled): €880 on hand, 200 days of stock</title></rect></svg><span class="v" title="Ceramic mug (speckled): €880 on hand, 200 days of stock">€880</span><span class="nm" title="Ceramic mug: €522 on hand, 20 days of stock">Ceramic mug</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="24.1"><title>Ceramic mug: €522 on hand, 20 days of stock</title></rect></svg><span class="v" title="Ceramic mug: €522 on hand, 20 days of stock">€522</span><span class="nm" title="Wool throw (charcoal): €230 on hand, 7 days of stock">Wool throw (charcoal)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="10.6"><title>Wool throw (charcoal): €230 on hand, 7 days of stock</title></rect></svg><span class="v" title="Wool throw (charcoal): €230 on hand, 7 days of stock">€230</span><span class="nm" title="Linen napkins (set of 4): €162 on hand, 7 days of stock">Linen napkins (set of 4)</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="7.5"><title>Linen napkins (set of 4): €162 on hand, 7 days of stock</title></rect></svg><span class="v" title="Linen napkins (set of 4): €162 on hand, 7 days of stock">€162</span><span class="nm" title="Cotton apron: €132 on hand, 10 days of stock">Cotton apron</span><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="f-pale" y="5" height="14" width="6.1"><title>Cotton apron: €132 on hand, 10 days of stock</title></rect></svg><span class="v" title="Cotton apron: €132 on hand, 10 days of stock">€132</span></div></section></div>
+<div class="row"><section class="panel span-12"><h2>Every product, most urgent first</h2><p class="sub">Units, days and suggested order quantity</p><table data-key="table_on_hand" data-values="[5, 22, 18, 40, 95, 12, 64, 310, 220, 160]"><thead><tr><th>Product</th><th>Supplier</th><th class="n">On hand</th><th class="n">Sold, 30 days</th><th class="n">Days left</th><th class="n">Lead time</th><th>Status</th><th class="n">Suggested order</th></tr></thead><tbody><tr><td>Wool throw (charcoal)</td><td>Highland Mills</td><td class="n">5</td><td class="n">19</td><td class="n">7</td><td class="n">35</td><td>Order now</td><td class="n">37</td></tr><tr><td>Wool throw</td><td>Highland Mills</td><td class="n">22</td><td class="n">61</td><td class="n">10</td><td class="n">35</td><td>Order now</td><td class="n">111</td></tr><tr><td>Linen napkins (set of 4)</td><td>Baltic Linen Co</td><td class="n">18</td><td class="n">70</td><td class="n">7</td><td class="n">21</td><td>Order now</td><td class="n">101</td></tr><tr><td>Linen shirt</td><td>Baltic Linen Co</td><td class="n">40</td><td class="n">96</td><td class="n">12</td><td class="n">21</td><td>Order now</td><td class="n">124</td></tr><tr><td>Ceramic mug</td><td>Stoke Ceramics</td><td class="n">95</td><td class="n">140</td><td class="n">20</td><td class="n">28</td><td>Order now</td><td class="n">176</td></tr><tr><td>Cotton apron</td><td>Porto Textiles</td><td class="n">12</td><td class="n">33</td><td class="n">10</td><td class="n">18</td><td>Order now</td><td class="n">41</td></tr><tr><td>Oak serving board</td><td>Jura Woodworks</td><td class="n">64</td><td class="n">38</td><td class="n">50</td><td class="n">42</td><td>OK</td><td class="n">—</td></tr><tr><td>Canvas tote</td><td>Porto Textiles</td><td class="n">310</td><td class="n">150</td><td class="n">62</td><td class="n">14</td><td>Slow seller</td><td class="n">—</td></tr><tr><td>Beeswax candle</td><td>Hive &amp; Wick</td><td class="n">220</td><td class="n">88</td><td class="n">75</td><td class="n">10</td><td>Slow seller</td><td class="n">—</td></tr><tr><td>Ceramic mug (speckled)</td><td>Stoke Ceramics</td><td class="n">160</td><td class="n">24</td><td class="n">200</td><td class="n">28</td><td>Slow seller</td><td class="n">—</td></tr><tr class="total"><td>Total</td><td></td><td class="n">946</td><td class="n">719</td><td class="n"></td><td class="n"></td><td></td><td class="n">590</td></tr></tbody></table><p class="panel-note">Suggested order covers the lead time plus 30 days of sales at the current pace. It is a starting point, not a forecast.</p></section></div>
+<footer class="notes"><p>Days left = units on hand divided by average daily sales over the last 30 days, rounded down.</p><p>Slow seller = more than 60 days of stock. Reorder now = fewer days left than the supplier&#x27;s lead time.</p><p>The file has no sales history beyond 30 days, so seasonality (for example the holiday rush) isn&#x27;t taken into account.</p></footer>
+</main>
+</body>
+</html>

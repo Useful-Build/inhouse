@@ -1,0 +1,22 @@
+{
+  "task": "deck-pitch",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.1378631,
+  "scores": {
+    "before": {
+      "clarity": 7,
+      "design": 5,
+      "charts": 7,
+      "defects": "Cover slide is sparse and has no key message; lots of empty space on slides 1, 2 and 6; the chart's x-axis runs to 120 and leaves the right side empty; the chart sits on a panel whose background doesn't match the slide; the total row has empty dark cells; the slide 2 bullets are generic"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Slide 3 title wraps and leaves 'retail' alone on the second line; large empty area under the table on slide 2; the closing footer says 'Northwind Goods' twice; the chart panel has a faint off-white background"
+    }
+  },
+  "why": "B states the pitch in its titles (50%+ margin, \u20ac880 starter order that sells for \u20ac1,826, 3\u20134 week delivery) and ends with a specific call to action, so a buyer finds the key numbers at once. Its type hierarchy, big-number slide and highlighted margin chart look more polished and consistent than A's sparse, bullet-heavy slides, even though A's stacked wholesale-vs-RRP chart is a useful idea."
+}

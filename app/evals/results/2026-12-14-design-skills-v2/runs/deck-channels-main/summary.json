@@ -1,0 +1,15 @@
+{
+  "task": "deck-channels",
+  "arm": "main",
+  "exit": 0,
+  "cost_usd": 0.29490890000000003,
+  "turns": 11,
+  "duration_s": 62,
+  "skills_loaded": [
+    "inhouse:slides"
+  ],
+  "outputs": [
+    "january-marketing-budget.pptx"
+  ],
+  "is_error": false
+}

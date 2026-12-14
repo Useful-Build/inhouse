@@ -1,0 +1,22 @@
+{
+  "task": "pdf-marketing",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "slight",
+  "cost_usd": 0.10501759999999999,
+  "scores": {
+    "after": {
+      "clarity": 8,
+      "design": 8,
+      "charts": 8,
+      "defects": "Cover page is mostly empty; pages 3\u20135 are half empty, which stretches the report to 5 pages; the email page has a lot of unused space under one chart"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 6,
+      "charts": 8,
+      "defects": "Light, thin heading type gives weak hierarchy; the bright blue clashes with the muted greys; page 2 has no running header and its bottom half is empty; table footnote is very small"
+    }
+  },
+  "why": "A has a clearer story: each headline states the finding, it uses one restrained accent colour, it has a clear recommendation box and its type hierarchy is more polished, so it reads like a finished report for a co-founder. B packs everything into 2 pages and has a sharp chart comparing each channel's share of spend with its share of revenue, but its thin type, louder blue and plainer layout look less considered, so A wins by a small margin despite its padded page count."
+}

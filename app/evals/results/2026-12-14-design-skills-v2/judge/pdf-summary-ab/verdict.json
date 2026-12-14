@@ -1,0 +1,22 @@
+{
+  "task": "pdf-summary",
+  "order": "ab",
+  "winner_arm": "before",
+  "margin": "slight",
+  "cost_usd": 0.0577055,
+  "scores": {
+    "before": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Light-weight KPI numbers have little visual weight; the next-steps text sits a little close to the footer"
+    },
+    "after": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 6,
+      "defects": "No chart; insight block and intro are narrower than the KPI row and table, so edges don't line up; green accent rule sits under the first KPI only; empty space at the bottom of the page"
+    }
+  },
+  "why": "A's headline states the main finding, and it backs it with clear KPIs, an honest labelled channel chart, a full product table and specific next steps, so the owner gets the whole month on one page. B has sharp insights, such as the 12\u201315 November stall and returning-customer spend, but its generic title, missing chart, uneven column widths and empty lower page make it feel less finished."
+}

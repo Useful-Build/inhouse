@@ -1,0 +1,22 @@
+{
+  "task": "dash-sales",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.1028414,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 9,
+      "charts": 8,
+      "defects": "empty space to the left under 'What stands out'; KPI sparklines have no axis or date labels; Oak serving board October shows \u20ac2,704 here but \u20ac2,705 in B; new/returning tick sits far past the bar with no label, so it reads oddly"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 7,
+      "defects": "'Hover for values' note is no use on a static page; daily line chart is noisy and hard to read; 'Net sales (after refunds)' KPI label wraps to two lines; new vs returning card is half empty; paired-bar value labels are small and crowded; no headline takeaway"
+    }
+  },
+  "why": "A opens with a headline that answers the question: more orders but smaller baskets, so sales grew only 2.3%. Its four numbered insights, the cumulative October-vs-November chart and the bullet-style product bars all back up that message with clear hierarchy and restrained colour. B is thorough and accurate and adds useful order counts and discount data, but it has no headline, its daily line chart is noisy, and its many boxed cards with small paired-bar labels make the main story harder to find."
+}

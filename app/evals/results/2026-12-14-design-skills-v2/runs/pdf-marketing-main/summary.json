@@ -1,0 +1,15 @@
+{
+  "task": "pdf-marketing",
+  "arm": "main",
+  "exit": 0,
+  "cost_usd": 0.4323113,
+  "turns": 10,
+  "duration_s": 76,
+  "skills_loaded": [
+    "inhouse:pdf"
+  ],
+  "outputs": [
+    "marketing-channels-8-weeks.pdf"
+  ],
+  "is_error": false
+}

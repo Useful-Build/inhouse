@@ -1,0 +1,15 @@
+{
+  "task": "dash-sales",
+  "arm": "v2",
+  "exit": 0,
+  "cost_usd": 0.3268501,
+  "turns": 10,
+  "duration_s": 54,
+  "skills_loaded": [
+    "inhouse:dashboard"
+  ],
+  "outputs": [
+    "october-november-sales.html"
+  ],
+  "is_error": false
+}

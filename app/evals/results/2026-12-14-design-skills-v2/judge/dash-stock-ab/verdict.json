@@ -1,0 +1,22 @@
+{
+  "task": "dash-stock",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "slight",
+  "cost_usd": 0.1049968,
+  "scores": {
+    "before": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 7,
+      "defects": "Lead-time ticks overlap the day labels on Cotton apron, Linen shirt and Ceramic mug; the 'Sitting on the shelf' panel is about two-thirds empty; wrapped 'days' orphans in the run-out list"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "Oak serving board bar is near-black and isn't explained in the legend; the 'What stands out' label column is left mostly empty; wide gap between the bullet bars and their day labels; status column in the table is plain text with no colour cue"
+    }
+  },
+  "why": "B's headline gives the answer straight away (6 of 10 products will sell out, \u20ac4,370 is tied up in slow sellers), and its numbered takeaways, bullet chart against lead time and stock-value chart cover both halves of the request with a calm, consistent palette. A has strong colour-coded status and a good single-axis chart, but the ticks collide with the labels, the half-empty shelf panel looks unfinished, and it repeats the same lists across three sections, so it feels busier and less polished."
+}

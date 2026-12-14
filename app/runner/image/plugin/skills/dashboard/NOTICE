@@ -1,0 +1,48 @@
+Inhouse dashboard
+
+Written by Inhouse (2026-12-14). SKILL.md, references/starter.md and scripts/ are Inhouse's own words and code.
+Some rules are adapted, in Inhouse's words, from the sources below; no source code was copied.
+
+1. dashboard-design-skill, https://github.com/abdiraimov-otabek/dashboard-design-skill
+   Copyright (c) 2026 Otabek Abdiraimov. MIT License (text below).
+   Adapted: KPI tile anatomy, the small-base rule, colour by meaning with neutral metrics, honest truncation of
+   compact numbers, previous-period and partial-period comparison, three colour intensities, light and dark tokens
+   with alpha hairlines, the known-totals check and the list of dashboard smells.
+
+2. Anthropic skills, frontend-design and pptx, https://github.com/anthropics/skills
+   (commit c82f95bc9d46711013adb11f692bcd915f559ce0 and current main, December 2026)
+   Copyright 2026 Anthropic, PBC. Apache License, Version 2.0 (LICENSE.txt in this folder).
+   Adapted: plan before building, restraint, and the list of generated-looking defaults (purple gradients, card
+   kits, ALL-CAPS labels, "A · B · C" meta strings, emoji icons).
+
+3. Anthropic knowledge-work-plugins, build-dashboard, https://github.com/anthropics/knowledge-work-plugins
+   Copyright Anthropic, PBC. Apache License, Version 2.0 (LICENSE.txt in this folder).
+   Adapted: the page skeleton (title, KPI row, main chart largest, detail table) and print-friendly styles.
+
+4. impeccable, https://github.com/pbakaus/impeccable
+   Copyright 2025 Paul Bakaus. Apache License, Version 2.0 (LICENSE.txt in this folder).
+   Adapted: the craft floor (contrast, spacing scale, no side stripes, nested cards or gradient text).
+
+Ideas only, no text or code taken: Stephen Few (bullet graphs, pitfalls of dashboard design), Edward Tufte
+(data-ink, sparklines), The Economist chart style guide, Storytelling with Data, Datawrapper, Refactoring UI.
+
+Changes made by Inhouse: written for one self-contained HTML file with no outside loads and no script; charts drawn
+as static SVG in Python (scripts/dashkit.py); Inhouse's palette (deep teal accent, fixed neutrals and status
+colours); an editorial page style; a deterministic checker (scripts/check_dashboard.py).
+
+--- MIT License (for source 1) ---
+
+Copyright (c) 2026 Otabek Abdiraimov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

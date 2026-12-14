@@ -1,0 +1,22 @@
+{
+  "task": "pdf-reorder",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.10493619999999998,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "cover page is mostly empty; bottom half of page 4 is blank; the chart and the order table list products in different orders"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 6,
+      "charts": 7,
+      "defects": "'Lead time (days)' table header wraps awkwardly; speckled mug bar is cut off at 200d; supplier table has no total; page 3 is mostly empty; light headings make the hierarchy weak; the same products repeat across three tables"
+    }
+  },
+  "why": "A leads with a clear headline (6 products, 630 units, \u20ac13,530), backs it with KPIs, a ranked 'do this first' action, a clean gap chart and per-supplier orders, all in consistent serif-and-teal styling. B puts the answer on page 1 and its lead-time marker chart is clever, but the thin type, cramped table headers, cut-off bar and repeated tables make it feel less finished and harder to scan."
+}

@@ -1,0 +1,15 @@
+{
+  "task": "pdf-reorder",
+  "arm": "v2",
+  "exit": 0,
+  "cost_usd": 0.32132040000000006,
+  "turns": 12,
+  "duration_s": 57,
+  "skills_loaded": [
+    "inhouse:pdf"
+  ],
+  "outputs": [
+    "reorder-plan.pdf"
+  ],
+  "is_error": false
+}

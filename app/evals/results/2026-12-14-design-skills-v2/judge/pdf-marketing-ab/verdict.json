@@ -1,0 +1,22 @@
+{
+  "task": "pdf-marketing",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "slight",
+  "cost_usd": 0.10515759999999999,
+  "scores": {
+    "before": {
+      "clarity": 8,
+      "design": 6,
+      "charts": 8,
+      "defects": "bottom third of page 2 is empty; light headings make the hierarchy weak; the page 1 table and chart are dense; the drop in revenue and orders isn't coloured, so it's easy to miss"
+    },
+    "after": {
+      "clarity": 8,
+      "design": 8,
+      "charts": 8,
+      "defects": "cover is mostly blank white; pages 3-5 have large empty areas below the content; narrow text column leaves the right side of pages empty; findings are spread over 5 pages when 2-3 would do"
+    }
+  },
+  "why": "Both answer the request with the same accurate numbers and clear chart choices, but B has a much stronger hierarchy: titles that state the finding, a single restrained accent colour, a one-page summary with numbered findings, and a boxed recommendation. A is tighter and quicker to scan, but its thin, plain styling looks more like a draft, while B's extra pages and white space are only a minor cost for something going to a co-founder."
+}

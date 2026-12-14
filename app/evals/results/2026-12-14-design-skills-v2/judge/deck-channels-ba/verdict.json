@@ -1,0 +1,22 @@
+{
+  "task": "deck-channels",
+  "order": "ba",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.118605,
+  "scores": {
+    "after": {
+      "clarity": 9,
+      "design": 9,
+      "charts": 8,
+      "defects": "Slide 2 title wraps to three lines in a narrow box; slide 3 bar chart has no value axis (bars are directly labelled) and sits on a faint grey panel; empty space at the bottom of slides 4 and 5"
+    },
+    "before": {
+      "clarity": 8,
+      "design": 5,
+      "charts": 7,
+      "defects": "Slide 3 x-axis label 'Week starting' overlaps the caption text; title slide is plain default styling with an odd euro glyph; slide 5 is an unbulleted text list with the bottom half empty; table uses heavy default blue styling; chart backgrounds don't match the slide"
+    }
+  },
+  "why": "A puts the recommendation in the headline and backs it with large KPI numbers, a clear bar chart and a reallocation table that adds up, all in a consistent, restrained design with no layout errors. B has good analysis, including a weekly trend and caveats, but it looks like default templates and has a visible text overlap on the line chart, so it is less polished to hand to founders."
+}

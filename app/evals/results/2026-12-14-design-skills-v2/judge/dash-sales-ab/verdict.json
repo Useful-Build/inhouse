@@ -1,0 +1,22 @@
+{
+  "task": "dash-sales",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.10163219999999999,
+  "scores": {
+    "before": {
+      "clarity": 7,
+      "design": 6,
+      "charts": 6,
+      "defects": "'Hover for values' note is useless on a static page; the new vs returning panel is half empty; the daily line chart's two jagged lines are hard to compare; the product bar chart repeats the table below it; there is no headline message"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 9,
+      "charts": 8,
+      "defects": "Large empty area to the left of 'What stands out'; the refund sparkline is steppy and hard to read; oak serving board October sales are \u20ac2,704 in the table but \u20ac2,705 in A (a rounding mismatch); the running-total chart hides the daily ups and downs"
+    }
+  },
+  "why": "B opens with a headline that answers the question (more orders, smaller baskets, sales up only 2.3%). Its chart titles each state their point, and the running-total chart and tick-marked bars show how November compared with October at a glance. A has the same facts and is thorough, but it looks like a generic set of cards: a noisy daily line chart, repeated paired bars and empty panels make the owner hunt for the message."
+}

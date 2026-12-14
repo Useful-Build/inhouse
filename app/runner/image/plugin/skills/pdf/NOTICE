@@ -4,13 +4,35 @@ Parts of this skill are adapted from Anthropic's pdf, pptx and frontend-design s
   https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pdf
   https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/pptx
   https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design
+  https://github.com/anthropics/skills/tree/main/skills/pptx (current main, read 2026-12-14)
+  https://github.com/anthropics/skills/tree/main/skills/frontend-design (current main, read 2026-12-14)
 Copyright Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Design rules are also adapted, rewritten in our words, from:
+  pbakaus/impeccable, https://github.com/pbakaus/impeccable, Apache License 2.0 (LICENSE.txt in this folder):
+    the line-measure rule and the ban on side stripes.
+  MiniMax-AI/skills minimax-pdf, https://github.com/MiniMax-AI/skills, MIT License:
+    the PDF type scale, one accent in set places, and the cover anatomy (flat field, title low in it, meta block).
+  abdiraimov-otabek/dashboard-design-skill, https://github.com/abdiraimov-otabek/dashboard-design-skill, MIT License:
+    the KPI anatomy (label, value, signed change with an arrow, baseline), colouring a change by meaning, the
+    small-base rule and recomputing known totals before writing.
+  The MIT licence of both: permission is granted, free of charge, to deal in the software without restriction,
+  provided the copyright notice and permission notice are included; the software is provided "as is", without
+  warranty of any kind. Copyright belongs to each project's authors.
+Ideas only (no text or code taken): The Economist chart style guide (chart anatomy), Stephen Few (pale, medium and
+bright intensities), typst-report-kit and lovstudio/any2pdf (running header hidden on the cover, outline bookmarks
+and contents for long reports).
 
 Changes made by Inhouse (2026-12-14):
 - SKILL.md is Inhouse's own file, written for this product: its tools, its safety rules, its folders and its code
   samples. Only some of its guidance is adapted, rewritten in our words.
-- Adapted from pdf: making documents with reportlab's platypus, and the rule that Helvetica has no arrow, tick or
-  sub- and superscript glyphs, so use words or <super> instead.
+- scripts/report_kit.py and scripts/check_pdf.py are Inhouse's own code. The kit registers the runner's TTF fonts
+  (Carlito, Caladea, Liberation, DejaVu), uses the same face in matplotlib charts, and builds the cover, running
+  header and "page x / n" footer, KPI row, findings, callout, tables, charts and PDF outline. The check reads the
+  finished PDF with pypdf and fontTools: page count, metadata, embedded fonts, missing glyphs, text outside the
+  page, orphaned headings and page fill.
+- Adapted from pdf: making documents with reportlab's platypus. Its note that Helvetica has no arrow or tick glyphs
+  is why the kit embeds TTF fonts instead.
 - Adapted from pptx and frontend-design: answer first with a clear hierarchy, one type scale and one palette, and
-  avoiding the generated look (no coloured header bands, boxes round every section or centred body text).
+  avoiding the generated look (coloured header bands, boxes round every section, centred body text, ALL-CAPS labels).
 - Not copied: the upstream scripts, references, form filling and anything that runs outside the agent's container.

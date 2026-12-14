@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Goods · Stock dashboard</title>
+<style>
+  :root{--bg:#f6f4ef;--card:#fff;--ink:#1f2328;--muted:#6b7078;--line:#e5e1d8;
+        --red:#c8382c;--redbg:#fbe9e7;--amber:#c27c0e;--amberbg:#fdf3e1;--green:#2f7d4f;--greenbg:#e6f3ea;
+        --blue:#3b5ba5;--bluebg:#e8edf8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+  h1{font-size:24px;margin:0}
+  .sub{color:var(--muted);font-size:13px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .kpi .n{font-size:30px;font-weight:700;margin-top:4px}
+  .kpi .l{font-size:13px;color:var(--muted)}
+  .kpi.red{border-top:4px solid var(--red)} .kpi.amber{border-top:4px solid var(--amber)}
+  .kpi.blue{border-top:4px solid var(--blue)} .kpi.green{border-top:4px solid var(--green)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .card h2{font-size:16px;margin:0 0 4px}
+  .card p.hint{margin:0 0 12px;color:var(--muted);font-size:13px}
+  .item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+  .item:first-of-type{border-top:none}
+  .item b{display:block}
+  .item .meta{color:var(--muted);font-size:12px;margin-top:2px}
+  .item .right{text-align:right;white-space:nowrap}
+  .pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px}
+  .p-red{background:var(--redbg);color:var(--red)} .p-amber{background:var(--amberbg);color:var(--amber)}
+  .p-green{background:var(--greenbg);color:var(--green)} .p-blue{background:var(--bluebg);color:var(--blue)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  th{font-size:12px;color:var(--muted);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}
+  th:hover{color:var(--ink)}
+  td.num,th.num{text-align:right}
+  .foot{color:var(--muted);font-size:12px;margin-top:14px;line-height:1.6}
+  @media (max-width:860px){.kpis{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Stock at a glance</h1>
+      <div class="sub">Northwind Goods · from stock.csv · <span id="today"></span></div>
+    </div>
+    <div class="sub">Based on last 30 days of sales, assuming they carry on at the same pace</div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card" style="margin-bottom:18px">
+    <h2>How long each product will last</h2>
+    <p class="hint">Bar = days of stock left at the current sales pace. Black tick = how long a new order takes to arrive. If the bar stops before the tick, it will sell out before new stock lands.</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--red)"></i>Will sell out before restock</span>
+      <span><i class="sw" style="background:var(--amber)"></i>Order within 2 weeks</span>
+      <span><i class="sw" style="background:var(--green)"></i>Healthy</span>
+      <span><i class="sw" style="background:var(--blue)"></i>Sitting too long (120+ days)</span>
+      <span><i class="sw" style="background:#1f2328;width:3px"></i>Supplier lead time</span>
+    </div>
+    <div id="chart"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>About to run out</h2>
+      <p class="hint">Worst first. "Short by" = days you'll be out of stock even if you order today.</p>
+      <div id="runout"></div>
+    </div>
+    <div class="card">
+      <h2>Sitting on the shelf</h2>
+      <p class="hint">Products with more than 60 days of stock, and the money tied up in them (at cost).</p>
+      <div id="shelf"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>All products</h2>
+    <p class="hint">Click a column heading to sort.</p>
+    <table id="tbl"><thead></thead><tbody></tbody></table>
+  </div>
+
+  <div class="foot">
+    <b>How this is worked out.</b> Daily sales = sold in last 30 days ÷ 30. Days of stock = on hand ÷ daily sales.
+    Sell-out date = today + days of stock. "Suggested order" is enough to cover the supplier's lead time plus 30 more days of sales, minus what's on hand — a starting point, not a final number.
+    "Sitting on the shelf" is judged on how many days of stock you hold; the file doesn't say how long items have actually been in the warehouse.
+  </div>
+</div>
+
+<script>
+const TODAY = new Date(2026,11,14);
+const RAW = [
+ ["LS-01","Linen shirt",40,96,21,28,"Baltic Linen Co"],
+ ["CT-02","Canvas tote",310,150,14,7,"Porto Textiles"],
+ ["WT-03","Wool throw",22,61,35,46,"Highland Mills"],
+ ["CM-04","Ceramic mug",95,140,28,5.5,"Stoke Ceramics"],
+ ["OB-05","Oak serving board",64,38,42,16,"Jura Woodworks"],
+ ["LN-06","Linen napkins (set of 4)",18,70,21,9,"Baltic Linen Co"],
+ ["BC-07","Beeswax candle",220,88,10,6,"Hive & Wick"],
+ ["CA-08","Cotton apron",12,33,18,11,"Porto Textiles"],
+ ["WT-09","Wool throw (charcoal)",5,19,35,46,"Highland Mills"],
+ ["CM-10","Ceramic mug (speckled)",160,24,28,5.5,"Stoke Ceramics"]
+];
+const OVER = 120, HEAVY = 60, SOON = 14;
+const eur = v => "€" + Math.round(v).toLocaleString("en-GB");
+const fmtDate = d => d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+const addDays = n => new Date(TODAY.getTime() + Math.floor(n)*864e5);
+
+const rows = RAW.map(([sku,product,onHand,sold30,lead,cost,supplier])=>{
+  const daily = sold30/30, cover = onHand/daily, gap = lead - cover;
+  let status, cls, rank;
+  if (cover < lead)            {status="Order now – will run out"; cls="red";   rank=0;}
+  else if (cover < lead+SOON)  {status="Order within 2 weeks";     cls="amber"; rank=1;}
+  else if (cover >= OVER)      {status="Sitting too long";         cls="blue";  rank=3;}
+  else                         {status="Healthy";                  cls="green"; rank=2;}
+  const suggest = Math.max(0, Math.ceil(daily*(lead+30) - onHand));
+  return {sku,product,onHand,sold30,lead,cost,supplier,daily,cover,gap,status,cls,rank,
+          value:onHand*cost, sellout:addDays(cover), orderBy:addDays(cover-lead), suggest};
+});
+
+document.getElementById("today").textContent = "as of " + TODAY.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
+
+// KPIs
+const red = rows.filter(r=>r.cls==="red"), amber = rows.filter(r=>r.cls==="amber");
+const heavy = rows.filter(r=>r.cover>=HEAVY);
+const totalVal = rows.reduce((s,r)=>s+r.value,0);
+const heavyVal = heavy.reduce((s,r)=>s+r.value,0);
+document.getElementById("kpis").innerHTML = [
+  ["red", red.length, "products will sell out before a new order could arrive"],
+  ["amber", amber.length, "product"+(amber.length===1?"":"s")+" to reorder in the next 2 weeks"],
+  ["blue", eur(heavyVal), "tied up in "+heavy.length+" products with 60+ days of stock"],
+  ["green", eur(totalVal), "total stock value at cost ("+rows.reduce((s,r)=>s+r.onHand,0).toLocaleString()+" units)"]
+].map(([c,n,l])=>`<div class="kpi ${c}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+
+// Chart
+(function(){
+  const sorted = [...rows].sort((a,b)=>a.cover-b.cover);
+  const W=1100, labelW=230, rightW=90, rowH=34, top=26, plotW=W-labelW-rightW;
+  const maxX = 210, x = v => labelW + Math.min(v,maxX)/maxX*plotW;
+  const H = top + sorted.length*rowH + 10;
+  const col = {red:"#c8382c",amber:"#c27c0e",green:"#2f7d4f",blue:"#3b5ba5"};
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Days of stock per product" style="font-family:inherit">`;
+  for (let t=0;t<=210;t+=30){
+    s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top-6}" y2="${H-10}" stroke="#eee"/>`;
+    s+=`<text x="${x(t)}" y="${top-12}" font-size="11" fill="#6b7078" text-anchor="middle">${t}${t===0?"":"d"}</text>`;
+  }
+  sorted.forEach((r,i)=>{
+    const y = top + i*rowH;
+    s+=`<text x="${labelW-10}" y="${y+rowH/2+4}" font-size="13" text-anchor="end" fill="#1f2328">${r.product}</text>`;
+    s+=`<rect x="${labelW}" y="${y+8}" width="${Math.max(2,x(r.cover)-labelW)}" height="${rowH-16}" rx="4" fill="${col[r.cls]}"><title>${r.product}: ${Math.round(r.cover)} days of stock, lead time ${r.lead} days</title></rect>`;
+    s+=`<line x1="${x(r.lead)}" x2="${x(r.lead)}" y1="${y+4}" y2="${y+rowH-4}" stroke="#1f2328" stroke-width="3"/>`;
+    s+=`<text x="${x(r.cover)+8}" y="${y+rowH/2+4}" font-size="12" fill="#1f2328" font-weight="600">${Math.round(r.cover)} days</text>`;
+  });
+  s+="</svg>";
+  document.getElementById("chart").innerHTML = s;
+})();
+
+// Run-out list
+document.getElementById("runout").innerHTML = [...rows].filter(r=>r.rank<=1).sort((a,b)=>b.gap-a.gap).map(r=>{
+  const right = r.cls==="red"
+    ? `<span class="pill p-red">Short by ~${Math.ceil(r.gap)} days</span>`
+    : `<span class="pill p-amber">Order by ${fmtDate(r.orderBy)}</span>`;
+  return `<div class="item"><div><b>${r.product}</b>
+    <div class="meta">${r.onHand} left · sells ~${r.daily.toFixed(1)}/day · runs out ~${fmtDate(r.sellout)} · ${r.supplier} takes ${r.lead} days</div></div>
+    <div class="right">${right}<div class="meta">Suggested order: ${r.suggest}</div></div></div>`;
+}).join("");
+
+// Shelf list
+document.getElementById("shelf").innerHTML = [...heavy].sort((a,b)=>b.cover-a.cover).map(r=>{
+  const pill = r.cover>=OVER ? `<span class="pill p-blue">${Math.round(r.cover)} days of stock</span>`
+                             : `<span class="pill p-green">${Math.round(r.cover)} days of stock</span>`;
+  return `<div class="item"><div><b>${r.product}</b>
+    <div class="meta">${r.onHand} on hand · sells ~${r.daily.toFixed(1)}/day · restock takes only ${r.lead} days</div></div>
+    <div class="right">${pill}<div class="meta">${eur(r.value)} tied up</div></div></div>`;
+}).join("") || `<div class="meta">Nothing over 60 days.</div>`;
+
+// Table
+const cols = [
+  ["product","Product",r=>`${r.product}<div class="sub">${r.sku}</div>`],
+  ["status","Status",r=>`<span class="pill p-${r.cls}">${r.status}</span>`,"rank"],
+  ["onHand","On hand",r=>r.onHand,null,1],
+  ["sold30","Sold (30d)",r=>r.sold30,null,1],
+  ["cover","Days of stock",r=>Math.round(r.cover),null,1],
+  ["lead","Lead time",r=>r.lead+" d",null,1],
+  ["sellout","Runs out",r=>fmtDate(r.sellout),"cover",1],
+  ["suggest","Suggested order",r=>r.rank<=1?r.suggest:"–",null,1],
+  ["value","Stock value",r=>eur(r.value),null,1],
+  ["supplier","Supplier",r=>r.supplier]
+];
+let sortKey="cover", asc=true;
+function renderTable(){
+  const t=document.getElementById("tbl");
+  t.tHead.innerHTML="<tr>"+cols.map(([k,l,,,n])=>`<th data-k="${k}" class="${n?"num":""}">${l}${k===sortKey?(asc?" ▲":" ▼"):""}</th>`).join("")+"</tr>";
+  const c=cols.find(c=>c[0]===sortKey), key=c[3]||c[0];
+  const data=[...rows].sort((a,b)=>{const A=a[key],B=b[key];return (A>B?1:A<B?-1:0)*(asc?1:-1);});
+  t.tBodies[0].innerHTML=data.map(r=>"<tr>"+cols.map(([k,,f,,n])=>`<td class="${n?"num":""}">${f(r)}</td>`).join("")+"</tr>").join("");
+  t.tHead.querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k; if(k===sortKey)asc=!asc; else{sortKey=k;asc=true;} renderTable();});
+}
+renderTable();
+</script>
+</body>
+</html>

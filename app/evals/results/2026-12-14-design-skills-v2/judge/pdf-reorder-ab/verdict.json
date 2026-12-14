@@ -1,0 +1,22 @@
+{
+  "task": "pdf-reorder",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.1032157,
+  "scores": {
+    "before": {
+      "clarity": 8,
+      "design": 6,
+      "charts": 7,
+      "defects": "Page 3 is mostly blank; the 'Lead time (days)' header wraps unevenly against the other headers; the chart puts bars and lead-time ticks together, which is busy and hard to read quickly; the type throughout is flat and lacks hierarchy"
+    },
+    "after": {
+      "clarity": 9,
+      "design": 8,
+      "charts": 8,
+      "defects": "The cover is a mostly empty page; the narrow text column leaves the right side of pages 2 and 4 empty; the lower third of page 2 is empty; the Lead time column has no unit"
+    }
+  },
+  "why": "B opens with a headline that answers the question, gives clear KPIs, a 'Do this first' action and next steps per supplier, and its gap chart makes the urgency obvious at a glance. A is efficient and puts the order table on page 1, but its plain type, busy chart and near-empty last page make it feel like a raw printout next to B's polished, consistent layout."
+}

@@ -1,0 +1,22 @@
+{
+  "task": "deck-review",
+  "order": "ab",
+  "winner_arm": "before",
+  "margin": "slight",
+  "cost_usd": 0.15408290000000002,
+  "scores": {
+    "before": {
+      "clarity": 8,
+      "design": 5,
+      "charts": 7,
+      "defects": "Slides 6\u20137 are short bullet lists with the bottom half empty; matplotlib charts sit on off-white background boxes that don't match the slide; captions aren't aligned with the table/chart edges; the title slide is very sparse"
+    },
+    "after": {
+      "clarity": 8,
+      "design": 7,
+      "charts": 7,
+      "defects": "On the KPI slide, the net revenue figure '\u20ac22,698' wraps so the '8' overlaps the change arrow and the '+1%' line; the three-line title on slide 5 sits cramped against '\u221211%'; the fallen average order (\u20ac55) is shown in the positive teal colour; the KPI and refund slides have some large empty areas"
+    }
+  },
+  "why": "B is the more polished and better-told deck, with its storyline title, chart-plus-takeaway layouts, wool-throw refund insight and concrete next steps, but its headline net revenue figure is visibly broken and overlaps on the most important slide. Its colours also send mixed signals. A is plainer and leaves slides 6\u20137 half empty, but it is error-free and its table and daily trend chart answer the November-vs-October question cleanly, so it is the safer deck to hand the owner."
+}

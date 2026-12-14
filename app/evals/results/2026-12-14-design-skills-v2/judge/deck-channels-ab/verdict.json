@@ -1,0 +1,22 @@
+{
+  "task": "deck-channels",
+  "order": "ab",
+  "winner_arm": "after",
+  "margin": "clear",
+  "cost_usd": 0.11649530000000001,
+  "scores": {
+    "before": {
+      "clarity": 7,
+      "design": 4,
+      "charts": 6,
+      "defects": "Slide 3: the 'Week starting' x-axis label overlaps the caption text; the title slide is unstyled black on white; slide 5 is plain text with the bottom half empty; the table uses default blue styling; there is a lot of empty space under the content on slides 2\u20134"
+    },
+    "after": {
+      "clarity": 8,
+      "design": 8,
+      "charts": 7,
+      "defects": "Slide 2's title wraps to three lines in a narrow box; the negative \u20ac1.14 figure is shown in the green/teal accent colour; the bar labels on slide 3 are small; there is some empty space below the content on slides 2 and 4"
+    }
+  },
+  "why": "B tells a cleaner story for founders: the headline, the paid social KPIs, return per euro and the reallocation table all lead to a clear approval ask, with consistent type, restrained colour and source notes. A has the same analysis and a useful weekly trend chart, but it looks unfinished, with an overlapping axis label, plain default styling and a text-only closing slide."
+}
