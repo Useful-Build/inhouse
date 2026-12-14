@@ -118,7 +118,7 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
-/** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
+/** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
  *  wears the answer card's look from its first word, so nothing changes colour while the turn runs or when it ends; at
