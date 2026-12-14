@@ -474,6 +474,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (here !== null) dropEdit(here)
       // Only the composer's own Send takes its quote and files and clears it (while editing, that Send is sendEdit).
       const fromComposer = askOpts.fromComposer === true
+      // Today's composer on a computer: the question starts a chat of its own (in Recent tasks, answering) and Today
+      // stays, its draft, files and quote cleared. The chat's tools are the ones switched in Today's composer.
+      if (askOpts.stay === true && fromComposer && s0.page === 'today') {
+        const chat = startedChat(q)
+        createChat(chat)
+        set(s => ({ started: [chat, ...s.started], toolOff: s.toolOff[''] ? { ...without(s.toolOff, ''), [chat.id]: s.toolOff[''] } : s.toolOff, replyTo: null, atts: [], todayDraft: '', drafts: dropDraft(s.drafts, 'today') }))
+        return runAsk(chat.id, q, { quote: s0.replyTo ?? askOpts.quote, atts: s0.atts, model: s0.modelSel })
+      }
       // A question from Today, a tool page or the list of chats starts a chat of its own.
       const before = get()
       if (before.page !== 'chats' || before.chatList) {
@@ -501,7 +509,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
           drafts: dropDraft(s.drafts, composerKey(before)),
         } : {}),
       }))
-      const quote = fromComposer ? replyTo ?? undefined : askOpts.quote
+      const quote = fromComposer ? replyTo ?? askOpts.quote : askOpts.quote
       return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun })
     },
     retryAnswer: (lineId, trace, question) => {

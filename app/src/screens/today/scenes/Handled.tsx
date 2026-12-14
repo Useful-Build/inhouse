@@ -1,6 +1,7 @@
 // All handled: every card of today's check was set aside today. The tallies (Done, Back tomorrow, Not a problem), one
-// row per card with Undo, and how many come back tomorrow. Undo puts the card back on Today (the ring shows it once
-// the page reads it again); until then its row says so, with Redo.
+// row per card with Undo, and how many come back tomorrow. Undo puts the card back on Today: the product lists it at
+// once (the ring takes the scene's place); while a card isn't listed yet (the demo's sample rows) its row says it's back,
+// with Redo.
 import { useEffect, useRef } from 'react'
 import { agent } from '../../../agent'
 import { fmtMoney, fmtTime, hasAmount, type Display } from '../../../lib/format'
@@ -65,7 +66,7 @@ export function Handled({ rows, nextAt, d }: { rows: HandledRow[]; nextAt: strin
             <li key={r.item.id} data-handled={r.item.id} data-reason={off ? 'back' : r.reason} className={cn('flex h-11 items-center gap-3 border-b border-border', off && 'opacity-60')}>
               <span className={cn('w-27 flex-none text-note font-medium', off ? 'text-brand-text' : WORD[r.reason].tone)}>{off ? 'Back on Today' : WORD[r.reason].word}</span>
               <span className="ellipsis min-w-0 flex-1 text-base">{r.item.title}</span>
-              <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(r.item.cost) ? fmtMoney(r.item.cost, d) : 'Not priced'}</span>
+              <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(r.item.cost) ? fmtMoney(r.item.cost, d, { cents: 'always' }) : 'Not priced'}</span>
               <button type="button" onClick={() => toggle(r)} aria-label={`${off ? 'Redo' : 'Undo'}: ${r.item.title}`}
                 className="h-7 w-16 flex-none rounded-full text-center text-note font-semibold text-foreground-2 transition-colors hover:bg-accent">{off ? 'Redo' : 'Undo'}</button>
             </li>

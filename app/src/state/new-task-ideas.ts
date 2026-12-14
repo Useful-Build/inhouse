@@ -5,7 +5,8 @@
 // imports nothing from shared/picks.ts, whose question tables would come into Today's first load with it.
 import type { PickCard, Picks } from '../../shared/contract/picks'
 import { fmtDay } from '../lib/format'
-import { chatTools, emptyToolsNote, listState, toolDetail, toolState, workInLine, type Ctx } from './derive'
+import { routineReadable } from '../../shared/routine-tools'
+import { chatTools, emptyToolsNote, listState, vendorTools, workInLine, type Ctx, type StoppedTool } from './derive'
 import { display } from './display'
 
 /** Which of the board's six states the page is in, plus `loading` while the tool list is read (empty card slots). */
@@ -35,10 +36,11 @@ export interface Ideas {
 export interface IdeasInput {
   /** The tool list's read: while loading nothing is known; when it failed, nothing is claimed. */
   list: 'loading' | 'ready' | 'error'
-  /** The tools the agent reads now, as the composer lists them (keys and names, the store first). */
+  /**
+   * The tools the agent reads now, by vendor (derive.ts `vendorTools`: the key the picks and starter questions name, so a
+   * Stripe connected by address is `stripe`), with their names, the store first.
+   */
   readable: readonly { key: string; name: string }[]
-  /** The connected tools the agent can't read now: paused or disconnected since the morning check, maybe. */
-  stopped: readonly string[]
   /** The no-readable-tools note (derive.ts `emptyToolsNote`): none connected, or connected and none readable. */
   empty: 'none' | 'unreadable' | null
   /** The first connected tool that can't be read, to fix first: its name, whether it is paused, and why. */
@@ -49,18 +51,23 @@ export interface IdeasInput {
 const FOR_YOU = 'For you'
 const NOTE_PICKS = 'Picked from your tools this week'
 const NOTE_STORE = 'Picked from your store this week'
+const NOTE_STORE_STARTER = 'Questions for your store'
 const NOTE_STARTER = 'Your own picks come after the first check'
 
 /**
- * The day's sets that still fit the tools: the picks were made at the morning check, and a tool paused or disconnected
- * since must not keep its cards. A connect or fix card never sits beside readable tools, and with the store alone a set
- * showing its logo on two cards is the old shape (Shopify alone shows topics), so it is left out too.
+ * The day's sets that still fit the tools: the picks were made at the morning check, and a tool paused, disconnected or
+ * removed since must not keep its cards. Every card naming a tool needs that tool readable now, and a routine needs all
+ * the tools it reads. A connect or fix card never sits beside readable tools, and with the store alone a set showing its
+ * logo on two cards is the old shape (Shopify alone shows topics), so it is left out too.
  */
-function fitting(picks: Picks | null, stopped: readonly string[], storeOnly: boolean): readonly (readonly PickCard[])[] {
+function fitting(picks: Picks | null, readable: readonly string[], storeOnly: boolean): readonly (readonly PickCard[])[] {
   return (picks?.sets ?? []).filter(set => set.length > 0
-    && set.every(c => c.kind !== 'connect' && c.kind !== 'fix' && (c.kind !== 'lead' || c.tool === null || !stopped.includes(c.tool)))
+    && set.every(c => c.kind !== 'connect' && c.kind !== 'fix' && (c.tool === null || readable.includes(c.tool)) && (c.kind !== 'routine' || routineReadable(c.id, readable)))
     && (!storeOnly || set.filter(c => c.kind === 'lead').length < 2))
 }
+
+/** Whether a set is mostly the check's own finds: at least two cards from its leads, the rest starter questions. */
+const fromLeads = (set: readonly PickCard[] | undefined): boolean => (set ?? []).filter(c => c.id.startsWith('lead:')).length >= 2
 
 /** The board's states (HANDOFF-newtask §6), from the facts above. */
 export function ideasOf(input: IdeasInput): Ideas {
@@ -82,28 +89,31 @@ export function ideasOf(input: IdeasInput): Ideas {
   const w = workInLine(input.readable.map(t => t.name))
   const sub = { lead: w.lead, link: w.more, tail: w.tail }
   const storeOnly = keys.length === 1 && keys[0] === 'shopify'
-  const sets = fitting(input.picks, input.stopped, storeOnly)
-  if (sets.length > 0) return { kind: storeOnly ? 'shopify' : 'picks', deal: { from: 'picks', sets }, label: FOR_YOU, note: storeOnly ? NOTE_STORE : NOTE_PICKS, sub, tools: storeOnly ? 'shopify' : 'all' }
+  const sets = fitting(input.picks, keys, storeOnly)
+  // The store's note claims its picks only when the check found them: a set the starter questions mostly fill says so.
+  const note = storeOnly ? (fromLeads(sets[0]) ? NOTE_STORE : NOTE_STORE_STARTER) : NOTE_PICKS
+  if (sets.length > 0) return { kind: storeOnly ? 'shopify' : 'picks', deal: { from: 'picks', sets }, label: FOR_YOU, note, sub, tools: storeOnly ? 'shopify' : 'all' }
   return { kind: storeOnly ? 'shopify' : 'starter', deal: { from: 'starter', tools: keys }, label: FOR_YOU, note: NOTE_STARTER, sub, tools: storeOnly ? 'shopify' : 'all' }
+}
+
+/** Why a stopped tool can't be read, for its fix card. */
+function fixFact(ctx: Ctx, t: StoppedTool): string {
+  if (t.paused) return 'An Admin paused it in Tools.'
+  const since = ctx.data.tools.connection[t.key]?.since
+  if (since) return `The login expired on ${fmtDay(since, display())}.`
+  return t.lost === 'key' ? 'Its key was refused.' : t.lost === 'down' ? "Its tools can't be read right now." : 'Its login ended.'
 }
 
 /** The facts `ideasOf` needs, read from the app's state. */
 export function ideasInput(ctx: Ctx): IdeasInput {
-  const tools = chatTools(ctx)
-  const readable = tools.keys.map(key => ({ key, name: toolDetail(ctx.data, key).name }))
+  const tools = vendorTools(ctx)
+  const readable = tools.readable.map(t => ({ key: t.vendor, name: t.name }))
   const list = listState(ctx.data, 'tools')
-  const note = readable.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
-  let fix: IdeasInput['fix'] = null
-  if (note?.kind === 'unreadable') {
-    for (const key of ctx.data.tools.connected) {
-      const state = toolState(ctx, key)
-      const since = ctx.data.tools.connection[key]?.since
-      if (state === 'disconnected' && since) { fix = { tool: key, name: toolDetail(ctx.data, key).name, paused: false, fact: `The login expired on ${fmtDay(since, display())}.` }; break }
-      if (state === 'paused') { fix = { tool: key, name: toolDetail(ctx.data, key).name, paused: true, fact: 'An Admin paused it in Tools.' }; break }
-    }
-  }
-  const stopped = ctx.data.tools.connected.filter(key => !tools.keys.includes(key))
-  return { list: list === 'loading' ? 'loading' : list === 'error' ? 'error' : 'ready', readable, stopped, empty: note?.kind ?? null, fix, picks: ctx.data.todayScene.picks }
+  const note = readable.length === 0 ? emptyToolsNote(ctx.data, chatTools(ctx).connected) : null
+  // The fix opens the tool's own page, so it keeps the tool's key (a connection's `mcp:<slug>`).
+  const first = note?.kind === 'unreadable' ? tools.stopped[0] : undefined
+  const fix: IdeasInput['fix'] = first ? { tool: first.key, name: first.name, paused: first.paused, fact: fixFact(ctx, first) } : null
+  return { list: list === 'loading' ? 'loading' : list === 'error' ? 'error' : 'ready', readable, empty: note?.kind ?? null, fix, picks: ctx.data.todayScene.picks }
 }
 
 export const newTaskIdeas = (ctx: Ctx): Ideas => ideasOf(ideasInput(ctx))

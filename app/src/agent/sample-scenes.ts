@@ -14,7 +14,7 @@ import { sampleAt } from './data'
 
 /** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. */
 type RawFinding = {
-  id: string; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string
+  id: string; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
   facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string
 }
 const pair = (what: string, r: readonly string[]): [string, string] => {
@@ -33,11 +33,12 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
     const w = `${what}'s finding "${f.id}"`
     if (f.facts.length < 1 || f.facts.length > 3) throw new Error(`Sample data: ${w} needs 1 to 3 facts.`)
     if (f.amount !== null && !(f.amount > 0)) throw new Error(`Sample data: ${w} has an amount that isn't one.`)
+    if (!f.question?.trim()) throw new Error(`Sample data: ${w} has no question for Ask Inhouse.`)
     const [source, text] = f.read.split(': ')
     if (!source || !text) throw new Error(`Sample data: ${w} reads "${f.read}", not "<what>: <what was read>".`)
     return {
       id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: [f.tool],
-      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', band: bandOf(f), rule: f.rule, due: f.due, next: f.next, doneText: 'Nothing done yet',
+      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
       found: f.found.map(r => pair(w, r)), facts: f.facts.map(r => { const [label, value] = pair(w, r); return { label, value, note: '' } }),
       sources: [{ n: '1', logo: f.tool, name: `${TOOL_NAMES[toolOf(w, f.tool)]} · ${source}`, text }],
       draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),

@@ -143,7 +143,7 @@ test.describe('the six states, each from its trigger', () => {
 
     test(`${theme}: Shopify only: the store's topics, not its logo five times`, async ({ fx, page }) => {
       await open(page, fx, 'Shopify only', theme)
-      await expect(label(page)).toContainText('Picked from your store this week')
+      await expect(label(page)).toContainText('Questions for your store')
       await expect(cards(page)).toHaveCount(5)
       for (let i = 0; i < 4; i++) expect((await wordsOf(cards(page).nth(i))).tag).toMatch(STORE_TOPIC)
       await expect(fan(page).locator('img')).toHaveCount(0)

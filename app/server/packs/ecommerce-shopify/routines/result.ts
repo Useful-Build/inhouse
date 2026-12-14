@@ -32,11 +32,12 @@ const instantOrNull = (s: string | null) => {
 
 const none = (summary: string, failure: string): ResultOutput => ({ statements: [], summary, failure })
 /**
- * No store: Today's figures go too (Today build 2, PR 3: "No Shopify: summary null"), and so do the stored days, which
- * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again.
+ * No store: Today's figures go too ("No Shopify: summary null"), and so do the stored days and the day's picks, which
+ * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again, and its picks
+ * come from its own first check.
  */
 const notConnected = (db: D1Database): ResultOutput => ({
-  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days')], summary: "Shopify isn't connected", failure: 'not_connected',
+  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days'), db.prepare('DELETE FROM today_picks')], summary: "Shopify isn't connected", failure: 'not_connected',
 })
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {

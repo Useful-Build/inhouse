@@ -196,7 +196,11 @@ describe('words', () => {
 describe("the header's meter", () => {
   test("each scene's figure, note and ring, as the board draws them", () => {
     expect(sceneMeter({ scene: 'checking', read: 2, sources: 4 })).toMatchObject({ big: '2 of 4', small: 'sources read', share: 0.5, tone: 'brand', inside: { kind: 'text', text: '50%' } })
-    expect(sceneMeter({ scene: 'clear', checks: 8 })).toMatchObject({ big: 'All clear', small: '8 checks, nothing found', share: 1, tone: 'success', inside: { kind: 'check' } })
+    expect(sceneMeter({ scene: 'clear', checks: 8, next: null })).toMatchObject({ big: 'All clear', small: '8 checks, nothing found', share: 1, tone: 'success', inside: { kind: 'check' } })
+    // No run in the window: no count and no all clear, but when the next check runs.
+    expect(sceneMeter({ scene: 'clear', checks: null, next: 'Tomorrow at 6:00 AM' })).toMatchObject({ big: 'Tomorrow at 6:00 AM', small: 'next check', share: 0, tone: 'brand' })
+    expect(sceneMeter({ scene: 'clear', checks: null, next: null })).toMatchObject({ big: 'Not checked', small: 'no recent check', share: 0 })
+    expect(sceneMeter({ scene: 'clear', checks: null, next: null })?.big).not.toMatch(/clear/i)
     expect(sceneMeter({ scene: 'handled', handled: 6, total: 6 })).toMatchObject({ big: '6 of 6', small: 'handled today', share: 1, inside: { kind: 'text', text: '6/6' } })
     expect(sceneMeter({ scene: 'first', done: 1, steps: 3 })).toMatchObject({ big: '1 of 3', small: 'steps done', inside: { kind: 'text', text: '1/3' } })
     expect(sceneMeter({ scene: 'failed', lastFull: 'Yesterday' })).toMatchObject({ big: 'Yesterday', small: 'last full check', tone: 'warning', inside: { kind: 'alert' } })
@@ -204,6 +208,6 @@ describe("the header's meter", () => {
     expect(sceneMeter({ scene: 'paused', off: true, store: 'Shopify' })).toMatchObject({ big: 'Off', small: 'the store check' })
     expect(sceneMeter({ scene: 'error' })).toBeNull()
     expect(sceneMeter({ scene: 'checking', read: 0, sources: 0 })).toMatchObject({ share: 0, inside: { kind: 'text', text: '0%' } })
-    expect(sceneMeter({ scene: 'clear', checks: 8 })?.label).toBe('All clear, 8 checks, nothing found')
+    expect(sceneMeter({ scene: 'clear', checks: 8, next: null })?.label).toBe('All clear, 8 checks, nothing found')
   })
 })

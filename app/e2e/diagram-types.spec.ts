@@ -57,8 +57,8 @@ const LABEL: Record<(typeof PROMPT_DIAGRAM_TYPES)[number], string> = {
 
 async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'light', watch?: (page: Page) => void) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme, demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(question)
+  await page.goto('/?demo#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(question)
   watch?.(page)
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
@@ -371,7 +371,7 @@ test('Diagram frame: a figure made to cover the page leaves the app controls nex
       return (send as (...a: unknown[]) => void).call(this, out, ...rest)
     }
   }, COVER('FIGURE-ID'))
-  // In a chat, the composer is "Message Inhouse" ("Ask Inhouse" is Today's, where the first question was asked).
+  // The chat's composer, where the next question is asked.
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })

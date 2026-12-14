@@ -73,6 +73,11 @@ export const ProblemSchema = z.object({
   band: BandSchema.optional(),
   /** The card back's "The rule": the fixed definition of the card's kind (shared/contract/today.ts `PROBLEM_KINDS`). */
   rule: z.string().optional(),
+  /**
+   * The short question Ask Inhouse puts in Today's composer: the card's kind's fixed question (`PROBLEM_KINDS[k].ask`),
+   * never model text. Missing: a question for the card's area.
+   */
+  question: z.string().optional(),
   /** The card's clock note, a short time phrase ("Waiting 5 days"), or null when the check gave no start time. */
   due: z.string().nullable().optional(),
   next: z.string(),

@@ -68,7 +68,7 @@ export function OpenCardRow({ p, question, onAsk, d }: { p: Problem; question: s
     <AskRow question={question} onAsk={onAsk}>
       <BandTag tone={band.tone}>{band.word}</BandTag>
       <span className="ellipsis min-w-0 flex-1 font-medium">{p.title}</span>
-      <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(p.cost) ? fmtMoney(p.cost, d) : 'Not priced'}</span>
+      <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : 'Not priced'}</span>
     </AskRow>
   )
 }

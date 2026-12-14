@@ -1,80 +1,17 @@
-// Today with no finding cards: which scene the page shows, and what the scenes list. Pure: the data, the clock and the
-// page's kind come in. The page's own derive functions (state/today.ts `todayKind`, `checkStatus`, `storeDisconnected`)
-// decide the kind; this only names the scene for it.
-import type { Instant, Problem } from '../agent/types'
+// Today with no finding cards: what the scenes list and the header's meter for each. Pure: the data, the clock and the
+// page's kind come in. Which scene shows is state/today.ts `sceneOf`, from the page's own derive functions.
+import type { Problem } from '../agent/types'
 import type { PickCard } from '../../shared/contract/picks'
 import type { Band } from '../../shared/contract/problem'
-import type { TodayAsideReason } from '../../shared/contract/today'
 import { STARTERS, STARTER_TOOLS } from '../../shared/picks'
 import { bandOf } from '../../shared/today-cards'
-import { daysBefore, type Display } from '../lib/format'
 import type { Ctx } from './derive'
-import { hasDraft, readingTools } from './derive'
-import type { CheckCause, TodayKind } from './today'
-import { statusOf, STORE } from './today'
+import { vendorTools } from './derive'
+import type { HandledReason } from './today'
+import { STORE } from './today'
 
-/**
- * The scenes (TodayScene.dc.html): a check running, a quiet day with its receipt, every card set aside today, day one,
- * a check that stopped, checks paused (the store isn't connected, or the check is off), today's cards that couldn't be
- * read, and the lists still being read.
- */
-export type SceneName = 'checking' | 'clear' | 'handled' | 'first' | 'failed' | 'paused' | 'error' | 'loading'
-
-export interface SceneInput {
-  kind: TodayKind
-  /** The status card that matters most (`checkStatus`), or null. */
-  cause: CheckCause | null
-  /** A check is running now (`todayScene.progress` isn't null). */
-  checking: boolean
-  /** Cards of today's run set aside today (`handledToday`). */
-  handled: number
-}
-
-/**
- * The scene for a Today with no finding cards; null when it has cards (the ring shows them). A list that failed is the
- * error whatever else is known. A running check comes before day one and a stopped check, since it is what will change
- * them. A check that read only part of the store and found nothing is a stopped check, never a clear day.
- */
-export function sceneOf(i: SceneInput): SceneName | null {
-  if (i.kind === 'cards') return null
-  if (i.kind === 'error') return 'error'
-  if (i.checking) return 'checking'
-  if (i.kind === 'loading') return 'loading'
-  if (i.kind === 'setup') return 'first'
-  if (i.kind === 'check-failed') return i.cause === 'notConnected' || i.cause === 'off' || i.cause === null ? 'paused' : 'failed'
-  return i.handled > 0 ? 'handled' : 'clear'
-}
-
-// ---------- all handled ----------
-
-export type HandledReason = TodayAsideReason
-export interface HandledRow { item: Problem; reason: HandledReason; at: Instant }
-
-const isTodayReason = (r: string | null | undefined): r is HandledReason => r === 'done' || r === 'snoozed' || r === 'dismissed'
-
-/**
- * Today's run's cards set aside today, in the run's order: what the server lists (`todayScene.handled`), with this
- * person's own change since when there is one, then the cards set aside in this visit that it doesn't list yet. A card
- * set aside before today, or turned down as a draft (`declined`, which isn't Today's), isn't one.
- */
-export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
-  const local = ctx.agent.setAside
-  const rows: HandledRow[] = []
-  const seen = new Set<string>()
-  for (const { item, aside } of ctx.data.todayScene.handled) {
-    seen.add(item.id)
-    const mine = local[item.id]
-    const reason = mine ? mine.reason : aside.reason
-    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at })
-  }
-  for (const p of ctx.data.problems) {
-    const rec = local[p.id]
-    // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
-    if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
-    rows.push({ item: p, reason: rec.reason, at: rec.at })
-  }
-  return rows
-}
+// The scene names, `sceneOf` and the day's handled rows live in ./today.ts: the header reads them on Today's first load.
+export { handledToday, sceneOf, type HandledReason, type HandledRow, type SceneInput, type SceneName } from './today'
 
 /** How many of each: Done, Back tomorrow, Not a problem. */
 export function tallies(reasons: readonly HandledReason[]): Record<HandledReason, number> {
@@ -94,11 +31,12 @@ export const worthALook = (picks: { sets: readonly (readonly PickCard[])[] } | n
 /**
  * What still works while the store's checks are paused, one question per tool, at most three: the day's picks for the
  * tools other than the store (the check built them from the tools it could read), else each readable tool's first
- * starter question. The store itself only when it can still be read (the check is off, not the connection).
+ * starter question. Tools are named by vendor (`vendorTools`), as the picks name them, so a Stripe connected by address
+ * counts. The store itself only when it can still be read (the check is off, not the connection).
  */
 export function stillAsk(ctx: Ctx, opts: { withStore: boolean; max?: number }): { tool: string; question: string }[] {
   const max = opts.max ?? 3
-  const reading = readingTools(ctx)
+  const reading = vendorTools(ctx).readable.map(t => t.vendor)
   // A tool paused or disconnected since the picks were made can't answer now, whatever the picks say.
   const ok = (tool: string | null): tool is string => tool !== null && reading.includes(tool) && (opts.withStore || tool !== STORE)
   const out: { tool: string; question: string }[] = []
@@ -126,7 +64,8 @@ export interface SceneMeter {
 }
 export type MeterInput =
   | { scene: 'checking'; read: number; sources: number }
-  | { scene: 'clear'; checks: number }
+  /** `checks` null: no run in the window Today shows, so nothing was checked; `next` says when the next one runs. */
+  | { scene: 'clear'; checks: number | null; next: string | null }
   | { scene: 'handled'; handled: number; total: number }
   | { scene: 'first'; done: number; steps: number }
   | { scene: 'failed'; lastFull: string | null }
@@ -138,7 +77,9 @@ export function sceneMeter(i: MeterInput): SceneMeter | null {
   const meter = (m: Omit<SceneMeter, 'label'>): SceneMeter => ({ ...m, label: `${m.big}, ${m.small}` })
   switch (i.scene) {
     case 'checking': return meter({ big: `${i.read} of ${i.sources}`, small: 'sources read', share: frac(i.read, i.sources), tone: 'brand', inside: { kind: 'text', text: `${Math.round(frac(i.read, i.sources) * 100)}%` } })
-    case 'clear': return meter({ big: 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, nothing found`, share: 1, tone: 'success', inside: { kind: 'check' } })
+    case 'clear': return i.checks === null
+      ? meter({ big: i.next ?? 'Not checked', small: i.next ? 'next check' : 'no recent check', share: 0, tone: 'brand', inside: { kind: 'text', text: '' } })
+      : meter({ big: 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, nothing found`, share: 1, tone: 'success', inside: { kind: 'check' } })
     case 'handled': return meter({ big: `${i.handled} of ${i.total}`, small: 'handled today', share: frac(i.handled, i.total), tone: 'brand', inside: { kind: 'text', text: `${i.handled}/${i.total}` } })
     case 'first': return meter({ big: `${i.done} of ${i.steps}`, small: 'steps done', share: frac(i.done, i.steps), tone: 'brand', inside: { kind: 'text', text: `${i.done}/${i.steps}` } })
     // A third of the ring: the last full check is a day or more old, so the ring is neither empty nor near full.

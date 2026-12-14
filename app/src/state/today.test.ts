@@ -262,4 +262,15 @@ describe('the ring (Today on a computer)', () => {
     expect(skippedNotice(ctxOf({ problems: [status('incomplete', 'x')] }), D)).toBeNull()
     expect(skippedNotice(ctxOf({ problems: [now], todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' } }), D)).toBeNull()
   })
+
+  test("a partial read of the store names the areas it missed, never that the store wasn't read; a whole skip says so", () => {
+    const card = status('incomplete', "The 6:00 AM check couldn't read everything: refunds, returns")
+    // The server names no tool for a partial read: the freshness line keeps the card's own words, with its run.
+    const partial = ctxOf({ problems: [now, card] })
+    expect(skippedNotice(partial, D)).toBeNull()
+    expect(checkLine(partial, NOW, D, null)).toEqual({ amber: true, text: "The 6:00 AM check couldn't read everything: refunds, returns.", fix: { kind: 'run', label: 'Run the check again' } })
+    // None of the store read: the tool-level sentence.
+    const whole = ctxOf({ problems: [card], todayScene: { ...EMPTY.todayScene, skippedTool: 'shopify' } })
+    expect(skippedNotice(whole, D)?.text).toBe(t("Shopify wasn't read at 6:00~AM, so store checks were skipped."))
+  })
 })

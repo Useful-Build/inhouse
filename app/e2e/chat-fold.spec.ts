@@ -5,6 +5,7 @@
 // reached from its step.
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
+import { askFromToday } from './support/today-ask.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cardOf = (page: Page, title: string) => log(page).locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
@@ -87,8 +88,7 @@ test('an approval allowed goes out at once with no Undo, then folds once it is s
 
 test('a question answered leaves the thread for its turn\'s steps with the answer, and a reload shows the same', async ({ page }) => {
   await start(page, '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Before you post the stock summary, ask me where it goes.')
-  await page.locator('[data-composer] [data-composer-send]').click()
+  await askFromToday(page, 'Before you post the stock summary, ask me where it goes.', 'button')
   // While it waits, the composer asks it and the thread shows nothing of it.
   const question = page.locator('[data-composer] [data-composer-question]')
   await expect(question).toBeVisible({ timeout: 20_000 })
@@ -110,8 +110,7 @@ test('a question answered leaves the thread for its turn\'s steps with the answe
 // A card of several questions asks them one at a time in the composer and sends every answer together.
 test('a card of several questions: one at a time with Back, every answer sent once, and the fold lists them in order', async ({ page }) => {
   await start(page, '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Ask me a few questions before you build the restock plan.')
-  await page.locator('[data-composer] [data-composer-send]').click()
+  await askFromToday(page, 'Ask me a few questions before you build the restock plan.', 'button')
   const question = page.locator('[data-composer] [data-composer-question]')
   await expect(question).toBeVisible({ timeout: 20_000 })
   const step = question.locator('[data-question-step]')

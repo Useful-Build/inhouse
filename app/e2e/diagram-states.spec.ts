@@ -11,8 +11,8 @@ const ROUGH_DIAGRAM_Q = 'Show me a rough diagram of the returns queue'
 
 async function ask(page: Page, question: string) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme: 'light', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(question)
+  await page.goto('/?demo#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(question)
   await page.keyboard.press('Enter')
 }
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })

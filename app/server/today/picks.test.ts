@@ -208,14 +208,14 @@ describe('only the newest valid run (failure 3)', () => {
     expect(middle(await served())).toBe('lead:order-value')
   })
 
-  it("a failed turn, an invalid result or no store stores nothing; Today keeps serving the last valid run's picks", async () => {
+  // A run that finds no store deletes the stored picks instead (under "stable all day").
+  it("a failed turn or an invalid result stores nothing; Today keeps serving the last valid run's picks", async () => {
     const morning = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(morning, result(), at('2026-06-01T10:03:00Z'))
     const before = await served()
     for (const [what, structured, e, hub] of [
       ['failed', result(), { outcome: 'failed', failure: 'model_error' }, SHOPIFY],
       ['invalid', { coverage: 'complete', gaps: [], items: 'none', leads: LEADS }, {}, SHOPIFY],
-      ['not connected', result(), {}, hubWith([])],
     ] as const) {
       const later = await addSlot({ claimed: at('2026-06-01T14:00:00Z') + n, kind: 'manual' })
       await deliver(later, structured, at('2026-06-01T14:02:00Z') + n, e as Partial<TurnEndPayload>, hub)
@@ -284,6 +284,22 @@ describe('stable all day (failure 5)', () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, result(), at('2026-06-01T10:03:00Z'))
     await db.prepare('DELETE FROM today_picks').run()
+    expect(await served()).toBeNull()
+  })
+
+  it("today's check found no store: the picks of the shop it read are deleted, and none are served while its card stands", async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(), at('2026-06-01T10:03:00Z'))
+    expect(await rows()).toHaveLength(1)
+    await deliver(await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' }), result(), at('2026-06-01T12:01:00Z'), {}, hubWith([]))
+    expect(await rows()).toEqual([])
+    expect(await served()).toBeNull()
+  })
+
+  it('a not-connected card beside a stored row (one written before the delete) still serves no picks', async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(), at('2026-06-01T10:03:00Z'))
+    const gone = await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' })
+    await db.prepare("UPDATE routine_slots SET state = 'ended', failure = 'not_connected', result_text = 'Shopify isn''t connected', ended_at_ms = ? WHERE slot_key = ?").bind(at('2026-06-01T12:01:00Z'), gone.key).run()
+    expect(await rows()).toHaveLength(1)
     expect(await served()).toBeNull()
   })
 

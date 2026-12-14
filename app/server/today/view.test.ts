@@ -253,6 +253,7 @@ describe('the Problem mapping', () => {
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
       band: 'now', rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.', due: 'Waiting 2 days',
+      question: 'Which of these orders should ship first, and what do I tell those customers?',
       found: [['Late orders', '4']], facts: [{ label: 'Late orders', value: '4', note: '' }], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
@@ -394,10 +395,13 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
     expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, offToday]), DAY)).toBe('paused')
   })
 
-  it('names Shopify as skipped only when an area went unread, not for the cap alone', () => {
-    const gaps = slot({ slot_key: 'i', failure: 'incomplete', result_text: "found 3 things; couldn't read refunds" })
+  it('names Shopify as skipped only when none of it was read: never for a partial read, nor for the cap alone', () => {
+    const whole = slot({ slot_key: 'w', failure: 'incomplete', result_text: "found 0 things; couldn't read orders, products, inventory, refunds, returns" })
+    const gaps = slot({ slot_key: 'i', failure: 'incomplete', result_text: "found 3 things; couldn't read refunds, returns" })
     const cap = slot({ slot_key: 'c', failure: 'incomplete', result_text: 'found more than 10 things; showing 10' })
-    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [gaps]).cards)).toBe('shopify')
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [whole]).cards)).toBe('shopify')
+    // A partial read: its card names the areas it missed, and the store's cards it did read still show.
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [gaps]).cards)).toBeNull()
     expect(skippedToolOf(view('2026-06-01T12:00:00Z', [cap]).cards)).toBeNull()
     expect(skippedToolOf(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'ok' })]).cards)).toBeNull()
   })

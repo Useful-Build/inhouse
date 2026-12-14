@@ -7,7 +7,9 @@
 //  4. the line under the title claims tools while the list is loading or failed;
 //  5. a set breaks the fan (no card, more than 5, a connect or fix card beside readable tools);
 //  6. the chips' "strongest first" isn't the fan's order read backwards, or an empty set breaks them;
-//  7. the morning's picks outlive the tools they ask about (a tool paused since keeps its cards).
+//  7. the morning's picks outlive the tools they ask about (a tool paused or removed since keeps its cards, a topic
+//     card or a routine included);
+//  8. Shopify alone says its picks are from the store when the starter questions fill most of the set.
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import type { PickCard, Picks } from '../../shared/contract/picks'
@@ -16,7 +18,7 @@ import { ideasOf, type IdeasInput } from './new-task-ideas'
 import { questionsOf, setsOf } from './new-task-sets'
 
 const named = (...keys: string[]) => keys.map(key => ({ key, name: key[0]!.toUpperCase() + key.slice(1) }))
-const base: IdeasInput = { list: 'ready', readable: [], stopped: [], empty: null, fix: null, picks: null }
+const base: IdeasInput = { list: 'ready', readable: [], empty: null, fix: null, picks: null }
 const card = (id: string, extra: Partial<PickCard> = {}): PickCard =>
   ({ id, kind: 'lead', tool: 'shopify', tag: 'Shopify', question: `Question ${id}?`, fact: 'A fact.', minutes: 1, icon: null, schedule: null, ...extra })
 const picks: Picks = { sets: [[card('a'), card('b'), card('c')], [card('d')]], fromRun: 'run' }
@@ -95,10 +97,18 @@ describe('Shopify alone (failure 3)', () => {
     expect(starter).toMatchObject({ kind: 'shopify', tools: 'shopify', note: 'Your own picks come after the first check' })
     expect(starter.sets[0]!.filter(c => c.kind !== 'routine').every(c => c.kind === 'topic')).toBe(true)
     expect(starter.sub).toEqual({ lead: 'I can work in Shopify.', link: '', tail: '' })
-    const topics = [card('t1', { kind: 'topic', tag: 'Stock', icon: 'box' }), card('t2', { kind: 'topic', tag: 'Orders', icon: 'truck' })]
+    const topics = [card('lead:sell-out-soon', { kind: 'topic', tag: 'Stock', icon: 'box' }), card('lead:orders-waiting', { kind: 'topic', tag: 'Orders', icon: 'truck' })]
     const store = dealt({ ...base, readable: named('shopify'), picks: { sets: [topics], fromRun: 'run' } })
     expect(store).toMatchObject({ kind: 'shopify', note: 'Picked from your store this week', tools: 'shopify' })
     expect(store.sets).toEqual([topics])
+  })
+
+  it("says its picks are the store's only when the check's leads fill the set (failure 8)", () => {
+    const topic = (id: string) => card(id, { kind: 'topic', tag: 'Stock', icon: 'box' })
+    const found = dealt({ ...base, readable: named('shopify'), picks: { sets: [[topic('lead:sell-out-soon'), topic('lead:orders-waiting'), topic('starter:shopify:0')]], fromRun: 'run' } })
+    expect(found.note).toBe('Picked from your store this week')
+    const filled = dealt({ ...base, readable: named('shopify'), picks: { sets: [[topic('lead:sell-out-soon'), topic('starter:shopify:0'), topic('starter:shopify:1')]], fromRun: 'run' } })
+    expect(filled).toMatchObject({ kind: 'shopify', note: 'Questions for your store' })
   })
 
   it('picks made with more tools show no logo set: one with the store\'s logo on two cards gives way to the topics', () => {
@@ -113,11 +123,20 @@ describe('Shopify alone (failure 3)', () => {
 describe('picks that outlive their tools (failure 7)', () => {
   const mixed: Picks = { sets: [[card('s1'), card('k1', { tool: 'klaviyo', tag: 'Klaviyo' }), card('s2')], [card('s3'), card('s4')]], fromRun: 'run' }
   it('a set asking about a tool paused or disconnected since is left out, and the rest still deal', () => {
-    expect(dealt({ ...base, readable: named('shopify', 'stripe'), stopped: ['klaviyo'], picks: mixed }).sets).toEqual([mixed.sets[1]])
+    expect(dealt({ ...base, readable: named('shopify', 'stripe'), picks: mixed }).sets).toEqual([mixed.sets[1]])
     expect(dealt({ ...base, readable: named('shopify', 'stripe', 'klaviyo'), picks: mixed }).sets).toEqual(mixed.sets)
   })
+  it('a topic card keeps its tool, and a routine needs every tool it reads', () => {
+    const topic = card('t1', { kind: 'topic', tag: 'Stock', icon: 'box' })
+    const routine = (id: string) => card(`routine:${id}`, { kind: 'routine', tool: null, tag: 'Routine', minutes: null, schedule: 'Every day, 9:00 AM' })
+    const sets: Picks = { sets: [[topic, card('k1', { tool: 'klaviyo', kind: 'topic' })], [card('k2', { tool: 'klaviyo' }), routine('sell-out-daily')], [card('k3', { tool: 'klaviyo' }), routine('friday-refunds')], [card('k4', { tool: 'klaviyo' }), routine('gone')]], fromRun: 'run' }
+    // The store disconnected: its topic and its routine go; Stripe's routine needs the store too; an unknown routine never fits.
+    expect(dealt({ ...base, readable: named('klaviyo'), picks: sets }).kind).toBe('starter')
+    expect(dealt({ ...base, readable: named('shopify', 'klaviyo'), picks: sets }).sets).toEqual([sets.sets[0], sets.sets[1]])
+    expect(dealt({ ...base, readable: named('shopify', 'stripe', 'klaviyo'), picks: sets }).sets).toEqual(sets.sets.slice(0, 3))
+  })
   it('no set fits: the starter set for the tools read now, never an empty fan', () => {
-    const i = dealt({ ...base, readable: named('stripe'), stopped: ['shopify', 'klaviyo'], picks: mixed })
+    const i = dealt({ ...base, readable: named('stripe'), picks: mixed })
     expect(i).toMatchObject({ kind: 'starter', note: 'Your own picks come after the first check' })
     expect(i.sets).toEqual([starterSet(['stripe'])])
     expect(dealt({ ...base, readable: named('stripe'), picks: { sets: [], fromRun: 'run' } }).sets).toEqual([starterSet(['stripe'])])
@@ -129,7 +148,6 @@ describe('every answer fits the fan (failure 5)', () => {
   const input = fc.record({
     list: fc.constantFrom('loading', 'ready', 'error'),
     readable: fc.uniqueArray(tool, { maxLength: 6 }).map(keys => named(...keys)),
-    stopped: fc.uniqueArray(tool, { maxLength: 6 }),
     empty: fc.constantFrom('none', 'unreadable', null),
     fix: fc.option(fc.record({ tool, name: fc.constant('Tool'), paused: fc.boolean(), fact: fc.constant('Why.') }), { nil: null }),
     picks: fc.option(fc.constant(picks), { nil: null }),

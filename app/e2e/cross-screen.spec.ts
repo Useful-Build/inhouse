@@ -3,6 +3,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { askFromToday as askAndOpen } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -21,8 +22,7 @@ const askInChat = async (page: Page, q: string) => {
   await expect(main(page).locator('[data-chat-msg]').getByText(q, { exact: true })).toBeVisible()
 }
 const askFromToday = async (page: Page, q: string) => {
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(q)
-  await page.keyboard.press('Enter')
+  await askAndOpen(page, q)
   await expect(main(page).locator('[data-chat-msg]').getByText(q, { exact: true })).toBeVisible()
 }
 

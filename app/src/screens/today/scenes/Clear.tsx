@@ -20,11 +20,17 @@ const oldestPaid = (at: Instant, now: number, d: Display): string => {
   return days <= 0 ? 'Oldest paid today' : days === 1 ? 'Oldest paid yesterday' : `Oldest ${days} days ago`
 }
 
-/** One receipt row's right side: its figure, or where it stands when it has none. */
-const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'On Today' : 'Not read')
+/**
+ * One receipt row's right side: its figure, or where it stands when it has none. The clear day shows no card, so a kind
+ * the run found was set aside since (today's go to All handled, an earlier day's stay handled).
+ */
+const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'Handled' : 'Not read')
 
-export function Clear({ receipt, checkAt, summary, leads, storeName, onAsk, now, d }: {
-  receipt: TodayReceiptRow[] | null; checkAt: string | null; summary: TodaySummary | null; leads: PickCard[]; storeName: string; onAsk: (question: string) => void
+export function Clear({ receipt, checkAt, next, summary, leads, storeName, onAsk, now, d }: {
+  receipt: TodayReceiptRow[] | null; checkAt: string | null
+  /** When the next check runs ("Tomorrow at 6:00 AM"), for a day with no recent run to show. */
+  next: string | null
+  summary: TodaySummary | null; leads: PickCard[]; storeName: string; onAsk: (question: string) => void
   now: number; d: Display
 }) {
   const figures = summary ? figuresOf(summary, now, d) : []
@@ -36,12 +42,26 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, onAsk, now,
     // Two columns from the board's width down to a narrow window; one under it, so the figures never squeeze.
     <div className={cn('grid items-start gap-5', right ? 'grid-cols-1 @3xl:grid-cols-scene-clear' : 'mx-auto max-w-160')}>
       <Slab label="What I checked" data-scene-card="clear" className="px-6 pt-5.5 pb-4.5">
-        <div className="flex items-center gap-3">
-          <Tag tone="success">ALL CLEAR</Tag>
-          <span className="flex-1 text-sm font-medium text-foreground-3">{checkAt ? `The ${checkAt} check` : 'The morning check'}</span>
-        </div>
-        <SceneTitle className="mt-3.5">{rows ? `I checked ${rows.length} ${rows.length === 1 ? 'thing' : 'things'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
-        <Lead className="mt-1.5">Read only, nothing was changed.{rows && ' Each line says what I read and where it stands.'}</Lead>
+        {receipt === null ? (
+          // No run in the window Today shows: nothing was checked, so no count and no all clear; when the next one runs.
+          <>
+            <div className="flex items-center gap-3">
+              <Tag tone="neutral">NEXT CHECK</Tag>
+              <span className="flex-1 text-sm font-medium text-foreground-3">{next ?? 'The morning check'}</span>
+            </div>
+            <SceneTitle className="mt-3.5">No recent check to show.</SceneTitle>
+            <Lead className="mt-1.5">{next ? `The next check runs ${next.charAt(0).toLowerCase()}${next.slice(1)}. ` : ''}I read orders, stock and refunds, then list what needs you.</Lead>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <Tag tone="success">ALL CLEAR</Tag>
+              <span className="flex-1 text-sm font-medium text-foreground-3">{checkAt ? `The ${checkAt} check` : 'The morning check'}</span>
+            </div>
+            <SceneTitle className="mt-3.5">{rows ? `I checked ${rows.length} ${rows.length === 1 ? 'thing' : 'things'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
+            <Lead className="mt-1.5">Read only, nothing was changed.{rows && ' Each line says what I read and where it stands.'}</Lead>
+          </>
+        )}
         {rows && (
           <ul className="m-0 mt-3.5 list-none border-t border-border p-0">
             {rows.map(r => (

@@ -183,7 +183,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
     if (Object.hasOwn(TOOL_NAMES, tool)) return TOOL_NAMES[tool as StarterTool]
     throw new Error(`PickFan: no name for the tool "${tool}"`)
   }
-  const isPaused = (tool: string) => toolState(ctx, tool) === 'paused'
+  // A built-in tool is paused in the agent's state; a connection by address (a fix card's `mcp:<slug>`) on its own entry.
+  const isPaused = (tool: string) => toolState(ctx, tool) === 'paused' || ctx.data.tools.details[tool]?.paused === true
 
   if (loading) return <div ref={box} className="w-full"><FanSlots gap={gap} /></div>
 

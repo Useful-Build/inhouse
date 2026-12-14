@@ -171,7 +171,7 @@ export const STATES: UiState[] = [
   },
   // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
   newTask('chat-empty-starter', 'First check due', 'Your own picks come after the first check'),
-  newTask('chat-empty-shopify', 'Shopify only', 'Picked from your store this week'),
+  newTask('chat-empty-shopify', 'Shopify only', 'Questions for your store'),
   newTask('chat-empty-none', 'First day', 'No tools needed for these'),
   newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
   {

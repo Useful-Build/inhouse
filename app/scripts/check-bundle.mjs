@@ -55,7 +55,10 @@
 // fleet measured 313.7 KB in CI, plus 1 KB (rounded up to the whole KB).
 // Raised to 327.5 by the Today and New Task redesign fleet (the orchestrator's standing OK from Wasim, a Lane 4 item):
 // the composer that opens, the ring's frame, header and dock, and the small wrappers that load the card fan and the
-// no-card scenes on demand stay with Today. The whole fleet measured 326.5 KB in CI, plus 1 KB.
+// no-card scenes on demand stay with Today. The whole fleet measured 326.5 KB in CI, plus 1 KB. Raised to 329.5 by the
+// fleet's review fixes: the scenes' header words (scene-head.ts) and the scene pick (`sceneOf`, now in today.ts), the
+// readable-tools helper (`vendorTools` in derive.ts), Ask Inhouse's short question and its facts, the poll while a check
+// runs and the store's send that keeps Today load with Today, at 328.5 KB in CI, plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -64,7 +67,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 327.5)
+const budgetKb = Number(process.env.BUDGET_KB ?? 329.5)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

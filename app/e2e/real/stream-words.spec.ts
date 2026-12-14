@@ -12,6 +12,7 @@
 // build. No real model is called.
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { sendFromToday } from '../support/today-ask.js'
 
 const FIRST_SENTENCE = 'Streaming words arrive a few at a time while the model writes them.'
 
@@ -62,7 +63,8 @@ test('the answer streams in as the model writes it, inert, and its stored part t
     }
     requestAnimationFrame(sample)
   })
-  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  // On a computer Today stays and the chat starts in the background: open it from Recent tasks.
+  await sendFromToday(page, () => page.getByRole('button', { name: 'Send', exact: true }).click())
 
   const stored = page.getByText('The end.', { exact: false })
   const miss = page.getByText(/scripted model miss/)
