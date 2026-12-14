@@ -28,9 +28,9 @@ export function noteRequestId(id: string | null): void {
 
 /** The static words of the `/api` route table (server/routes.ts); breadcrumbs.test.ts fails when a route brings a word that isn't here. */
 export const API_WORDS = [
-  'actions', 'active', 'activity', 'alarm', 'answer', 'api', 'approved', 'aside', 'attachments', 'audit', 'available', 'brand',
+  'about', 'actions', 'active', 'activity', 'alarm', 'answer', 'api', 'approved', 'aside', 'attachments', 'audit', 'available', 'brand',
   'callback', 'cancel', 'ceiling', 'channels', 'chats', 'check', 'client-error', 'close', 'connect', 'connections', 'credential',
-  'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'drain', 'enabled', 'export', 'export.csv', 'files',
+  'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'draft', 'drain', 'enabled', 'export', 'export.csv', 'files',
   'forgotten', 'health', 'icon', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'me', 'members', 'memory', 'models',
   'notifications', 'notify', 'opened', 'ops', 'pause', 'paused', 'permissions', 'personal', 'photo', 'pin', 'preview', 'privacy-requests',
   'questions', 'read', 'remove', 'reset', 'resolve', 'restore', 'resume', 'revive', 'role', 'routines', 'run', 'runs', 'session',

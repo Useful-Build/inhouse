@@ -165,6 +165,14 @@ export const UpdateConnectionInputSchema = z.object({
 }).strict()
 export type UpdateConnectionInput = z.infer<typeof UpdateConnectionInputSchema>
 
+// ---- Route 178: `POST /api/tools/connections/:id/about/draft`: a drafted about line, never saved by this route ----
+/**
+ * A small model's draft from the connection's tools (server/api/tool-connections/draft-about.ts). Its server wrote the
+ * text it came from, so the screen shows it and saves it through route 163 only when the Admin confirms.
+ */
+export const ConnectionAboutDraftSchema = z.object({ about: ConnectionAboutSchema.min(1) })
+export type ConnectionAboutDraft = z.infer<typeof ConnectionAboutDraftSchema>
+
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })

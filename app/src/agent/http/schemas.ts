@@ -35,7 +35,7 @@ import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '
 import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
 import {
-  ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCheckResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
+  ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionAboutDraftSchema, ConnectionCheckResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
   ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
 } from '../../../shared/contract/connections'
 
@@ -108,6 +108,8 @@ export const ANSWERS = {
   connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
   connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(), connectionTrusted: ConnectionTrustedResultSchema, connectionRemoved: RemoveConnectionResultSchema,
   connectionChecked: ConnectionCheckResultSchema,
+  // A drafted about line (route 178).
+  connectionAboutDraft: ConnectionAboutDraftSchema,
 }
 
 /** What each write sends. */

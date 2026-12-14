@@ -2,7 +2,8 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
-import type { ConnectionToolsAnswer } from '../../../../shared/contract/connections'
+import type { ConnectionDetail, ConnectionToolsAnswer } from '../../../../shared/contract/connections'
+import { catalogEntryFor } from '../../../../shared/catalog'
 import { connectReasonText } from '../../../../shared/connect-reasons'
 import { STATE } from './states'
 
@@ -167,3 +168,19 @@ export const signedInWhen = (day: string, time: string): string => `${day === 't
 /** What a finished check says: no baseline, no change, or how many tools changed. */
 export const checkedWords = (changed: number | null): string =>
   changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One tool' : `${changed} tools`} changed.`
+
+/** Said for an app the hub holds without its ID (one saved before the hub kept IDs). */
+export const APP_ID_UNSHOWN = "Its ID isn't shown here."
+
+/**
+ * The App row of a sign-in connection's Overview: the ID of the app registered by hand it signs in with, `unshown` for an
+ * app saved before the hub kept its ID, null for none. A login server with no registration signs in only through an app
+ * registered by hand, or our ID page where the catalog says it signs in through that alone; so one of those that has
+ * signed in, with no ID held, holds an app whose ID isn't known, and Replace app is still the way to change it.
+ */
+export function appRowOf(c: Pick<ConnectionDetail, 'transport' | 'path' | 'destinations' | 'clientId'>, signedIn: boolean): { clientId: string } | 'unshown' | null {
+  if (c.transport !== 'https' || c.path !== 'signin') return null
+  if (c.clientId !== undefined) return { clientId: c.clientId }
+  if (!signedIn || c.destinations === null || c.destinations.registration !== null) return null
+  return catalogEntryFor(c.destinations.mcp)?.client === 'cimd' ? null : 'unshown'
+}

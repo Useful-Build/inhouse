@@ -114,6 +114,7 @@
     "168 signed-in GET /api/tools/connections/:id/tools",
     "169 signed-in PUT /api/tools/connections/:id/tools",
     "171 signed-in DELETE /api/tools/connections/:id",
+    "178 signed-in POST /api/tools/connections/:id/about/draft",
     "176 signed-in GET /api/tools/connections/:id/icon/:hash",
     "91 webhook POST /api/webhooks/shopify/customers-data-request",
     "92 webhook POST /api/webhooks/shopify/customers-redact",
@@ -238,6 +239,7 @@
     "{\"id\":168,\"method\":\"GET\",\"pattern\":\"/api/tools/connections/:id/tools\",\"class\":\"baseline\",\"allow\":[\"member\",\"admin\"]}",
     "{\"id\":169,\"method\":\"PUT\",\"pattern\":\"/api/tools/connections/:id/tools\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":171,\"method\":\"DELETE\",\"pattern\":\"/api/tools/connections/:id\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
+    "{\"id\":178,\"method\":\"POST\",\"pattern\":\"/api/tools/connections/:id/about/draft\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":176,\"method\":\"GET\",\"pattern\":\"/api/tools/connections/:id/icon/:hash\",\"class\":\"baseline\",\"allow\":[\"member\",\"admin\"]}",
     "{\"id\":170,\"method\":\"GET\",\"pattern\":\"/oauth/client.json\",\"class\":\"webhook\",\"allow\":[]}"
   ]
