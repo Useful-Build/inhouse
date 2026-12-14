@@ -66,10 +66,24 @@ export class MockAgentCore {
   protected savedConnections = readSavedConnections()
   /** The Tools list's rows for the tools an Admin connected in the demo, by connection id: kept across a reload, dropped by Reset demo. */
   protected addedTools: Readonly<Record<string, ToolDetail>> = this.savedConnections.rows
+  /** The sample's connections removed here, by id: gone from the Tools list until the same name is added again or Reset demo. */
+  protected removedTools: readonly string[] = this.savedConnections.removed
   /** A row of the Tools list for a connection made here, new or as it now stands, with every connection made here: saved, shown by `read()`, and the list redrawn. */
   protected addTool(id: string, row: ToolDetail, made: Record<string, Made>): void {
     this.addedTools = { ...this.addedTools, [id]: row }
-    this.savedConnections = { rows: this.addedTools, made }
+    this.removedTools = this.removedTools.filter(r => r !== id)
+    this.saveConnections(made)
+  }
+  /** A connection removed here (route 171 in the demo): its row leaves the Tools list, a sample one's too, and the rest is saved. */
+  protected dropTool(id: string, made: Record<string, Made>): void {
+    const rest = { ...this.addedTools }
+    delete rest[id]
+    this.addedTools = rest
+    if (!this.removedTools.includes(id)) this.removedTools = [...this.removedTools, id]
+    this.saveConnections(made)
+  }
+  private saveConnections(made: Record<string, Made>): void {
+    this.savedConnections = { rows: this.addedTools, made, removed: [...this.removedTools] }
     try { localStorage.setItem(CONNECTIONS_KEY, JSON.stringify({ v: 1, ...this.savedConnections })) } catch (e) { console.warn('Inhouse demo: could not save the connections.', e) }
     // A new snapshot object: the app reads the state's identity to know it should draw again.
     this.state = { ...this.state }
@@ -222,7 +236,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -272,7 +286,8 @@ export class MockAgentCore {
     return {
       ...base,
       problems: this.slackPosts(base.problems),
-      ...(Object.keys(this.addedTools).length === 0 ? {} : { tools: { ...base.tools, details: { ...base.tools.details, ...this.addedTools } } }),
+      ...(Object.keys(this.addedTools).length === 0 && this.removedTools.length === 0 ? {} : { tools: { ...base.tools, details: Object.fromEntries(
+        Object.entries({ ...base.tools.details, ...this.addedTools }).filter(([k]) => !this.removedTools.includes(k))) } }),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
@@ -365,7 +380,8 @@ export class MockAgentCore {
     this.sentBack = []
     this.handedOver = []
     this.addedTools = {}
-    this.savedConnections = { rows: {}, made: {} }
+    this.removedTools = []
+    this.savedConnections = { rows: {}, made: {}, removed: [] }
     try { localStorage.removeItem(CONNECTIONS_KEY) } catch (e) { console.warn('Inhouse demo: could not clear the saved connections.', e) }
     this.slackListed = ['ops-alerts']
     this.notifyInstance?.reset()

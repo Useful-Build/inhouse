@@ -24,7 +24,7 @@ import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { BusyLabel } from './tools/page/BusyLabel'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
-import { isReview, pausedText, whoIs } from './tools/page/view'
+import { isReview, pausedText, removedText, whoIs } from './tools/page/view'
 import { CHANNEL_LINE, connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
@@ -116,7 +116,7 @@ export function Tools() {
     setBusy(r.key)
     try {
       const { revoked } = await agent.connections.remove(r.key)
-      showToast(revoked || !signedIn ? `${r.name} is removed.` : `${r.name} is removed, but its access wasn't removed on its side. Remove the app there too.`, revoked || !signedIn ? undefined : { icon: 'info', ms: 8000 })
+      showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', ms: 8000 })
     } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
   }
   const act = (r: NotConnected) => {

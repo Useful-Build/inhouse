@@ -52,6 +52,22 @@ export function pausedText(who: Who, name: string): string {
   return who === 'admin' ? `Access is paused. Resume it and you can ask about ${name} again.` : 'Access is paused. An admin can resume it.'
 }
 
+/**
+ * Remove's confirm: what it does (it signs out only where the tool holds a login or a key), then what else it touches.
+ * No routine or skill records which connected tool it uses, so the second line says how any of them behaves after.
+ */
+export function removeWords(name: string, signsOut: boolean): { text: string; also: string } {
+  return {
+    text: `${signsOut ? `Inhouse signs out of ${name} and deletes it here.` : `Inhouse deletes ${name} here.`} Your Inhouse agent can't use it after that. You can add it again from Tools.`,
+    also: `Routines and skills that use it run without ${name}, and its changes waiting for approval are withdrawn.`,
+  }
+}
+
+/** The toast once a tool is removed. `revoked: false`: it held a login the tool didn't let go of. */
+export function removedText(name: string, revoked: boolean): string {
+  return revoked ? `${name} is removed.` : `${name} is removed, but its access wasn't removed on its side. Remove the app there too.`
+}
+
 /** What a notice asks of the person. `admin` opens the Admin's connect dialog. */
 export type Ask = 'admin' | 'none'
 

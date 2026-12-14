@@ -190,8 +190,7 @@ Tools: list and pages
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
             have no connection yet, with Connect to the connect dialog), by name. Remove (an Admin, on a connection by
             address not yet connected) asks first in the app's own window ("Remove <name>?", Cancel or Remove), then
-            deletes it (route 171) and the list reads again ("<name> is removed."; the demo says "Removing a tool isn't
-            available in this demo."). A section with no rows has no heading; the search filters both. When the tools
+            deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
             reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
@@ -754,7 +753,22 @@ only)
             `[data-tool-notice]` (with an Admin's button to the connect dialog), or the "being connected" card
             `[data-tool-setup]`; then, on a tool that has worked, two tabs (`role="tab"`): Overview (opens first:
             "Connection" with Sign-in or API key, Address or Only sent to, Who uses it ("Whole team" on a team tool, "Only
-            you." with the Library line on a personal one), Tools checked, and Pause access and Disconnect for an Admin;
+            you." with the Library line on a personal one), Tools checked, and Pause access and Disconnect for an Admin,
+            with Remove `[data-remove-tool]` set apart at the row's end (an Admin, in every state, a tool still being set up
+            too): it asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Your Inhouse agent
+            can't use it after that. You can add it again from Tools.", "signs out of" only where a login or key is held,
+            then "Routines and skills that use it run without <name>, and its changes waiting for approval are
+            withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
+            controls held; once it's removed, back to Tools: the row leaves Connected, a catalog entry shows
+            again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
+            revoked at the tool, Disconnect's words). A remove that fails keeps the page as it was, with the agent's
+            notice. The remove withdraws the tool's waiting and approved cards in the
+            same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
+            revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
+            does, and drops a disconnect's lifecycle row, so the name added again starts with none of them; a card already sending
+            is stopped by the hub. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
+            removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
+            withdrawn in both views and its "members can use changes" mark goes, so added again it starts clean;
             then "Data from your other tools" `[data-tool-trust=trusted|untrusted]` with an Admin's switch "Trust <name>
             with your other tools' data") and Permissions (`[data-permissions]`: groups
             `[data-permission-group=read|write]` "Read-only tools · N" and "Write/delete tools · N" by the hub's class,
@@ -923,8 +937,16 @@ only)
             Member's words), server/api/settings.test.ts (S-40: brand scope only; one audit line with the tool's id; a
             demotion or removal after the route's check refuses the write), shared/contract/settings-table.test.ts (the
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
-            server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts
-  Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline
+            server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts,
+            server/api/tool-connections/registry.test.ts (Remove: cards withdrawn, a use given back, a sending one left,
+            the lifecycle row gone, the name added again; a Slack connection's grants revoked with their lines),
+            src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
+            src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
+            failure keeps the page),
+            hub/connections/call.test.ts (a remove during a call stops it), hub/oauth/flow.test.ts (a revoke that fails)
+  Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline; no routine or skill
+            records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member
+            who owns a personal connection, an Admin demoted since, can't)
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials; Ledgerline wears
             the demo's one fetched icon); a server's declared icon addresses are read from a handshake with no credential, so a
             server that answers nothing before sign-in gets a favicon, or the icon it hands over inline, only; the chat's step rows keep the neutral tile
