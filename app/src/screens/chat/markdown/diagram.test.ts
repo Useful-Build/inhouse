@@ -199,7 +199,7 @@ describe('a figure drawing holds its box, so the rows under it hardly move when 
   it('a flowchart never drawn in this browser reserves the size its source gives; another diagram the default box', () => {
     // FLOW, two box nodes side by side: 2 x 152 + 40 + 16 wide, 42 + 16 tall (figure-estimate.test.ts holds it to Mermaid).
     expect(tag(render(fence('mermaid')), 'data-diagram-reserved')).toContain('aspect-ratio:360 / 58')
-    const other = render(fence('mermaid', 'sequenceDiagram\n  A->>B: hi'))
+    const other = render(fence('mermaid', 'classDiagram\n  A <|-- B'))
     expect(tag(other, 'data-md-diagram')).toContain(`height:${DRAWING_BOX_PX}px`)
   })
 })
