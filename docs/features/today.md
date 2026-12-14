@@ -175,7 +175,10 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             run's items set aside on the brand's local today, each with its record; a status card is never one),
             `previous`, `progress`, `receipt`, `skippedTool` and `picks` (cards `{ id, kind, tool, tag, question,
             fact, minutes, icon, schedule }` in sets of up to 5, the first today's); the client reads every one with a
-            default of nothing to show, so a rollback still opens Today. The picks' fixed texts live in
+            default of nothing to show, so a rollback still opens Today. A trace on a handled or previous item goes
+            only where a card's would (`mayReadRoutineTrace`). The client keeps `handled` in step with a set-aside: a
+            hidden item joins it at once (never a status card), the server's record replaces the guess, and an Undo or
+            a refused write takes it back out. The picks' fixed texts live in
             `shared/picks.ts`: each lead kind's question (with the lead's value and a plain one), the starter
             questions of Shopify, Stripe, Klaviyo and Slack (what each reads, no number), the routines, and the
             no-tools and unreadable sets; a starter set takes one question per readable tool, strongest (the store) in
@@ -190,7 +193,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
             initial JS nothing; until it lands a scenario of its own reads as still loading
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
-            server/today/today.test.ts (done, the handled list, the answer's keys), server/migrations/0911.test.ts,
+            server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
+            src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
   Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
             and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
