@@ -1,4 +1,5 @@
 // What a task's row in the sidebar or See all shows besides its title.
+import type { Instant } from '../agent/types'
 
 /** One lap of the edge light, in ms: `--animate-edge-light` in index.css runs for the same time. */
 export const EDGE_LAP_MS = 4400
@@ -27,6 +28,15 @@ export function rowMark({ needsYou, running, unread }: { needsYou: boolean; runn
   if (needsYou) return 'needs-you'
   if (running) return 'working'
   return unread ? 'unread' : null
+}
+
+/**
+ * Whether a task has an answer the person hasn't read, by the times the server keeps: its last activity (its last turn's
+ * end) came after they last opened it, on any device, or they never opened it. The task open now never has: it's being
+ * read. A turn still working shows its own mark first (`rowMark`).
+ */
+export function notRead(c: { at: Instant; openedAt: Instant | null }, open: boolean): boolean {
+  return !open && (c.openedAt === null || c.at.ms > c.openedAt.ms)
 }
 
 /**

@@ -25,7 +25,7 @@ import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, replaceChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, mergeChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -181,7 +181,7 @@ export class HttpAgentReads extends HttpAgentBase {
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
       defaultModel: this.s.served?.default ?? '',
-      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })),  },
+      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
       more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
       resources: this.s.res,
@@ -448,12 +448,7 @@ export class HttpAgentReads extends HttpAgentBase {
    */
   protected mergeChats(items: ChatSummary[], gone?: { before: Map<string, unknown>; complete: boolean }): ChatSummary[] {
     let list = this.s.chats
-    for (const c of items) {
-      const have = list.find(x => x.id === c.id)
-      if (have && have.rev > c.rev) continue
-      this.confirmed.set(`chat:${c.id}`, c)
-      list = replaceChat(list, c)
-    }
+    for (const c of items) list = mergeChat(list, this.confirmed, c)
     if (gone) {
       const listed = new Set(items.map(c => c.id))
       const oldest = items.at(-1)

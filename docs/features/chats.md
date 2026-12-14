@@ -1168,16 +1168,27 @@ Chat: runs in the background
             reduced motion, or a browser without a box `offset-path`, it's a still 1px `--border-strong` outline; it
             goes when the turn ends; a turn that ends while its task isn't open leaves a 6px sapphire dot at the row's
             end (it fades in over 220ms, at once with reduced motion) and the title in ink, until the task is opened;
-            the open task never gets one; which tasks wait to be read is kept in this browser per person (task ids and
-            the member id, no titles), since the server keeps no "last opened"; a task where a card or question waits
+            the open task never gets one; the server keeps when the person last opened each task (`openedAt` on the
+            chat list, route 177 `POST /api/chats/:id/opened`, written once per open and again when the open task's
+            turn ends, never per render), so a task whose last answer ended after that carries the dot on every device,
+            a turn that ends with no tab open included, and opening it on one device clears it on the others at their
+            next list read (the write tells their tabs to read it); a task started here counts as opened as it's
+            saved (no separate write); a task on screen in a hidden tab isn't being read: a turn ending there marks it,
+            and coming back into view on it writes the open; the open time only moves forward, even when a read from
+            before an open lands after it; stored tasks counted as opened at their last answer when this came in; the browser keeps no list;
+            the demo's sample has three tasks finished since last opened (Friday's email, Order 4601, Weekly numbers),
+            and its opens are kept with the demo's state until Reset demo; a task where a card or question waits
             on the person (the Approvals badge's own lists, matched by the card's or question's `chatId`) shows a
             "Needs you" pill instead, title in ink; one mark per row: Needs you, then working, then not read; on hover
             the "···" button keeps the row's end and the dot or pill moves left of it, the title's start never moves;
             the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
-  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules), src/state/unread.test.ts
-            (kept per person, cleared on open), src/shell/asks-count.test.ts (the tasks that show Needs you)
-  Gaps:     a turn that ends while no tab of the app is open isn't marked, and reading a task on another device
-            doesn't clear its dot here (no server record of when a person last opened a task)
+  Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules, the not-read rule as a
+            property), src/state/unread.test.ts (server times, one write per open, another device's open, a hidden
+            tab, two writes on their way, sign out), src/agent/http/chat-client.test.ts (the open time never goes back,
+            no write for a chat not saved yet),
+            server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept), server/migrations/
+            0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
+  Gaps:     a dot from a turn that ended in the demo doesn't survive a reload (the demo keeps no turn's end)
 
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)

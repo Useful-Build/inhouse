@@ -137,7 +137,7 @@ test('a chat the pointer rested on opens from the page already read: one read of
   expect(reads(), countGuard(OPEN, 'reads of the chat once it is opened after a hover', FILE)).toBe(1)
 })
 
-test('a chat opened with no hover first makes one request, its newest page, and nothing else', async () => {
+test('a chat opened with no hover first makes one read, its newest page, then saves that it was opened, and nothing else', async () => {
   const id = 'c-cold'
   const be = backend({ chats: [id] })
   const page = await load(be)
@@ -146,7 +146,8 @@ test('a chat opened with no hover first makes one request, its newest page, and 
   // The open's own change holds the loading state: the first frame is the thread's skeleton, never an empty thread.
   expect(page.ui().history[id]).toMatchObject({ state: 'loading' })
   await settle()
-  expect(be.asked.slice(before), countGuard(OPEN, 'requests', FILE)).toEqual([`GET /api/chats/${id}`])
+  // The open's one write (the not-read dot on the person's other devices) goes beside the read, in the background.
+  expect(be.asked.slice(before), countGuard(OPEN, 'requests', FILE)).toEqual([`GET /api/chats/${id}`, `POST /api/chats/${id}/opened`])
   expect(page.ui().history[id]).toMatchObject({ state: 'ready' })
 })
 

@@ -131,6 +131,27 @@ export function sameChatState(derived: AgentState, state: AgentState): boolean {
   return samePause && sameFlags(derived.chatTitles, state.chatTitles) && sameFlags(derived.chatPinned, state.chatPinned) && sameFlags(derived.chatDeleted, state.chatDeleted)
 }
 export const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] => (list.some(x => x.id === c.id) ? list.map(x => (x.id === c.id ? c : x)) : [c, ...list])
+/**
+ * `c` with the later of its own `openedAt` and `other`'s. The server only moves that time forward, and route 177 moves it
+ * without moving the rev, so a read or a write's answer that left the server before an open can land after it.
+ */
+const laterOpened = (c: ChatSummary, other: ChatSummary | undefined): ChatSummary =>
+  other?.openedAt && (c.openedAt === null || other.openedAt.ms > c.openedAt.ms) ? { ...c, openedAt: other.openedAt } : c
+/** A chat as the server just sent it, kept as its confirmed record (`confirmed`), its open time never going back. */
+export function confirmChat(confirmed: Map<string, unknown>, c: ChatSummary): ChatSummary {
+  const kept = laterOpened(c, confirmed.get(`chat:${c.id}`) as ChatSummary | undefined)
+  confirmed.set(`chat:${c.id}`, kept)
+  return kept
+}
+/** A chat the server sent, merged into the held list: it never goes back to an older rev (a write's answer may be newer). */
+export function mergeChat(list: ChatSummary[], confirmed: Map<string, unknown>, c: ChatSummary): ChatSummary[] {
+  const have = list.find(x => x.id === c.id)
+  if (!have || have.rev <= c.rev) return replaceChat(list, confirmChat(confirmed, c))
+  // An older copy, but its open time may still be the later one.
+  const was = confirmed.get(`chat:${c.id}`) as ChatSummary | undefined
+  if (was) confirmed.set(`chat:${c.id}`, laterOpened(was, c))
+  return replaceChat(list, laterOpened(have, c))
+}
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 

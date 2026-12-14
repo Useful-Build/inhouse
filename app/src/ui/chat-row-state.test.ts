@@ -1,7 +1,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs'
-import { EDGE_LAP_MS, edgeLightDelay, rowMark, settleUnread } from './chat-row-state'
+import { EDGE_LAP_MS, edgeLightDelay, notRead, rowMark, settleUnread } from './chat-row-state'
 
 const ms = (d: string) => {
   const m = /^(-?\d+)ms$/.exec(d)
@@ -48,4 +48,20 @@ test('a task that finishes in the background gets its dot, and opening it clears
   expect(settleUnread(done, none, none, 'refunds').size).toBe(0)
   // The open task finishing gets no dot.
   expect(settleUnread(none, new Set(['payout']), none, 'payout')).toBe(none)
+})
+
+const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const time = fc.integer({ min: 0, max: 10_000 })
+test.prop([time, fc.option(time), fc.boolean()], { numRuns: runs('default') })('a task is not read when its last answer ended after it was last opened, or it never was; never while it is open', (at, opened, open) => {
+  const c = { at: instant(at), openedAt: opened === null ? null : instant(opened) }
+  expect(notRead(c, open)).toBe(!open && (opened === null || at > opened))
+})
+
+test('not read: an answer after the last open, one never opened; read: opened at or after the answer, or open now', () => {
+  expect(notRead({ at: instant(5), openedAt: instant(4) }, false)).toBe(true)
+  expect(notRead({ at: instant(5), openedAt: null }, false)).toBe(true)
+  expect(notRead({ at: instant(5), openedAt: instant(5) }, false)).toBe(false)
+  expect(notRead({ at: instant(5), openedAt: instant(9) }, false)).toBe(false)
+  expect(notRead({ at: instant(5), openedAt: instant(4) }, true)).toBe(false)
+  expect(notRead({ at: instant(5), openedAt: null }, true)).toBe(false)
 })
