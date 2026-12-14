@@ -22,6 +22,7 @@ import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
 import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, useStepFocus } from './ConnectDialog'
 import { ConnectedStep } from './ConnectedStep'
+import { useTrustOffer } from './trust-offer'
 import { ConnectorBody, Details, OpenBody, SignInChange } from './FoundStep'
 import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow } from './StepViews'
 import type { Frame, Link } from './StepViews'
@@ -117,6 +118,7 @@ export function ConnectTool() {
   // The tools a first connect's defaults were last sent for (connection and list generation): sent once on their own, then by Try again.
   const autoFor = useRef<string | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const trust = useTrustOffer(now => { if (connRef.current?.id === now.id) { connRef.current = now; setConn(now) } })
   useResetOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
   useEffect(() => {
@@ -142,6 +144,7 @@ export function ConnectTool() {
     connRef.current = null
     app.clear()
     setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
+    trust.reset()
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -183,6 +186,7 @@ export function ConnectTool() {
     const mine = ++seq.current
     connRef.current = null
     setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); app.clear(); setBusy('load'); setNotice(null)
+    trust.reset()
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -595,6 +599,8 @@ export function ConnectTool() {
   const here = (id: StepId, flush?: boolean) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} flush={flush} /> : null)
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
+  // Offered once, on the first connect this dialog made, and only while the tool isn't trusted.
+  const offersTrust = known?.receivesStoreData === true && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
   const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
   const who_ = conn === null && (
     <>
@@ -769,8 +775,9 @@ export function ConnectTool() {
     <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
-          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
-              onTry={() => newChat(`In ${nm}, `)} onDone={close} />
+          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true}
+              trust={trust.view(offersTrust)} onTry={() => { void trust.leave(conn, offersTrust, () => newChat(`In ${nm}, `)) }} onDone={() => { void trust.leave(conn, offersTrust, close) }}
+              onReview={() => { const c = conn; if (c !== null) void trust.leave(c, offersTrust, () => go('app', { appKey: c.id, toolTab: 'permissions' })) }} />
           : <>
               <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
               {notice?.at === 'connected' && conn !== null

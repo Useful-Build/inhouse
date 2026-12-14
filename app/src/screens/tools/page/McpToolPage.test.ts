@@ -614,7 +614,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     await showLive()
     expect(row()!.getAttribute('data-members-approve')).toBe('off')
     expect(row()!.textContent).toContain('Members can use changes')
-    expect(row()!.textContent).toContain('Off: an admin approves every change a member asks for in Kestrel Desk.')
+    expect(row()!.textContent).toContain("Off: an admin approves every change a member asks for in Kestrel Desk. Turn it on when members who aren't admins work in Kestrel Desk too.")
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')

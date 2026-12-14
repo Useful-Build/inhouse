@@ -277,8 +277,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
-            sample reads Always allowed, three changes Ask each time; no tool is trusted with other tools' data) and
-            lands on Connected. The new tool is in the Tools list and its page,
+            sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
+            an Admin's own click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer trust ticked
+            as in the product. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
@@ -348,8 +349,17 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             why with "Try again" (the line while it opens has a spinner); only one that isn't there ("We can't find that
             connection. It may have been removed.") offers "Connect a tool" instead. The defaults are each
             tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
-            Blocked only where the hub starts it so). No connect sets "Trust with other tools' data" (one rule for the
-            dialog and a chat card's connect: an Admin trusts a tool on its page), and "Members can use changes" stays
+            Blocked only where the hub starts it so). No connect sets "Trust with other tools' data" by itself: a catalog
+            tool made to receive store data (`receivesStoreData`: Klaviyo, Mailchimp, Customer.io) gets a box on
+            Connected, `[data-connect-trust=on|off]`, "Trust <name> with your other tools' data" with "<name> is made to
+            receive your store's data, so this starts ticked. Your Inhouse agent may then send what it reads in your
+            other tools, such as customers' emails and order numbers, to <name>.", ticked; Done, Try it in a task and
+            Review each tool save it first (route 164 at the revision the confirm left, toast "<name> is trusted with
+            your other tools' data.") and go on only once it saved; a refusal stays on the step with
+            `[data-connect-trust-error]` ("Someone changed this tool meanwhile. Try again." after reading the
+            connection again, else "Trusting <name> didn't save. Try again, or untick it."). Unticked, or the dialog
+            closed, it stays untrusted. Any other tool, one connected by address, one already trusted, a chat card's
+            connect and a re-review offer nothing: an Admin trusts it on its page. "Members can use changes" stays
             off. A review after connect is the
             Permissions tab's groups and rows (`PermissionGroup`: "Read-only tools · N" and "Write/delete tools · N",
             each row with its level menu, its one-line description and the chevron), each tool at what the hub will set
@@ -438,7 +448,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             before a failed confirm isn't sent again.
   Covered:  src/screens/tools/connect/demo.test.ts (the demo, on its real agent: a catalog tool and a pasted address each
             to Connected with the sign-in skipped and said so, the defaults, no request and no page left for, the tool in
-            the Tools list, kept across a reload and gone after Reset demo), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
+            the Tools list, kept across a reload and gone after Reset demo; Mailchimp's trust offered ticked and saved
+            only by Done, Customer.io's unticked left untrusted, none for Notion or an address),
+            src/screens/tools/connect/ConnectTool.test.ts ("trust with other tools' data on a first connect": the offer at
+            the confirm's revision, a conflict read again, a refusal kept on the step, unticked, none for an address or a
+            tool already trusted), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
             e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
@@ -521,7 +535,13 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
             its address. Connect opens the dialog on the entry (its name in the h2, no address field) and Continue
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
-            exactly its endpoint with no tool classed; a manifest that classes no tool says nothing about classes, so
+            exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
+            read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
+            and Customer.io, so their reads (Stripe's `stripe_api_read` and account info, PayPal's lists, Klaviyo's
+            gets) start Always allow with or without a hint, and a tool the list doesn't name asks. A read is only a
+            tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
+            list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
@@ -567,8 +587,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (closed wins over
             proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
-            write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry,
-            nothing classed, the same resource), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
+            write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
+            classed and Linear and the closed ones not, no read named for a change, a name never in two classes, the
+            same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
+            Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
             metadata replayed; a closed entry refused before any request, in any spelling and at Intercom's EU and SSE
             addresses), hub/oauth/flow-catalog.test.ts ("the
             catalog's sign-in edges": a closed entry refused at start with nothing sent, pathed issuer, the PRM's
@@ -581,8 +603,11 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
             hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
-  Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; tools are
-            classed at that proof, from the signed-in list; Xero, Canva, Intercom and Square are `closed`, deferred
+  Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
+            classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
+            asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
+            signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
+            back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
@@ -788,7 +813,8 @@ only)
             connection when the tools by address couldn't be read shows the page's failure and Try again, never "That
             page doesn't exist". (S-40) Approvals says who approves the tool's changes in plain words: an Admin gets the
             switch "Members can use changes in <name>" with "A member's change in <name> works as yours does: Always
-            allow runs it, Needs approval shows them its card." (the brand setting `t:mcp_member_approve`, a set of
+            allow runs it, Needs approval shows them its card." (off: "Off: an admin approves every change a member asks
+            for in <name>. Turn it on when members who aren't admins work in <name> too."; the brand setting `t:mcp_member_approve`, a set of
             tools: turning it on here adds this tool and leaves the others; toast, audited `setting.changed`; a Member's
             write of it is refused 403 with no line, and so is an Admin's demoted or removed after the route let them
             through, for any brand or technical setting), a Member reads "Your changes in <name> work as an admin set

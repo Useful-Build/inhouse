@@ -1,12 +1,21 @@
 // Connected: the check, what the agent can use now and how each kind of tool is set, from the counts the confirm left.
 // The full levels stay on the tool page (Review each tool); Try it in a task opens a new task about the tool.
+// A tool made to receive store data offers trust here, ticked: whichever button the Admin leaves by saves it first (the
+// controller's `trust`), and closing the dialog leaves the tool untrusted.
 import type { RefObject } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '../../../ui'
+import { trustOfferWords } from '../page/view'
 import { Head, IconMark, SoftBox } from './ConnectDialog'
 import { usableLine, type ModeCounts } from './flow'
 
-export function ConnectedStep({ heading, name, counts, personal, onReview, onTry, onDone }: {
+/** The trust offer's state: ticked or not, a save on its way, and why the last one didn't save. */
+export type TrustOffer = { on: boolean; onChange: (on: boolean) => void; saving: boolean; error: string | null }
+
+export function ConnectedStep({ heading, name, counts, personal, trust, onReview, onTry, onDone }: {
   heading?: RefObject<HTMLHeadingElement | null>; name: string; counts: ModeCounts; personal: boolean
+  /** Offered only for a tool made to receive store data, right after its first connect, while it isn't trusted. */
+  trust: TrustOffer | null
   onReview: () => void; onTry: () => void; onDone: () => void
 }) {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -21,11 +30,28 @@ export function ConnectedStep({ heading, name, counts, personal, onReview, onTry
     <div data-connected>
       <Head heading={heading} mark={<IconMark icon="check" tone="done" />} title={`${name} is connected`} sub={usableLine(name, counts, personal)} />
       <SoftBox rows={rows} />
-      <Button variant="link" className="mt-3.5 px-0" onClick={onReview}>Review each tool</Button>
+      {trust !== null && <TrustRow name={name} trust={trust} />}
+      <Button variant="link" className="mt-3.5 px-0" disabled={trust?.saving} onClick={onReview}>Review each tool</Button>
       <div className="mt-5 flex flex-wrap gap-2.5 *:flex-1">
-        <Button variant="outline" size="lg" onClick={onTry}>Try it in a task</Button>
-        <Button size="lg" onClick={onDone}>Done</Button>
+        <Button variant="outline" size="lg" disabled={trust?.saving} onClick={onTry}>Try it in a task</Button>
+        <Button size="lg" disabled={trust?.saving} onClick={onDone}>Done</Button>
       </div>
     </div>
+  )
+}
+
+function TrustRow({ name, trust }: { name: string; trust: TrustOffer }) {
+  const words = trustOfferWords(name)
+  return (
+    <>
+      <label data-connect-trust={trust.on ? 'on' : 'off'} className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border px-3.5 py-3">
+        <Checkbox checked={trust.on} disabled={trust.saving} onCheckedChange={v => trust.onChange(v === true)} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-strong text-foreground">{words.label}</span>
+          <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{words.text}</span>
+        </span>
+      </label>
+      {trust.error !== null && <p role="alert" data-connect-trust-error className="mt-2 text-sm text-pretty text-destructive-text">{trust.error}</p>}
+    </>
   )
 }
