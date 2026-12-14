@@ -206,37 +206,42 @@ const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastEr
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
 /** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
 const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
-/** The view's keys the hub sends only when it has something to say: its last failure, the scopes a sign-in must ask, its last read. */
-const OPTIONAL_VIEW_KEYS = ['lastError', 'stepUp', 'lastReadAtMs']
+/** The view's keys the hub sends only when it has something to say: its last failure, the scopes a sign-in must ask, its last read, when it signed in, and the registered app's Client ID (never its secret). */
+const OPTIONAL_VIEW_KEYS = ['lastError', 'stepUp', 'lastReadAtMs', 'signedInAtMs', 'clientId']
+/** Optional keys on a `ConnectionSummary` row beyond `ConnectionView` + `tools`. */
+const OPTIONAL_SUMMARY_KEYS = ['icon', 'iconDue']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
 const SUMMARY_TOOL_KEYS = ['name', 'hubName', 'defHash', 'mode', 'hidden']
 const TOOL_KEYS = ['name', 'hubName', 'title', 'description', 'inputSchema', 'defHash', 'mode', 'confirmedHash', 'hidden', 'readOnlyHint', 'class', 'start', 'rejectedWhy', 'added']
 const WRITE_TOOL_KEYS = ['accountId', 'name', 'hubName', 'description', 'inputSchema', 'defHash', 'generation', 'policyRev', 'trusted', 'mode']
-/** Every other value's exact keys: sign-in start (route 165), complete and fail, disconnect, pause, detect, defaults, confirm, trust, check. */
+/** Every other value's exact keys: sign-in start (route 165), complete and fail, disconnect, pause, detect, defaults, confirm, trust, check, remove, credential, icon refresh and read. */
 const VALUE_SHAPES: string[][] = [
   ['authorizeUrl', 'host', 'expiresAt'], ['accountId'], ['revoked'], ['paused'], ['outcome', 'reason', 'era', 'destinations', 'connector'],
   ['policyRev', 'read', 'ask', 'off'], ['policyRev'], ['trusted', 'policyRev'], ['listed'],
+  ['revoked', 'generation'], ['state'], ['refreshed', 'icon'], ['type', 'data'],
 ]
 const sameKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort())
 const onlyKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && Object.keys(o).every(k => keys.includes(k))
 const nullOr = (o: unknown, keys: readonly string[]): boolean => o === null || sameKeys(o, keys)
 
-/** Every one of a view's keys (and `extra`), and nothing beyond them and its optional keys. */
-const viewKeys = (o: unknown, extra: readonly string[] = []): boolean => {
+/** Every one of a view's keys (and `extra`), and nothing beyond them and its optional keys (`extraOptional`). */
+const viewKeys = (o: unknown, extra: readonly string[] = [], extraOptional: readonly string[] = []): boolean => {
   if (typeof o !== 'object' || o === null) return false
   const keys = Object.keys(o), all = [...VIEW_KEYS, ...extra]
-  return all.every(k => keys.includes(k)) && keys.every(k => all.includes(k) || OPTIONAL_VIEW_KEYS.includes(k))
+  return all.every(k => keys.includes(k)) && keys.every(k => all.includes(k) || OPTIONAL_VIEW_KEYS.includes(k) || extraOptional.includes(k))
 }
 
 /** A `ConnectionView` with exactly its keys (its optional ones only as the contract shapes them), its destinations and list freshness included. */
 const strictView = (v: unknown): boolean => {
   if (!viewKeys(v)) return false
-  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown }
+  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown; signedInAtMs?: unknown; clientId?: unknown }
   return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS) && (view.lastError === undefined || nullOr(view.lastError, ['code', 'atMs']))
     && (view.stepUp === undefined || (Array.isArray(view.stepUp) && view.stepUp.every(s => typeof s === 'string')))
     && (view.lastReadAtMs === undefined || view.lastReadAtMs === null || typeof view.lastReadAtMs === 'number')
+    && (view.signedInAtMs === undefined || view.signedInAtMs === null || typeof view.signedInAtMs === 'number')
+    && (view.clientId === undefined || view.clientId === null || typeof view.clientId === 'string')
 }
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */
@@ -249,9 +254,11 @@ function strictRow(row: unknown): string | null {
     return onlyKeys(r.status, STATUS_KEYS) ? null : 'an account status with fields beyond the contract'
   }
   if (sameKeys(row, ['accountId', 'unreadable'])) return null
-  if (viewKeys(row, ['tools'])) {
-    const { tools, ...view } = row as { tools: unknown[] }
+  if (viewKeys(row, ['tools'], OPTIONAL_SUMMARY_KEYS)) {
+    const { tools, icon, iconDue, ...view } = row as { tools: unknown[]; icon?: unknown; iconDue?: unknown }
     if (!strictView(view)) return 'a connection summary with fields beyond the contract'
+    if (icon !== undefined && typeof icon !== 'string') return 'a connection summary with fields beyond the contract'
+    if (iconDue !== undefined && iconDue !== true) return 'a connection summary with fields beyond the contract'
     // `added` is there only on a tool the server added after connect (`added: true`).
     return tools.every(t => sameKeys(t, SUMMARY_TOOL_KEYS) || sameKeys(t, [...SUMMARY_TOOL_KEYS, 'added'])) ? null : 'a connection summary tool with fields beyond the contract'
   }
@@ -273,11 +280,17 @@ function strictHubResult(body: unknown): string | null {
       return null
     }
     if (viewKeys(v)) return strictView(v) ? null : 'a connection with fields beyond the contract'
-    if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools', 'notStored'])) {
-      const t = v as { list: unknown; tools: unknown[] }
+    if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools', 'notStored']) || sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools', 'notStored', 'stale'])) {
+      const t = v as { list: unknown; tools: unknown[]; stale?: unknown }
+      if (t.stale !== undefined && typeof t.stale !== 'boolean') return 'a tool list with fields beyond the contract'
       return nullOr(t.list, LIST_KEYS) && t.tools.every(x => sameKeys(x, TOOL_KEYS)) ? null : 'a tool list with fields beyond the contract'
     }
-    if (sameKeys(v, VALUE_SHAPES[4]!)) return sameKeys((v as { destinations: unknown }).destinations, DESTINATION_KEYS) ? null : 'a detect answer with fields beyond the contract'
+    if (typeof v === 'object' && v !== null && VALUE_SHAPES[4]!.every(k => k in v) && onlyKeys(v, [...VALUE_SHAPES[4]!, 'redirectUri', 'scopes'])) {
+      const d = v as { destinations: unknown; redirectUri?: unknown; scopes?: unknown }
+      const extraOk = (d.redirectUri === undefined || typeof d.redirectUri === 'string')
+        && (d.scopes === undefined || (Array.isArray(d.scopes) && d.scopes.every(s => typeof s === 'string')))
+      return extraOk && sameKeys(d.destinations, DESTINATION_KEYS) ? null : 'a detect answer with fields beyond the contract'
+    }
     return VALUE_SHAPES.some(keys => sameKeys(v, keys)) ? null : 'a value with fields beyond the contract'
   }
   if (b.ok === false) {

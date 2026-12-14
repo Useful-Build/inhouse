@@ -250,7 +250,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-permission="send_reply"]').getByRole('button', { name: 'Permission for Reply to a ticket: Always allow' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
-    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Review changes to ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
@@ -270,7 +270,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     // Only the unreviewed tool offers Review.
     await expect(page.locator('[data-review-tool]')).toHaveCount(1)
     await row.locator('[data-review-tool]').click()
-    await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: `Review changes to ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await expect(page.locator('[data-step="review"] [data-permission="tag_ticket"]')).toBeVisible()
