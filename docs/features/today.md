@@ -158,7 +158,7 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             Stripe, in all three bands), Partly checked (Stripe not read: its card gone, the `incomplete` card and
             `skippedTool`), Checking now (`progress`), Quiet day (`receipt` and picks), All handled (`handled`), First
             day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
-            Normal (the board's picks across four tools), First check due (no picks: the starter set), Shopify only
+            Normal (picks across four tools), First check due (no picks: the starter set), Shopify only
             (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Routine schedules read in 12-hour
             time ("Every Monday, 8:00 AM"), never the board's 24-hour. The scenes' data (`sample-data/today-scenes.json`,
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
@@ -184,18 +184,21 @@ Today: the day's picks (morning check v2)
             none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
             its starter questions, a starter a lead already asks left out), the leads first in their order then the
             starters, laid out strongest in the middle; then that set's routine (the first set the first routine the
-            tools can run). A lead whose Today area has a card from the run (or whose area the run couldn't read) is
-            left out; a starter of such an area is asked after its tool's other questions. Later sets are what Shuffle
-            deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
+            tools can run). The readable tools are the built-in ones the hub's tool list names (Shopify) and those
+            connected by address that are everyone's, live and not paused, by the vendor their exact address earns
+            (the logo Tools shows: Stripe, Klaviyo, Slack); a failed connection list throws so the end is retried. The
+            demo's picks are built the same way from each scenario's sample run (`today-scenes.json` `picks`: its
+            readable tools and leads) against that scenario's own Today cards. A lead whose Today area has a card from
+            the run (or whose area the run couldn't read) is left out; a starter of such an area is asked after its
+            tool's other questions. Later sets are what Shuffle deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
             serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no
             shown run or none stored. The question texts are the fixed tables of `shared/picks.ts`, never the model's
   Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
             once per run, overtaken and failed runs store none, served all day), server/today/normalise.test.ts
-            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts
-  Gaps:     the stored set names only the tools the server can tell apart in the hub's tool list (Shopify); Stripe,
-            Klaviyo and Slack are connections there (`mcp:<slug>`), so their starter cards aren't in it yet; the
-            check reads Shopify only, so leads are Shopify's (decision 6); the demo's picks are the design board's
-            (four tools with figures, leads in areas that have cards on Today) rather than what the server builds
+            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
+            src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
+  Gaps:     the check reads Shopify only, so leads are Shopify's and the other tools get starter cards with no
+            figure (decision 6); the board's four leads across tools wait for the check to read those tools
 
 Today: snooze and dismiss
   Path:     Today -> card "···" menu -> Snooze or Dismiss

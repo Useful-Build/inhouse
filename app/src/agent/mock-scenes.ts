@@ -14,7 +14,9 @@ import { hasDraft } from '../state/derive'
 const scenes = keepTimesTogether(scenesRaw).scenes
 
 export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; problems: ProblemSeed[] } {
-  const picks = picksOf('the Normal scenario', scenes.Normal.picks)
+  /** The areas of a scenario's Today cards: the server leaves their leads out of the picks. */
+  const areasOf = (d: AgentData) => d.problems.map(p => p.area)
+  const picks = picksOf('the Normal scenario', scenes.Normal.picks, areasOf(DATA))
   /** Normal with the day's picks from this morning's check; nothing set aside today, no check running. */
   const normal: AgentData = { ...DATA, todayScene: { ...DATA.todayScene, picks } }
   /** A busier morning than Normal's: six findings across Shopify and Stripe, in all three bands (the design board's). */
@@ -58,7 +60,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   const data: Partial<Record<Scenario, AgentData>> = {
     Normal: normal,
     'Quiet day': { ...QUIET_DAY,
-      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks) } },
+      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, areasOf(QUIET_DAY)) } },
     // Yesterday's cards still open, beside the status card.
     'Check failed': { ...CHECK_FAILED, todayScene: { ...normal.todayScene, previous: scenes['Check failed'].previous.map(id => busy(id, "the Check failed scenario's cards from yesterday")) } },
     'Busy morning': busyMorning,
@@ -77,7 +79,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
       tools: { ...withoutAddressTools({ ...DATA.tools, details: firstCheckDetails }), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length } },
     // Shopify is the only tool connected: its picks show their topics.
     'Shopify only': { ...DATA, chat: WITHOUT_ACTION_CHATS, tools: { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 },
-      todayScene: { ...DATA.todayScene, picks: picksOf('the Shopify only scenario', scenes['Shopify only'].picks) } },
+      todayScene: { ...DATA.todayScene, picks: picksOf('the Shopify only scenario', scenes['Shopify only'].picks, areasOf(DATA)) } },
     // Every connected tool's login expired: they stay connected, and none can be read.
     'Tools unreadable': { ...normal, chat: WITHOUT_ACTION_CHATS,
       tools: { ...withoutAddressTools(DATA.tools), connection: Object.fromEntries(DATA.tools.connected.map(k => [k, { status: 'disconnected' as const, since: unreadableSince }])) } },

@@ -6,7 +6,10 @@
 //     run's picks other than the newest valid run's;
 //  4. leads from a run that read nothing (the coverage backstop) or from an area it couldn't read reach the picks;
 //  5. a refresh, later the same day, serves different picks; no shown run serves something other than null; a stored
-//     row that doesn't parse is served instead of failing loud.
+//     row that doesn't parse is served instead of failing loud;
+//  6. a tool connected by address that the agent can't read (one person's, paused, not live, an address no vendor's,
+//     a vendor with no questions, an entry the hub couldn't read) gets cards, or a readable one doesn't; a failed
+//     connection list stores anything instead of throwing so the end is retried.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
@@ -29,6 +32,18 @@ const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the defau
 const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector, description: 'x', inputSchema: {} })
 const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
 const SHOPIFY = hubWith([tool('shopify')])
+
+/** A connection as the hub lists it (`ConnectionSummary`), everyone's, live and at this address. */
+const connection = (slug: string, mcp: string | null, over: Record<string, unknown> = {}) => ({
+  accountId: `mcp:${slug}`, slug, generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
+  state: 'live', list: null, tools: [], owner: null, destinations: { mcp }, ...over,
+})
+const STRIPE = connection('payments', 'https://mcp.stripe.com/')
+const KLAVIYO = connection('email', 'https://mcp.klaviyo.com/mcp')
+const SLACK = connection('teamslack', 'https://mcp.slack.com/mcp')
+type Connections = { listConnections: () => Promise<unknown> }
+const listing = (entries: unknown[]): Connections => ({ listConnections: async () => ({ ok: true, value: entries }) })
+const NONE = listing([])
 
 const item = (key: string, area: string) => ({
   key, sev: '#b97a14', area, title: `Title of ${key}`, sub: 'sub', cost: null, costNote: '', next: 'Do the next thing',
@@ -56,10 +71,10 @@ async function addSlot(over: { claimed: number; kind?: 'scheduled' | 'manual'; s
 }
 
 const scheduler = new FakeScheduler()
-const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db) => {
+const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db, connections: Connections = NONE) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env, scheduler, agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub, HUB_CONNECT: connections } as unknown as Env, scheduler, agent: { changed: () => {} } })
 }
 
 const rows = async () => (await db.prepare('SELECT slot_key, run_id, leads_json, picks_json FROM today_picks ORDER BY slot_key').all<{ slot_key: string; run_id: string; leads_json: string; picks_json: string }>()).results
@@ -92,12 +107,55 @@ describe('a valid run stores its picks (failure 1)', () => {
     expect(await served()).toEqual(picks)
   })
 
-  it('reads only the tools the server can name from the tool list: a connection of another tool adds nothing yet', async () => {
+})
+
+describe('the tools the picks ask about (failure 6)', () => {
+  it('a tool connected by address that is readable gets its starter cards: Stripe, Klaviyo and Slack beside the store', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, hubWith([tool('shopify'), tool('mcp:payments'), tool('mcp:teamslack')]))
+    await deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, listing([SLACK, STRIPE, KLAVIYO]))
+    const picks = await served()
+    // Late orders is on Today; the strongest open lead stands in the middle, each other tool's first starter beside it.
+    expect(ids(picks)![0]).toEqual(['starter:klaviyo:0', 'starter:stripe:0', 'lead:sales-change', 'starter:slack:0', 'routine:monday-review'])
+    expect(picks!.sets[0]![2]).toMatchObject({ kind: 'lead', tag: 'Shopify' })
+    expect(new Set(picks!.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'stripe', 'klaviyo', 'slack', null]))
+  })
+
+  it("one person's, a paused, a not-live, an unknown address, a vendor with no questions and an unreadable entry get none", async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    const notReadable = [
+      connection('mine', 'https://mcp.stripe.com/', { owner: 'm_someone' }),
+      connection('paused', 'https://mcp.klaviyo.com/mcp', { paused: true }),
+      connection('expired', 'https://mcp.slack.com/mcp', { state: 'sign_in_again' }),
+      connection('custom', 'https://mcp.example.com/mcp'),
+      connection('docs', 'https://mcp.notion.com/mcp'),
+      { accountId: 'mcp:broken', unreadable: 'internal' },
+    ]
+    await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, hubWith([tool('shopify'), tool('mcp:mine')]), db, listing(notReadable))
     const picks = await served()
     expect(picks!.sets.flat().every(c => c.tool === null || c.tool === 'shopify')).toBe(true)
     expect(ids(picks)![0]).toEqual(['starter:shopify:2', 'starter:shopify:1', 'starter:shopify:0', 'starter:shopify:3', 'routine:monday-review'])
+  })
+
+  it('a failed connection list throws, so the end is retried: nothing is written until it reads', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    const refused: Connections = { listConnections: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'hub down' } }) }
+    const thrown: Connections = { listConnections: async () => { throw new Error('binding gone') } }
+    await expect(deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, refused)).rejects.toThrow("the hub's connection list failed (upstream_unavailable)")
+    await expect(deliver(s, result(), at('2026-06-01T10:03:30Z'), {}, SHOPIFY, db, thrown)).rejects.toThrow('binding gone')
+    expect(await rows()).toEqual([])
+    expect((await db.prepare('SELECT state FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('state'))).toBe('started')
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM today_items').first<number>('n'))).toBe(0)
+    await deliver(s, result(), at('2026-06-01T10:04:00Z'), {}, SHOPIFY, db, listing([STRIPE]))
+    expect((await rows()).map(r => r.slot_key)).toEqual([s.key])
+  })
+
+  it('an overtaken run asks for no connection list (it stores nothing)', async () => {
+    const morning = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    const manual = await addSlot({ claimed: at('2026-06-01T14:00:00Z'), kind: 'manual' })
+    await deliver(manual, result(), at('2026-06-01T14:02:00Z'))
+    let asked = 0
+    await deliver(morning, result(), at('2026-06-01T14:05:00Z'), {}, SHOPIFY, db, { listConnections: async () => { asked++; return { ok: true, value: [] } } })
+    expect(asked).toBe(0)
   })
 })
 

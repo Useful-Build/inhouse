@@ -1,9 +1,9 @@
 // The morning check's result handler (p4-w3.md section 3, kind `morning_check`). W2's end handler calls `run` before its
 // batch and commits the returned statements in the same D1 batch as the slot's `ended` mark, its Activity line and its
-// notices, so a retry re-runs the same batch. Pure apart from its reads (the hub's tool list, the turn's tool calls, the
-// brand's currency); every statement is idempotent for the slot. Today never parses prose: a result that isn't a valid
-// structured result saves nothing, and a failed turn's output is never saved, even when present. A valid run also
-// stores the day's picked questions built from its leads.
+// notices, so a retry re-runs the same batch. Pure apart from its reads (the hub's tool and connection lists, the turn's
+// tool calls, the brand's currency); every statement is idempotent for the slot. Today never parses prose: a result
+// that isn't a valid structured result saves nothing, and a failed turn's output is never saved, even when present. A
+// valid run also stores the day's picked questions built from its leads.
 import { PROBLEM_KINDS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import type { TodayItem } from '../../../../shared/contract/today.ts'
 import { dayPicks } from '../../../../shared/day-picks.ts'
@@ -13,7 +13,7 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../../
 import { itemId } from '../../../today/ids.ts'
 import { normaliseResult } from '../../../today/normalise.ts'
 import type { Normalised } from '../../../today/normalise.ts'
-import { picksInsert } from '../../../today/picks.ts'
+import { picksInsert, readableConnectionTools } from '../../../today/picks.ts'
 import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom } from '../../../today/result.ts'
 import { fixedWords, incompleteSummary, thingsWords } from '../../../today/words.ts'
 import { plainAnswer } from '../../../../shared/rpc-answer.ts'
@@ -89,8 +89,12 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 3c. The day's picks, stored with the run (an overtaken run stores none: Today serves the newer run's). Today's
   // areas are this run's cards and, when incomplete, the areas of the kinds it couldn't read (their cards may be carried).
   const skipAreas = [...new Set([...items.map(i => i.area), ...(coverage === 'incomplete' ? kindsReadFrom(gaps).map(k => PROBLEM_KINDS[k].area) : [])])]
-  const picks = dayPicks({ leads, skipAreas, readable: tools.value.map(t => t.connector), fromRun: slot.slot_key })
-  if (picks !== null && !overtaken) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
+  // The readable tools: the built-in ones the tool list names (Shopify), and those connected by address, by vendor.
+  if (!overtaken) {
+    const connected = await readableConnectionTools(ctx.connections, await hashId('mcc_', slot.slot_key))
+    const picks = dayPicks({ leads, skipAreas, readable: [...tools.value.map(t => t.connector), ...connected], fromRun: slot.slot_key })
+    if (picks !== null) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
+  }
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
   // first find says what it found, a later check names only its new ones. An overtaken run rings nothing. A hashed id:
   // the notice id may not hold the slot key's `|`.

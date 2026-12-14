@@ -2,99 +2,42 @@
   "note": "Today's scenes and New Task's picks for the demo's scenarios. Loaded after Today's first paint, in its own chunk.",
   "scenes": {
     "Normal": {
-      "note": "The day's picks (New Task's cards) are the design board's, across four tools.",
-      "picks": [
-        [
+      "note": "This morning's check, as the server builds its picks (shared/day-picks.ts) for four readable tools: Today has Orders, Stock and Money cards, so only the repeat customers lead stays, between the other tools' starters.",
+      "picks": {
+        "readable": [
+          "shopify",
+          "stripe",
+          "klaviyo",
+          "slack"
+        ],
+        "leads": [
           {
-            "tool": "klaviyo",
-            "question": "Which Klaviyo flows bring in the most revenue?",
-            "fact": "3 flows drove $6,940 last month.",
-            "minutes": 1
-          },
-          {
-            "tool": "stripe",
-            "question": "Which disputes need a reply this week?",
-            "fact": "1 open dispute, due Dec 29.",
-            "minutes": 0
-          },
-          {
-            "tool": "shopify",
-            "question": "What drove the 12.4% jump in sales this week?",
+            "kind": "sales-change",
             "fact": "$18,420 this week against $16,390 last week.",
-            "minutes": 1
+            "value": "12.4%"
           },
           {
-            "tool": "slack",
-            "question": "What shipping problems did the team raise in Slack?",
-            "fact": "6 threads mention shipping this week.",
-            "minutes": 1
-          },
-          {
-            "routine": "Every Monday, 8:00 AM",
-            "question": "Every Monday at 8, send me last week's sales and refunds."
-          }
-        ],
-        [
-          {
-            "tool": "klaviyo",
-            "question": "How did last week's campaign sends perform?",
-            "fact": "4 sends with a 38.2% average open rate.",
-            "minutes": 1
-          },
-          {
-            "tool": "stripe",
-            "question": "When is the next Stripe payout, and what's in it?",
-            "fact": "$4,212.60 lands on Dec 16.",
-            "minutes": 0
-          },
-          {
-            "tool": "shopify",
-            "question": "Which products will sell out in the next 14 days?",
-            "fact": "Canvas Day Pack has 9 days of stock left.",
-            "minutes": 1
-          },
-          {
-            "tool": "slack",
-            "question": "What did the team ask in Slack that nobody answered?",
-            "fact": "4 unanswered threads since Friday.",
-            "minutes": 0
-          },
-          {
-            "routine": "Every day, 9:00 AM",
-            "question": "Every morning at 9, tell me what will sell out soon."
-          }
-        ],
-        [
-          {
-            "tool": "klaviyo",
-            "question": "Which email drove the most orders this month?",
-            "fact": "The Dec 3 restock email led to 74 orders.",
-            "minutes": 0
-          },
-          {
-            "tool": "stripe",
-            "question": "How much did refunds and fees cost me this month?",
-            "fact": "$1,384 in refunds and $612 in fees.",
-            "minutes": 1
-          },
-          {
-            "tool": "shopify",
-            "question": "Which paid orders have waited longest to ship?",
+            "kind": "orders-waiting",
             "fact": "3 orders waiting, the oldest paid yesterday.",
-            "minutes": 0
+            "value": null
           },
           {
-            "tool": "slack",
-            "question": "What did the team decide in Slack this week?",
-            "fact": "3 decisions in #ops and 2 in #marketing.",
-            "minutes": 1
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
           },
           {
-            "routine": "Every Friday, 5:00 PM",
-            "question": "Every Friday at 5, sum up the week's refunds and disputes."
+            "kind": "refunds-rising",
+            "fact": "9 refunds this week against 4 last week.",
+            "value": "Summit Fleece"
+          },
+          {
+            "kind": "repeat-customers",
+            "fact": "38 of 120 orders came from returning customers.",
+            "value": null
           }
         ]
-      ]
+      }
     },
     "Quiet day": {
       "receipt": {
@@ -131,46 +74,33 @@
           "None"
         ]
       },
-      "picks": [
-        [
+      "picks": {
+        "readable": [
+          "shopify"
+        ],
+        "leads": [
           {
-            "tool": "shopify",
-            "topic": "Stock",
-            "glyph": "box",
-            "question": "Which products will sell out in the next 14 days?",
-            "fact": "Canvas Day Pack has 9 days of stock left.",
-            "minutes": 1
-          },
-          {
-            "tool": "shopify",
-            "topic": "Orders",
-            "glyph": "truck",
-            "question": "Which paid orders have waited longest to ship?",
-            "fact": "3 orders waiting, the oldest paid yesterday.",
-            "minutes": 0
-          },
-          {
-            "tool": "shopify",
-            "topic": "Sales",
-            "glyph": "trend",
-            "question": "What drove the 12.4% jump in sales this week?",
+            "kind": "sales-change",
             "fact": "$18,420 this week against $16,390 last week.",
-            "minutes": 1
+            "value": "12.4%"
           },
           {
-            "tool": "shopify",
-            "topic": "Refunds",
-            "glyph": "return",
-            "question": "Why are Summit Fleece refunds rising?",
+            "kind": "orders-waiting",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "value": null
+          },
+          {
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
+          },
+          {
+            "kind": "refunds-rising",
             "fact": "9 refunds this week against 4 last week.",
-            "minutes": 1
-          },
-          {
-            "routine": "Every Monday, 8:00 AM",
-            "question": "Every Monday at 8, send me last week's sales and refunds."
+            "value": "Summit Fleece"
           }
         ]
-      ]
+      }
     },
     "Check failed": {
       "note": "Yesterday's cards still open, beside this morning's check that didn't finish.",
@@ -532,85 +462,39 @@
       "connectedAt": "0d 07:40"
     },
     "Shopify only": {
-      "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card.",
-      "picks": [
-        [
-          {
-            "tool": "shopify",
-            "topic": "Stock",
-            "glyph": "box",
-            "question": "Which products will sell out in the next 14 days?",
-            "fact": "Canvas Day Pack has 9 days of stock left.",
-            "minutes": 1
-          },
-          {
-            "tool": "shopify",
-            "topic": "Orders",
-            "glyph": "truck",
-            "question": "Which paid orders have waited longest to ship?",
-            "fact": "3 orders waiting, the oldest paid yesterday.",
-            "minutes": 0
-          },
-          {
-            "tool": "shopify",
-            "topic": "Sales",
-            "glyph": "trend",
-            "question": "What drove the 12.4% jump in sales this week?",
-            "fact": "$18,420 this week against $16,390 last week.",
-            "minutes": 1
-          },
-          {
-            "tool": "shopify",
-            "topic": "Refunds",
-            "glyph": "return",
-            "question": "Why are Summit Fleece refunds rising?",
-            "fact": "9 refunds this week against 4 last week.",
-            "minutes": 1
-          },
-          {
-            "routine": "Every Monday, 8:00 AM",
-            "question": "Every Monday at 8, send me last week's sales and refunds."
-          }
+      "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card. Today's cards leave the repeat customers lead, then Shopify's starters.",
+      "picks": {
+        "readable": [
+          "shopify"
         ],
-        [
+        "leads": [
           {
-            "tool": "shopify",
-            "topic": "Stock",
-            "glyph": "box",
-            "question": "Which products haven't sold in 60 days?",
-            "fact": "14 products, holding $3,860 of stock.",
-            "minutes": 1
+            "kind": "sales-change",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "value": "12.4%"
           },
           {
-            "tool": "shopify",
-            "topic": "Orders",
-            "glyph": "truck",
-            "question": "Which orders arrived late this month?",
-            "fact": "11 of 214 orders arrived after the promised date.",
-            "minutes": 2
+            "kind": "orders-waiting",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "value": null
           },
           {
-            "tool": "shopify",
-            "topic": "Sales",
-            "glyph": "trend",
-            "question": "How has average order value moved over six months?",
-            "fact": "Up from $71.20 to $84.60 since June.",
-            "minutes": 2
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
           },
           {
-            "tool": "shopify",
-            "topic": "Customers",
-            "glyph": "people",
-            "question": "Who are my best repeat customers this quarter?",
-            "fact": "212 customers ordered twice or more.",
-            "minutes": 2
+            "kind": "refunds-rising",
+            "fact": "9 refunds this week against 4 last week.",
+            "value": "Summit Fleece"
           },
           {
-            "routine": "Every day, 9:00 AM",
-            "question": "Every morning at 9, tell me what will sell out soon."
+            "kind": "repeat-customers",
+            "fact": "38 of 120 orders came from returning customers.",
+            "value": null
           }
         ]
-      ]
+      }
     },
     "Tools unreadable": {
       "note": "Every connected tool's login expired: New Task leads with reconnecting Shopify.",
