@@ -5,6 +5,7 @@
 // open fades up (`animate-step-in`); with reduced motion nothing moves and the spark rests at full size.
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { frames } from '../../state/frame-clock'
 import { useCtx } from '../../state/store'
 import { Icon } from '../../ui'
 import { TraceLine, TraceTitle } from '../../ui/agent'
@@ -18,7 +19,7 @@ const GLYPH: Readonly<Record<HelperState, { icon: string; className: string }>> 
   stopped: { icon: 'stop', className: 'text-faint' },
 }
 
-/** The browser's clock, a tick each second while `on`: a working helper's seconds. */
+/** The browser's clock, a tick each second while `on`: a working helper's seconds (on the frames' clock). */
 function useNow(on: boolean): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -40,7 +41,7 @@ export function HelperRows({ helpers, id, className }: { helpers: readonly Helpe
   return (
     <ul id={id} data-helpers className={cn('grid gap-2.25', className)}>
       {helpers.map(h => {
-        const line = helperLine(h, now, words)
+        const line = helperLine(h, now, frames, words)
         const g = GLYPH[h.state]
         const quiet = h.state === 'done' || h.state === 'stopped'
         return (

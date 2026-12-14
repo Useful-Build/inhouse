@@ -5,6 +5,7 @@
 // load: it imports only what the lazy chat parts already share, so no new shared chunk joins the first load.
 import type { HelperWork } from '../../../shared/contract/runs'
 import { elapsedText } from '../../lib/format'
+import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
 
 /** A helper's newest step: the server's words for it and the call it made (its logo, "Using a tool" naming its tool). */
@@ -81,13 +82,14 @@ export function helpersSettled(worked: string, hs: readonly HelperInfo[], stoppe
 /**
  * A helper row's second line: a working helper's newest step (the server's words, "Thinking" before its first) and its
  * seconds so far (none in its first second); "Done" with how long it took; "Didn't finish"; "Stopped". The one step
- * timing the chat shows (DESIGN_APP.md), from the frames' times and the browser's clock (`now`). `words` says a step as
- * the status line does (step-data.ts `stepWords`: "Using a tool" names its tool).
+ * timing the chat shows (DESIGN_APP.md), from the frames' times: a working helper's seconds read the browser's `now` on
+ * the frames' clock (`clock`), so a browser clock ahead of the server's or behind it counts the same. `words` says a step
+ * as the status line does (step-data.ts `stepWords`: "Using a tool" names its tool).
  */
-export function helperLine(h: HelperInfo, now: number, words: (s: HelperStep) => string = s => s.label): { text: string; secs: string | null } {
+export function helperLine(h: HelperInfo, now: number, clock: FrameClock, words: (s: HelperStep) => string = s => s.label): { text: string; secs: string | null } {
   switch (h.state) {
     case 'working': {
-      const ms = now - h.startMs
+      const ms = clock.at(now) - h.startMs
       return { text: h.step === null ? HELPER_THINKING : words(h.step), secs: ms < 1000 ? null : elapsedText(ms) }
     }
     case 'done': return { text: 'Done', secs: elapsedText(Math.max(1000, h.endMs - h.startMs)) }

@@ -227,7 +227,9 @@ Chat: helpers in the thread (#1797, version A with the spark)
             still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
             their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
             don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
-            times.
+            times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
+            gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
+            same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
@@ -238,7 +240,7 @@ Chat: helpers in the thread (#1797, version A with the spark)
             server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result),
             shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
-            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words),
+            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words; a working helper's seconds with the browser's clock ahead, behind and on a replay), src/state/frame-clock.test.ts,
             e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
   Gaps:     a chat opened after the turn ended (a reload, another tab) shows the steps row without its helpers: the
             stored trace keeps the helper steps but not the helper's name or kind, so history can't draw the rows yet.
