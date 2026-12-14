@@ -1,7 +1,7 @@
 // A clear day: the morning check found nothing. Left, its receipt: every check it ran and where each stands. Right, the
 // store's figures from that check (a tap puts the question behind one in the composer) and "Worth a look": what the
 // check read as close to a line, never urgent.
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { PickCard } from '../../../../shared/contract/picks'
 import type { TodayReceiptRow, TodaySummary } from '../../../../shared/contract/today'
 import type { Instant } from '../../../agent/types'
@@ -28,6 +28,7 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
   receipt: TodayReceiptRow[] | null; checkAt: string | null; summary: TodaySummary | null; leads: PickCard[]; storeName: string; now: number; d: Display
 }) {
   const figures = summary ? figuresOf(summary, now, d) : []
+  const tapNote = useId()
   const right = figures.length > 0 || leads.length > 0
   return (
     <div className={cn('grid items-start gap-5', right ? 'grid-cols-scene-clear' : 'mx-auto max-w-160')}>
@@ -63,7 +64,7 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
               </div>
               <div className={cn('mt-3 grid gap-2', figures.length === 3 ? 'grid-cols-3' : figures.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
                 {figures.map(g => (
-                  <button key={g.key} type="button" data-figure={g.key} onClick={() => askInComposer(g.question)} aria-label={`${g.label}, ${g.value}. Ask what's behind it`}
+                  <button key={g.key} type="button" data-figure={g.key} onClick={() => askInComposer(g.question)} aria-describedby={tapNote}
                     className="min-w-0 rounded-2xl border border-border bg-transparent px-3 pt-3 pb-2.75 text-left transition-colors hover:bg-accent">
                     <div className="ellipsis text-xs text-muted-foreground">{g.label}</div>
                     <div data-figure-value className="mt-2 text-scene-figure font-semibold tracking-card tabular-nums">{g.value}</div>
@@ -71,7 +72,7 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
                   </button>
                 ))}
               </div>
-              <p className="m-0 mx-1 mt-2.5 text-scene-note text-muted-foreground">Tap a figure to ask what's behind it.</p>
+              <p id={tapNote} className="m-0 mx-1 mt-2.5 text-scene-note text-muted-foreground">Tap a figure to ask what's behind it.</p>
             </Slab>
           )}
           {leads.length > 0 && (
