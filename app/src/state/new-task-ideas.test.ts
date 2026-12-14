@@ -122,7 +122,7 @@ describe('Shopify alone (failure 3)', () => {
 
 describe('picks that outlive their tools (failure 7)', () => {
   const mixed: Picks = { sets: [[card('s1'), card('k1', { tool: 'klaviyo', tag: 'Klaviyo' }), card('s2')], [card('s3'), card('s4')]], fromRun: 'run' }
-  it('a set asking about a tool paused, disconnected or removed since is left out, and the rest still deal', () => {
+  it('a set asking about a tool paused or disconnected since is left out, and the rest still deal', () => {
     expect(dealt({ ...base, readable: named('shopify', 'stripe'), picks: mixed }).sets).toEqual([mixed.sets[1]])
     expect(dealt({ ...base, readable: named('shopify', 'stripe', 'klaviyo'), picks: mixed }).sets).toEqual(mixed.sets)
   })

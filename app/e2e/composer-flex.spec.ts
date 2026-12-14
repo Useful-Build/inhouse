@@ -139,7 +139,7 @@ test('A narrow window (900px): the placeholder and a long tools label stop short
 })
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: Ask Inhouse attaches the card and its question; removing the card empties the box; Enter sends and Today stays`, async ({ fx, page }) => {
+  test(`${theme}: Ask Inhouse attaches the card and its question; removing the card empties the box; Enter sends`, async ({ fx, page }) => {
     await open(page, fx, theme)
     await askAbout(page, OVERSELL)
     // Nothing is sent: the card rides over the question, and the caret waits at its end.
