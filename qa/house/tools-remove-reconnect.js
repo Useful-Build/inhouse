@@ -1,5 +1,5 @@
 // Remove a connected tool for good, then connect it again (qa/run.mjs: tools-remove-reconnect.js@Klaviyo). On its page
-// Remove asks first ("Remove Klaviyo?"); Remove takes it off Connected and it shows under Not connected (#1909). The
+// Remove asks first ("Remove Klaviyo?"); Remove takes it off Tools altogether (Not connected holds only unfinished entries; #1909). The
 // connect again starts clean: Review the tools, Confirm and connect, and the Connected step drafts the "What it's for"
 // line from the tool's own list ("Drafted from Klaviyo's tools.", #1911) with the trust offer ticked (#1186). Done
 // saves, and the tool's page shows the saved line. Only for a vendor that's connected and signs in with the session
@@ -43,7 +43,7 @@ await qa.step(`Remove ${VENDOR}: it asks first`, async () => {
 });
 
 if (ready) {
-  await qa.step(`${VENDOR} leaves Connected and shows under Not connected`, async () => {
+  await qa.step(`${VENDOR} leaves Tools`, async () => {
     await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Back on Tools", { timeout: 15000 });
     await qa.waitFor(listed, "The tools lists", { timeout: 8000 });
     await qa.waitFor(pg.getByText(new RegExp(`^${v} is removed`)).first(), "The removed notice", { timeout: 5000 });
@@ -51,7 +51,7 @@ if (ready) {
     await qa.check("Only the removed notice, no \"That page doesn't exist\"", async () => !(await pg.getByText("That page doesn't exist", { exact: false }).count()));
     const offered = await rowsIn("Not connected");
     qa.note(`under Not connected: ${JSON.stringify(offered)}`);
-    await qa.check(`${VENDOR} shows under Not connected`, async () => offered.length === 1);
+    await qa.check(`${VENDOR} isn't left under Not connected either`, async () => offered.length === 0);
   });
 }
 

@@ -31,7 +31,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
 | | `house/chat-working-notes.js` | A note before the tools wears the answer card's look while live, never turning quiet mid-turn, and folds into the steps; the status line names both helpers, and the steps row says "Worked for Ns · 2 helpers" |
-| | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
+| | `house/chat-read.js@Notion`, `@PayPal` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo. Not `@Stripe`: its generic read asks by design since a GET can return a card's number (#1954) |
 | | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
 | | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, no empty answer bubble above the card, a reload on question 2 keeps question 2 and the first pick, and the answers go together into one reply that uses each |
