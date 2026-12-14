@@ -264,7 +264,7 @@ function TodayContent({ kind, failing, findings, steps, connects, setupHidden, o
   const samples = todaySamples(ctx, now, d)
   const aside = ctx.data.problems.length - ctx.data.problems.filter(p => !ctx.agent.setAside[p.id]).length
 
-  // The demo's Loading scenario is the morning check itself; in the product the lists are only being read (U-03).
+  // The demo's Loading scenario is the morning check itself; in the product the lists are only being read.
   if (kind === 'loading') {
     const tools = ctx.data.tools
     return <Loading header={ctx.data.status === 'loading'
