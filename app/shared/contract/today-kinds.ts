@@ -65,3 +65,8 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, {
   },
 }
 
+/**
+ * The one value a lead's question may name: the sales change, as an unsigned percent with at most one decimal
+ * ("12.4%"; the fact says whether sales rose or fell). No other text from the model or the store reaches a question.
+ */
+export const LEAD_VALUE = /^\d{1,3}(\.\d)?%$/

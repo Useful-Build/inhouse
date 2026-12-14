@@ -50,6 +50,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `today_aside` | D1 table | Today items set aside | Member id | Steps setting (default 12 months) | Yes | Kept: the team's Today keeps the member id, which no longer names anyone | Nightly, exact |  |
 | `today_figure_days` | D1 table | The store's sales and refunds by day | Store data, no member id | Steps setting (default 12 months) | Yes | Kept: no member id | Nightly, exact |  |
 | `today_summaries` | D1 table | The store figures Today shows | Store data, no member id | Steps setting (default 12 months) | Yes | Kept: no member id | Nightly, exact |  |
+| `today_picks` | D1 table | The questions picked for the day from the store check | Store data, no member id | Steps setting (default 12 months) | Yes | Kept: no member id | Nightly, exact unless rows arrive during the copy |  |
 | `connector_accounts` | D1 table | Brand connector status and lifecycle | Member ids of who connected or disconnected | Kept while the deployment lives | Yes | Kept: member ids no longer identify the deleted person | Nightly, exact |  |
 | `notify_channels` | D1 table | Current and removed Slack notice channels | Member ids of who added or removed each channel | Kept while the deployment lives | Yes | Kept: member ids no longer identify the deleted person | Nightly, exact |  |
 | `notify_channel_list` | D1 table | Slack channel list revision | None | Kept while the deployment lives | Yes | Kept: no personal data | Nightly, exact |  |

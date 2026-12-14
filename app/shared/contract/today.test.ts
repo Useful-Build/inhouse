@@ -5,7 +5,8 @@
 //  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
 import { describe, expect, it } from 'vitest'
 import { OutputFormat } from '../protocol/index.ts'
-import { MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { LEAD_KINDS } from './picks.ts'
 
 const REFUSED = ['maxLength', 'minLength', 'maxItems', 'minItems', 'pattern', 'format', 'minimum', 'maximum', '$schema', 'additionalItems']
 const keysOf = (v: unknown, out = new Set<string>()): Set<string> => {
@@ -52,12 +53,15 @@ describe('the wire schema', () => {
       }
     }
     walk(wire, 'wire')
-    expect(objects.length).toBe(4) // the result, an item, its cost (inside the anyOf) and a source
+    expect(objects.length).toBe(5) // the result, an item, its cost (inside the anyOf), a source and a lead
     expect(objects.filter(o => !o.closed)).toEqual([])
     expect(objects.some(o => o.path.includes('cost'))).toBe(true)
     const item = (wire.properties as { items: { items: { properties: Record<string, unknown> } } }).items.items.properties
     expect(item.cost).toMatchObject({ anyOf: [{ type: 'object', additionalProperties: false }, { type: 'null' }] })
     expect(item.since).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
+    const lead = (wire.properties as { leads: { items: { properties: Record<string, unknown> } } }).leads.items.properties
+    expect(lead.value).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
+    expect(lead.kind).toMatchObject({ type: 'string', enum: [...LEAD_KINDS] })
     expect(JSON.stringify(wire)).not.toMatch(/"type":\[/)
   })
 
@@ -107,7 +111,8 @@ describe('the largest valid result', () => {
     costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
   })
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
-    const big = { coverage: 'complete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: Array.from({ length: 10 }, (_, i) => item(i)) }
+    const leads = LEAD_KINDS.slice(0, LEADS_MAX).map(kind => ({ kind, tool: 'shopify', fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
+    const big = { coverage: 'complete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: Array.from({ length: 10 }, (_, i) => item(i)), leads }
     expect(MorningCheckResultSchema.safeParse(big).success).toBe(true)
     expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(60 * 1024)
   })

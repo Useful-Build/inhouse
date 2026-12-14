@@ -187,7 +187,7 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             Stripe, in all three bands), Partly checked (Stripe not read: its card gone, the `incomplete` card and
             `skippedTool`), Checking now (`progress`), Quiet day (`receipt` and picks), All handled (`handled`), First
             day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
-            Normal (the board's picks across four tools), First check due (no picks: the starter set), Shopify only
+            Normal (picks), First check due (no picks: the starter set), Shopify only
             (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Routine schedules read in 12-hour
             time ("Every Monday, 8:00 AM"), never the board's 24-hour. The scenes' data (`sample-data/today-scenes.json`,
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
@@ -196,7 +196,7 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
-  Gaps:     `picks` is null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+  Gaps:     the demo's Couldn't load can't recover with Try again
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
@@ -267,6 +267,41 @@ Today: scenes with no finding cards (Today and New Task redesign)
             Oxford comma rule), not the board's "Stripe, Klaviyo, Slack"; the board's own glyphs are the app's Material
             ones (check, progress_activity, arrow_forward, dark_mode) and a drawn `cloud_off` and `priority_high`; day
             one keeps Hide setup beside its steps left (the board has none); the phone keeps its layout (decision 0031)
+
+Today: the day's picks (morning check v2)
+  Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
+  Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
+  Expected: the check (prompt v2) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+            kind from the fixed `LEAD_KINDS`, `tool` "shopify", `fact` a short figure it read, `value` only the sales
+            change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value
+            none, so no model or store text reaches a question; its strongest first, taken only from what it read for
+            the problem kinds (slow stock alone reads orders back 30 days). A bad lead (unknown kind or tool, empty
+            fact, wrong type, a second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the
+            run's fixed tail), never fatal; a result with no list has none. Each lead kind names the store areas it
+            reads (`LEADS[k].reads`): an incomplete run drops every lead whose areas hit a gap, and a run with no store
+            call keeps no leads whatever it claimed, before the picks and the stored leads. After a
+            valid run the end batch stores the run's leads and the sets built from them (`shared/day-picks.ts`), once
+            per slot (a re-delivered end inserts nothing); an overtaken, failed, invalid or not-connected run stores
+            none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
+            its starter questions, a starter a lead already asks left out), the leads first in their order then the
+            starters, laid out strongest in the middle; then that set's routine (the first set the first routine the
+            tools can run). The readable tools are the built-in ones the hub's tool list names (Shopify) and those
+            connected by address that are everyone's, live, not paused and offer a read tool (mode read, not hidden),
+            by the vendor their exact address earns
+            (the logo Tools shows: Stripe, Klaviyo, Slack); a failed connection list throws so the end is retried. The
+            demo's picks are built the same way from each scenario's sample leads (`today-scenes.json` `picks`), for
+            the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify
+            only, so its repeat customers lead shows among Shopify's starters). A lead whose Today area has a card from
+            the run (or whose area the run couldn't read) is left out; a starter of such an area is asked after its
+            tool's other questions. Later sets are what Shuffle deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
+            serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no
+            shown run or none stored. The question texts are the fixed tables of `shared/picks.ts`, never the model's
+  Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
+            once per run, overtaken and failed runs store none, served all day), server/today/normalise.test.ts
+            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
+            src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
+  Gaps:     the check reads Shopify only, so leads are Shopify's and the other tools get starter cards with no
+            figure (decision 6); the board's four leads across tools wait for the check to read those tools
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
