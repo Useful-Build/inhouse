@@ -142,9 +142,8 @@ export function ConnectTool() {
   const resetFlow = () => {
     seq.current++
     connRef.current = null
-    app.clear()
+    app.clear(); trust.reset()
     setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
-    trust.reset()
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -185,8 +184,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); app.clear(); setBusy('load'); setNotice(null)
-    trust.reset()
+    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); app.clear(); setBusy('load'); setNotice(null); trust.reset()
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -604,7 +602,7 @@ export function ConnectTool() {
   const here = (id: StepId, flush?: boolean) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} flush={flush} /> : null)
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
-  // Offered once, on the first connect this dialog made, and only while the tool isn't trusted.
+  // Trust is offered once, on the first connect this dialog made, and only while the tool isn't trusted.
   const offersTrust = known !== null && receivesStoreData(known) && conn !== null && defaultsSent === conn.id && !conn.trusted && done !== null
   const mark = <ToolHeadMark name={shownName ?? 'Tool'} logo={mcp !== null ? knownLogoForEndpoint(mcp) : entry !== null ? knownLogoForEndpoint(entry.endpoint) : null} />
   const who_ = conn === null && (
