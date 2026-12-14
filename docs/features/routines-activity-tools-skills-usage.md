@@ -1023,7 +1023,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
             notice stored under the rule before renders in the same words). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
-            as `<slug>_<tool>`, with our line naming the connection before its quoted description; a write, new, off or
+            as `<slug>_<tool>`, with our line naming the connection before its quoted description (the leak check reads
+            that description as the server wrote it too, so an id after a line break or tab in it is still that
+            connection's own and is refused toward another untrusted one, server/egress/list-capture.test.ts); a write, new, off or
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
