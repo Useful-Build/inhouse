@@ -2,7 +2,7 @@
 // the hint line. A card puts its question in the composer (a click, Enter or Space, or a drag up onto the box); it never
 // sends by itself. Connect and Fix cards open Tools instead. Every size, offset and timing is the approved board's
 // (NewTaskFinal): 202 x 232 cards 206px apart, each `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { PickCard, PickIcon } from '../../../shared/contract/picks'
 import { TOOL_NAMES, type StarterTool } from '../../../shared/picks'
@@ -61,9 +61,6 @@ export function timeOf(c: PickCard, name: (tool: string) => string, paused: (too
   return c.minutes === null ? '' : c.minutes === 0 ? 'Under a minute' : `About ${c.minutes} min`
 }
 
-/** The card's accessible name: its tag, then its question. */
-export const cardName = (c: PickCard) => `${c.tag}: ${c.question}`
-
 type Phase = 'rest' | 'gather' | 'in' | 'deal'
 type Drag = { i: number; dx: number; dy: number }
 
@@ -91,6 +88,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const press = useRef<{ x: number; y: number; i: number; moved: boolean; dy: number } | null>(null)
   const dropped = useRef(false)
   const box = useRef<HTMLDivElement>(null)
+  const ids = useId()
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, ms)) }
@@ -183,7 +181,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
         <span className="text-sm text-muted-foreground">{ideas.note}</span>
         <span className="flex-1" />
         {sets.length > 1 && (
-          <button type="button" data-pick-shuffle onClick={shuffle} aria-label="Show other ideas"
+          <button type="button" data-pick-shuffle onClick={shuffle} aria-label="Shuffle, show other ideas"
             className="inline-flex h-7.5 items-center gap-1.5 rounded-full px-2.75 text-chip font-medium text-foreground-3 transition-colors duration-200 hover:bg-fill hover:text-foreground">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={SHUFFLE} /></svg>
             Shuffle
@@ -222,31 +220,32 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
             <div key={i} data-pick-slot className={FAN_PLACE}
               style={{ transform, opacity: op, zIndex: z, transition, transitionDelay: `${phase === 'deal' ? i * DEAL_STAGGER : 0}ms` }}>
               <CardFace asChild lifted={dragged || isHot}>
-                <button type="button" data-pick-card={c.kind} aria-label={cardName(c)}
+                <button type="button" data-pick-card={c.kind} aria-describedby={`${ids}-${i}`}
                   onClick={() => { if (dropped.current) { dropped.current = false; return } act(c) }}
                   onPointerDown={down(i)} onPointerMove={move(i, c)} onPointerUp={up(i, c)} onPointerCancel={cancel}
                   onPointerEnter={() => { if (drag === null) setHot(i) }} onPointerLeave={() => { if (drag === null) setHot(h => (h === i ? -1 : h)) }}
                   className={cn('absolute inset-0 flex touch-none flex-col overflow-hidden rounded-pick border-0 px-4 pt-4 pb-3.5 text-left transition-shadow duration-350 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand',
                     nav ? 'cursor-pointer' : dragged ? 'cursor-grabbing' : 'cursor-grab')}>
                   {(brand || c.kind === 'fix') && <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0', brand ? 'bg-pick-brand' : 'bg-pick-warning')} />}
-                  <span aria-hidden="true" className="relative flex items-center gap-1.75">
+                  {/* The card's name is its own words, "<tag>: <question>" (axe's label-in-name); the fact describes it, the rest is drawing. */}
+                  <span className="relative flex items-center gap-1.75">
                     {logo && c.tool !== null
-                      ? <LogoTile k={c.tool} size="pick" />
+                      ? <span aria-hidden="true" className="flex flex-none"><LogoTile k={c.tool} size="pick" /></span>
                       : (
-                        <span className={cn('grid size-5.5 flex-none place-items-center rounded-sm', routine ? 'bg-brand-tint text-brand-text' : 'bg-fill text-foreground-3')}>
+                        <span aria-hidden="true" className={cn('grid size-5.5 flex-none place-items-center rounded-sm', routine ? 'bg-brand-tint text-brand-text' : 'bg-fill text-foreground-3')}>
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[routine ? 'repeat' : c.icon ?? 'spark']} /></svg>
                         </span>
                       )}
-                    <span className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}</span>
+                    <span className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="sr-only">:</span></span>
                     {!nav && (
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="flex-none text-faint">
+                      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="flex-none text-faint">
                         <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
                       </svg>
                     )}
                   </span>
-                  <span aria-hidden="true" className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
+                  <span className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
                   <span aria-hidden="true" className="flex-1" />
-                  <span aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
+                  <span id={`${ids}-${i}`} aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
                   <span aria-hidden="true" className="relative mt-2.5 flex items-center border-t border-border pt-2.5 text-xs text-muted-foreground">
                     <span className={cn('flex-1', nav ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{timeOf(c, name, isPaused)}</span>
                     <span className={cn('grid size-7 place-items-center rounded-full transition-colors duration-250', lit || nav ? 'bg-primary text-primary-foreground' : 'bg-fill text-foreground-3')}>
