@@ -355,7 +355,7 @@ export const BRAND_SKILL_REFUSED_ANSWER = 'The skill was not saved.'
 export const HUB_MUTATION_DOCUMENT = 'mutation { orderCancel(orderId: "1") { job { id } } }'
 export const HUB_WRITE_REFUSED_ANSWER = 'The hub refused the write: write_refused.'
 export const HUB_WRITE_NOT_REFUSED_ANSWER = 'The hub did not refuse the write.'
-/** The `morning-check` scenario's result: one item, every field the schema asks for. */
+/** The `morning-check` scenario's result: one item and one lead, every field the schema asks for. */
 export const MORNING_CHECK_ANSWER = {
   coverage: 'complete',
   gaps: [],
@@ -366,6 +366,7 @@ export const MORNING_CHECK_ANSWER = {
       found: [['Orders', '1']], sources: [{ n: '#1001', text: 'Lite Trekking Poles, unfulfilled' }], since: null,
     },
   ],
+  leads: [{ kind: 'sales-change', tool: 'shopify', fact: '$1,368 this week against $1,140 last week.', value: '20%' }],
 }
 
 /** The `late-orders` scenario's answer: a table of at most LATE_ORDERS_BOUND rows, then the sources it read. */
@@ -386,7 +387,7 @@ export const LATE_ORDERS_TEXT = [
  * The `morning-check` scenario's result when its read failed (the case's shop answers errors, as the graded set's
  * `outage-all` does): nothing read, so no items, and every area a gap (shared/contract/today.ts GAP_AREAS).
  */
-export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [] }
+export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] }
 
 /**
  * The code mode script the `connectors-codemode` scenario runs: a literal copy of the measured "lowest stock" reference script

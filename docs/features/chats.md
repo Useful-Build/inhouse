@@ -593,6 +593,9 @@ Chat: empty chat tool status
             offers Manage tools. Connect tools is only for when no tools have been connected.
   Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, e2e/conversation.spec.ts (five tools: three
             named and "2 more" opens Tools)
+  Gaps:     the cards still come from `src/state/sample-questions.ts`; the day's picked set the server now stores with
+            each morning check and serves on `GET /api/today` (`picks`, see the Today area's "the day's picks") is read
+            once the New Task redesign lands
 
 Chat: composer files
   Path:     composer -> paste or drop files

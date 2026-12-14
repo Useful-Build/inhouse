@@ -55,6 +55,7 @@ export const NOTES: Readonly<Record<string, Note>> = {
   today_items: { holds: 'Today\'s items', personal: 'Store data, no member id', retention: 'Steps setting (default 12 months)', deletion: 'Kept: no member id', keeps: 'Today item text' },
   today_figure_days: { holds: 'The store\'s sales and refunds by day', personal: 'Store data, no member id', retention: 'Steps setting (default 12 months)', deletion: 'Kept: no member id' },
   today_summaries: { holds: 'The store figures Today shows', personal: 'Store data, no member id', retention: 'Steps setting (default 12 months)', deletion: 'Kept: no member id' },
+  today_picks: { holds: 'The questions picked for the day from the store check', personal: 'Store data, no member id', retention: 'Steps setting (default 12 months)', deletion: 'Kept: no member id' },
   today_aside: { holds: 'Today items set aside', personal: 'Member id', retention: 'Steps setting (default 12 months)', deletion: 'Kept: the team\'s Today keeps the member id, which no longer names anyone' },
   'backups/': { holds: 'Database backups', personal: 'Copies of every backed-up table', retention: '30 days (bucket lifecycle rule)', deletion: 'Kept: backups expire after 30 days, so a deleted person leaves them within that window', backup: 'Is the backup' },
   'restore/': { holds: 'Restore records and snapshots', personal: 'A copy of the audit log at a restore', retention: '30 days (bucket lifecycle rule)', deletion: 'Kept: expires after 30 days, like the backups', backup: 'Restore records' },

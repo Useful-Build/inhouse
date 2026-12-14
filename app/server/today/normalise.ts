@@ -1,7 +1,8 @@
 // The morning check's result, normalised then checked (p4-w3.md section 3, step 2). The SDK checks only the reduced wire
-// schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`.
-import { GAP_AREAS, ITEMS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
-import type { MorningCheckResult, ProblemKey } from '../../shared/contract/today.ts'
+// schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`. Leads
+// are never fatal: a bad one is dropped and counted, and a result with no list of them has none.
+import { GAP_AREAS, ITEMS_MAX, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
+import type { MorningCheckLead, MorningCheckResult, ProblemKey } from '../../shared/contract/today.ts'
 
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */
@@ -18,6 +19,8 @@ export interface Normalised {
   rekeyed: number
   /** Items whose area or severity wasn't their kind's, set to it. */
   corrected: number
+  /** Leads that didn't parse, repeated an earlier lead's kind, or came past the eighth. */
+  leadsDropped: number
 }
 
 const isKind = (key: string): key is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(key)
@@ -52,6 +55,7 @@ export type Checked =
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
 const ITEM_MAX = { title: 120, sub: 200, costNote: 100, next: 140, since: 40 } as const
 const CELL_MAX = 160
+const LEAD_MAX = { fact: 100, value: 40 } as const
 
 /** `s` cut to `max` characters, the last of them `…` (a surrogate pair is never split). */
 export function cut(s: string, max: number): string {
@@ -65,13 +69,42 @@ export function cut(s: string, max: number): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
+ * The leads worth keeping, in the model's order (its strongest first): each trimmed and cut to its maximum (an empty
+ * value is none), then checked alone. One that doesn't parse, a second of a kind (each kind has one fixed question) and
+ * any past the eighth are dropped and counted; a cut is counted only on a lead that is kept.
+ */
+function normaliseLeads(raw: unknown, counts: Normalised): MorningCheckLead[] {
+  if (!Array.isArray(raw)) return []
+  const kept: MorningCheckLead[] = []
+  for (const l of raw) {
+    let cuts = 0
+    const fit = (v: unknown, max: number): unknown => {
+      if (typeof v !== 'string') return v
+      const t = v.trim()
+      if (t.length <= max) return t
+      cuts++
+      return cut(t, max)
+    }
+    const value = isObject(l) ? fit(l.value, LEAD_MAX.value) : undefined
+    const parsed = isObject(l) ? MorningCheckLeadSchema.safeParse({ ...l, fact: fit(l.fact, LEAD_MAX.fact), value: value === '' ? null : value }) : null
+    if (parsed === null || !parsed.success || kept.length === LEADS_MAX || kept.some(k => k.kind === parsed.data.kind)) {
+      counts.leadsDropped++
+      continue
+    }
+    counts.truncated += cuts
+    kept.push(parsed.data)
+  }
+  return kept
+}
+
+/**
  * `itemsMax` is the cap past which a result is cut and marked `too_many`. Since build 2 a valid result holds at most one
  * item per kind (8), so the cap no longer fires at ITEMS_MAX; it stays as the guard, and words and the eval grader still
  * read `too_many` on results stored before. Tests pass a smaller cap to reach it.
  */
 export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
-  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 }
+  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
   const fit = (v: unknown, max: number): unknown => {
     if (typeof v !== 'string' || v.length <= max) return v
     counts.truncated++
@@ -134,7 +167,7 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
     }
     items = kept
   }
-  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items })
+  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts) })
   if (!parsed.success) return { invalid: true }
   const result = parsed.data
   if (counts.overflow === 0) return { ok: { result, counts } }

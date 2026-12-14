@@ -62,7 +62,7 @@ describe('append-only tables (failure 4)', () => {
 describe('insert-only tables (failure 5)', () => {
   it('names a real creation column for each insert_only table, and no product source updates or replaces its rows', async () => {
     const insertOnly = TABLE_RULES.filter(r => r.mode === 'insert_only')
-    expect(insertOnly.map(r => r.name).sort()).toEqual(['notice_reads', 'tool_calls'])
+    expect(insertOnly.map(r => r.name).sort()).toEqual(['notice_reads', 'today_picks', 'tool_calls'])
     const found: string[] = []
     for (const r of insertOnly) {
       if (!r.createdColumn || !(await columnsOf(r.name)).some(c => c.name === r.createdColumn)) found.push(`${r.name}: createdColumn`)

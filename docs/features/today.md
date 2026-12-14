@@ -163,8 +163,35 @@ Today: card data and scene fields (Today and New Task redesign, contract)
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
             server/today/today.test.ts (done, the handled list, the answer's keys), server/migrations/0911.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
-  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
-            and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build;
+            the demo's Couldn't load can't recover with Try again
+
+Today: the day's picks (morning check v2)
+  Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
+  Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
+  Expected: the check (prompt v2) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+            kind from the fixed `LEAD_KINDS`, `tool` "shopify", `fact` a short figure it read, `value` only where the
+            kind's question names one (the sales change's percent, the refunded product); its strongest first, taken
+            only from what it read for the problem kinds. A bad lead (unknown kind or tool, empty fact, wrong type, a
+            second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the run's fixed tail),
+            never fatal; a result with no list has none; a `complete` claim with no store call keeps no leads. After a
+            valid run the end batch stores the run's leads and the sets built from them (`shared/day-picks.ts`), once
+            per slot (a re-delivered end inserts nothing); an overtaken, failed, invalid or not-connected run stores
+            none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
+            its starter questions, a starter a lead already asks left out), the leads first in their order then the
+            starters, laid out strongest in the middle; then that set's routine (the first set the first routine the
+            tools can run). A lead whose Today area has a card from the run (or whose area the run couldn't read) is
+            left out; a starter of such an area is asked after its tool's other questions. Later sets are what Shuffle
+            deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
+            serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no
+            shown run or none stored. The question texts are the fixed tables of `shared/picks.ts`, never the model's
+  Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
+            once per run, overtaken and failed runs store none, served all day), server/today/normalise.test.ts
+            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts
+  Gaps:     the stored set names only the tools the server can tell apart in the hub's tool list (Shopify); Stripe,
+            Klaviyo and Slack are connections there (`mcp:<slug>`), so their starter cards aren't in it yet; the
+            check reads Shopify only, so leads are Shopify's (decision 6); the demo's picks are the design board's
+            (four tools with figures, leads in areas that have cards on Today) rather than what the server builds
 
 Today: snooze and dismiss
   Path:     Today -> card "···" menu -> Snooze or Dismiss

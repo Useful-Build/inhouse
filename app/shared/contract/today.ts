@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
-import { PicksSchema } from './picks.ts'
+import { LEAD_KINDS, PicksSchema } from './picks.ts'
 import { AREAS, GAP_AREAS, ITEMS_MAX, PROBLEM_KEYS, SEVERITIES } from './today-kinds.ts'
 
 export { AREAS, GAP_AREAS, ITEMS_MAX, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
@@ -28,10 +28,27 @@ export const MorningCheckItemSchema = z.strictObject({
   since: z.string().max(40).nullable(),
 })
 
+/** The most leads a result keeps: enough for a day's set and a Shuffle or two, few enough to stay cheap to write. */
+export const LEADS_MAX = 8
+
+/**
+ * Something worth a look that needs no person today (New Task's picks, the clear day's "Worth a look"). The model
+ * names only the kind, the short figure it read and the one value a kind's question may name; the question itself is
+ * fixed in shared/picks.ts. Shopify only, until the check reads other tools.
+ */
+export const MorningCheckLeadSchema = z.strictObject({
+  kind: z.enum(LEAD_KINDS),
+  tool: z.enum(['shopify']),
+  fact: z.string().min(1).max(100),
+  value: z.string().min(1).max(40).nullable(),
+})
+export type MorningCheckLead = z.infer<typeof MorningCheckLeadSchema>
+
 export const MorningCheckResultSchema = z.strictObject({
   coverage: z.enum(['complete', 'incomplete']),
   gaps: z.array(z.enum(GAP_AREAS)).max(5),
   items: z.array(MorningCheckItemSchema).max(ITEMS_MAX),
+  leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX),
 })
 export type MorningCheckResult = z.infer<typeof MorningCheckResultSchema>
 
