@@ -7,42 +7,37 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { Spinner } from '@/components/ui/spinner'
 import { agent, demo } from '../../../agent'
-import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
-import { AgentError } from '../../../agent/types'
+import { AgentError, type ConnectionDetail, type ConnectionToolsAnswer, type DetectAnswer, type PrepareConnectionInput } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
 import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
-import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
+import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
-import type { CatalogEntry } from '../../../../shared/catalog'
 import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
 import { AddressLine, ConnectWindow, Head, IconMark, PromiseBox, ToolHeadMark, View, useStepFocus } from './ConnectDialog'
 import { ConnectedStep } from './ConnectedStep'
+import { aboutOnConnect } from './about-on-connect'
 import { useTrustOffer } from './trust-offer'
 import { ConnectorBody, Details, OpenBody, SignInChange } from './FoundStep'
-import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow } from './StepViews'
-import type { Frame, Link } from './StepViews'
+import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow, type Frame, type Link } from './StepViews'
 import { CLIENT_FAULT, appInfoOf, forgetApp, readApp, rememberApp, useAppSteps } from './app-flow'
 import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
-import { reviewConfirm, withPicks } from '../page/levels'
-import type { Picks } from '../page/levels'
+import { reviewConfirm, withPicks, type Picks } from '../page/levels'
 import {
   DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
   personalSlugOf, slugOfName, stepOfState, firstConnect, backToSignIn,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal } from './pending'
-import type { ChatConnect, ReturnRefusal } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason } from './words'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal, type ChatConnect, type ReturnRefusal } from './pending'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
 import { returnNoticeOf } from './return-words'
 import { lostOf } from '../page/states'
-import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
 type Busy = 'detect' | 'prepare' | 'signin' | 'credential' | 'tools' | 'confirm' | 'load' | null
@@ -133,9 +128,11 @@ export function ConnectTool() {
   /**
    * A sign-in that came back refused, said beside the sign-in step. A login server with no registration that turned the
    * client away turned the team's own app away (one it registered itself the hub drops, and registers again): step 2.
+   * The app is the team's own when this tab saved it, or when the hub holds its ID (saved on the tool page's Replace app,
+   * or in another tab).
    */
   const showRefusal = (c: ConnectionDetail, refused: ReturnRefusal) => {
-    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null)) app.refuse(c, refused.vendor ?? null)
+    if (refused.code === CLIENT_FAULT && c.transport === 'https' && c.path === 'signin' && c.destinations?.registration === null && (app.own || readApp(c.slug) !== null || c.clientId != null)) app.refuse(c, refused.vendor ?? null)
     else setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
   }
 
@@ -774,11 +771,14 @@ export function ConnectTool() {
     )
   }
 
+  // Connected just now with no line on what it's for: the step drafts one, and Done saves what the Admin leaves in the field.
+  const aboutLine = conn !== null && conn.about === '' && done !== null && done.atMs !== null
+    ? aboutOnConnect(() => connRef.current ?? conn, now => { if (alive.current) { connRef.current = now; setConn(now) } }) : null
   return (
     <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
-          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true}
+          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} about={aboutLine}
               trust={trust.view(offersTrust)} onTry={() => { void trust.leave(conn, offersTrust, () => newChat(`In ${nm}, `)) }} onDone={() => { void trust.leave(conn, offersTrust, close) }}
               onReview={() => { const c = conn; if (c !== null) void trust.leave(c, offersTrust, () => go('app', { appKey: c.id, toolTab: 'permissions' })) }} />
           : <>

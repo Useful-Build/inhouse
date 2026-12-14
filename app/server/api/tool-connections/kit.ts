@@ -126,6 +126,12 @@ export function connectionFailure(error: HubError): Response {
     }
     case 'rate_limited': return apiError('rate_limited', error.retryAfterMs === undefined ? {} : { headers: { 'Retry-After': String(Math.max(1, Math.ceil(error.retryAfterMs / 1000))) } })
     default: {
+      // A newer hub can send a code this build has no row for (a rolling deploy): that reads as a plain `unknown`, logged
+      // as a fixed event (never the hub's own text), rather than a TypeError on the missing row (a 500 with no body).
+      if (!Object.hasOwn(HUB_ANSWER, error.code)) {
+        console.error({ event: 'hub_code_unlisted' })
+        return apiError('unknown')
+      }
       const a = HUB_ANSWER[error.code]
       return apiError(a.code, a.reason === undefined ? {} : { reason: a.reason })
     }

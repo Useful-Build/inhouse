@@ -20,6 +20,7 @@ import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
   detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(),
+  draftAbout: vi.fn(), update: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   /** The open questions route 140 lists: the chat card's own, unless a test settles it. */
   questions: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock('../../../agent', () => ({
       for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
       return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
     }, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
-    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
+    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, draftAbout: fake.draftAbout, update: fake.update },
   },
   get demo() { return fake.demo },
 }))
@@ -99,7 +100,9 @@ const confirmed = (tools: ConnectionTool[]) => tools.map(t => ({ ...t, confirmed
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard, fake.update]) f.mockReset()
+  // No draft unless a test gives one: the field stays empty, as when the model fails.
+  fake.draftAbout.mockReset().mockRejectedValue(new AgentError('unavailable', 'No draft.'))
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
@@ -534,6 +537,99 @@ describe('no sign-in needed', () => {
     await press('Continue to the tools')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(step('connected').getAttribute('data-state')).toBe('now')
+  })
+})
+
+describe('the about line on connect', () => {
+  const DRAFT = 'Helpdesk tickets: find them, read them, reply and close them.'
+  // Signed in with no line on what it's for: the defaults go, and Connected opens with the about field.
+  const connecting = async (about = '') => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', about })).mockResolvedValue(conn({ state: 'live', rev: 4, about }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+  }
+  const about = () => page().querySelector<HTMLTextAreaElement>('#connected-about')
+  const hint = () => page().querySelector('#connected-about-hint')?.textContent
+  const type = async (value: string) => {
+    const el = about()!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  test('the drafted line shows in the field, marked as drafted, and is saved only when Done confirms it', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4, about: DRAFT }))
+    await connecting()
+    expect(fake.draftAbout).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk')
+    expect(about()?.value).toBe(DRAFT)
+    expect(hint()).toBe("Drafted from Kestreldesk's tools. Your Inhouse agent reads this to pick the right tool.")
+    expect(fake.update).not.toHaveBeenCalled()
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: DRAFT })
+    expect(useUi.getState().page).toBe('apps')
+  })
+  test('a changed line drops the drafted mark and saves as changed; one the line can\'t hold holds Done until it\'s fixed', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4 }))
+    await connecting()
+    await type('Tickets <and> replies')
+    expect(page().querySelector('#connected-about-problem')?.textContent).toContain('160 at most')
+    expect(button('Done')?.disabled).toBe(true)
+    await type('Tickets and replies ')
+    expect(hint()).toBe('Your Inhouse agent reads this to pick the right tool.')
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: 'Tickets and replies' })
+  })
+  test('a draft that fails leaves the field empty with its usual hint, and Done closes saving nothing', async () => {
+    await connecting()
+    expect(fake.draftAbout).toHaveBeenCalledTimes(1)
+    expect(about()?.value).toBe('')
+    expect(hint()).toBe('Your Inhouse agent reads this to pick the right tool.')
+    expect(page().querySelector('[role="alert"]')).toBeNull()
+    await press('Done')
+    expect(fake.update).not.toHaveBeenCalled()
+    expect(useUi.getState().page).toBe('apps')
+  })
+  test('a slow draft never holds Done, and words typed meanwhile are never replaced by it', async () => {
+    let answer: (d: string) => void = () => {}
+    fake.draftAbout.mockImplementation(() => new Promise<string>(r => { answer = r }))
+    fake.update.mockResolvedValue(conn({ state: 'live', rev: 4 }))
+    await connecting()
+    expect(about()?.placeholder).toBe("Drafting from Kestreldesk's tools…")
+    expect(page().querySelector('[data-about-draft]')?.getAttribute('data-about-draft')).toBe('drafting')
+    expect(button('Done')?.disabled).toBe(false)
+    await type('My own words')
+    await act(async () => answer(DRAFT))
+    await flush()
+    expect(about()?.value).toBe('My own words')
+    await press('Done')
+    expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 4, about: 'My own words' })
+  })
+  test('Done while it drafts closes at once, and nothing is saved when the draft lands after', async () => {
+    let answer: (d: string) => void = () => {}
+    fake.draftAbout.mockImplementation(() => new Promise<string>(r => { answer = r }))
+    await connecting()
+    await press('Done')
+    expect(useUi.getState().page).toBe('apps')
+    await act(async () => answer(DRAFT))
+    await flush()
+    expect(fake.update).not.toHaveBeenCalled()
+  })
+  test('a save that fails keeps the dialog and says so; a connection that has its line gets no field and no draft', async () => {
+    fake.draftAbout.mockResolvedValue(DRAFT)
+    fake.update.mockRejectedValue(new AgentError('unavailable', 'Down.'))
+    await connecting()
+    await press('Done')
+    expect(step('connected').textContent).toContain("We couldn't save that. Try again.")
+    expect(useUi.getState().page).toBe('connect')
+    act(() => root.unmount()); root = createRoot(host)
+    fake.draftAbout.mockClear()
+    await connecting('Tickets and replies')
+    expect(about()).toBeNull()
+    expect(fake.draftAbout).not.toHaveBeenCalled()
   })
 })
 
@@ -1982,6 +2078,17 @@ describe("the team's own app and an API key instead", () => {
     expect(fake.giveCredential).toHaveBeenLastCalledWith('mcp:github', { kind: 'client', clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSecret: 'CANARY-secret-b2' })
     expect(fake.leave).toHaveBeenCalled()
     expect(document.body.innerHTML).not.toContain('CANARY-secret')
+  })
+
+  test('an app this tab never saved (Replace app on the tool page, another tab) turned away: step 2 with the ID the hub holds', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    rememberReturnRefusal({ slug: 'github', code: 'client_fault', reason: null, vendor: { error: 'invalid_client', description: null } })
+    fake.read.mockResolvedValue(github({ clientId: 'Iv23-held-by-hub' }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(notice()?.textContent).toContain("github.com didn't accept that app")
+    expect(field('connect-client-id').value).toBe('Iv23-held-by-hub')
+    expect(field('connect-client-secret').value).toBe('')
   })
 
   test('a client the login server turned away at a server that registers Inhouse itself is a plain refusal, not the app form', async () => {

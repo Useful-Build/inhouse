@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { checkConnection, confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTool, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn, updateConnection } from './connections'
+import { checkConnection, confirmConnectionTools, detectAddress, draftConnectionAbout, giveConnectionCredential, prepareConnection, readConnection, readConnectionTool, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn, updateConnection } from './connections'
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -98,6 +98,14 @@ describe('each route', () => {
     expect(await checkConnection(s.transport, 'mcp:ledgerline')).toEqual({ listed: 12 })
     expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/check', body: {} }])
     await expect(checkConnection(server(200, { listed: -1 }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
+  })
+  test('178 posts for a draft at the escaped id and reads one line; a draft the line can\'t hold, or none, is refused here', async () => {
+    const s = server(200, { about: 'Invoices, payouts and refunds.' })
+    expect(await draftConnectionAbout(s.transport, 'mcp:ledgerline')).toBe('Invoices, payouts and refunds.')
+    expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/about/draft', body: {} }])
+    await expect(draftConnectionAbout(server(200, { about: 'Two\nlines' }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
+    await expect(draftConnectionAbout(server(200, { about: '' }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
+    await expect(draftConnectionAbout(server(503, { error: { code: 'unavailable', message: 'No draft.' } }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unavailable' })
   })
   test('171 deletes the connection at its escaped id and reads whether its sign-in was revoked', async () => {
     const s = server(200, { revoked: false })

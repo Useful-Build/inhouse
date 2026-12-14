@@ -246,6 +246,15 @@ export function confirmTools(changes: readonly Change[]): { name: string; defHas
   return changes.map(c => ({ name: c.row.name, defHash: c.row.tool.defHash, mode: modeFor(c.row.tool, c.level) }))
 }
 
+/**
+ * The tools as they stand once the changes are saved: what the rows show while the save is on its way. Only the mode
+ * moves; every other field stays as read, so the read after the save replaces it whole.
+ */
+export function withLevels(tools: readonly ConnectionTool[], changes: readonly Change[]): ConnectionTool[] {
+  const to = new Map(changes.map(c => [c.row.name, modeFor(c.row.tool, c.level)]))
+  return tools.map(t => { const m = to.get(t.name); return m === undefined ? t : { ...t, mode: m } })
+}
+
 /** A change that lets a write run without a card: the Admin says so once before it's saved. */
 export const turnsOnWrites = (changes: readonly Change[]): Change[] => changes.filter(c => modeFor(c.row.tool, c.level) === 'write')
 
@@ -284,14 +293,19 @@ export function savedToast(changes: readonly Change[]): string {
 }
 
 /**
- * The toast when the tools couldn't be read again after a change: `saved`, the hub took it (the rows are stale until a
- * reload); else the confirm failed too, and what holds is unknown (a lost answer may still have saved).
+ * The toast when the tools couldn't be read again after a change: `saved`, the hub took it (the rows show the new
+ * levels, and the tab's Retry reads them); else the confirm failed too, and what holds is unknown (a lost answer may
+ * still have saved).
  */
 export function unreadToast(changes: readonly Change[], saved: boolean): string {
   return saved
-    ? `${savedToast(changes)} The page couldn't read the levels again, so reload it to see them.`
-    : "The change may not have been saved, and the page couldn't read the levels again. Reload it to see how they're set."
+    ? `${savedToast(changes)} The page couldn't read the levels again.`
+    : "The change may not have been saved, and the page couldn't read the levels again."
 }
+
+/** Said above the rows, with Retry, while the levels couldn't be read again after a change. */
+export const UNREAD_LINE = "The levels couldn't be read again, so they may be out of date."
+
 
 /** The toast when some or all of the changes didn't save, naming each tool that didn't change. */
 export function unchangedToast(missed: readonly Change[]): string {

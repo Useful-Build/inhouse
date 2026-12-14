@@ -11,7 +11,9 @@
 //  - from the tool's page, a check, a new name or a replaced app doesn't take in the demo (the page and the list disagree, a
 //    stale revision is taken), a replaced app keeps the old login or drops the tools' levels, or its Sign in again doesn't
 //    bring the tool back; or a Member takes any of those steps.
+//  - the demo's drafted about line isn't one the product's line could hold, saves itself, or is given to a Member.
 import { describe, expect, it, vi } from 'vitest'
+import { ConnectionAboutSchema } from '../../shared/contract/connections'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
 const { MockAgent } = await import('./mock')
@@ -89,6 +91,22 @@ describe('the connect flow in the demo', () => {
     ])
     expect(done.tools.every(t => t.confirmedHash === t.defHash)).toBe(true)
     expect(a.read().tools.details[id]).toMatchObject({ name: 'Kestreldesk', connection: { id, state: 'live', path: 'signin', changed: 0 } })
+  })
+
+  it('a connection made here gets the sample draft of what it\'s for, which only an update saves; a Member is refused it', async () => {
+    const a = new MockAgent()
+    const id = 'mcp:kestreldesk'
+    await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+    await a.connections.startSignIn(id)
+    const draft = await a.connections.draftAbout(id)
+    expect(ConnectionAboutSchema.safeParse(draft).success).toBe(true)
+    expect(draft).toBe(connectionsRaw.draftAbout)
+    const before = await a.connections.read(id)
+    expect(before.about).toBe('')
+    await a.connections.update(id, { ifRev: before.rev, about: draft })
+    expect(a.read().tools.details[id]?.desc).toBe(draft)
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    await expect(a.connections.draftAbout(id)).rejects.toBeInstanceOf(AgentError)
   })
 
   it('trusting a first connect and an old revision: the trust moves the revision on, and a stale one is a conflict', async () => {
