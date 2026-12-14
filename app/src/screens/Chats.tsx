@@ -498,13 +498,13 @@ function Thread() {
       {isBlank ? (
         <NewTaskHead>
           {workIn
-            ? <p className="mt-2.5 text-md text-foreground-3">
+            ? <p className="mt-2 text-md text-foreground-3">
                 {workIn.lead}
                 {workIn.more && <Button variant="link" className="h-auto p-0 text-md underline underline-offset-3" onClick={() => go('apps')}>{workIn.more}</Button>}
                 {workIn.tail}
               </p>
             : emptyTools && <>
-                <p className="mt-2.5 text-md text-foreground-3">{emptyTools.text}</p>
+                <p className="mt-2 text-md text-foreground-3">{emptyTools.text}</p>
                 <Button variant="outline" className="mt-3" onClick={() => go('apps')}>{emptyTools.kind === 'none' ? 'Connect tools' : 'Manage tools'}</Button>
               </>}
         </NewTaskHead>
