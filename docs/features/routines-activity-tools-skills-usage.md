@@ -137,7 +137,8 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             "Stop allowing this: {what it did}"
   Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
             plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
-            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), and a call whose name says it
+            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), a built-in write names an order
+            as its card does ("Add a tag to order #1311. Done", not Shopify's id), and a call whose name says it
             only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
             expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the
             audit log keeps every one); a member's action,

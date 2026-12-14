@@ -72,6 +72,17 @@ describe("a connected tool's call reads as a plain sentence, and a read isn't li
   })
 })
 
+describe("a built-in write's line names an order as its card does", () => {
+  test("the shop's name for the order, never Shopify's id", () => {
+    const shopName = `#${1311}`
+    const tagged = card({
+      title: 'Add a tag to order 7366245810432',
+      detail: { rows: [{ ref: 'Order 7366245810432', order: shopName, customer: 'Alex Moore' }] },
+    })
+    expect(actionLine(tagged)).toBe(`Add a tag to order ${shopName}. Done`)
+  })
+})
+
 describe("Activity's one timeline", () => {
   const line = (key: string, ms: number) => ({ key, at: { iso: new Date(ms).toISOString(), ms } }) as ActivityRow
   test('actions sit among the lines by time, under their own day, and the days run newest first', () => {

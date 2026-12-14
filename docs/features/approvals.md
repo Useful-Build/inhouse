@@ -215,7 +215,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             the sheet's item list says so once, quietly, when the batch has more than 10 items ("Store details are shown for the
             first 10 items." in `[data-sheet-detail-note]`); a call that may still become a card of its own is read as before; the sheet's search reads the names, customers and products too; a single
             card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount), and its
-            title, side panel and folded line name that order by the shop's name ("Add a tag to order #1311", not the id
+            title, side panel, folded line and Activity line name that order by the shop's name ("Add a tag to order #1311", not the id
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
