@@ -12,6 +12,7 @@ live-qa needs Aside on Wasim's Mac. These never run on fleet or cloud runners (`
 
 ```bash
 node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" release chat files vendors
+node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" speed   # twice, for 10 turns
 node qa/run.mjs --target <the PR's preview origin> preview
 ```
 
@@ -29,22 +30,29 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
-| | `house/chat-working-notes.js` | A note before the tools stays a quiet note mid-turn, never the reply card for more than a moment, and folds into the steps; the status line names both helpers, and the steps row says "Worked for Ns · 2 helpers" |
+| | `house/chat-working-notes.js` | A note before the tools wears the answer card's look while live, never turning quiet mid-turn, and folds into the steps; the status line names both helpers, and the steps row says "Worked for Ns · 2 helpers" |
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
 | | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
 | | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, no empty answer bubble above the card, a reload on question 2 keeps question 2 and the first pick, and the answers go together into one reply that uses each |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
+| | `house/chat-unread-dot.js` | A task that finishes while I'm on Tools gets the not-read dot (the row says "Finished, not read yet"), opening it clears it, a reload keeps it read; Stop is red while the agent works |
+| | `house/new-task-refresh.js` | A reload of New Task shows its own frame (title and composer) from the first frames, never the Library's skeleton; title, 8px, line, 24px, composer (film at 100 ms) |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
 | | `house/chat-file-no-nudge.js` | A CSV made from the store's real orders is saved with no "shall I go ahead?" in plain text, and opens with rows |
+| | `house/chat-pdf-report.js` | The PDF skill: a one-page report of last week's orders is saved and opens in the side panel (judge title, table and no raw markdown from the stills) |
 | `vendors` | `house/connect-deferred-xero.js` | A deferred vendor gets the calm "isn't available yet" notice from house's server (the demo has no connect flow) |
+| | `house/connect-detect-google.js` | Google Drive's official Workspace MCP address asks for a sign-in, never says connected; closed at the sign-in, nothing left behind |
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
+| `speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |
+| (on demand) | `house/tools-remove-reconnect.js@Klaviyo` | Remove asks first and takes the tool off Connected; connecting it again drafts "What it's for" ("Drafted from Klaviyo's tools.") with the trust offer ticked; Done saves and the page shows the line. In no batch: Remove signs Inhouse out of the vendor, and Klaviyo's consent can lead to its own login, which only Wasim can pass. Run it with him at hand; a run that starts with the vendor removed only reconnects it |
 | (manual) | Langfuse traces, below | Real traces from the house project |
 
 ## Limits to know when reading a report
 
+- The connect dialog's buttons read "Check the address" and "Continue to <Vendor>"; Klaviyo's consent button is "Approve".
 - A connect stops at a vendor sign-in form: ask Wasim to sign in to the vendor in Aside, then run it again. A vendor already connected is reported as a failed `SKIPPED` check: disconnect it on house first to test the connect. A vendor that signs in through a popup (not the same tab) can't be clicked through: report that connect as blocked. The consent button is found by its usual names (Allow, Authorize, Approve, Accept, Continue); a vendor that words it differently needs the flow fixed after its first run.
 - live-qa films only the flow's own tab. `routine-from-chat.js` checks the second Routines tab without filming it.
 - Logos are `<img alt="">`, so a check tells a logo from initials, not the right logo from a wrong one: judge which logo from the stills. The demo's invented vendors (Larkdesk, Ledgerline) have no logo, so their initials are expected.
