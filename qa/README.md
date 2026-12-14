@@ -29,10 +29,11 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
+| | `house/chat-working-notes.js` | A note before the tools stays a quiet note mid-turn, never the reply card for more than a moment, and folds into the steps; the status line names both helpers, and the steps row says "Worked for Ns · 2 helpers" |
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
 | | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
-| | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, a reload keeps the card, and the answers go together into one reply that uses each |
+| | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, no empty answer bubble above the card, a reload on question 2 keeps question 2 and the first pick, and the answers go together into one reply that uses each |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |

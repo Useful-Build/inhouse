@@ -24,7 +24,7 @@ const LOCK = path.join(os.homedir(), ".live-qa-aside.lock");
 const BATCHES = {
   preview: ["preview/tools-and-composer.js", "preview/look-and-feel.js"],
   release: ["house/release-landed.js"],
-  chat: ["house/chat-answer.js", "house/chat-read.js@Notion", "house/chat-read.js@PayPal", "house/chat-read.js@Stripe",
+  chat: ["house/chat-answer.js", "house/chat-working-notes.js", "house/chat-read.js@Notion", "house/chat-read.js@PayPal", "house/chat-read.js@Stripe",
     "house/chat-approval.js", "house/chat-question-card.js", "house/chat-question-steps.js", "house/routine-from-chat.js"],
   files: ["house/side-panel-html.js", "house/side-panel-md-csv.js", "house/chat-file-no-nudge.js"],
   vendors: ["house/connect-deferred-xero.js", "house/connect.js@Klaviyo", "house/connect.js@Customer.io", "house/routine-runs.js"],

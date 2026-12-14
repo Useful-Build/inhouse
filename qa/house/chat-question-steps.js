@@ -1,7 +1,8 @@
 // H. A card of several questions from the real model: the agent asks 2 to 5 questions in one question card, the
 // composer asks them one at a time ("Question 1 of N"), picking an option moves on and Back goes to the one before,
-// Approvals lists the same card, a reload mid-card keeps it, and the answers go back together ("You answered:
-// 1. … · 2. …") for one reply that uses every one. Whatever happens, the finally answers a card still waiting.
+// no empty answer bubble sits above the card while it's asked, Approvals lists the same card, a reload on question 2
+// keeps question 2 and the first pick, and the answers go back together ("You answered: 1. … · 2. …") for one reply
+// that uses every one. Whatever happens, the finally answers a card still waiting.
 // qa-interval: 500
 let pg = null, chatHash = "";
 
@@ -23,6 +24,9 @@ try {
   };
   // A row's option, without its number and its key hint.
   const optionOf = async (row) => (await row.innerText()).replace(/^\d+\s*/, "").replace(/\s*(Enter|↑|check)\s*$/, "").trim();
+  // A turn that only asks draws no answer card or note with nothing in it (the composer asks the question).
+  const emptyBubbles = () => log.evaluate((el) => [...el.querySelectorAll("[data-answer-card], [data-note]")]
+    .filter((b) => !b.innerText.trim() && !b.textContent.trim()).length);
   const atStep = (n) => qa.waitFor(ofN.filter({ hasText: `Question ${n} of ${total}` }), `Question ${n} of ${total}`, { timeout: 5000 });
   const picked = [];
   let total = 0;
@@ -39,6 +43,8 @@ try {
     await qa.check("It says Question 1 of N, N from 2 to 5", async () => s !== null && s[0] === 1 && total >= 2 && total <= 5);
     await qa.check("No Back on the first question", async () => !(await asking.getByRole("button", { name: "Back" }).count()));
     await qa.check("The first question has options", async () => (await rows.count()) >= 2);
+    await qa.waitFor(stop, "The asking turn ends", { state: "hidden", timeout: 15000 });
+    await qa.check("No empty answer bubble above the card", async () => (await emptyBubbles()) === 0);
   });
 
   await qa.step("Approvals lists the same card", async () => {
@@ -63,19 +69,24 @@ try {
     await qa.click(asking.getByRole("button", { name: "Back" }), "Back");
     await atStep(1);
     await qa.check("With the same first option", async () => (await optionOf(rows.first())) === first);
+    picked[0] = first;
     await qa.click(rows.first(), "Pick the first option again");
     await atStep(2);
   });
 
-  await qa.step("A reload mid-card keeps the card", async () => {
+  await qa.step("A reload on question 2 keeps question 2 and the first pick", async () => {
+    const q2 = await optionOf(rows.first());
     await pg.reload();
     await qa.waitFor(ofN, "The card after reload", { timeout: 15000 });
-    await qa.check("Still a card of the same N", async () => ((await stepOf()) ?? [0, 0])[1] === total);
     qa.note(`after the reload the card shows ${JSON.stringify(await stepOf())}`);
+    await qa.check(`Still on Question 2 of ${total}`, async () => JSON.stringify(await stepOf()) === JSON.stringify([2, total]));
+    await qa.check("Question 2's options, not question 1's", async () => (await optionOf(rows.first())) === q2);
+    await qa.check("No empty answer bubble above the card after the reload", async () => (await emptyBubbles()) === 0);
   });
 
   await qa.step("Answer every question; the answers go together", async () => {
     // From wherever the reload left it, answer each step with its first option (the step's number keeps the order).
+    // The first pick was made before the reload (picked[0]); the answers sent must still hold it.
     const [from] = (await stepOf()) ?? [1];
     for (let n = from; n <= total; n++) {
       if (n > from) await atStep(n);
@@ -99,6 +110,8 @@ try {
     }
     await qa.check(`The steps show all ${total} answers numbered`, async () =>
       (await answered.isVisible()) && (await answered.innerText()).includes(`${total}. `));
+    await qa.check("Answer 1 is the pick made before the reload", async () =>
+      (await answered.isVisible()) && (await answered.innerText()).includes(`1. ${picked[0]}`));
     const reply = (await log.innerText()).split(/You answered: /).at(-1).toLowerCase();
     // Each answer's first word of three letters or more: options are short labels the plan should repeat.
     const keys = picked.map((o) => (o.toLowerCase().match(/[a-z0-9%]{3,}/) ?? [o.toLowerCase()])[0]);
