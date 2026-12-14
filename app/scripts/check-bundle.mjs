@@ -53,14 +53,9 @@
 // Raised to 316 while the same fleet's last wave lands (the bell's read marks, the server's not-read mark and the
 // tool pages' notices measure 312.4 to 312.7 KB each on their own). Tightened to 315 by the fleet's final PR: the whole
 // fleet measured 313.7 KB in CI, plus 1 KB (rounded up to the whole KB).
-// Raised to 317 while the Today and New Task redesign fleet lands (the orchestrator's standing OK from Wasim, flagged as a
-// Lane 4 item): the composer that opens loads with Today, at 315.4 KB in CI; the ring and the card fan follow. The
-// fleet's final PR re-measures it and tightens it to the measured size plus 1 KB.
-// Raised to 324 for the ring (Today's own page: the 3D ring, its header and dock), at 322.8 KB in CI, plus 1 KB rounded up.
-// Raised to 325.6 for New Task's card fan: the fan and its cards load on demand (screens/chat/fan-chunk.ts); the page
-// around them (its line, notices and the composer's tools by state) stays with Today, at 324.6 KB in CI. Measured plus 1 KB.
-// Raised to 327.5 for Today's scenes: they load on demand (screens/today/scenes/Body.tsx); what stays is their lazy
-// wrapper and its preload list, the two drawn icons, the 26px logo size and the scene classes cn() knows, at 326.5 KB in CI.
+// Raised to 327.5 by the Today and New Task redesign fleet (the orchestrator's standing OK from Wasim, a Lane 4 item):
+// the composer that opens, the ring's frame, header and dock, and the small wrappers that load the card fan and the
+// no-card scenes on demand stay with Today. The whole fleet measured 326.5 KB in CI, plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
