@@ -32,20 +32,28 @@ const prefixRange = (prefix: string): [string, string] => [prefix, prefix.slice(
  * An action's bell notices that said it waited, read by each member they reached once it no longer waits that way:
  * "Approval waiting" (`approval-waiting:<id>`, notify-slack/alerts-notices.ts) and "Approval sent back"
  * (`lapsed:<id>:<rev>`, outbox) once it isn't `waiting`; "A send needs a check" (`needs_check:<id>:<attempt>`) once it
- * isn't `needs_check`. Their rows are the server's own sends (notify_sends: the notice's id and the member it reached).
- * True when it marked any, so the open bells read their list again.
+ * isn't `needs_check`. A card withdrawn after it was approved (its connection or rules changed, a pause) sends its own
+ * "Approval sent back" at its current revision: that one is news, so it stays unread. Their rows are the server's own
+ * sends (notify_sends: the notice's id and the member it reached). One statement per key or range, each with
+ * `source <> 'agent'`, so it reads the partial dedupe index instead of every send. True when it marked any, so the
+ * open bells read their list again.
  */
-export async function settleActionNotices(db: D1Database, action: { id: string; state: string }, atMs: number): Promise<boolean> {
-  const exact: string[] = []
-  const ranges: [string, string][] = []
-  if (action.state !== 'waiting') { exact.push(`approval-waiting:${action.id}`); ranges.push(prefixRange(`lapsed:${action.id}:`)) }
-  if (action.state !== 'needs_check') ranges.push(prefixRange(`needs_check:${action.id}:`))
-  const keys = [...exact.map(() => 's.system_key = ?'), ...ranges.map(() => '(s.system_key >= ? AND s.system_key < ?)')].join(' OR ')
-  const [r] = await runBatch(db, [stmt(
+export async function settleActionNotices(db: D1Database, action: { id: string; state: string; rev: number }, atMs: number): Promise<boolean> {
+  const read = (where: string, ...binds: string[]) => stmt(
     `INSERT OR IGNORE INTO notice_reads (member_id, notice_id, at_ms)
      SELECT m.id, n.id, ? FROM notify_sends s JOIN notices n ON n.id = s.id JOIN members m ON m.id = s.target
-     WHERE s.source = 'approvals' AND s.kind = 'bell' AND (${keys})`,
-    atMs, ...exact, ...ranges.flat(),
-  )])
-  return (r?.meta.changes ?? 0) > 0
+     WHERE s.source <> 'agent' AND s.source = 'approvals' AND s.kind = 'bell' AND ${where}`,
+    atMs, ...binds,
+  )
+  const range = (prefix: string) => read('s.system_key >= ? AND s.system_key < ?', ...prefixRange(prefix))
+  const stmts: Stmt[] = []
+  if (action.state !== 'waiting') {
+    stmts.push(read('s.system_key = ?', `approval-waiting:${action.id}`))
+    stmts.push(action.state === 'withdrawn'
+      ? read('s.system_key >= ? AND s.system_key < ? AND s.system_key <> ?', ...prefixRange(`lapsed:${action.id}:`), `lapsed:${action.id}:${action.rev}`)
+      : range(`lapsed:${action.id}:`))
+  }
+  if (action.state !== 'needs_check') stmts.push(range(`needs_check:${action.id}:`))
+  const results = await runBatch(db, stmts)
+  return results.some(r => (r?.meta.changes ?? 0) > 0)
 }

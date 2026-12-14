@@ -435,7 +435,9 @@ Notifications
               chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
             - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
               waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
-              expired); "A send needs a check": once it's resolved. Each card change reaches the deliver task
+              expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
+              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check": once it's
+              resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
             - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
               closed", "An approval expired"): appears when it happens and turns read only when opened or by Mark all
@@ -448,7 +450,9 @@ Notifications
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
             src/agent/mock.questions-ceiling.test.ts (the demo)
   Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
-            card is answered
+            card is answered; notices that settled before this release stay unread until opened or Mark all as
+            read; a question closed while loading the open list, or an "Approval waiting" written just after the card
+            was answered, doesn't refresh open bells or stays unread (#1948)
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown

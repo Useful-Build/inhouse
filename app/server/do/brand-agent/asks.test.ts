@@ -224,6 +224,23 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(notices).not.toHaveBeenCalled()
   }))
 
+  it("a card withdrawn after it was approved keeps its own \"Approval sent back\" unread; an earlier one is read", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await action(h, turnId, chat)
+    const notice = async (key: string) =>
+      expect(await sendSystemNotice(env, { key, source: 'approvals', kind: 'approval_lapsed', to: { members: [ASKER] }, link: { kind: 'approval', id } }, { nowMs: h.clock.now })).toMatchObject({ ok: true })
+    const unread = async () => (await noticeReader({ db }).list({ id: ASKER, admin: false })).rows.filter(r => r.unread === 1).length
+    const before = await unread()
+    const row = (await rowOf(db, id))!
+    // The dispatcher withdraws it at a new revision and sends the notice keyed to that revision.
+    await db.prepare("UPDATE outbox_actions SET state = 'withdrawn', rev = ? WHERE id = ?").bind(row.rev + 1, id).run()
+    await notice(`lapsed:${id}:${row.rev}`)
+    await notice(`lapsed:${id}:${row.rev + 1}`)
+    await asks(h).deliver(id)
+    // The earlier one is read; the withdrawal's own stays unread.
+    expect(await unread()).toBe(before + 1)
+  }))
+
   it('changed() schedules the deliver task now', () => inAgent(async h => {
     const notices = vi.spyOn(h.core, 'changed')
     asks(h).changed('ac_xxxxxxxxxxxxxxxxxxxxxx')
