@@ -438,6 +438,63 @@ describe('set aside', () => {
   })
 })
 
+describe("the scenes' data on route 57", () => {
+  const store = () => todayStore({ db })
+  const titlesOf = (ps: { title: string }[]) => ps.map(p => p.title)
+
+  it("beside today's failed check, yesterday's open cards are previous and only the status card is listed; one set aside leaves previous", async () => {
+    const y = await addSlot({ claimed: at('2026-05-31T10:00:00Z'), localDate: '2026-05-31' })
+    await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
+    const t = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(t, null, at('2026-06-01T10:02:00Z'), { outcome: 'failed', failure: 'session_crashed' })
+    const r = await store().read(NOW)
+    expect(titlesOf(r.items)).toEqual(["The 6:00 AM check didn't finish"])
+    expect(titlesOf(r.previous)).toEqual(['Title of a', 'Title of b'])
+    const a = r.previous[0]!
+    expect('ok' in await store().setAside({ id: a.id, reason: 'done', ifRev: 0 }, { actorId: MEMBER, requestId: 'r-prev', nowMs: NOW })).toBe(true)
+    const after = await store().read(NOW + 60_000)
+    expect(titlesOf(after.previous)).toEqual(['Title of b'])
+    expect(titlesOf(after.handled.map(h => h.item))).toEqual(['Title of a'])
+  })
+
+  it("a day whose check ran keeps its cards as today's: previous is empty", async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a']), at('2026-06-01T10:03:00Z'))
+    const r = await store().read(NOW)
+    expect(titlesOf(r.items)).toEqual(['Title of a'])
+    expect(r.previous).toEqual([])
+  })
+
+  it("the running check's progress comes from its turn's allowed Shopify reads; none once it ended", async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T14:58:00Z'), kind: 'manual' })
+    const read = (n: number, tool: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'c', 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', 1)").bind(s.turnId, n, tool)
+    await db.batch([read(1, 'mcp__apps__shopify_orders_search'), read(2, 'mcp__apps__shopify_products_search')])
+    const r = await store().read(NOW)
+    expect(r.progress).toEqual({
+      startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null,
+      sources: [
+        { tool: 'shopify', label: 'Orders', reads: null, state: 'done' }, { tool: 'shopify', label: 'Stock', reads: null, state: 'reading' },
+        { tool: 'shopify', label: 'Returns', reads: null, state: 'waiting' }, { tool: 'shopify', label: 'Refunds', reads: null, state: 'waiting' },
+      ],
+    })
+    await deliver(s, result(['a']), at('2026-06-01T15:00:30Z'))
+    expect((await store().read(NOW + 60_000)).progress).toBeNull()
+  })
+
+  it('an incomplete run: the receipt marks its find, the unread kinds and the rest clear, and names Shopify as skipped', async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a'], { coverage: 'incomplete', gaps: ['refunds'] }), at('2026-06-01T10:03:00Z'))
+    const r = await store().read(NOW)
+    expect(r.skippedTool).toBe('shopify')
+    expect(r.receipt?.map(row => `${row.key}:${row.state}`)).toEqual([
+      'late-orders:found', 'unpaid-orders:clear', 'open-returns:clear', 'returns-not-restocked:clear', 'refund-spike:notRead', 'low-stock:clear', 'out-of-stock:clear', 'oversold:clear',
+    ])
+  })
+
+  it('nothing shown: no receipt, nothing skipped, no progress, nothing handled or previous', async () => {
+    const r = await store().read(NOW)
+    expect([r.receipt, r.skippedTool, r.progress, r.handled, r.previous, r.picks]).toEqual([null, null, null, [], [], null])
+  })
+})
+
 describe('the routes (rows 57 and 58), every role', () => {
   const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: Date.now() + 600_000 })
   const monitor = (): Principal => ({ kind: 'service', name: 'monitor', requestId: `req-${Math.random()}` })

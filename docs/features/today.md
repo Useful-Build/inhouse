@@ -160,9 +160,26 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             time ("Every Monday, 8:00 AM"), never the board's 24-hour
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
             server/today/today.test.ts (done, the handled list, the answer's keys), server/migrations/0911.test.ts,
-            server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
-  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
-            and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+            server/activity/checks.test.ts, src/agent/http/today.test.ts, e2e/no-persona.spec.ts (every scenario)
+  Gaps:     `picks` is null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+
+Today: the scenes' data from the server (product, Today and New Task redesign)
+  Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
+  Selector: none yet (the redesigned scenes read these)
+  Expected: when the shown run is from an earlier date and a card of today says the check failed or hasn't run, the
+            shown run's open items move from `items` to `previous` (only the status card stays listed, so the page
+            shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card.
+            A run of today that failed after an earlier valid one keeps that one's cards as today's, and a store that
+            isn't connected or a check that's off gives no `previous`. `skippedTool` is `shopify` with an `incomplete`
+            card that names an unread area (not for the 10-card cap alone). `progress` is set while today's newest slot
+            is claimed or started: its start, and the four sources (Orders, Stock, Returns, Refunds, all Shopify) from
+            the turn's allowed `PreToolUse` Shopify reads in call order: done once a later read moved on, reading for the
+            newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
+            figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
+            that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
+  Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1)
+  Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
+            receipt has no per-kind figure ("3, none over 3 days") until the figures task stores one
 
 Today: snooze and dismiss
   Path:     Today -> card "···" menu -> Snooze or Dismiss
