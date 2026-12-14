@@ -351,7 +351,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
             that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
             metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
-            signs in (`hub/connections/detect.test.ts`). On connect (no tool confirmed yet) there is no review: once
+            signs in (`hub/connections/detect.test.ts`). The login server's document must name the issuer asked for,
+            with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
