@@ -146,6 +146,8 @@ export const STATES: UiState[] = [
       await (await sidebar(page)).getByRole('button', { name: 'New Task' }).click()
       await expect(page.getByText('What should we work on today?')).toBeVisible()
       await ideasShown(page, 'Picked from your tools this week')
+      // Off the sidebar's New Task row, so its hover keys don't show.
+      await pointerAway(page)
     },
   },
   // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
