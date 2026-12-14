@@ -52,13 +52,15 @@ describe('the gallery\'s preview queue', () => {
     try {
       const inTurn = turns(2, DEADLINE_MS)
       const never = () => new Promise<never>(() => {})
+      // Each stalled job's failure is read as it happens, so it is never an unhandled rejection.
       const stalled = [inTurn(never, new AbortController().signal), inTurn(never, new AbortController().signal)]
+        .map(job => job.then(() => 'drawn', (e: unknown) => (e as Error).message))
       let ran = false
       const next = inTurn(async () => { ran = true; return 'drawn' }, new AbortController().signal)
       await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1)
       expect(ran).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      for (const job of stalled) await expect(job).rejects.toThrow("didn't finish in 30 s")
+      expect(await Promise.all(stalled)).toEqual(["A preview didn't finish in 30 s.", "A preview didn't finish in 30 s."])
       await expect(next).resolves.toBe('drawn')
       expect(ran).toBe(true)
     } finally { vi.useRealTimers() }
