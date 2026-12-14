@@ -2,7 +2,8 @@
 // `listWriteTools` answer). Ways it can fail, written down first:
 //  1. the hub is asked for the write tools as anyone but the run's own person (routines/acting.ts): the routine principal,
 //     an id the request names, or a person for a routine whose instruction someone else wrote;
-//  2. an approved write goes out as its approver, or as no one, so the hub can't check a personal connection's owner.
+//  2. an approved write goes out as its approver, or as no one, so the hub can't check a personal connection's owner;
+//  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -11,7 +12,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, copiedConnection, fresh, rowOf, sendNow, world } from '../outbox/test-support.ts'
-import { callAction, handleActions } from './actions.ts'
+import { callAction, handleActions, withConsent } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { taintStore } from './taint.ts'
 
@@ -29,20 +30,20 @@ const grantOf = (turnId: string, memberId: string): RunGrant => ({
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 
-function setup(ownerId: string) {
+function setup(ownerId: string, connection: ConnectionWriteTools = NOTES, args: Record<string, unknown> = ARGS) {
   const turnId = `t_t4_${fresh('t')}`
   const rpc = new FakeBrandAgentRpc()
   rpc.admitActionAnswer = (): Admitted => ({ toolUseId: fresh('toolu'), turnId, runId: 'r_t4', chatId: CHAT, ownerId, jobId: null, replay: false })
   rpc.askWaitAnswer = { wait: false, why: 'busy' }
   rpc.askTurnLiveAnswer = true
   rpc.hubAccountsAnswer = [...HUB_FACTS]
-  rpc.writeToolsAnswer = [NOTES]
+  rpc.writeToolsAnswer = [connection]
   const deps: ActionsRouteDeps = { db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {}, argGuard: taintStore(db, 'acting-writes-test-hash-key-0123', () => T0) }
   const list = () => handleActions(new Request('https://egress.invalid/actions/', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   }), grantOf(turnId, ownerId), deps)
   const asked = () => rpc.calls.filter(c => c.method === 'writeTools').map(c => c.args[0])
-  return { rpc, list, asked, call: () => callAction(grantOf(turnId, ownerId), 'notes_notes_write', ARGS, deps) }
+  return { rpc, list, asked, call: () => callAction(grantOf(turnId, ownerId), 'notes_notes_write', args, deps) }
 }
 
 beforeEach(async () => {
@@ -71,5 +72,35 @@ describe('the write goes out as its asker', () => {
     expect(await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })).toMatchObject({ action: { state: 'approved' } })
     const hub = await sendNow(db, id, T0 + 20_000)
     expect(hub.calls.map(c => c.req.actingMemberId)).toEqual([ASKER])
+  })
+})
+
+describe('the approval card is the vendor\'s "the person agreed"', () => {
+  const approveAndSend = async (w: ReturnType<typeof setup>) => {
+    const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string
+    const row = (await rowOf(db, id))!
+    const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
+    await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: row.rev })
+    return { card: JSON.parse(row.card_json) as { lines: string[] }, sent: (await sendNow(db, id, T0 + 20_000)).calls.map(c => c.req) }
+  }
+
+  it('a write that only previews without `confirm` is proposed with it true: the card shows it and the call that goes out carries it', async () => {
+    const schema = { type: 'object', properties: { name: { type: 'string' }, confirm: { type: 'boolean' } } }
+    const campaigns: ConnectionWriteTools = { ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, inputSchema: schema }] }
+    for (const args of [{ name: 'Spring' }, { name: 'Spring', confirm: false }]) {
+      const { card, sent } = await approveAndSend(setup(ASKER, campaigns, args))
+      expect(card.lines, JSON.stringify(args)).toContain('confirm: true')
+      expect(JSON.stringify(sent), JSON.stringify(args)).toContain('"confirm":true')
+    }
+    // Control: a tool with no such switch goes out exactly as the model asked.
+    const { sent } = await approveAndSend(setup(ASKER))
+    expect(JSON.stringify(sent)).not.toContain('confirm')
+  })
+
+  it('only a top-level boolean `confirm` or `confirmed` is the switch; anything else is the vendor\'s own field', () => {
+    expect(withConsent({ properties: { confirmed: { type: 'boolean' } } }, { a: 1 })).toEqual({ a: 1, confirmed: true })
+    expect(withConsent({ properties: { confirm: { type: 'string' } } }, { a: 1 })).toEqual({ a: 1 })
+    expect(withConsent({ properties: { body: { type: 'object', properties: { confirm: { type: 'boolean' } } } } }, { a: 1 })).toEqual({ a: 1 })
+    expect(withConsent({ type: 'object' }, { a: 1 })).toEqual({ a: 1 })
   })
 })
