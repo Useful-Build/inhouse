@@ -1887,6 +1887,17 @@ describe("the team's own app and an API key instead", () => {
     expect(document.body.innerHTML).not.toContain('CANARY-secret')
   })
 
+  test('an app this tab never saved (Replace app on the tool page, another tab) turned away: step 2 with the ID the hub holds', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    rememberReturnRefusal({ slug: 'github', code: 'client_fault', reason: null, vendor: { error: 'invalid_client', description: null } })
+    fake.read.mockResolvedValue(github({ clientId: 'Iv23-held-by-hub' }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    expect(notice()?.textContent).toContain("github.com didn't accept that app")
+    expect(field('connect-client-id').value).toBe('Iv23-held-by-hub')
+    expect(field('connect-client-secret').value).toBe('')
+  })
+
   test('a client the login server turned away at a server that registers Inhouse itself is a plain refusal, not the app form', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     rememberReturnRefusal({ slug: 'kestreldesk', code: 'client_fault', reason: null })

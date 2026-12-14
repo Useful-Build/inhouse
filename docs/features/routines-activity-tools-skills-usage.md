@@ -317,7 +317,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             to find it": GitHub's own places for GitHub). The secret never comes back; this tab keeps only the app's
             ID for the steps below. When the login server turns that app away at the sign-in (`client_fault` on a
             sign-in with no registration), the dialog opens again on step 2 saying the server didn't accept that app,
-            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. While
+            the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. This
+            tab's saved app comes first; with none (Replace app on the tool page, a sign-in from another tab) the ID is
+            the one the hub holds (`clientId`). While
             it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
             footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
