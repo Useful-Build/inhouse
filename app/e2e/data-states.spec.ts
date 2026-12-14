@@ -48,7 +48,7 @@ for (const scenario of ['First day', 'Loading']) {
       }
       await go(page, '#/today')
       if (scenario === 'First day') await expect(page.locator('[data-setup]')).toContainText('2 steps left') // the sample team is already there, so Invite your team is done
-      else await expect(page.getByText('4 of 6 done')).toBeVisible()
+      else await expect(page.locator('[data-scene=loading] [data-list-loading]')).toHaveText('Loading') // the dimmed cards while the lists are read
       await shot(page, `${scenario === 'First day' ? 'first-day' : 'loading'}-today`)
       expect(errors, errors.join('\n')).toEqual([])
     })

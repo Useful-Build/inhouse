@@ -108,7 +108,7 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
 
   // Every card set aside: the scene takes the ring's place, and the composer stays docked.
   for (const title of FINDINGS) await setAsideOnToday(page, title, 'Tomorrow')
-  await expect(page.locator('main')).toContainText('Every card is set aside for today.')
+  await expect(page.locator('[data-scene=handled]').getByRole('heading', { level: 2 })).toHaveText('You worked through all 3 cards')
   await expect(docked(page)).toBeVisible()
 
   await line.click()
