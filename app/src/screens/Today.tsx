@@ -124,7 +124,13 @@ export function Today() {
     for (const el of all) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
   }, [setupHidden, topPx, settled])
 
-  const composer = <Composer variant="today" showToolsLabel={!phone} docked={docked} />
+  // The card a question is about, attached to the composer by its Ask Inhouse: the person edits the question and sends it.
+  const [about, setAbout] = useState<string | null>(null)
+  const askAbout = (title: string, question: string) => {
+    setAbout(title)
+    useUi.getState().setComposerText(question, { focus: true })
+  }
+  const composer = <Composer variant="today" showToolsLabel={!phone} docked={docked} flex={{ about, onClearAbout: () => setAbout(null) }} />
 
   const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
   return (
@@ -148,7 +154,7 @@ export function Today() {
         </div>
       </div>
       <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
-        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} />
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} onAskAbout={askAbout} />
       </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
@@ -218,9 +224,9 @@ function FinishSetup({ left, onShow }: { left: number; onShow: () => void }) {
   )
 }
 
-function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, now, d }: {
+function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, now, d, onAskAbout }: {
   kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; connects: boolean; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
-  now: number; d: Display
+  now: number; d: Display; onAskAbout: (title: string, question: string) => void
 }) {
   const ctx = useCtx()
   const { ask, newChat } = useUi.getState()
@@ -236,7 +242,7 @@ function TodayContent({ kind, failing, findings, steps, connects, setupHidden, o
   // claim made from the unread list.
   if (kind === 'cards') return <>
     {failing && <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, failing)} what={LIST_WORDS[failing]} /></div>}
-    <FindingCards findings={findings} />
+    <FindingCards findings={findings} onAskAbout={onAskAbout} />
   </>
 
   const tryAsking = <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
@@ -289,8 +295,11 @@ function Loading({ checking }: { checking: boolean }) {
   )
 }
 
-/** What the morning check found: one list, urgent first, then newest. Ask Inhouse asks about the finding's own facts. */
-function FindingCards({ findings }: { findings: Problem[] }) {
+/**
+ * What the morning check found: one list, urgent first, then newest. Ask Inhouse puts a question about the finding's own
+ * facts in the composer, with the card attached, for the person to edit and send; the phone's box still sends it at once.
+ */
+function FindingCards({ findings, onAskAbout }: { findings: Problem[]; onAskAbout: (title: string, question: string) => void }) {
   const phone = useUi(s => s.phone)
   const { openProblem, ask, setAside } = useUi.getState()
   const tap = phone ? TAP : undefined
@@ -301,7 +310,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
         const urgent = isUrgent(p.sev)
         const amount = hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null
         const open = () => openProblem(p.id, ids)
-        const askAbout = () => void ask(askAboutFinding(p, amount))
+        const askAbout = () => { if (phone) void ask(askAboutFinding(p, amount)); else onAskAbout(p.title, askAboutFinding(p, amount)) }
         return (
           // The title is the card's one link: its ::after stretches over the card, and the card's other buttons sit above it.
           <article key={p.id} data-finding={p.id} className="today-card relative flex cursor-pointer flex-col rounded-2xl bg-card shadow-card transition focus-within:shadow-float hover:shadow-float" aria-label={p.title}>

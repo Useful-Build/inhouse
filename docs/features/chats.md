@@ -594,6 +594,15 @@ Chat: empty chat tool status
   Covered:  src/screens/Chats.test.ts, src/state/derive.work-in.test.ts, e2e/conversation.spec.ts (five tools: three
             named and "2 more" opens Tools)
 
+Chat: New Task's composer
+  Path:     New Task with no messages -> composer
+  Selector: `[data-composer][data-composer-flex="open"]`, the field "Message Inhouse"
+  Expected: on a computer, the box that opens (today.md "Today: the composer that opens"), held open: 110px, radius 24,
+            + outlined, the tools stack the agent reads (none when it reads none), and focus leaving or Escape never closes
+            it; the reload frame is the same 110px box. Its first send turns it into the chat's box (the same element,
+            focus kept). An open chat keeps the chat's box; the phone keeps its box (decision 0031)
+  Covered:  e2e/composer-flex.spec.ts, e2e/new-chat-reload-layout.spec.ts
+
 Chat: composer files
   Path:     composer -> paste or drop files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside

@@ -548,6 +548,45 @@
   --background-image-sheet-fade: var(--app-sheet-fade);
 }
 
+/* The opening composer (Today and a blank New Task on a computer, Composer.tsx `flex`) and the slab card face that Today's
+ * ring cards and New Task's cards share (src/ui `CardFace`). Numbers from the approved boards. */
+:root {
+  --app-composer-pill: 28px;        /* the composer at rest: a 56px pill */
+  --app-composer-open: 24px;        /* the composer open */
+  --app-composer-chip: 9px;         /* the attached card's chip ("About: ...") */
+  --app-composer-ease: cubic-bezier(.2, .8, .2, 1);
+  --app-composer-morph: .42s;       /* the box and its parts move to their open places together */
+  --app-text-chip: 12.5px;          /* the attached card's chip */
+  --app-text-stack-count: 10px;     /* the "+N" after the composer's stack of tool logos */
+  --app-shadow-composer-glow: 0 0 0 5px var(--brand-tint), var(--elevation-float); /* a card dragged over the composer */
+  --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
+  --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
+  --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
+}
+.dark {
+  --app-slab-top: #232329;
+  --app-shadow-slab: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 80px -36px rgba(0, 0, 0, .95);
+}
+@theme inline {
+  --radius-composer-pill: var(--app-composer-pill);
+  --radius-composer-open: var(--app-composer-open);
+  --radius-composer-chip: var(--app-composer-chip);
+  --shadow-composer-glow: var(--app-shadow-composer-glow);
+  --shadow-slab: var(--app-shadow-slab);
+  --background-image-slab: var(--app-slab);
+}
+/* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */
+@utility composer-morph-box {
+  transition: height var(--app-composer-morph) var(--app-composer-ease), border-radius var(--app-composer-morph) var(--app-composer-ease), box-shadow .3s, border-color .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility composer-morph {
+  transition: left var(--app-composer-morph) var(--app-composer-ease), right var(--app-composer-morph) var(--app-composer-ease),
+    bottom var(--app-composer-morph) var(--app-composer-ease), height var(--app-composer-morph) var(--app-composer-ease),
+    width var(--app-composer-morph) var(--app-composer-ease), opacity .25s, transform var(--app-composer-morph) var(--app-composer-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
 /* Motion: the agent's marks. */
 @theme static {
   --animate-ih-wind: ih-wind 14s cubic-bezier(.45, 0, .55, 1) infinite alternate;
@@ -565,6 +604,8 @@
 @theme inline {
   --text-hero: var(--app-text-hero);
   --text-window-title: var(--app-text-window-title);
+  --text-chip: var(--app-text-chip);
+  --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }
 
