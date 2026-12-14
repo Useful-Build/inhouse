@@ -106,4 +106,11 @@ describe('the tools/list log line says whether the connect\'s read answered it',
     await handleHub(rpc(LIST), GRANT, bare.deps)
     expect(bare.logs).toEqual([{ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: false }])
   })
+
+  it('connect_hit: false for a list the hub answered though a turn cache is set up: no connect read its turn', async () => {
+    const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
+    const r = route(() => ({ ok: true, value: [NOTES] }), { turnCache: new HubTurnCache() })
+    await handleHub(rpc(LIST), GRANT, r.deps)
+    expect(r.logs).toEqual([{ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: false }])
+  })
 })

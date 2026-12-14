@@ -137,27 +137,30 @@ describe('a fresh keepable turn reads the hub\'s list once', () => {
       io: { fetch, proxyUrl: PROXY_URL },
       log: () => {},
     })
-    deliver({ type: 'run', config: config({ prompt: 'one', actions: true, maxTurns: 4 }), keep: true })
-    await waitForTicks(() => sent.some((m) => m.type === 'idle') || sent.some((m) => m.type === 'event' && m.event?.type === 'failed'))
-    expect(sent.find((m) => m.type === 'idle')?.tools?.apps).toEqual(['orders_search'])
-    expect(s.hubLists, countGuard(PATH, 'hub lists by the CLI\'s connect and its tools/list', FILE)).toHaveLength(1)
+    // A failed check must still end the session, or the spawned CLI stays up until the test times out.
+    try {
+      deliver({ type: 'run', config: config({ prompt: 'one', actions: true, maxTurns: 4 }), keep: true })
+      await waitForTicks(() => sent.some((m) => m.type === 'idle') || sent.some((m) => m.type === 'event' && m.event?.type === 'failed'))
+      expect(sent.find((m) => m.type === 'idle')?.tools?.apps).toEqual(['orders_search'])
+      expect(s.hubLists, countGuard(PATH, 'hub lists by the CLI\'s connect and its tools/list', FILE)).toHaveLength(1)
 
-    // The hub's list moves before the baseline reads it: the baseline still gets what the CLI holds.
-    s.listed.push('desk_search')
-    const lists = new RunLists({ fetch, egressUrl: s.url, tokenHeader: TOKEN_HEADER }, true)
-    lists.baseline('tok')
-    const baseline = await lists.settled()
-    expect(Object.keys(baseline.apps?.tools ?? {})).toEqual(['orders_search'])
-    expect(Object.keys(baseline).sort()).toEqual(['actions', 'apps', 'inhouse'])
-    expect(s.hubLists, countGuard(PATH, 'hub lists by the CLI\'s connect, its tools/list and the root\'s baseline', FILE)).toHaveLength(1)
+      // The hub's list moves before the baseline reads it: the baseline still gets what the CLI holds.
+      s.listed.push('desk_search')
+      const lists = new RunLists({ fetch, egressUrl: s.url, tokenHeader: TOKEN_HEADER }, true)
+      lists.baseline('tok')
+      const baseline = await lists.settled()
+      expect(Object.keys(baseline.apps?.tools ?? {})).toEqual(['orders_search'])
+      expect(Object.keys(baseline).sort()).toEqual(['actions', 'apps', 'inhouse'])
+      expect(s.hubLists, countGuard(PATH, 'hub lists by the CLI\'s connect, its tools/list and the root\'s baseline', FILE)).toHaveLength(1)
 
-    // Another turn's token is another grant: its list reads the hub now.
-    const next = new RunLists({ fetch, egressUrl: s.url, tokenHeader: TOKEN_HEADER }, true)
-    next.baseline('tok2')
-    expect(Object.keys((await next.settled()).apps?.tools ?? {})).toEqual(['orders_search', 'desk_search'])
-    expect(s.hubLists).toHaveLength(2)
-
-    close()
-    await done
+      // Another turn's token is another grant: its list reads the hub now.
+      const next = new RunLists({ fetch, egressUrl: s.url, tokenHeader: TOKEN_HEADER }, true)
+      next.baseline('tok2')
+      expect(Object.keys((await next.settled()).apps?.tools ?? {})).toEqual(['orders_search', 'desk_search'])
+      expect(s.hubLists).toHaveLength(2)
+    } finally {
+      close()
+      await done
+    }
   }, 90_000)
 })

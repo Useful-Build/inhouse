@@ -38,7 +38,10 @@
 // The list a connect's `initialize` read is kept the same way for every `tools/list` of that turn and person, apart from
 // the rest and capped small, as each is a whole list: the CLI's own list right after the connect and the runner's baseline
 // read once the CLI is up (runner/src/server/kept-tools.ts) both get the list the connect read, so a fresh turn reads the
-// hub's list once, and the baseline is what the CLI was given. A reconnect reads the list again and replaces it.
+// hub's list once, and the baseline is what the CLI was given. A reconnect reads the list again and replaces it, and
+// one that reads no list (it failed, or no store is set up) leaves none, so the next list reads the hub. So a later
+// list in the turn may be up to 5 minutes old: the same turn and person only, and every call is still checked at the hub.
+// A list too large to keep is not kept (`CONNECT_READ_MAX_BYTES`), and all kept lists share one byte budget.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
@@ -113,6 +116,16 @@ export const HUB_TURN_CACHE_MAX = 4096
  * list does.
  */
 export const CONNECT_READS_KEEP_MAX = 64
+/** The largest connect read kept, by its JSON's weight (`listWeight`); a larger list is read from the hub each time. */
+export const CONNECT_READ_MAX_BYTES = 512 * 1024
+/** What all kept connect reads weigh together at most; past it the oldest go, so the isolate's heap stays bounded. */
+export const CONNECT_READS_MAX_BYTES = 8 * 1024 * 1024
+
+/** At least what a value's strings weigh: its JSON's length, doubled when a character needs two bytes. */
+const listWeight = (value: unknown): number => {
+  const json = JSON.stringify(value) ?? ''
+  return /[\u0100-\uffff]/.test(json) ? json.length * 2 : json.length
+}
 
 /** Read at `at`, still served at `now`: under `HUB_TURN_CACHE_MS` old, and not from a clock that went back. */
 const fresh = (at: number, now: number): boolean => now >= at && now - at < HUB_TURN_CACHE_MS
@@ -124,7 +137,8 @@ const fresh = (at: number, now: number): boolean => now >= at && now - at < HUB_
  */
 export class HubTurnCache {
   readonly #entries = new Map<string, { at: number; value: unknown }>()
-  readonly #connects = new Map<string, { at: number; value: unknown }>()
+  readonly #connects = new Map<string, { at: number; value: unknown; bytes: number }>()
+  #connectBytes = 0
 
   get(key: string, now: number): { value: unknown } | undefined {
     const e = this.#entries.get(key)
@@ -147,16 +161,30 @@ export class HubTurnCache {
     }
   }
 
-  /** A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
+  /**
+   * A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX` reads and
+   * `CONNECT_READS_MAX_BYTES` in all. It replaces the key's earlier read; one over `CONNECT_READ_MAX_BYTES` is not kept.
+   */
   keepConnect(key: string, value: unknown, now: number): void {
-    // Only the truly old go here: one from a clock that went back is judged when its list takes it, like any lookup.
-    for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.#connects.delete(k)
-    this.#connects.delete(key)
-    this.#connects.set(key, { at: now, value })
+    // Only the truly old go here: one from a clock that went back is judged when its list reads it, like any lookup.
+    for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.dropConnect(k)
+    this.dropConnect(key)
+    const bytes = listWeight(value)
+    if (bytes > CONNECT_READ_MAX_BYTES) return
+    this.#connects.set(key, { at: now, value, bytes })
+    this.#connectBytes += bytes
     for (const k of this.#connects.keys()) {
-      if (this.#connects.size <= CONNECT_READS_KEEP_MAX) break
-      this.#connects.delete(k)
+      if (this.#connects.size <= CONNECT_READS_KEEP_MAX && this.#connectBytes <= CONNECT_READS_MAX_BYTES) break
+      this.dropConnect(k)
     }
+  }
+
+  /** Forgets a connect's read: a reconnect that read no list leaves none, so its turn's next list reads the hub. */
+  dropConnect(key: string): void {
+    const e = this.#connects.get(key)
+    if (e === undefined) return
+    this.#connects.delete(key)
+    this.#connectBytes -= e.bytes
   }
 
   /** The connect's read while it is fresh; one too old (or from the clock's future) is forgotten, as `get` does. */
@@ -164,7 +192,7 @@ export class HubTurnCache {
     const e = this.#connects.get(key)
     if (e === undefined) return undefined
     if (fresh(e.at, now)) return { value: e.value }
-    this.#connects.delete(key)
+    this.dropConnect(key)
     return undefined
   }
 
@@ -174,6 +202,10 @@ export class HubTurnCache {
 
   get connectSize(): number {
     return this.#connects.size
+  }
+
+  get connectBytes(): number {
+    return this.#connectBytes
   }
 }
 
@@ -535,7 +567,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // check (runner/src/session/core.ts `serversDown`) sees only the connect. So connecting reads the list as
       // `tools/list` does, and the turn's lists after it (the CLI's, then the runner's baseline) are answered from this
       // read (the turn cache) rather than reading it again. An empty list (a brand with nothing connected) connects; no store set up connects with
-      // nothing kept, so its `tools/list` still fails as it always has.
+      // nothing kept, so its `tools/list` still fails as it always has. A reconnect forgets the turn's earlier read
+      // first: one that reads no list must not leave the list from before it to answer the turn's next lists.
+      cache?.dropConnect(connectKey)
       const listed = await listNow()
       if ('failed' in listed) return listed.failed
       return done('ok', rpcResult(id, { protocolVersion: agreed, capabilities: { tools: {} }, serverInfo: HUB_SERVER_INFO }))
