@@ -80,7 +80,7 @@ const ADDON = { onClick: undefined } as const
 // model, dictate and send on the right), open 110px (+ 34px outlined, the tools stack beside it, the field 44px tall
 // 52px above the foot). Every part sits at its own place and moves there with the box (index.css `composer-morph`).
 // The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
-const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 pb-24 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
+const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
 const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-chat-column' } as const
 const FLEX_FIELD = 'absolute m-0 block min-h-0 resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
 const FLEX_FIELD_AT = { open: 'right-3.5 bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'right-34 bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
@@ -413,7 +413,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   return (
     <InputGroup ref={groupRef} data-composer data-composer-flex={flexOn ? at : undefined} data-dragging={dragging || undefined} style={flexStyle}
       className={flexOn
-        ? cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], open ? 'rounded-composer-open' : 'rounded-composer-pill',
+        // Open, the rows over the field stack up from 96px above the foot; the pill has none (its padding would hold it taller).
+        ? cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], open ? 'rounded-composer-open pb-24' : 'rounded-composer-pill pb-0',
           fx.glow
             ? 'border-brand shadow-composer-glow has-[[data-slot=input-group-control]:focus]:border-brand has-[[data-slot=input-group-control]:focus]:shadow-composer-glow'
             : cn(focused ? 'border-border-strong' : 'border-input', open ? 'shadow-float' : 'shadow-card',
@@ -689,7 +690,7 @@ export function ComposerFrame({ variant, flex = false }: { variant: 'today' | 'c
   // New Task's box that opens is held open: the frame is that 110px box, with + and Send where they'll be.
   if (flex && !window.matchMedia(PHONE_QUERY).matches) {
     return (
-      <InputGroup aria-hidden="true" data-composer-frame className={cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], 'h-27.5 rounded-composer-open border-input shadow-float')}>
+      <InputGroup aria-hidden="true" data-composer-frame className={cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], 'h-27.5 rounded-composer-open border-input pb-24 shadow-float')}>
         <span className={cn('absolute rounded-full border', FLEX_PLUS_AT.open)} />
         <span className={cn('absolute size-9 rounded-full bg-fill-strong', FLEX_SEND_AT.open)} />
       </InputGroup>

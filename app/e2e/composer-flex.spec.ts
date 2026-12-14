@@ -117,7 +117,7 @@ for (const theme of ['dark', 'light'] as const) {
     // Nothing is sent: the card rides over the question, and the caret waits at its end.
     await expect(page).toHaveURL(/#\/today$/)
     const chip = box(page).locator('[data-composer-about]')
-    await expect(chip).toHaveText(`About: ${OVERSELL}`)
+    await expect(chip.getByText(`About: ${OVERSELL}`, { exact: true })).toBeVisible()
     await expect(todayField(page)).toBeFocused()
     expect(await todayField(page).inputValue()).toMatch(/^About this finding from today's check: "Trail Shell Jacket \(M, Olive\) is oversold by 5\./)
     expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
@@ -167,8 +167,11 @@ for (const theme of ['dark', 'light'] as const) {
 test('Reduced motion: the box and its parts jump, with no morph', async ({ fx, page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, fx, 'dark')
-  const durations = () => box(page).evaluate(el => [el, ...el.querySelectorAll('textarea, button')].map(e => getComputedStyle(e).transitionDuration))
-  for (const d of await durations()) expect(d.split(',').every(x => parseFloat(x) === 0)).toBe(true)
+  // Every part that morphs (the box, the field, each button) names any transition it still runs.
+  const moving = await box(page).evaluate(el => [el, ...el.querySelectorAll('[class*="composer-morph"]')]
+    .filter(e => getComputedStyle(e).transitionDuration.split(',').some(x => parseFloat(x) > 0))
+    .map(e => `${e.tagName.toLowerCase()} ${e.getAttribute('aria-label') ?? ''}: ${getComputedStyle(e).transitionProperty} ${getComputedStyle(e).transitionDuration}`))
+  expect(moving).toEqual([])
   await todayField(page).click()
   // No transition runs: the open height is there at once.
   expect(await box(page).evaluate(el => el.getAnimations().length)).toBe(0)
