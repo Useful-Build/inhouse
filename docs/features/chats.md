@@ -152,11 +152,10 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             Black Friday?"; with a table between two notes: "Which purchase orders are running late?")
   Selector: `[data-note]` (a live note), `[data-answer-card]`, `[data-steps][data-folded]`, `[data-fold-note]`,
             `[data-pending-turn]`
-  Expected: while live each text part is its own quiet bubble (no fill, a hairline), except the newest one being
-            written, which already has the answer card's look from its first word (it may be the answer: nothing jumps
-            when it steps up at the turn's end) only while nothing has come after it: a tool call the model starts
-            writing after it (the runner says Thinking as the call starts, before its step is stored, #1767), a step,
-            or later words ease it back to a note, and the status line says Thinking under it, and each card sits where it came,
+  Expected: while live each text part is its own bubble in the answer card's look from its first word (one colour
+            for the agent's words, notes included, Wasim 2026-12-14), so nothing changes colour while the turn runs or
+            when it ends; a tool call the model starts writing after one (the runner says Thinking as the call starts,
+            before its step is stored, #1767), a step, or later words put the status line's Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),

@@ -151,7 +151,8 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
 ## Chat bubbles, option B (U-02, 2026-12-03)
 
 - While a turn is live every part draws in its own place, in order (`src/screens/chat/bubbles.ts`): each text part is a
-  note, a quiet bubble with no fill, a hairline (`border-border`) and `text-foreground-2`; a card (an action to approve,
+  note in the answer card's look (`bg-card`, the same corners and words; Wasim, 2026-12-14: one colour for the agent's
+  words from the first, notes included); a card (an action to approve,
   a routine, a skill, a table) sits where it came between them. The status line sits under the newest one.
 - At turn end the last text part steps up into the answer card (a table just before it opens the card): the card is the
   same element its first part had (keyed by that part), so its top
