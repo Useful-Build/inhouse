@@ -27,6 +27,7 @@ import { p6Hooks } from '../do/brand-agent/compose.ts'
 import { WAITS_BATCH, answerQuestion, openQuestions, settledQuestion } from './flow.ts'
 import type { QuestionAgent } from './flow.ts'
 import { questionStore } from './store.ts'
+import { noticeReader } from '../notices/read.ts'
 import { QUESTION_TTL_MS, toQuestion } from './types.ts'
 import type { QuestionRow } from './types.ts'
 
@@ -57,6 +58,11 @@ async function ask(h: Harness, chatId: string, input: unknown, o: { submit?: () 
 }
 const qid = (turnId: string) => `q_${turnId.slice(2)}`
 const row = async (id: string) => (await store.get(id))!
+/** The question's waiting notice in this person's bell: whether it is unread and still says it waits. */
+const bellOf = async (id: string, viewer: string, admin = false) => {
+  const n = (await noticeReader({ db }).list({ id: viewer, admin })).rows.find(r => r.id === `qw_${id}`)
+  return n && { unread: n.unread, waiting: n.waiting }
+}
 
 describe('asking (failures 1 and 3)', () => {
   it('one question per deferral: the row, one asked line with no words, one waiting bell notice for the owner, and its expiry', () => inAgent(async h => {
@@ -252,6 +258,8 @@ describe("who is asked (failure 2)", () => {
     expect([x, y].filter(o => 'refused' in o && o.refused === 'conflict')).toHaveLength(1)
     expect(resumes(h, id)).toBe(1)
     expect(await lines('question.answered', id)).toHaveLength(1)
+    // Answered by one admin, it waits on none: read in every admin's bell.
+    for (const m of ['m_adm1', 'm_adm2']) expect(await bellOf(id, m, true)).toEqual({ unread: 0, waiting: 0 })
   }))
 
   it("a person's chat: the owner only; a choice that isn't an option is refused", () => inAgent(async h => {
@@ -263,11 +271,14 @@ describe("who is asked (failure 2)", () => {
     expect(await answerQuestion(store, agent, { id, answer: { choice: 'Yes' }, viewer: { memberId: OTHER, role: 'admin' }, at: at(h, OTHER) })).toEqual({ refused: 'not_found' })
     expect(await answerQuestion(store, agent, { id, answer: { choice: 'Maybe' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'invalid' })
     expect((await openQuestions(store, agent, { memberId: OTHER, role: 'admin' }, h.clock.now))).toEqual([])
+    expect(await bellOf(id, MEMBER)).toEqual({ unread: 1, waiting: 1 })
     const out = await answerQuestion(store, agent, { id, answer: { choice: 'No' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
     expect('ok' in out && out.ok).toMatchObject({ state: 'answered', answer: 'No', answered_by: MEMBER, answered_at_ms: h.clock.now })
     expect(await lines('question.answered', id)).toEqual([{ questionId: id }])
     expect(resumes(h, id)).toBe(1)
     expect((await openQuestions(store, agent, { memberId: MEMBER, role: 'member' }, h.clock.now))).toEqual([])
+    // Answered in the chat (or on Approvals: the same call), its bell notice is read and waits no more.
+    expect(await bellOf(id, MEMBER)).toEqual({ unread: 0, waiting: 0 })
   }))
 })
 
@@ -376,6 +387,9 @@ describe('expiry (failure 5)', () => {
     expect(r).toMatchObject({ state: 'expired', answer: null, ended_at_ms: h.clock.now })
     expect(await lines('question.expired', id)).toEqual([{ questionId: id }])
     expect((await notices(id)).map(x => x.id)).toEqual([`qw_${id}`, `qc_${id}`].sort())
+    // Nobody answered, so nothing waits: the waiting notice is read, and "A question was closed" arrives unread.
+    expect(await bellOf(id, MEMBER)).toEqual({ unread: 0, waiting: 0 })
+    expect((await noticeReader({ db }).list({ id: MEMBER, admin: false })).rows.find(r => r.id === `qc_${id}`)?.unread).toBe(1)
     expect(resumes(h, id)).toBe(1)
     expect(waitingQuestionOf(h.sql, 'c-exp')).toBeNull()
     // An answer now: closed.

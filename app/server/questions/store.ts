@@ -1,8 +1,10 @@
 // The `questions` table (0740). Every change is a guarded statement, so a question moves only
 // forward: `open` to `answered` (the first answer wins), `expired` or `closed`; `answered` to `closed` when nothing waits
-// for the answer any more. Each change and its audit line and notice go in one batch. Never the question's words, its
+// for the answer any more. Each change and its audit line and notice go in one batch, and a question that stops waiting
+// takes its waiting notice with it (notices/settle.ts). Never the question's words, its
 // options or the answer in an audit line or a log.
 import { addNotice } from '../notices/store.ts'
+import { questionNoticeSettled } from '../notices/settle.ts'
 import { auditInsert } from '../db/audit.ts'
 import { stmt, storage } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
@@ -124,19 +126,19 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
           WHERE id = ? AND state = 'open'`, answers[0]!, answers.length > 1 ? JSON.stringify(answers) : null, at.actorId, at.nowMs, at.nowMs, at.requestId, id)
       const line = auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.answered', questionId: id }, target: null, requestId: at.requestId },
         { table: 'questions', where: "id = ? AND state = 'answered'", params: [id], stamp: at.requestId })
-      return changed([update, line])
+      return changed([update, line, ...questionNoticeSettled(id, at.nowMs)])
     },
     async expire(id, at) {
       const update = stmt("UPDATE questions SET state = 'expired', ended_at_ms = ?, req_id = ? WHERE id = ? AND state = 'open'", at.nowMs, at.requestId, id)
       const line = auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.expired', questionId: id }, target: null, requestId: at.requestId },
         { table: 'questions', where: "id = ? AND state = 'expired'", params: [id], stamp: at.requestId })
-      return changed([update, line])
+      return changed([update, line, ...questionNoticeSettled(id, at.nowMs)])
     },
     async expiredNotice(row, nowMs) {
       if (row.state !== 'expired') throw new Error('expiredNotice: the question has not expired')
       await storage('D1', () => addNotice(db, { id: `qc_${row.id}`, ...audienceOf(row.asked_of), template: 'question_closed', fields: {}, icon: 'help', link: LINK, atMs: nowMs }).run())
     },
-    withdraw: (id, nowMs) => changed([stmt("UPDATE questions SET state = 'closed', ended_at_ms = ? WHERE id = ? AND state = 'open'", nowMs, id)]),
+    withdraw: (id, nowMs) => changed([stmt("UPDATE questions SET state = 'closed', ended_at_ms = ? WHERE id = ? AND state = 'open'", nowMs, id), ...questionNoticeSettled(id, nowMs)]),
     unanswerable: id => changed([stmt("UPDATE questions SET state = 'closed' WHERE id = ? AND state = 'answered' AND delivered_at_ms IS NULL", id)]),
     async delivered(id, nowMs) {
       await storage('D1', () => prepare(db, stmt('UPDATE questions SET delivered_at_ms = ? WHERE id = ? AND delivered_at_ms IS NULL AND answer IS NOT NULL', nowMs, id)).run())
