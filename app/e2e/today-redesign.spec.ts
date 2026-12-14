@@ -14,15 +14,6 @@ import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
 
-const SHOPIFY_POOL = [
-  'What changed in sales this week against last week, and which products drove it?',
-  'Which products will sell out in the next 14 days at the current pace?',
-  'Which paid orders have waited longest to ship, and what are they worth?',
-  'How has average order value moved month on month over the last six months?',
-  "Which products haven't sold in the last 60 days, and how much stock do they hold?",
-  'Which products were refunded most in the last 30 days, and what reasons did customers give?',
-]
-const ROUTINE = "Every Monday at 8, send me last week's sales, best sellers and refunds against the week before."
 const FINDINGS = ['Trail Shell Jacket (M, Olive) is oversold by 5', 'Ridge 30L Pack runs out in 9 days', 'PO-1187 from Kestrel is 6 days late']
 
 async function open(page: Page, fx: Fx, scenario: string, hash = '#/today') {
