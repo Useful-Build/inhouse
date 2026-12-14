@@ -54,9 +54,13 @@ describe('0910_tool_connection_left_out', () => {
       .toEqual([{ account_id: 'mcp:deskone', tools_left_out: 0 }, { account_id: 'mcp:desktwo', tools_left_out: 0 }])
     await connection('deskthree').run()
     expect(await db.prepare("SELECT tools_left_out FROM tool_connections WHERE slug = 'deskthree'").first()).toEqual({ tools_left_out: 0 })
-    await expect(db.prepare("UPDATE tool_connections SET tools_left_out = 2 WHERE slug = 'deskone'").run()).rejects.toThrow(/constraint/i)
-    await db.prepare("UPDATE tool_connections SET tools_left_out = 1 WHERE slug = 'deskone'").run()
-    expect(await db.prepare("SELECT tools_left_out FROM tool_connections WHERE slug = 'deskone'").first()).toEqual({ tools_left_out: 1 })
+    const marked = (slug: string, mark: number) => db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, tools_left_out)
+       VALUES (?, ?, 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_0910', ?)`,
+    ).bind(`mcp:${slug}`, slug, mark).run()
+    await expect(marked('marktwo', 2)).rejects.toThrow(/constraint/i)
+    await marked('markone', 1)
+    expect(await db.prepare("SELECT tools_left_out FROM tool_connections WHERE slug = 'markone'").first()).toEqual({ tools_left_out: 1 })
   })
 
   it('a fresh install has the column, with the same definition as the upgrade brought on through every later migration', async () => {

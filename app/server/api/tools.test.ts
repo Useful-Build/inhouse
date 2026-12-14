@@ -341,12 +341,17 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
     id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, owner: null, ...over,
   })
-  it('carries the hub\'s failed try, refused scope and last read, and the copy\'s tools left out, to the connection\'s detail, and a detail that carries none has none', () => {
-    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [
-      runtime('mcp:desk', { lastError: 'unreachable', stepUp: true, lastReadAtMs: NOW - MIN, toolsLeftOut: true }), runtime('mcp:notes'),
-    ] })
-    expect(d.details['mcp:desk']!.connection).toMatchObject({ lastError: 'unreachable', stepUp: true, lastRead: { ms: NOW - MIN, iso: new Date(NOW - MIN).toISOString() }, leftOut: true })
+  it('carries the copy\'s tools left out to the connection\'s detail, and a detail without it has none', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true }), runtime('mcp:notes')] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ leftOut: true })
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('leftOut')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
+  it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [
+      runtime('mcp:desk', { lastError: 'unreachable', stepUp: true, lastReadAtMs: NOW - MIN }), runtime('mcp:notes'),
+    ] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ lastError: 'unreachable', stepUp: true, lastRead: { ms: NOW - MIN, iso: new Date(NOW - MIN).toISOString() } })
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('lastError')
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('stepUp')
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('lastRead')

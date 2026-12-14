@@ -23,7 +23,7 @@ describe('who is looking', () => {
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
   })
-  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog (or to Permissions, below)', () => {
+  test('a Member is never asked to do anything; an Admin is asked only to go to the connect dialog', () => {
     for (const state of STATES) for (const path of PATHS) for (const changed of [0, 1]) {
       expect(noticeOf('member', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none', `member ${state}`).toBe('none')
       expect(['admin', 'none'], `admin ${state}`).toContain(noticeOf('admin', conn(state, path, changed), 'Kestrel Desk')?.ask ?? 'none')
