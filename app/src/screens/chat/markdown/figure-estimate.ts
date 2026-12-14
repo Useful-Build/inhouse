@@ -1,8 +1,9 @@
 // A flowchart's size read from its source, before Mermaid has drawn it: so a diagram this browser never drew holds a box
 // its own size while it draws, and nothing moves when it lands (diagram.tsx). The numbers are Mermaid 12's own for the
 // way the frame draws (MERMAID_CONFIG, 14px Geist): the "neo" flowchart look, laid out by ELK. figure-estimate.test.ts
-// holds them against real Mermaid and ELK. Only flowcharts without subgraphs are read; anything else (another diagram
-// type, a subgraph, a statement this doesn't know) gives undefined, and the card keeps its fixed box.
+// holds them against real Mermaid and ELK. Flowcharts without subgraphs, pie charts and plain sequence diagrams are read;
+// anything else (another diagram type, a subgraph, a sequence's loop or box, a statement this doesn't know, a pie or
+// sequence with a config block) gives undefined, and the card keeps its fixed box.
 import type { FigureSize } from './figure-cache'
 
 /** One line of label text, top to bottom, and each further line (Mermaid's 1.1em line step). */
@@ -178,14 +179,19 @@ function layers(ids: string[], edges: [string, string][]): Map<string, number> {
 }
 
 /**
- * The figure's natural size (its svg's width and height) for a flowchart without subgraphs, from its source; undefined
- * for any other source. Its height is Mermaid's within a pixel for chains, forks, merges, link labels, wrapped labels
- * and any tree drawn down that branches at most two ways (figure-estimate.test.ts); near for other graphs. Its width is
- * near: it takes an average character, and only matters for a figure wider than its card.
+ * The figure's natural size (its svg's width and height) from its source: a flowchart without subgraphs, a pie chart or
+ * a plain sequence diagram; undefined for any other source. A flowchart's height is Mermaid's within a pixel for chains,
+ * forks, merges, link labels, wrapped labels and any tree drawn down that branches at most two ways
+ * (figure-estimate.test.ts); near for other graphs. A pie's and a sequence's height is Mermaid's own sum. Widths are
+ * near: they take an average character, and only matter for a figure wider than its card.
  */
 export function estimateFigureSize(source: string): FigureSize | undefined {
-  const lines = source.replace(/^\s*---\n[\s\S]*?\n---\s*\n/, '').replace(/%%\{[\s\S]*?\}%%/g, '').split('\n')
+  const bare = source.replace(/^\s*---\n[\s\S]*?\n---\s*\n/, '').replace(/%%\{[\s\S]*?\}%%/g, '')
+  const lines = bare.split('\n')
   const first = lines.findIndex(l => l.trim() && !l.trim().startsWith('%%'))
+  const kind = /^\s*(\w+)/.exec(lines[first] ?? '')?.[1]
+  // A config block can move a pie's legend or a sequence's actors, which these sums don't follow.
+  if (kind === 'pie' || kind === 'sequenceDiagram') return bare === source ? (kind === 'pie' ? pieSize : sequenceSize)(lines.slice(first)) : undefined
   const header = /^\s*(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*(?:;|$)(.*)$/i.exec(lines[first] ?? '')
   if (!header) return undefined
   const graph = parse([header[2] ?? '', ...lines.slice(first + 1)].join('\n'))
@@ -221,3 +227,115 @@ export function estimateFigureSize(source: string): FigureSize | undefined {
   const h = (across ? side('h') : along('h')) + 2 * FIGURE_PAD_PX
   return { w: Math.round(w * 100) / 100, h: Math.round(h * 100) / 100 }
 }
+
+/** A pie (Mermaid's pie renderer): a 450 px chart, the legend to its right as wide as its longest label, the title over it. */
+const PIE_PX = 450
+const PIE_MARGIN_PX = 40
+/** A legend row's swatch and the space after it. */
+const LEGEND_PX = 18 + 4
+
+function pieSize(lines: string[]): FigureSize | undefined {
+  const head = /^\s*pie(\s+showData)?(?:\s+title\s+(.*))?\s*$/.exec(lines[0]!)
+  if (!head) return undefined
+  const showData = head[1] !== undefined
+  let title = head[2]?.trim() ?? ''
+  const labels: string[] = []
+  for (const raw of lines.slice(1)) {
+    const s = raw.trim()
+    if (!s || s.startsWith('%%') || /^acc(?:Title|Descr)\b/.test(s)) continue
+    const t = /^title\s+(.*)$/.exec(s)
+    if (t) { title = t[1]!.trim(); continue }
+    if (s === 'showData') return undefined
+    const slice = /^"([^"]*)"\s*:\s*([\d.]+)$/.exec(s)
+    if (!slice) return undefined
+    labels.push(showData ? `${slice[1]} [${slice[2]}]` : slice[1]!)
+  }
+  if (labels.length === 0) return undefined
+  const legend = Math.max(...labels.map(l => l.length * CHAR_PX))
+  const titleWidth = title.length * CHAR_PX
+  const left = Math.min(0, PIE_PX / 2 - titleWidth / 2)
+  const right = Math.max(PIE_PX + PIE_MARGIN_PX + LEGEND_PX + legend, PIE_PX / 2 + titleWidth / 2)
+  return { w: right - left, h: PIE_PX }
+}
+
+/**
+ * A sequence diagram (Mermaid's sequence renderer, its defaults): the actors' row at the top and again at the foot, a
+ * step down for each message and note, as many lines tall as its text. Across: each actor's box, and between two
+ * neighbours the widest message that starts at the left one.
+ */
+const SEQ_BASE_PX = 219
+const SEQ_TITLE_PX = 40
+/** A message: its margin and each line of its text; a message to its own actor loops down by more. */
+const SEQ_MESSAGE_PX = 28
+const SEQ_SELF_PX = 30
+/** A note: its margins and each line of its text. */
+const SEQ_NOTE_PX = 30
+const SEQ_LINE_PX = 18
+/** An actor's box (at least, or its label and padding), the space between two, and the figure's margin across. */
+const SEQ_ACTOR_PX = 150
+const SEQ_ACTOR_PAD_PX = 20
+const SEQ_ACTOR_GAP_PX = 50
+const SEQ_MESSAGE_PAD_PX = 70
+const SEQ_MARGIN_X_PX = 50
+/** A note beside the first or last actor reaches out past it. */
+const SEQ_NOTE_SIDE_PX = 100
+
+/** Statements a plain sequence diagram may hold that add no height. */
+const SEQ_QUIET = /^(?:autonumber|activate|deactivate|accTitle|accDescr)\b/
+/** A message: from, arrow, to (an activation mark may lead it), then its text. */
+const SEQ_MESSAGE = /^([\p{L}\p{N}_]+)\s*(?:<<)?(?:-{1,2}(?:>>|>|x|\)))\s*[+-]?\s*([\p{L}\p{N}_]+)\s*:(.*)$/u
+
+function sequenceSize(lines: string[]): FigureSize | undefined {
+  if (!/^\s*sequenceDiagram\s*$/.test(lines[0]!)) return undefined
+  const actors: string[] = []
+  const labels = new Map<string, string>()
+  const meet = (id: string) => { if (!actors.includes(id)) actors.push(id) }
+  /** Per actor, the widest message that starts at it and passes its right neighbour's side. */
+  const reach = new Map<string, number>()
+  let h = SEQ_BASE_PX
+  let sideNote = false
+  for (const raw of lines.slice(1)) {
+    const s = raw.trim()
+    if (!s || s.startsWith('%%') || SEQ_QUIET.test(s)) continue
+    const title = /^title\s*:?\s*(.*)$/.exec(s)
+    if (title) { h += SEQ_TITLE_PX; continue }
+    const actor = /^(?:participant|actor)\s+([\p{L}\p{N}_]+)(?:\s+as\s+(.+))?$/u.exec(s)
+    if (actor) {
+      if (actor[2]?.includes('<br')) return undefined
+      meet(actor[1]!)
+      labels.set(actor[1]!, actor[2]?.trim() ?? actor[1]!)
+      continue
+    }
+    const note = /^note\s+(left of|right of|over)\s+([\p{L}\p{N}_]+)(?:\s*,\s*([\p{L}\p{N}_]+))?\s*:(.*)$/iu.exec(s)
+    if (note) {
+      meet(note[2]!)
+      if (note[3]) meet(note[3])
+      if (!note[4]!.trim()) return undefined
+      if (note[1]!.toLowerCase() !== 'over') sideNote = true
+      h += SEQ_NOTE_PX + lineCount(note[4]!) * SEQ_LINE_PX
+      continue
+    }
+    const message = SEQ_MESSAGE.exec(s)
+    if (!message) return undefined
+    const [, from, to, text] = message as unknown as [string, string, string, string]
+    if (!text.trim()) return undefined
+    meet(from)
+    meet(to)
+    h += SEQ_MESSAGE_PX + lineCount(text) * SEQ_LINE_PX + (from === to ? SEQ_SELF_PX : 0)
+    if (from !== to) {
+      const left = actors.indexOf(from) < actors.indexOf(to) ? from : to
+      const widest = Math.max(...text.split(/<br\s*\/?>/i).map(l => l.trim().length * CHAR_PX))
+      reach.set(left, Math.max(reach.get(left) ?? 0, widest + SEQ_MESSAGE_PAD_PX))
+    }
+  }
+  if (actors.length === 0) return undefined
+  const box = (id: string) => Math.max(SEQ_ACTOR_PX, (labels.get(id) ?? id).length * CHAR_PX + SEQ_ACTOR_PAD_PX)
+  let w = box(actors[0]!) + 2 * SEQ_MARGIN_X_PX + (sideNote ? SEQ_NOTE_SIDE_PX : 0)
+  for (let i = 1; i < actors.length; i++) {
+    const between = (box(actors[i - 1]!) + box(actors[i]!)) / 2 + SEQ_ACTOR_GAP_PX
+    w += Math.max(between, reach.get(actors[i - 1]!) ?? 0) - (box(actors[i - 1]!) + box(actors[i]!)) / 2 + box(actors[i]!)
+  }
+  return { w, h }
+}
+
+const lineCount = (text: string) => text.split(/<br\s*\/?>/i).length
