@@ -157,7 +157,9 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
             Normal (the board's picks across four tools), First check due (no picks: the starter set), Shopify only
             (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Routine schedules read in 12-hour
-            time ("Every Monday, 8:00 AM"), never the board's 24-hour
+            time ("Every Monday, 8:00 AM"), never the board's 24-hour. The scenes' data (`sample-data/today-scenes.json`,
+            built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
+            initial JS nothing; until it lands a scenario of its own reads as still loading
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
             server/today/today.test.ts (done, the handled list, the answer's keys), server/migrations/0911.test.ts,
             server/activity/checks.test.ts, src/agent/http/today.test.ts, e2e/no-persona.spec.ts (every scenario)

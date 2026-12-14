@@ -1,0 +1,619 @@
+{
+  "note": "Today's scenes and New Task's picks for the demo's scenarios. Loaded after Today's first paint, in its own chunk.",
+  "scenes": {
+    "Normal": {
+      "note": "The day's picks (New Task's cards) are the design board's, across four tools.",
+      "picks": [
+        [
+          {
+            "tool": "klaviyo",
+            "question": "Which Klaviyo flows bring in the most revenue?",
+            "fact": "3 flows drove $6,940 last month.",
+            "minutes": 1
+          },
+          {
+            "tool": "stripe",
+            "question": "Which disputes need a reply this week?",
+            "fact": "1 open dispute, due Dec 29.",
+            "minutes": 0
+          },
+          {
+            "tool": "shopify",
+            "question": "What drove the 12.4% jump in sales this week?",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "minutes": 1
+          },
+          {
+            "tool": "slack",
+            "question": "What shipping problems did the team raise in Slack?",
+            "fact": "6 threads mention shipping this week.",
+            "minutes": 1
+          },
+          {
+            "routine": "Every Monday, 8:00 AM",
+            "question": "Every Monday at 8, send me last week's sales and refunds."
+          }
+        ],
+        [
+          {
+            "tool": "klaviyo",
+            "question": "How did last week's campaign sends perform?",
+            "fact": "4 sends with a 38.2% average open rate.",
+            "minutes": 1
+          },
+          {
+            "tool": "stripe",
+            "question": "When is the next Stripe payout, and what's in it?",
+            "fact": "$4,212.60 lands on Dec 16.",
+            "minutes": 0
+          },
+          {
+            "tool": "shopify",
+            "question": "Which products will sell out in the next 14 days?",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "minutes": 1
+          },
+          {
+            "tool": "slack",
+            "question": "What did the team ask in Slack that nobody answered?",
+            "fact": "4 unanswered threads since Friday.",
+            "minutes": 0
+          },
+          {
+            "routine": "Every day, 9:00 AM",
+            "question": "Every morning at 9, tell me what will sell out soon."
+          }
+        ],
+        [
+          {
+            "tool": "klaviyo",
+            "question": "Which email drove the most orders this month?",
+            "fact": "The Dec 3 restock email led to 74 orders.",
+            "minutes": 0
+          },
+          {
+            "tool": "stripe",
+            "question": "How much did refunds and fees cost me this month?",
+            "fact": "$1,384 in refunds and $612 in fees.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "question": "Which paid orders have waited longest to ship?",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "minutes": 0
+          },
+          {
+            "tool": "slack",
+            "question": "What did the team decide in Slack this week?",
+            "fact": "3 decisions in #ops and 2 in #marketing.",
+            "minutes": 1
+          },
+          {
+            "routine": "Every Friday, 5:00 PM",
+            "question": "Every Friday at 5, sum up the week's refunds and disputes."
+          }
+        ]
+      ]
+    },
+    "Quiet day": {
+      "receipt": {
+        "late-orders": [
+          "clear",
+          "3, none over 3 days"
+        ],
+        "unpaid-orders": [
+          "clear",
+          "None over 2 days"
+        ],
+        "open-returns": [
+          "clear",
+          "None over 3 days"
+        ],
+        "returns-not-restocked": [
+          "clear",
+          "None"
+        ],
+        "refund-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "low-stock": [
+          "clear",
+          "None under 7 days"
+        ],
+        "out-of-stock": [
+          "clear",
+          "None"
+        ],
+        "oversold": [
+          "clear",
+          "None"
+        ]
+      },
+      "picks": [
+        [
+          {
+            "tool": "shopify",
+            "topic": "Stock",
+            "glyph": "box",
+            "question": "Which products will sell out in the next 14 days?",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "topic": "Orders",
+            "glyph": "truck",
+            "question": "Which paid orders have waited longest to ship?",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "minutes": 0
+          },
+          {
+            "tool": "shopify",
+            "topic": "Sales",
+            "glyph": "trend",
+            "question": "What drove the 12.4% jump in sales this week?",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "topic": "Refunds",
+            "glyph": "return",
+            "question": "Why are Summit Fleece refunds rising?",
+            "fact": "9 refunds this week against 4 last week.",
+            "minutes": 1
+          },
+          {
+            "routine": "Every Monday, 8:00 AM",
+            "question": "Every Monday at 8, send me last week's sales and refunds."
+          }
+        ]
+      ]
+    },
+    "Check failed": {
+      "note": "Yesterday's cards still open, beside this morning's check that didn't finish.",
+      "previous": [
+        "dispute",
+        "openreturns",
+        "refunds"
+      ]
+    },
+    "Busy morning": {
+      "note": "This morning's check found six things across Shopify and Stripe, in all three bands, as the design board has them.",
+      "findings": [
+        {
+          "id": "dispute",
+          "sev": "#b23c22",
+          "area": "Money",
+          "tool": "stripe",
+          "amount": 189,
+          "due": "Closes in 2 days",
+          "title": "A chargeback is due in 2 days",
+          "sub": "Order #1042 was disputed as not received; the reply window closes Dec 16.",
+          "next": "Send the tracking proof for #1042 before Dec 16.",
+          "facts": [
+            [
+              "Order",
+              "#1042"
+            ],
+            [
+              "Reason",
+              "Not received"
+            ],
+            [
+              "Reply by",
+              "Dec 16"
+            ]
+          ],
+          "read": "Disputes: read 3 open disputes",
+          "rule": "open disputes with a reply due in the next 7 days.",
+          "found": [
+            [
+              "Opened",
+              "Dec 2"
+            ],
+            [
+              "Reply due",
+              "Dec 16, 11:59 PM"
+            ],
+            [
+              "Carrier status",
+              "Delivered Nov 28"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        },
+        {
+          "id": "unshipped",
+          "sev": "#b23c22",
+          "area": "Orders",
+          "tool": "shopify",
+          "amount": 1235.94,
+          "due": "Oldest waiting 29 days",
+          "title": "Paid orders still not shipped",
+          "sub": "8 paid orders waiting over 3 days; the oldest is from Nov 14 (about 29 days).",
+          "next": "Ship or contact the customers on the oldest orders first, starting with #1001.",
+          "facts": [
+            [
+              "Oldest",
+              "#1001, Nov 14"
+            ],
+            [
+              "Waiting 3+ days",
+              "8 orders"
+            ],
+            [
+              "Customers told",
+              "None yet"
+            ]
+          ],
+          "read": "Orders: read 214 orders since Nov 1",
+          "rule": "paid, not fulfilled and older than 3 days.",
+          "found": [
+            [
+              "#1001 · Nov 14",
+              "$182.40"
+            ],
+            [
+              "#1004 · Nov 18",
+              "$96.00"
+            ],
+            [
+              "#1009 · Nov 22",
+              "$241.10"
+            ],
+            [
+              "5 more",
+              "$716.44"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        },
+        {
+          "id": "negative",
+          "sev": "#b23c22",
+          "area": "Stock",
+          "tool": "shopify",
+          "amount": null,
+          "due": "4 orders oversold",
+          "title": "A product has negative stock",
+          "sub": "Trail Rain Jacket shows -4 available.",
+          "next": "Count the real stock and correct it, then hold or backorder the extra orders.",
+          "facts": [
+            [
+              "Available",
+              "-4"
+            ],
+            [
+              "Open orders",
+              "4"
+            ],
+            [
+              "Last count",
+              "Oct 30"
+            ]
+          ],
+          "read": "Inventory: read 61 products, 238 variants",
+          "rule": "any variant with stock below zero.",
+          "found": [
+            [
+              "Trail Rain Jacket, M",
+              "-3"
+            ],
+            [
+              "Trail Rain Jacket, L",
+              "-1"
+            ],
+            [
+              "Last stock count",
+              "Oct 30"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        },
+        {
+          "id": "runout",
+          "sev": "#b97a14",
+          "area": "Stock",
+          "tool": "shopify",
+          "amount": 1140,
+          "due": "Runs out in about 4 days",
+          "title": "A best seller runs out in 4 days",
+          "sub": "Canvas Day Pack has 12 left and sells about 3 a day.",
+          "next": "Reorder today; the supplier takes 10 days.",
+          "facts": [
+            [
+              "In stock",
+              "12"
+            ],
+            [
+              "Sells",
+              "~3 a day"
+            ],
+            [
+              "Lead time",
+              "10 days"
+            ]
+          ],
+          "read": "Inventory and orders: read 61 products and 14 days of orders",
+          "rule": "fewer than 7 days of stock at the last 14 days' pace.",
+          "found": [
+            [
+              "In stock",
+              "12"
+            ],
+            [
+              "Sold in the last 14 days",
+              "41"
+            ],
+            [
+              "Days left at that pace",
+              "4"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        },
+        {
+          "id": "openreturns",
+          "sev": "#b97a14",
+          "area": "Orders",
+          "tool": "shopify",
+          "amount": 2378.64,
+          "due": "Open since Nov 19",
+          "title": "Returns open with no progress",
+          "sub": "11 returns for damaged or defective items have been open since Nov 19, nothing processed.",
+          "next": "Check the returned items and receive or close each return.",
+          "facts": [
+            [
+              "Open since",
+              "Nov 19"
+            ],
+            [
+              "Returns",
+              "11"
+            ],
+            [
+              "Processed",
+              "0"
+            ]
+          ],
+          "read": "Returns: read 37 returns",
+          "rule": "open returns with no change in 14 days.",
+          "found": [
+            [
+              "Open returns",
+              "11"
+            ],
+            [
+              "Oldest",
+              "Nov 19"
+            ],
+            [
+              "Reason given",
+              "Damaged or defective"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        },
+        {
+          "id": "refunds",
+          "sev": "#b97a14",
+          "area": "Money",
+          "tool": "shopify",
+          "amount": 612,
+          "due": "9 refunds this week",
+          "title": "Refunds doubled on one product",
+          "sub": "Summit Fleece had 9 refunds this week against 4 last week, most for sizing.",
+          "next": "Check the size chart and the last batch before reordering.",
+          "facts": [
+            [
+              "This week",
+              "9 refunds"
+            ],
+            [
+              "Last week",
+              "4 refunds"
+            ],
+            [
+              "Top reason",
+              "Sizing"
+            ]
+          ],
+          "read": "Refunds: read 58 refunds",
+          "rule": "refunds on one product up 2× on last week.",
+          "found": [
+            [
+              "This week",
+              "9"
+            ],
+            [
+              "Last week",
+              "4"
+            ],
+            [
+              "Most common reason",
+              "Too small (6)"
+            ]
+          ],
+          "foundAt": "0d 06:01"
+        }
+      ]
+    },
+    "Partly checked": {
+      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, and the notice naming the tool.",
+      "card": {
+        "sev": "#b97a14",
+        "title": "The 6:00 AM check couldn't read everything: Stripe",
+        "sub": "Some of what it found may be missing.",
+        "next": "Ask an admin to check the Stripe connection"
+      },
+      "skippedTool": "stripe"
+    },
+    "Checking now": {
+      "note": "The morning check is reading the store right now: two sources read, one being read, one waiting, one found so far.",
+      "startedAt": "0d 06:00",
+      "found": 1,
+      "sources": [
+        [
+          "shopify",
+          "Orders",
+          "done",
+          "214 orders since Nov 1"
+        ],
+        [
+          "shopify",
+          "Stock",
+          "done",
+          "61 products, 238 variants"
+        ],
+        [
+          "shopify",
+          "Returns",
+          "reading",
+          null
+        ],
+        [
+          "shopify",
+          "Refunds",
+          "waiting",
+          null
+        ]
+      ]
+    },
+    "All handled": {
+      "note": "Every card of the busy morning was set aside today: done, back tomorrow or not a problem.",
+      "handled": [
+        [
+          "dispute",
+          "done",
+          "0d 07:12"
+        ],
+        [
+          "unshipped",
+          "done",
+          "0d 07:40"
+        ],
+        [
+          "negative",
+          "snoozed",
+          "0d 08:05"
+        ],
+        [
+          "runout",
+          "done",
+          "0d 08:51"
+        ],
+        [
+          "openreturns",
+          "snoozed",
+          "0d 09:20"
+        ],
+        [
+          "refunds",
+          "dismissed",
+          "0d 09:42"
+        ]
+      ]
+    },
+    "Store disconnected": {
+      "note": "Shopify was disconnected after the store's first check: the checks are paused until it's back."
+    },
+    "Couldn't load": {
+      "note": "Today's cards couldn't be read."
+    },
+    "First check due": {
+      "note": "The store is connected and its first check hasn't run: day one's second step, and New Task's starter questions.",
+      "tools": [
+        "shopify",
+        "klaviyo"
+      ]
+    },
+    "Shopify only": {
+      "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card.",
+      "picks": [
+        [
+          {
+            "tool": "shopify",
+            "topic": "Stock",
+            "glyph": "box",
+            "question": "Which products will sell out in the next 14 days?",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "topic": "Orders",
+            "glyph": "truck",
+            "question": "Which paid orders have waited longest to ship?",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "minutes": 0
+          },
+          {
+            "tool": "shopify",
+            "topic": "Sales",
+            "glyph": "trend",
+            "question": "What drove the 12.4% jump in sales this week?",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "topic": "Refunds",
+            "glyph": "return",
+            "question": "Why are Summit Fleece refunds rising?",
+            "fact": "9 refunds this week against 4 last week.",
+            "minutes": 1
+          },
+          {
+            "routine": "Every Monday, 8:00 AM",
+            "question": "Every Monday at 8, send me last week's sales and refunds."
+          }
+        ],
+        [
+          {
+            "tool": "shopify",
+            "topic": "Stock",
+            "glyph": "box",
+            "question": "Which products haven't sold in 60 days?",
+            "fact": "14 products, holding $3,860 of stock.",
+            "minutes": 1
+          },
+          {
+            "tool": "shopify",
+            "topic": "Orders",
+            "glyph": "truck",
+            "question": "Which orders arrived late this month?",
+            "fact": "11 of 214 orders arrived after the promised date.",
+            "minutes": 2
+          },
+          {
+            "tool": "shopify",
+            "topic": "Sales",
+            "glyph": "trend",
+            "question": "How has average order value moved over six months?",
+            "fact": "Up from $71.20 to $84.60 since June.",
+            "minutes": 2
+          },
+          {
+            "tool": "shopify",
+            "topic": "Customers",
+            "glyph": "people",
+            "question": "Who are my best repeat customers this quarter?",
+            "fact": "212 customers ordered twice or more.",
+            "minutes": 2
+          },
+          {
+            "routine": "Every day, 9:00 AM",
+            "question": "Every morning at 9, tell me what will sell out soon."
+          }
+        ]
+      ]
+    },
+    "Tools unreadable": {
+      "note": "Every connected tool's login expired: New Task leads with reconnecting Shopify.",
+      "at": "-2d 07:30"
+    }
+  }
+}
