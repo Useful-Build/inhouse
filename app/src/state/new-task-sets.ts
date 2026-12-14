@@ -1,7 +1,7 @@
 // New Task's cards (new-task-ideas.ts says which set and why): shared/picks.ts's questions, laid out for the fan. This
 // file and the fan load on demand, when a blank New Task or the empty chat list first shows, not with Today.
 import type { PickCard } from '../../shared/contract/picks'
-import { TOPICS, arrange, noToolsSet, starterSet, unreadableSet } from '../../shared/picks'
+import { STARTER_TOOLS, TOPICS, arrange, noToolsSet, starterSet, unreadableSet } from '../../shared/picks'
 import type { Deal } from './new-task-ideas'
 
 /** What still works with no tool: for readable tools that have no starter questions, before their first check. */
@@ -14,7 +14,7 @@ export function setsOf(deal: Deal): (readonly PickCard[])[] {
     case 'no-tools': return [noToolsSet()]
     case 'unreadable': return [deal.fix ? unreadableSet(deal.fix) : [TOPICS.brand, TOPICS.returnsPolicy, TOPICS.description]]
     case 'picks': return [...deal.sets]
-    case 'starter': return [starterSet(deal.tools) ?? WITHOUT_TOOLS]
+    case 'starter': return [starterSet(deal.tools ?? STARTER_TOOLS) ?? WITHOUT_TOOLS]
   }
 }
 

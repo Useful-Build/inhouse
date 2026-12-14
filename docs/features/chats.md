@@ -609,7 +609,7 @@ Chat: New Task's ideas (the card fan)
             not with Today
   Expected: the state from its real trigger (HANDOFF-newtask §6): picks (readable tools and route 57's `picks`: "For you ·
             Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set asking
-            about a tool no longer read is left out, and with none left the starter set shows), starter
+            about a tool paused or disconnected since is left out, and with none left the starter set shows), starter
             (readable tools, no picks yet: "Your own picks come after the first check", each tool's template whose fact
             says what it reads, and a routine), Shopify only ("Picked from your store this week", topic tiles instead of
             one logo five times, the composer's Shopify logo alone), none ("To get started · No tools needed for these",

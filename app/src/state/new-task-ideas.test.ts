@@ -16,7 +16,7 @@ import { ideasOf, type IdeasInput } from './new-task-ideas'
 import { questionsOf, setsOf } from './new-task-sets'
 
 const named = (...keys: string[]) => keys.map(key => ({ key, name: key[0]!.toUpperCase() + key.slice(1) }))
-const base: IdeasInput = { list: 'ready', readable: [], empty: null, fix: null, picks: null }
+const base: IdeasInput = { list: 'ready', readable: [], stopped: [], empty: null, fix: null, picks: null }
 const card = (id: string, extra: Partial<PickCard> = {}): PickCard =>
   ({ id, kind: 'lead', tool: 'shopify', tag: 'Shopify', question: `Question ${id}?`, fact: 'A fact.', minutes: 1, icon: null, schedule: null, ...extra })
 const picks: Picks = { sets: [[card('a'), card('b'), card('c')], [card('d')]], fromRun: 'run' }
@@ -112,11 +112,12 @@ describe('Shopify alone (failure 3)', () => {
 
 describe('picks that outlive their tools (failure 7)', () => {
   const mixed: Picks = { sets: [[card('s1'), card('k1', { tool: 'klaviyo', tag: 'Klaviyo' }), card('s2')], [card('s3'), card('s4')]], fromRun: 'run' }
-  it('a set asking about a tool no longer read is left out, and the rest still deal', () => {
-    expect(dealt({ ...base, readable: named('shopify', 'stripe'), picks: mixed }).sets).toEqual([mixed.sets[1]])
+  it('a set asking about a tool paused or disconnected since is left out, and the rest still deal', () => {
+    expect(dealt({ ...base, readable: named('shopify', 'stripe'), stopped: ['klaviyo'], picks: mixed }).sets).toEqual([mixed.sets[1]])
+    expect(dealt({ ...base, readable: named('shopify', 'stripe', 'klaviyo'), picks: mixed }).sets).toEqual(mixed.sets)
   })
   it('no set fits: the starter set for the tools read now, never an empty fan', () => {
-    const i = dealt({ ...base, readable: named('stripe'), picks: mixed })
+    const i = dealt({ ...base, readable: named('stripe'), stopped: ['shopify', 'klaviyo'], picks: mixed })
     expect(i).toMatchObject({ kind: 'starter', note: 'Your own picks come after the first check' })
     expect(i.sets).toEqual([starterSet(['stripe'])])
     expect(dealt({ ...base, readable: named('stripe'), picks: { sets: [], fromRun: 'run' } }).sets).toEqual([starterSet(['stripe'])])
@@ -128,6 +129,7 @@ describe('every answer fits the fan (failure 5)', () => {
   const input = fc.record({
     list: fc.constantFrom('loading', 'ready', 'error'),
     readable: fc.uniqueArray(tool, { maxLength: 6 }).map(keys => named(...keys)),
+    stopped: fc.uniqueArray(tool, { maxLength: 6 }),
     empty: fc.constantFrom('none', 'unreadable', null),
     fix: fc.option(fc.record({ tool, name: fc.constant('Tool'), paused: fc.boolean(), fact: fc.constant('Why.') }), { nil: null }),
     picks: fc.option(fc.constant(picks), { nil: null }),
