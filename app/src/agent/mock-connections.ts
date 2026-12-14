@@ -52,6 +52,8 @@ export interface MockConnectionsHost {
   restored(): Record<string, Made>
   /** The Tools list's row for a connection made here, and every connection made here as it now stands: the host keeps both until Reset demo. */
   publish(id: string, row: ToolDetail, made: Record<string, Made>): void
+  /** A connection removed here (one made here or a sample one), and every connection made here that's left. */
+  drop(id: string, made: Record<string, Made>): void
 }
 
 /** A connection made in the demo: what route 162 and 168 answer for it. */
@@ -133,6 +135,15 @@ export class MockConnections {
     }, Object.fromEntries(this.made))
   }
 
+  /** Route 171: one made here or a sample one, gone in any state. Nothing is held at a tool in the demo, so nothing is left to revoke. */
+  remove(id: string): { revoked: boolean } {
+    this.find(id)
+    this.made.delete(id)
+    this.apps.delete(id)
+    this.h.drop(id, Object.fromEntries(this.made))
+    return { revoked: true }
+  }
+
   /** Route 162: the connection as the hub says it stands. No credential, ever. */
   read(id: string): ConnectionDetail { return this.find(id).detail }
   /** Route 168: the stored tool snapshot, as the model reads it. A connection never listed has none. */
@@ -154,7 +165,8 @@ export class MockConnections {
     const earlier = this.made.get(id)
     if (input.rebind !== undefined) return this.rebind(id, input)
     if (earlier !== undefined && earlier.detail.state !== STATE.live) return this.read(id)
-    if (earlier !== undefined || Object.hasOwn(connections, id)) throw new AgentError('invalid', 'That name is taken.')
+    // A sample one's name is taken while it's listed; once removed here, it can be added again.
+    if (earlier !== undefined || (Object.hasOwn(connections, id) && this.h.listed(id))) throw new AgentError('invalid', 'That name is taken.')
     if (input.binding.transport !== 'https' || input.binding.path === 'none') throw new AgentError('unavailable', "Only a tool with a sign-in or a key can be connected in this demo.")
     const { path } = input.binding
     const detail: ConnectionDetail = {

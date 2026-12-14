@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// The tool page's own steps for an Admin, rendered: the app a sign-in uses, Check now, its name and what it's for, and
-// searching Permissions. Ways it could break, written first:
+// The tool page's own steps for an Admin, rendered: the app a sign-in uses, Check now, its name and what it's for,
+// searching Permissions and Remove. Ways it could break, written first:
 //  - a Member sees the app, Replace app, Check now or the pencil; the client secret shows or stays in a field after saving;
 //  - Replace app over a working login doesn't say the tool moves to Sign in again, or keeps its tools from showing;
 //  - Check now says "No changes." when tools changed, or leaves the button busy after a failure;
 //  - a rename saves at another revision than the one read, or a conflict reads as a plain failure;
-//  - a search hides a match, a group's menu sets tools the search hid, or no results leaves no way back.
+//  - a search hides a match, a group's menu sets tools the search hid, or no results leaves no way back;
+//  - Remove goes without a confirm, leaves the page before the remove answers, or leaves it on a failed one.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -15,7 +16,7 @@ import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(), remove: vi.fn(),
   draftAbout: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
@@ -31,7 +32,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential, draftAbout: fake.draftAbout },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, startSignIn: fake.startSignIn, update: fake.update, check: fake.check, giveCredential: fake.giveCredential, remove: fake.remove, draftAbout: fake.draftAbout },
   },
   demo: null,
   now: () => Date.now(),
@@ -77,7 +78,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   sessionStorage.clear()
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting, fake.draftAbout]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.startSignIn, fake.update, fake.check, fake.giveCredential, fake.leave, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.remove, fake.go, fake.newChat, fake.toast, fake.setSetting, fake.draftAbout]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -523,5 +524,41 @@ describe('searching Permissions', () => {
     expect(rows.every(r => r.classList.contains('skip-offscreen'))).toBe(true)
     await typeInto(search(), 'r_00')
     expect([...group('read')!.querySelectorAll('[data-permission]')].some(r => r.classList.contains('skip-offscreen'))).toBe(false)
+  })
+})
+
+describe('Remove', () => {
+  test('Remove asks first, says it is on its way, and goes back to Tools only once the tool is removed; a failed remove keeps the page', async () => {
+    const confirmRemove = async () => {
+      await press('Remove')
+      const confirm = [...document.body.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find(b => b.textContent === 'Remove') as HTMLButtonElement
+      expect(fake.remove, 'nothing is removed before the confirm').not.toHaveBeenCalled()
+      await act(async () => { confirm.click() }); await flush()
+    }
+    await show({ state: 'live' })
+    let settle!: (r: { revoked: boolean }) => void
+    fake.remove.mockReturnValueOnce(new Promise(r => { settle = r }))
+    await confirmRemove()
+    expect(fake.remove).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(button('Removing')?.disabled).toBe(true)
+    expect(button('Disconnect')?.disabled).toBe(true)
+    expect(button('Pause access')?.disabled).toBe(true)
+    expect(fake.go, 'the page stays while the remove is out').not.toHaveBeenCalled()
+    await act(async () => { settle({ revoked: true }) }); await flush()
+    expect(fake.go).toHaveBeenCalledWith('apps')
+    expect(fake.toast).toHaveBeenCalledWith('Kestrel Desk is removed.', undefined)
+
+    // The app leaves the page once removed (Tools keys it by tool): a fresh page for the failure.
+    for (const f of [fake.remove, fake.go, fake.toast]) f.mockReset()
+    act(() => root.unmount()); root = createRoot(host)
+    await show({ id: 'mcp:larkdesk', state: 'live' }, { name: 'Larkdesk' })
+    fake.remove.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await confirmRemove()
+    expect(fake.remove).toHaveBeenCalledWith('mcp:larkdesk')
+    // A refusal is told by the agent's own notice: the page stays, and Remove can be pressed again.
+    expect(fake.go).not.toHaveBeenCalled()
+    expect(fake.toast).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-mcp-tool="mcp:larkdesk"]')).not.toBeNull()
+    expect(button('Remove')?.disabled).toBe(false)
   })
 })

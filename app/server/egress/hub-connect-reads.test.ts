@@ -1,0 +1,83 @@
+// The connect reads the turn cache keeps for a turn's `tools/list` (egress/hub.ts `keepConnect`), against a fake
+// ReadGateway. Ways it can fail, written first:
+//  1. a reconnect that reads no list (the hub failed, or no store is set up) leaves the list from before it, so the
+//     turn's later lists answer what the hub listed before the reconnect;
+//  2. one very large list, or many large ones, grow the isolate's heap past a fixed bound.
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { ToolInfo } from '../../hub/index/contract.ts'
+import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { CONNECT_READ_MAX_BYTES, CONNECT_READS_KEEP_MAX, CONNECT_READS_MAX_BYTES, HUB_TURN_CACHE_MS, HubTurnCache, handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+
+beforeEach(() => resetKnownToolsForTests())
+
+const GRANT: RunGrant = {
+  turnId: 't_turn1', runId: 'r_run1', chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
+  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+}
+const tool = (name: string): ToolInfo => ({ name, connector: 'shopify', description: `${name}.`, inputSchema: { type: 'object' }, source: 'shopify', trust: 'own' })
+const INIT = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }
+const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
+const rpc = (body: unknown) => new Request('http://egress.internal/hub/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+describe('a reconnect that reads no list', () => {
+  it.each([
+    ['the binding throws', async (): Promise<unknown> => { throw new Error('hub down') }, 503],
+    ['no store is set up', async (): Promise<unknown> => ({ ok: false, error: { code: 'not_configured', message: 'x' } }), 200],
+  ])('(%s) forgets the turn\'s earlier read: the lists after it read the hub', async (_, failing, status) => {
+    const logs: HubEgressLog[] = []
+    let names = ['orders_search', 'products_get']
+    let list = async (): Promise<unknown> => ({ ok: true, value: names.map(tool) })
+    let reads = 0
+    const deps: HubRouteDeps = {
+      hub: { listTools: async () => (reads++, (await list()) as never), callTool: async () => ({ ok: true, value: { data: null } }) },
+      now: () => 1_800_000_000_000, requestId: () => 'req-1', log: e => void logs.push(e), turnCache: new HubTurnCache(),
+    }
+    const send = async (body: unknown) => handleHub(rpc(body), GRANT, deps)
+    const listed = async () => ((await (await send(LIST)).json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
+    expect((await send(INIT)).status).toBe(200)
+    expect(await listed()).toEqual(['orders_search', 'products_get'])
+    const listing = list
+    list = failing
+    expect((await send(INIT)).status).toBe(status)
+    list = listing
+    names = ['orders_search']
+    expect(await listed()).toEqual(['orders_search'])
+    expect(logs.at(-1)).toMatchObject({ method: 'tools/list', connect_hit: false })
+    expect(reads).toBe(3)
+  })
+})
+
+describe('the connect reads\' byte bound', () => {
+  it(`keeps no connect read over ${CONNECT_READ_MAX_BYTES} bytes, and a too-large reconnect forgets the earlier read`, () => {
+    const c = new HubTurnCache()
+    c.keepConnect('a', ['small'], 0)
+    // A string's JSON adds its two quotes: this one weighs the cap exactly, one more character is over it.
+    const atCap = 'x'.repeat(CONNECT_READ_MAX_BYTES - 2)
+    c.keepConnect('a', atCap, 0)
+    expect(c.connectRead('a', 0)).toEqual({ value: atCap })
+    expect(c.connectBytes).toBe(CONNECT_READ_MAX_BYTES)
+    c.keepConnect('a', `${atCap}x`, 0)
+    expect(c.connectRead('a', 0)).toBeUndefined()
+    expect([c.connectSize, c.connectBytes]).toEqual([0, 0])
+    // A character past Latin-1 takes two bytes: half the cap of them is over it.
+    c.keepConnect('b', '中'.repeat(CONNECT_READ_MAX_BYTES / 2), 0)
+    expect([c.connectSize, c.connectBytes]).toEqual([0, 0])
+  })
+
+  it(`keeps at most ${CONNECT_READS_MAX_BYTES} bytes of connect reads in all, dropping the oldest past it`, () => {
+    const c = new HubTurnCache()
+    const big = 'x'.repeat(CONNECT_READ_MAX_BYTES - 2)
+    const fit = CONNECT_READS_MAX_BYTES / CONNECT_READ_MAX_BYTES
+    expect(fit).toBeLessThan(CONNECT_READS_KEEP_MAX)
+    for (let i = 0; i <= fit; i++) c.keepConnect(`k${i}`, big, 0)
+    expect([c.connectSize, c.connectBytes]).toEqual([fit, CONNECT_READS_MAX_BYTES])
+    expect(c.connectRead('k0', 0)).toBeUndefined()
+    expect(c.connectRead(`k${fit}`, 0)).toEqual({ value: big })
+    // A read that is replaced or expires gives its bytes back.
+    const small = JSON.stringify(['small']).length
+    c.keepConnect(`k${fit}`, ['small'], 0)
+    expect(c.connectBytes).toBe(CONNECT_READS_MAX_BYTES - CONNECT_READ_MAX_BYTES + small)
+    c.keepConnect('later', ['small'], HUB_TURN_CACHE_MS)
+    expect([c.connectSize, c.connectBytes]).toEqual([1, small])
+  })
+})

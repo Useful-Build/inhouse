@@ -26,6 +26,7 @@ import { plainToolCall } from '../../shared/plain-tool-call'
 import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
 import { chatQuestion, chatQuestionReply, isChatAsked } from './mock-chat-question'
+import { isSnapshot } from './mock-actions-snapshot'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -86,6 +87,7 @@ const raw = actionsRaw as {
   routineAsk: { routine: string; line: string; always: string }
   resolved: Record<ActionResolution, string>
   lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
+  withdrawn: { account_changed: string }
   permissions: RawPermission[]
 }
 
@@ -332,19 +334,6 @@ function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; units
 /** One operation's limits as an Admin saved them (Settings > Actions and limits): the values, the new revision, who and when. */
 export type CeilingEdit = CeilingValues & { rev: number; by: string; atMs: number }
 export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
-const CARD_STATES: string[] = ['waiting', 'approved', 'sending', 'sent', 'failed', NEEDS_CHECK, 'undone', 'denied', 'withdrawn', 'expired']
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-/** A saved snapshot, hand-checked (the demo's bundle can't carry zod): only the shapes the demo wrote. */
-function isSnapshot(v: unknown): v is ActionsSnapshot {
-  if (!isObj(v) || v.v !== 1 || !Array.isArray(v.rows) || !Array.isArray(v.grants) || !Array.isArray(v.questions) || typeof v.granted !== 'number') return false
-  return v.rows.every(r => isObj(r) && isObj(r.card) && typeof r.card.id === 'string' && CARD_STATES.includes(r.card.state as string) && typeof r.card.rev === 'number' && isObj(r.card.can) && (r.sendAtMs === null || typeof r.sendAtMs === 'number'))
-    && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(raw.operations, g.operation as string)
-      && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
-    && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed' || (q.state === 'open' && isChatAsked(q as { id: string }))) && typeof q.answer !== 'undefined')
-    && (v.ceiling === undefined || (isObj(v.ceiling) && Object.entries(v.ceiling).every(([op, e]) => raw.ceiling.some(c => c.operation === op) && isObj(e) && typeof e.rev === 'number' && typeof e.by === 'string' && typeof e.atMs === 'number'
-      && typeof e.enabled === 'boolean' && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
-}
-
 /** A question as the agent holds it: what it asked, the answer once there is one, and its next lines (RawQuestion). */ interface QRow { q: Question; next?: Record<string, string>; nextInOwnWords?: string }
 
 export class MockActions {
@@ -420,7 +409,7 @@ export class MockActions {
   }
   /** Takes a saved snapshot back; an entry that names no card, or a card state the demo doesn't have, is left as the sample has it. */
   restore(snap: unknown) {
-    if (!isSnapshot(snap)) return
+    if (!isSnapshot(snap, raw)) return
     for (const saved of snap.rows) {
       const row = this.rows.find(r => r.card.id === saved.card.id)
       if (!row) continue
@@ -542,6 +531,15 @@ export class MockActions {
     const { waitingFor: _w, ...card } = row.card
     row.card = { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE }
     return this.view(row)
+  }
+
+  /** A tool removed (route 171): its cards waiting, or approved and not out yet, are withdrawn, as the server's remove does. */
+  connectionRemoved(accountId: string) {
+    for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === accountId && (r.card.state === 'waiting' || r.card.state === 'approved'))) {
+      const { waitingFor: _w, ...card } = row.card
+      row.card = { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE, lapsed: raw.withdrawn.account_changed }
+      row.sendAtMs = null; row.finalAtMs = this.h.now(); this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+    }
   }
 
   items(id: string, after: number): ActionItemsPage {
