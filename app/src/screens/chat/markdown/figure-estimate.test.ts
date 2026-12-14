@@ -112,7 +112,9 @@ describe('a flowchart\'s size from its source', () => {
   })
 
   it.each([
-    ['another diagram type', 'sequenceDiagram\n  A->>B: hi'],
+    ['another diagram type', 'classDiagram\n  A <|-- B'],
+    ['a sequence with a loop', 'sequenceDiagram\n  A->>B: hi\n  loop Daily\n    B->>A: x\n  end'],
+    ['a pie with a config block', '%%{init: {"pie": {"legendPosition": "top"}}}%%\npie\n  "A" : 1'],
     ['a subgraph', 'flowchart TD\n  subgraph S\n    A --> B\n  end'],
     ['a statement it can\'t read', 'flowchart TD\n  A --> B --> '],
     ['a label never closed', 'flowchart TD\n  A[open --> B'],
@@ -144,4 +146,40 @@ describe('a flowchart\'s size from its source', () => {
       expect(Math.abs(height(source)! - await drawnHeight(source))).toBeLessThanOrEqual(1)
     }), { numRuns: runs('default') })
   }, 60_000)
+})
+
+/** The figure's size as Mermaid sets it (its viewBox's width and height, which tidySvg gives the svg), under the stubs above. */
+async function drawnSize(source: string): Promise<{ w: number; h: number }> {
+  mermaid.initialize({ ...MERMAID_CONFIG, fontFamily: 'Geist', themeVariables: { fontSize: '14px' } })
+  const { svg } = await mermaid.render(`est${figures++}`, source)
+  const [, , w, h] = (/viewBox="([^"]*)"/.exec(svg)?.[1] ?? '').split(/\s+/).map(Number)
+  return { w: w!, h: h! }
+}
+
+describe('a pie\'s and a sequence diagram\'s size from its source', () => {
+  it.each([
+    ['a pie', 'pie\n  "Shopify" : 60\n  "Amazon" : 40'],
+    ['a pie with a title', 'pie title Sales by channel\n  "Shopify" : 60\n  "Amazon" : 40'],
+    ['a pie with its numbers', 'pie showData\n  title Sales\n  "Shopify" : 60.5\n  "Wholesale orders" : 40'],
+    ['a pie with a long title', 'pie title A title much wider than the chart under it, so the figure widens to fit it all\n  "A" : 1'],
+    ['one message', 'sequenceDiagram\n  A->>B: hi'],
+    ['participants only', 'sequenceDiagram\n  participant A\n  participant B'],
+    ['messages there and back', 'sequenceDiagram\n  participant Shop\n  participant Bank\n  Shop->>Bank: charge\n  Bank-->>Shop: paid\n  Shop-)Bank: async\n  Shop-xBank: cross'],
+    ['lines in a message', 'sequenceDiagram\n  A->>B: hi<br>two<br>three'],
+    ['a message to itself', 'sequenceDiagram\n  A->>A: check'],
+    ['notes over and beside', 'sequenceDiagram\n  A->>B: hi\n  Note over A,B: a note\n  Note right of B: two<br>lines'],
+    ['a note on the left', 'sequenceDiagram\n  A->>B: hi\n  Note left of A: n'],
+    ['numbers and activations', 'sequenceDiagram\n  autonumber\n  A->>+B: hi\n  activate A\n  B-->>-A: x\n  deactivate A'],
+    ['a title and an actor', 'sequenceDiagram\n  title Refunds\n  actor U as Customer\n  U->>B: hi'],
+    ['a long label', 'sequenceDiagram\n  participant A as Alice the shop owner here today\n  A->>B: hi'],
+    ['a wide message', 'sequenceDiagram\n  A->>B: a much longer message that is wide'],
+    ['a wide message back', 'sequenceDiagram\n  A->>B: x\n  B->>A: a much longer message that is wide'],
+    ['a wide message past an actor', 'sequenceDiagram\n  A->>C: a message that spans two gaps and is wider than both of them\n  A->>B: x\n  B->>C: y'],
+    ['five actors', 'sequenceDiagram\n  A->>B: x\n  B->>C: y\n  C->>D: z\n  D->>E: w'],
+  ])('%s: Mermaid\'s size, within a pixel', async (_, source) => {
+    const drawn = await drawnSize(source)
+    const est = estimateFigureSize(source)!
+    expect(Math.abs(est.h - drawn.h), `height ${est.h} for ${drawn.h}`).toBeLessThanOrEqual(1)
+    expect(Math.abs(est.w - drawn.w), `width ${est.w} for ${drawn.w}`).toBeLessThanOrEqual(1)
+  })
 })
