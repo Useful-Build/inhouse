@@ -24,8 +24,9 @@ async function quietDay(page: Page): Promise<void> {
   await page.route(url => url.pathname === '/api/tools', async route => {
     if (route.request().method() !== 'GET') { await route.fallback(); return }
     const res = await route.fetch()
-    const json = await res.json() as { connected: string[] }
-    await route.fulfill({ response: res, json: { ...json, connected: [...new Set([...json.connected, 'shopify'])] } })
+    const json = await res.json() as { connected: string[]; details: Record<string, unknown> }
+    const shopify = json.details.shopify ?? { name: 'Shopify', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', since: instant(Date.now() - 30 * 86_400_000) }
+    await route.fulfill({ response: res, json: { ...json, connected: [...new Set([...json.connected, 'shopify'])], details: { ...json.details, shopify } } })
   })
   await page.route(url => url.pathname === '/api/today', async route => {
     const res = await route.fetch()
