@@ -213,18 +213,21 @@ Today: the composer that opens
             `[data-composer-about]` with "Remove the card from this question"
   Expected: on a computer, at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one line
             ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model, Dictate
-            and Send (36px); no tools stack, and the hidden stack is out of the tab order and the accessibility tree. It
+            and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and the
+            hidden stack is out of the tab order and the accessibility tree. It
             opens on focus anywhere in it (its menus too), words in the field, an attached card, files or a note over the
             field, a file dragged over it or dictation: 110px (146px with a card chip), radius 24, the field 44px tall
             52px above the foot (it scrolls past two lines), + 34px outlined with the tools stack (24px round logo tiles,
-            +N) fading in beside it. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
+            +N) fading in beside it, its label (some tools off or not read) truncating 4px short of the model. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
             the page reflows smoothly; none under reduced motion. It closes when focus leaves it with the field empty and
-            no card, on Escape (same rule), and after a send. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
+            no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
+            send. Removing a file, a rejected file or a dictation error hands focus to the field. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
             the card ("About: <title>") over its question, opens the box and puts the caret at the end; nothing is sent
             until the person sends it; removing the card takes its question out too. The page hears `onOpen` to make room
             and `onSend` after a send (src/components/Composer.tsx `ComposerFlex`). The phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
-            dark and light, with shots; focus, words, Escape, Tab and a menu; the chip and its send; reduced motion),
+            dark and light, with shots; focus, words, Escape, Tab and a menu; a 900px window's placeholder and tools
+            label clear of the model; the chip and its send; reduced motion), e2e/real/composer-tools-ui.spec.ts,
             src/components/composer-open.property.test.ts (the open rule and the box's height), e2e/problem-panel.spec.ts
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
             mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
