@@ -11,7 +11,7 @@ import { servedType } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
-import { HTML_PREVIEW_LINKS, HTML_STAMP } from '../../shared/files/safe-markup.ts'
+import { previewHtml } from '../../shared/files/safe-markup.ts'
 import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
@@ -89,7 +89,8 @@ const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record
 
 /**
  * Row 172, `GET /api/library/:id/preview`: an HTML or SVG file's stored (safe) text, to show, with the same
- * object rules as the download (row 64). HTML carries its no-network CSP with its `sandbox` (PAGE_SANDBOX) and
+ * object rules as the download (row 64). HTML shows under the preview's stamp (`previewHtml`: PAGE_CSP, browser storage in
+ * memory, links to a new tab) with the same policy as a header, its `sandbox` (PAGE_SANDBOX) and
  * `frame-ancestors 'self'`, SVG a script-free one; both `nosniff`, `private, no-store` and same-origin only. Any other
  * type, a deleted file or an unknown id is 404, and so is a load the viewer never makes (`Sec-Fetch-Dest` present and
  * not the type's own): a page opened as its own tab has no frame or sandbox attribute around it to stop it sending
@@ -106,8 +107,8 @@ export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
   if (dest !== null && !preview.dests.includes(dest)) return apiError('not_found')
   const o = await library.readObject(row)
   if (!o) return apiError('not_found')
-  // A page's links open in a new tab (HTML_PREVIEW_LINKS), added right after its stamp, which is its first tags.
-  const page = row.content_type === 'text/html' ? new TextEncoder().encode(new TextDecoder().decode(await new Response(o.body).arrayBuffer()).replace(HTML_STAMP, () => HTML_STAMP + HTML_PREVIEW_LINKS)) : null
+  // A page shows under the preview's stamp (its policy, storage and link rules) in place of the one it was saved with.
+  const page = row.content_type === 'text/html' ? new TextEncoder().encode(previewHtml(new TextDecoder().decode(await new Response(o.body).arrayBuffer()))) : null
   return new Response(page ?? o.body, {
     status: 200,
     headers: { 'Content-Type': preview.type, 'Content-Length': String(page?.length ?? o.size), 'X-Content-Type-Options': 'nosniff', ...preview.headers },

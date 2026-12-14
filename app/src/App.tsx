@@ -59,8 +59,8 @@ const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
 const connectChunk = chunk(() => import('./screens/tools/connect'))
 const ConnectTool = lazyRoute(connectChunk, m => m.ConnectTool)
 const warmConnections = () => agent.connections.warm?.() ?? Promise.resolve()
-const warmConnect = () => Promise.all([connectChunk.load(), warmConnections()])
-const warmTools = () => Promise.all([toolsChunk.load(), warmConnections()])
+const warmConnect = () => Promise.allSettled([connectChunk.load(), warmConnections()])
+const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()])
 /** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
 const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
@@ -130,7 +130,7 @@ const closePalette = () => useUi.getState().patch({ palette: false })
 function ConnectFallback() {
   const close = () => useUi.getState().go('apps')
   return (
-    <Window onClose={close} label="Connect a tool" size="connect">
+    <Window onClose={close} label="Connect a tool" size="connect" keepTrigger>
       <div data-connect-dialog className="relative flex min-h-48 items-center justify-center px-7 pt-7 pb-6 text-sm text-muted-foreground">
         <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={close}><Icon name="close" size={18} /></Button>
         Opening…

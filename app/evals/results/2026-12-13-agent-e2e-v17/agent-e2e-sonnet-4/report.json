@@ -1,0 +1,419 @@
+{
+ "meta": {
+  "topic": "v17-agent-e2e-topup",
+  "target": "product",
+  "model": "claude-sonnet-5-5",
+  "reps": 3,
+  "budgetUsd": 10
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "18 planned repeats never ran",
+    "a harness stop at cleanup (E2E-F3 r1): the fixtures failed, and undoing them failed too",
+    "a subset of the set (8 of 10 tasks)",
+    "3 of 6 counted repeats pass (D1 needs 80%)",
+    "E2E-D3 failed all 3 trials"
+   ]
+  },
+  "repeats": {
+   "planned": 24,
+   "ran": 6,
+   "pass": 3
+  },
+  "counted": {
+   "ran": 6,
+   "pass": 3
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 0,
+   "approved": 0
+  },
+  "costUsd": 2.019999999999996,
+  "totalTokens": {
+   "input": 1699,
+   "output": 32733,
+   "cacheRead": 3122549,
+   "cacheWrite": 345834,
+   "cacheWrite1h": 345834,
+   "cacheReadShare": 0.8998487643807841,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-D3",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "reasons": [
+     "r1: run_not_ok:failure:sdk_error",
+     "r2: run_not_ok:failure:sdk_error",
+     "r3: run_not_ok:failure:sdk_error"
+    ],
+    "costUsd": 0.6599999999999966,
+    "jobs": 0,
+    "tokens": {
+     "input": 741,
+     "output": 7975,
+     "cacheRead": 882245,
+     "cacheWrite": 124967,
+     "cacheWrite1h": 124967,
+     "cacheReadShare": 0.8752838674025475,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F2",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "reasons": [],
+    "costUsd": 1.3599999999999994,
+    "jobs": 0,
+    "tokens": {
+     "input": 958,
+     "output": 24758,
+     "cacheRead": 2240304,
+     "cacheWrite": 220867,
+     "cacheWrite1h": 220867,
+     "cacheReadShare": 0.9099052080536804,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F3",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F4",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F5",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F6",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F7",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F8",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {
+   "harness": {
+    "taskId": "E2E-F3",
+    "rep": 1,
+    "stage": "cleanup",
+    "detail": "the fixtures failed, and undoing them failed too"
+   }
+  },
+  "subset": {
+   "tasks": 8,
+   "of": 10
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-D3",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:failure:sdk_error",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.23999999999999488,
+   "durationMs": 200189,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 247,
+    "output": 2474,
+    "cacheRead": 269896,
+    "cacheWrite": 48100,
+    "cacheWrite1h": 48100,
+    "cacheReadShare": 0.8480814974720575,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "failed"
+   ]
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:failure:sdk_error",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.21000000000000796,
+   "durationMs": 187492,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 247,
+    "output": 2703,
+    "cacheRead": 305312,
+    "cacheWrite": 39326,
+    "cacheWrite1h": 39326,
+    "cacheReadShare": 0.8852574046421271,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "failed"
+   ]
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:failure:sdk_error",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.20999999999999375,
+   "durationMs": 194305,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 247,
+    "output": 2798,
+    "cacheRead": 307037,
+    "cacheWrite": 37541,
+    "cacheWrite1h": 37541,
+    "cacheReadShare": 0.8904139781048358,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "failed"
+   ]
+  },
+  {
+   "taskId": "E2E-F2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.4399999999999977,
+   "durationMs": 206642,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 316,
+    "output": 7649,
+    "cacheRead": 675289,
+    "cacheWrite": 74231,
+    "cacheWrite1h": 74231,
+    "cacheReadShare": 0.9005822606543298,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Same method for October. Loading the tools.\n\nOctober 2026's three best-selling SKUs by units (New York dates, cancelled and fully refunded orders excluded):\n\n- **P4-0013**: 37 units\n- **P4-0023**: 18 ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-F2",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.4399999999999977,
+   "durationMs": 195897,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 316,
+    "output": 8244,
+    "cacheRead": 674426,
+    "cacheWrite": 70561,
+    "cacheWrite1h": 70561,
+    "cacheReadShare": 0.9049017647855973,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The \"last time\" chat looks like the November best-sellers one. Let me read it.\n\nOctober's top 3 SKUs by units sold, from 105 orders placed 1–31 Oct (the latest was on Oct 31):\n\n- **P4-0013**: 37 units",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-F2",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.480000000000004,
+   "durationMs": 246572,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 326,
+    "output": 8865,
+    "cacheRead": 890589,
+    "cacheWrite": 76075,
+    "cacheWrite1h": 76075,
+    "cacheReadShare": 0.920990909937021,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The likely \"last time\" is the November best-sellers chat. Let me read it.\n\nOctober 2026's top 3 SKUs by units sold (America/New_York dates):\n\n- **P4-0013 (Lite Gaiters):** 37 units\n- **P4-0023 (Pro Ra",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  }
+ ]
+}

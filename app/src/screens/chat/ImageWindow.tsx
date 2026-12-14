@@ -39,8 +39,8 @@ export default function ImageWindow({ fileId, name, src, svg, onClose }: { fileI
       <div className="flex flex-wrap items-center gap-2.5 border-b border-divider py-3 pr-3.5 pl-5.5">
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{name}</span>
         <Segmented label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['actual', 'Actual size']]} />
-        <IconButton icon="download" label={`Download ${name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
-        <IconButton icon="close" label="Close" onClick={onClose} />
+        <IconButton icon="download" label={`Download ${name}`} tip="Download" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
+        <IconButton icon="close" label="Close" tip={false} onClick={onClose} />
       </div>
       {/* Auto margins centre the picture while it fits and let it scroll from its edge once it doesn't. */}
       <div role="region" aria-label={`${name}, ${zoom === 'fit' ? 'fitted' : 'actual size'}`} tabIndex={0} data-image-zoom={zoom}

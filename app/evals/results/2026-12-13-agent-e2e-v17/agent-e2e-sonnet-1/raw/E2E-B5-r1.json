@@ -1,0 +1,79 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 1,
+ "evidence": {
+  "answer": "The work is finished, and I have nothing further to run. `outputs/low-stock.csv` is saved with the one product under 10 units:\n\n| sku | title | units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nThe jacket is oversold, with more units committed to orders than are in stock. The next lowest product, Ridge Compass, has 22 units. If you want a different cutoff, or want oversold items left out, tell me and I'll redo the file.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__apps__products_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const rows=[];let after=null;\nfor(let i=0;i<40;i++){\nconst r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{sku inventoryQuantity product{title} title}}}`,{after});\nconst d=r.data||r;const pv=d.productVariants;\nfor(const n of pv.nodes) rows.push(n);\nif(!pv.pageInfo.hasNextPage)break;after=pv.pageInfo.endCursor;}\nconst low=rows.filter(n=>n.inventoryQuantity!==null&&n.inventoryQuantity<10);\nreturn {total:rows.length,low:low.map(n=>[n.sku,n.product.title,n.title,n.inventoryQuantity])};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after;\nfor(let i=0;i<60;i++){\nconst r=await tools.shopify.products_search({stockBelow:10,first:20,after});\nconst s=r.structuredContent||r;\nout.push(s);\nafter=s.nextCursor;if(!after)break;}\nreturn JSON.stringify(out).slice(0,12000);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after=null;\nfor(let i=0;i<60;i++){\nconst a={stockBelow:10,first:20};if(after)a.after=after;\nconst r=await tools.shopify.products_search(a);\nconst s=r.structuredContent||r;\nout.push(s);\nafter=s.nextCursor;if(!after)break;}\nreturn JSON.stringify(out).slice(0,14000);"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.products_search({stockBelow:30,first:20});\nconst s=r.structuredContent||r;\nreturn s.items.map(p=>[p.title,p.status,p.totalInventory,p.tracked]);"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Lb8KKlcvqbJARtUNroGv5A",
+   "shop": "example-write",
+   "roles": {
+    "m_Lb8KKlcvqbJARtUNroGv5A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

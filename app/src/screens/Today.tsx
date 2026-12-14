@@ -316,7 +316,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
                 )}
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
-                    <IconButton icon="more_horiz" label={`More actions for ${p.title}`} size={18} variant="ghost" box="icon-sm" className={cn('relative z-raised -my-1.5 -mr-1', tap)} />
+                    <IconButton icon="more_horiz" label={`More actions for ${p.title}`} tip={false} size={18} variant="ghost" box="icon-sm" className={cn('relative z-raised -my-1.5 -mr-1', tap)} />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" collisionPadding={16} aria-label="Card actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
                     // Escape closes only this menu, not every overlay (App's window listener hears it after Radix).

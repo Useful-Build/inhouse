@@ -44,6 +44,7 @@ vi.mock('../../../state/store', () => {
   return { useUi, useCtx: () => ({ data: { tools: { details: {} } } }) }
 })
 
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { McpToolPage } from './McpToolPage'
 
 const detail: ToolDetail = {
@@ -98,7 +99,7 @@ describe('McpToolPage connection card loading placeholders', () => {
   test('reserves Sign-in and Address rows while the connection read is in flight, then fills them when it lands', async () => {
     let settle!: (c: ConnectionDetail) => void
     fake.read.mockReturnValueOnce(new Promise<ConnectionDetail>(r => { settle = r }))
-    await act(async () => root.render(createElement(McpToolPage, { toolKey: 'mcp:kestreldesk', detail, connection: detail.connection! })))
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: 'mcp:kestreldesk', detail, connection: detail.connection! }))))
     expect(host.querySelectorAll('[data-conn-loading]').length).toBe(2)
     expect(host.textContent).toContain('Sign-in')
     expect(host.textContent).toContain('Address')

@@ -4,7 +4,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
-import { SHORT_TITLE_MAX_CHARS, SHORT_TITLE_MAX_WORDS, cleanTitle } from './chat-title.ts'
+import { SHORT_TITLE_MAX_CHARS, SHORT_TITLE_MAX_WORDS, capitalFirst, cleanTitle } from './chat-title.ts'
 
 describe('cleanTitle', () => {
   test.each([
@@ -17,6 +17,8 @@ describe('cleanTitle', () => {
     ['在线商店销售报告。', '在线商店销售报告'],
     ['Shopify  order\tsync', 'Shopify order sync'],
     ['Q3 (draft) plan', 'Q3 (draft) plan'],
+    ['weekly stock check', 'Weekly stock check'],
+    ['eBay listing fixes', 'eBay listing fixes'],
   ])('%j cleans to %j', (raw, want) => {
     expect(cleanTitle(raw)).toBe(want)
   })
@@ -45,6 +47,42 @@ describe('cleanTitle', () => {
       expect(t).toBe(t.trim())
       expect(t).not.toMatch(/[\p{Cc}\p{Cf}]|\s{2}|[.,;:!?…"“”]$|^["“”'#]/u)
       expect(cleanTitle(t)).toBe(t)
+    },
+  )
+})
+
+// A title starts with a capital. Ways it could break: a brand's own casing is undone (IPhone, EBay), more than the first
+// letter changes, a title grows past its cap, or a second pass changes it again.
+describe('capitalFirst', () => {
+  test.each([
+    ['what sold best?', 'What sold best?'],
+    ['élan stock', 'Élan stock'],
+    ['x', 'X'],
+    ['e-commerce returns', 'E-commerce returns'],
+    ['iPhone cases', 'iPhone cases'],
+    ['eBay listings', 'eBay listings'],
+    ['macOS app sales', 'macOS app sales'],
+    ['Already fine', 'Already fine'],
+    ['3 day stock check', '3 day stock check'],
+    ['"quoted" words', '"quoted" words'],
+    ['ßtraße', 'ßtraße'],
+    ['', ''],
+  ])('%j starts as %j', (title, want) => {
+    expect(capitalFirst(title)).toBe(want)
+  })
+
+  test.prop([fc.string({ maxLength: 80, unit: 'grapheme' })], { numRuns: runs('default') })(
+    'only a lower-case first letter of a word without capitals changes, the length stays and a second pass changes nothing',
+    title => {
+      const t = capitalFirst(title)
+      const [was = '', ...rest] = title
+      const [now = ''] = t
+      expect(t.length).toBe(title.length)
+      expect(t).toBe(now + rest.join(''))
+      expect(capitalFirst(t)).toBe(t)
+      const first = title.split(/\s/u)[0]!
+      const wanted = /^\p{Ll}/u.test(was) && !/\p{Lu}/u.test(first) && was.toUpperCase().length === was.length
+      expect(now).toBe(wanted ? was.toUpperCase() : was)
     },
   )
 })

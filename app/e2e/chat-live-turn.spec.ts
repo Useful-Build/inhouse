@@ -24,9 +24,8 @@ type Frame = {
   line: string | null
   /** The clock's seconds beside the line, null when it shows none. */
   secs: number | null
-  liveWords: boolean
-  /** The newest text box in the log: a number per element, and its look. */
-  box: { el: number; look: string } | null
+  /** The newest text box in the log: a number per element, its look and its words (spaces collapsed). */
+  box: { el: number; look: string; text: string } | null
   chosen: boolean
   reply: boolean
 }
@@ -63,8 +62,7 @@ async function startProbe(page: Page, reply: string) {
         t,
         line: line?.querySelector('[data-slot=trace-title]')?.textContent ?? null,
         secs: clock === null ? null : Number(/(\d+)s$/.exec(clock)?.[1] ?? NaN) + 60 * Number(/(\d+)m/.exec(clock)?.[1] ?? 0),
-        liveWords: !!logEl.querySelector('[data-live-words]'),
-        box: newest && s ? { el: idOf(newest), look: [s.backgroundColor, s.borderTopColor, s.borderTopLeftRadius, s.paddingTop, s.paddingBottom].join(' ') } : null,
+        box: newest && s ? { el: idOf(newest), look: [s.backgroundColor, s.borderTopColor, s.borderTopLeftRadius, s.paddingTop, s.paddingBottom].join(' '), text: (newest.textContent ?? '').replace(/\s+/g, ' ').trim() } : null,
         chosen: !!document.querySelector('[data-composer-question] [data-chosen]'),
         reply: !!logEl.textContent?.includes(reply),
       })
@@ -150,15 +148,14 @@ test('a question waits with a line under it; the answer moves the line on its ow
   const clickT = after[0]!.t
   const first = after[0]!
   expect(first.line !== null && first.line !== 'Waiting for your answer', JSON.stringify(first)).toBe(true)
-  // From the click to the reply, the line or the reply's own words as they are written. A recorded ceiling: one blank
-  // moment, about a second after the click, where the line hands over to the reply before its first word is drawn: one
-  // or two frames in a row (a slow runner draws two), within 50 ms. A second moment, or a longer one, fails.
+  // From the click to the whole reply, on every frame the line or the reply's own words as they are written: the newest
+  // text box holds the start of the reply. Its words count whether they are live or stored: as the last live words come
+  // the stored part takes their place, and its reveal shows the last of them a tick later.
   const until = after.findIndex(f => f.reply)
   expect(until, 'the reply showed').toBeGreaterThan(0)
-  const blank = after.slice(0, until).filter(f => f.line === null && !f.liveWords).map(f => Math.round(f.t - clickT))
-  const said = `blank frames after the click (ms): ${blank.join(', ')}`
-  expect(blank.length, said).toBeLessThanOrEqual(2)
-  if (blank.length === 2) expect(blank[1]! - blank[0]!, said).toBeLessThanOrEqual(50)
+  const replyWords = (f: Frame) => f.box !== null && f.box.text !== '' && REPLY.startsWith(f.box.text)
+  const blank = after.slice(0, until).filter(f => f.line === null && !replyWords(f)).map(f => `${Math.round(f.t - clickT)}ms ${JSON.stringify(f.box?.text ?? null)}`)
+  expect(blank, 'frames after the click with neither the line nor the reply\'s words').toEqual([])
   // One clock from the message to the reply: through the wait and the resumed turn, never back.
   countsUp(p.frames.filter(f => f.t > p.sentAt!))
 })

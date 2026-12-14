@@ -9,7 +9,7 @@ import { Button as UiButton } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Switch as UiSwitch, switchRootClass, switchThumbClass } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { agent } from '../agent'
 import { pickPhoto } from './photo'
 import { avatarName, initials, memberFor, photoOf, userName } from '../state/derive'
@@ -75,6 +75,9 @@ const CHROME = 'flex-none text-foreground-3 hover:bg-foreground/5 hover:text-for
 const ACTION = 'rounded-md hover:bg-fill-hover aria-expanded:bg-fill-hover'
 // A card's own menu button: a circular resting border and fill so it reads as a button, a stronger fill on hover and while open.
 const CARD = 'rounded-full border border-border bg-card shadow-xs hover:bg-fill-hover aria-expanded:bg-fill-hover'
+// A window's or the side panel's own actions: a soft key with a hairline edge and a faint lift, so a header's few
+// actions read as buttons beside a title, not loose glyphs.
+const KEY = 'rounded-lg border border-input bg-card text-foreground-2 shadow-xs hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground'
 // On the dark toast: light glyph, a faint light fill on hover (the inverse Button's fill).
 const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
 
@@ -82,10 +85,13 @@ const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover
  * An icon-only button. `label` is its accessible name and its tooltip. `size` is the glyph's size in px; `box` is the button's own size step (`icon` 32px, `icon-sm` 28px, `icon-lg`).
  * `shortcut` (from `SHORTCUTS` in `src/shell/nav.ts`) shows after the label in the tooltip and sets `aria-keyshortcuts`.
  */
-export function IconButton({ icon, label, tip = label, tipSide, size = 20, box = 'icon', variant = 'ghost', filled, shortcut, className, onFocus, ...rest }: ComponentProps<'button'> & {
-  icon: string; label: string; /** The tooltip's text when it says more than the name (the action a toggle will do). */ tip?: string; size?: number; box?: 'icon' | 'icon-sm' | 'icon-lg'; shortcut?: { label: string; aria: string }
-  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `inverse` on the dark toast. */
-  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'inverse'
+export function IconButton({ icon, label, tip = label, tipSide, size = 20, box = 'icon', variant = 'ghost', filled, shortcut, className, ...rest }: ComponentProps<'button'> & {
+  icon: string; label: string; size?: number; box?: 'icon' | 'icon-sm' | 'icon-lg'; shortcut?: { label: string; aria: string }
+  /** The tooltip's text when it says more or less than the name (the action a toggle will do, a short word for a long
+   * name). `false` for no tooltip: a glyph that says it all (Close, Dismiss, a "..." menu), where a label would only cover the page. */
+  tip?: string | false
+  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `key` for a header's own actions (the side panel). `inverse` on the dark toast. */
+  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'key' | 'inverse'
   /** The filled glyph (a picked rating). */
   filled?: boolean
   /** Where the tooltip opens (`right` in the collapsed sidebar). */
@@ -94,16 +100,16 @@ export function IconButton({ icon, label, tip = label, tipSide, size = 20, box =
   // A message's 28px actions keep their look on a phone, each with a 44px-tall tap area as wide as the button, so
   // neighbours' areas don't overlap.
   const phone = useUi(s => s.phone)
+  const button = (
+    <UiButton type="button" variant={variant === 'chrome' || variant === 'inverse' ? null : 'ghost'} size={box} aria-label={label} aria-keyshortcuts={shortcut?.aria}
+      className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'key' && KEY, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}>
+      <Icon name={icon} size={size} fill={filled} />
+    </UiButton>
+  )
+  if (tip === false) return button
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <UiButton type="button" variant={variant === 'chrome' || variant === 'inverse' ? null : 'ghost'} size={box} aria-label={label} aria-keyshortcuts={shortcut?.aria}
-          className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}
-          // The tooltip shows for keyboard focus only, not when a window opens and puts focus here after a click.
-          onFocus={e => { onFocus?.(e); if (!e.currentTarget.matches(':focus-visible')) e.preventDefault() }}>
-          <Icon name={icon} size={size} fill={filled} />
-        </UiButton>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side={tipSide}>{tip}{shortcut && <kbd className="ml-1.5 font-sans text-primary-foreground/70">{shortcut.label}</kbd>}</TooltipContent>
     </Tooltip>
   )
@@ -412,12 +418,14 @@ const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', confirm:
  * the file viewer too); `className` only places or sizes its insides. It opens with focus on the window itself, so Close
  * shows no focus ring or tooltip until someone tabs to it.
  */
-export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus }: {
+export function Window({ onClose, label, size, layer, className, children, initialFocus, closeFocus, keepTrigger }: {
   onClose: () => void; label: string; className?: string; children: ReactNode
   /** CSS selector, inside the window, of what gets focus first. Default: the window itself. */
   initialFocus?: string
   /** On close, focus this instead of what opened the window (return null to use the opener). */
   closeFocus?: () => HTMLElement | null
+  /** A placeholder frame (Suspense fallback) leaves the saved opener for the real window that replaces it. */
+  keepTrigger?: boolean
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
   const before = useRef<HTMLElement | null>(null)
@@ -431,12 +439,12 @@ export function Window({ onClose, label, size, layer, className, children, initi
         // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn).
         overlayProps={{ className: cn(NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
-          before.current = claimTrigger()
+          if (!keepTrigger) before.current = claimTrigger()
           e.preventDefault()
           const first = initialFocus ? content.current?.querySelector<HTMLElement>(initialFocus) : null
           ;(first ?? content.current)?.focus()
         }}
-        onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(closeFocus?.() ?? before.current) }}
+        onCloseAutoFocus={e => { e.preventDefault(); if (!keepTrigger) restoreFocus(closeFocus?.() ?? before.current) }}
         // Escape stays with the screens (App closes overlays, the Library steps back one layer at a time), as before Radix.
         // Closing here too would close two layers on one press.
         onEscapeKeyDown={e => e.preventDefault()}

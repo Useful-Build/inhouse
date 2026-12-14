@@ -10,7 +10,7 @@
 // so every `<` starts a tag, and every tag and attribute can be read with plain regular expressions.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
-import { HTML_CSP_META, HTML_STAMP, cleanSvg, stampHtml } from './safe-markup.ts'
+import { HTML_CSP_META, HTML_PREVIEW_STAMP, HTML_STAMP, cleanSvg, previewHtml, stampHtml } from './safe-markup.ts'
 import { sniffType } from './sniff.ts'
 
 const enc = new TextEncoder()
@@ -107,7 +107,7 @@ const htmlLead = fc.array(fc.constantFrom('', '\ufeff', '  \n', ' \t\f\r', '\u00
 const htmlDoc = fc.tuple(
   htmlLead,
   fc.constantFrom('', '<!DOCTYPE html>', '<!doctype HTML>', '<!DOCTYPE html', '<!doctypehtml>', '<!DOCTYPE html >'),
-  fc.constantFrom('<html><head><script>fetch("https://x.test")</script></head><body>', '<p>hi', '<div>', '<table>', '<b>', '<script>x</script>', '*/ <!doctype html>', HTML_CSP_META, HTML_STAMP),
+  fc.constantFrom('<html><head><script>fetch("https://x.test")</script></head><body>', '<p>hi', '<div>', '<table>', '<b>', '<script>x</script>', '*/ <!doctype html>', HTML_CSP_META, HTML_STAMP, HTML_PREVIEW_STAMP),
   fc.string({ maxLength: 40 }),
 ).map(parts => parts.join(''))
 
@@ -140,7 +140,7 @@ function stampFitsAfter(prefix: string): boolean {
   return end >= 0 && /^<!doctype(?:[ \t\n\f\r][^>]*)?>$/i.test(prefix.slice(end))
 }
 
-test.prop([htmlDoc], { numRuns: 1000 })('a stamped HTML file carries the stamp as its first tags, adds nothing else, is a fixed point and stays HTML', (html) => {
+test.prop([htmlDoc], { numRuns: 1000 })('a stamped HTML file carries the stamp as its first tags, adds nothing else, is a fixed point and stays HTML; its preview swaps only that stamp', (html) => {
   const out = stampHtml(html)
   // Some copy of the stamp has before it only a byte order mark, or that and the parser's leads and a doctype it reads as
   // one (stampFitsAfter), and taking that copy out gives back the input (or the input already was the output).
@@ -148,4 +148,7 @@ test.prop([htmlDoc], { numRuns: 1000 })('a stamped HTML file carries the stamp a
   expect(at.some(i => stampFitsAfter(out.slice(0, i)) && (out === html || out.slice(0, i) + out.slice(i + HTML_STAMP.length) === html)), out).toBe(true)
   expect(stampHtml(out)).toBe(out)
   if (sniffType(enc.encode(html), 'page.html') === 'text/html') expect(sniffType(enc.encode(out), 'page.html')).toBe('text/html')
+  // The preview swaps exactly the stamp the save put first for its own, and changes nothing else.
+  const shown = previewHtml(out)
+  expect(at.some(i => stampFitsAfter(out.slice(0, i)) && shown === out.slice(0, i) + HTML_PREVIEW_STAMP + out.slice(i + HTML_STAMP.length)), shown).toBe(true)
 })

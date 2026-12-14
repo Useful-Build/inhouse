@@ -60,7 +60,7 @@ test('Phone: All chats has the plain background, Today has full-shell Skyspace a
 
   // An empty new chat keeps the hero Skyspace.
   await page.goto('/?demo#/chats/new')
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   await skyspaceBehind(page, 'hero', ['[data-composer]'])
 })
 

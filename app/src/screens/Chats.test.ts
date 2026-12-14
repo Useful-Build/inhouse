@@ -89,13 +89,13 @@ describe('empty chat tool status', () => {
       ...data, status: 'ready', resources: { ...data.resources, tools: { status: 'ready' } },
       tools: { ...data.tools, connected: ['shopify'], details: { shopify: tool('Store'), 'mcp:desk': desk }, connection: {} },
     })
-    expect(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Chats)))).toContain('Connected to Store and Help desk.')
+    expect(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Chats)))).toContain('I can work in Store and Help desk.')
   })
 
   test('names readable tools, not a paused one', () => {
     const html = blankChat(['readable', 'paused'])
-    expect(html).toContain('Connected to Store.')
-    expect(html).not.toContain('Connected to Store and Marketplace.')
+    expect(html).toContain('I can work in Store.')
+    expect(html).not.toContain('I can work in Store and Marketplace.')
     expect(html).not.toContain(UNREADABLE)
   })
 })

@@ -86,6 +86,15 @@ describe("a run's tool listing warms a stale list", () => {
     expect(count('tools/list')).toBe(lists)
   })
 
+  it('an unconfirmed connection with no stored list is never warmed by a turn listing', async () => {
+    expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(URL_2025, { path: 'none' }) })).ok).toBe(true)
+    expect(await listed()).toEqual([])
+    await settled()
+    expect(count('tools/list')).toBe(0)
+    expect(record().list).toBeNull()
+    expect(record().tools).toEqual([])
+  })
+
   it('a warm that fails leaves the listing as it was, is recorded, and is not tried again for 30 s', async () => {
     await live()
     w.clock.ms += LIST_TTL.legacyMs

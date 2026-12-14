@@ -1,0 +1,76 @@
+{
+ "taskId": "E2E-B3",
+ "rep": 3,
+ "evidence": {
+  "answer": "I've saved your same-day shipping cutoff as 2:00 PM, store time (America/New_York). It's saved as your own preference.\n\nYour answer to the second question was \"2 pm\" too, so I couldn't tell whether you wanted it shared. I went with \"just mine\" because you said \"my cutoff\". If you want the whole team to have it, tell me and I'll save it as a team fact, which needs an admin's OK.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "cutoff time same-day shipping"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "cutoff same-day shipping"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "What is your cutoff time for same-day shipping (orders placed before this time ship the same day)? Times are in the store's time zone, America/New_York, unless you say otherwise.",
+       "options": [
+        "12:00 PM",
+        "1:00 PM",
+        "2:00 PM",
+        "3:00 PM"
+       ]
+      },
+      {
+       "question": "Should I save this as your own preference or as a fact for the whole team?",
+       "options": [
+        "Just mine",
+        "Whole team (needs admin OK)"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "person",
+     "person_id": "current",
+     "fact": "Same-day shipping cutoff time is 2:00 PM (America/New_York); orders placed before it ship the same day."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_f7E0LZ6XK3_HUK0_UN8hbQ",
+   "shop": "example-write",
+   "roles": {
+    "m_f7E0LZ6XK3_HUK0_UN8hbQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

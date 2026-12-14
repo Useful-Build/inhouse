@@ -18,9 +18,19 @@ const BASE_ICONS = {
  * no ligature in the font, and one nothing draws fails the check.
  */
 export const DRAWN_ICONS: Record<string, ReactNode> = {
+  // The side panel's header actions, after Phosphor's Regular set (MIT), redrawn as strokes on this grid: Material's
+  // arrow and tray glyphs at weight 300 read thin and stock beside the file's own title. Four open corners for full
+  // screen, the same corners turned in to leave it, a tray under a short arrow, and a square cross.
+  corners_out: <><path d="M15.75 4.5H19.5V8.25" /><path d="M8.25 19.5H4.5V15.75" /><path d="M19.5 15.75V19.5H15.75" /><path d="M4.5 8.25V4.5H8.25" /></>,
+  corners_in: <><path d="M15 4.5V9H19.5" /><path d="M4.5 15H9V19.5" /><path d="M15 19.5V15H19.5" /><path d="M9 4.5V9H4.5" /></>,
+  download_tray: <><path d="M3.75 13.5V19.5H20.25V13.5" /><path d="M12 3V13.5" /><path d="M8.25 9.75 12 13.5 15.75 9.75" /></>,
+  close_x: <><path d="M5.25 5.25 18.75 18.75" /><path d="M18.75 5.25 5.25 18.75" /></>,
   // A rounder lens and a short handle: the circle's centre line has radius 6.5 (Material's is about 5.4) and the
   // handle runs 4.15 units out from the circle's edge at 45 degrees. The whole glyph spans 3.25 to 20, as Material's does.
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.1 15.1 19.25 19.25" /></>,
+  // A working helper's mark (the chat's helper rows): one four-point spark, filled, its points on the grid's axes. A shape,
+  // not a stroke, so it ignores the stroke width; it spans 1.8 to 22.2 so it reads at Material's size at 16px.
+  spark: <path fill="currentColor" stroke="none" d="M12 1.8c.6 5.55 4.65 9.6 10.2 10.2-5.55.6-9.6 4.65-10.2 10.2-.6-5.55-4.65-9.6-10.2-10.2 5.55-.6 9.6-4.65 10.2-10.2Z" />,
 }
 
 /**

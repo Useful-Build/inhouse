@@ -1,0 +1,21 @@
+// A queue for the gallery's costly previews (RenderedFace.tsx): at most `atOnce` jobs run, the rest wait in the order
+// they came, and a job whose card leaves before its turn gives its place up and never runs.
+
+export function turns(atOnce: number) {
+  let running = 0
+  const waiting: (() => void)[] = []
+  /** Runs `job` once fewer than `atOnce` others run. Rejects with the signal's reason if it's aborted while waiting. */
+  return async function inTurn<T>(job: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    if (signal.aborted) throw signal.reason
+    if (running >= atOnce) {
+      await new Promise<void>((go, stop) => {
+        const start = () => { signal.removeEventListener('abort', leave); go() }
+        const leave = () => { const i = waiting.indexOf(start); if (i >= 0) waiting.splice(i, 1); stop(signal.reason) }
+        waiting.push(start)
+        signal.addEventListener('abort', leave, { once: true })
+      })
+    }
+    running++
+    try { return await job() } finally { running--; waiting.shift()?.() }
+  }
+}

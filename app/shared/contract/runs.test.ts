@@ -63,6 +63,26 @@ describe('a part frame on the live stream', () => {
   })
 })
 
+describe("a helper's frames", () => {
+  const started = (o: Record<string, unknown>) => ({ type: 'helper.started', turnId, helperId: 'toolu_01A', name: 'Read refund reasons', work: 'reading', ...o })
+  it('take a name of 1 to 80 characters, a known work word and an id the chat can carry', () => {
+    for (const ok of [{}, { name: 'x' }, { name: 'n'.repeat(80) }, { work: 'files' }, { helperId: 'a'.repeat(64) }]) {
+      expect(ChatEventSchema.safeParse(started(ok)).success, JSON.stringify(ok)).toBe(true)
+    }
+    for (const bad of [{ name: '' }, { name: 'n'.repeat(81) }, { work: 'researcher' }, { work: 'working on files' }, { helperId: 'a'.repeat(65) }, { helperId: 'toolu.1' }, { helperId: '' }]) {
+      expect(ChatEventSchema.safeParse(started(bad)).success, JSON.stringify(bad)).toBe(false)
+    }
+  })
+  it('end done or failed, and a step names its helper only by such an id', () => {
+    for (const outcome of ['done', 'failed']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(true)
+    for (const outcome of ['stopped', 'ok', '']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(false)
+    const step = (helper?: string) => ({ type: 'step', turnId, stepId: `${turnId}.s2`, label: 'Reading a file', tool: 'Read', ...(helper === undefined ? {} : { helper }) })
+    expect(ChatEventSchema.safeParse(step()).success).toBe(true)
+    expect(ChatEventSchema.safeParse(step('toolu_01A')).success).toBe(true)
+    expect(ChatEventSchema.safeParse(step('toolu 1')).success).toBe(false)
+  })
+})
+
 describe('a send (failure 4)', () => {
   const base = { clientTurnKey: 'key-0001', model: 'sonnet' }
   it('takes a text up to 198,000 characters and refuses one more', () => {

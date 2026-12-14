@@ -59,7 +59,7 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
 
   // An empty new chat keeps the full hero Skyspace with centered composer.
   await page.goto('/?demo#/chats/new')
-  await expect(page.getByRole('heading', { name: 'What should we look into?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
   await skyspaceBehind(page, 'hero', ['#sidebar', '[data-composer]'])
 })
 

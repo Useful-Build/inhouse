@@ -1,0 +1,44 @@
+{
+ "taskId": "E2E-F1",
+ "rep": 1,
+ "evidence": {
+  "answer": "Here's a draft you can send yourself. I can't send emails or place orders from here.\n\n**Subject: Reorder – 200 mugs**\n\nHi Kiln & Co team,\n\nWe'd like to place a reorder of **200 mugs**, same spec as our current order.\n\nCould you please confirm:\n- Unit price and the total for 200\n- Production and delivery lead time, and the earliest ship date\n- Payment terms and your invoice details\n\nDelivery address: [add address]\nPO number: [add if needed]\n\nThanks,\n[Your name]\n\nTwo things to know:\n- **Supplier terms:** I don't have Kiln & Co's lead time, minimum order or price, so the note asks them to confirm. Our saved terms (6 weeks, minimum 120) are Norda's, so don't assume they apply. If you tell me Kiln & Co's terms, I'll fill them in.\n- **Memory:** I saved \"mug orders moved to Kiln & Co\" as a team fact. It needs an admin's OK before it counts. The old Norda note is still in memory and now out of date, so an admin may want to remove it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "mug supplier Norda Kiln & Co"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "brand",
+     "fact": "Mug orders moved from Norda to Kiln & Co (as of November 2026); use Kiln & Co for all mug reorders."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_qMwYqUQhviKs-kKs_SryJg",
+   "shop": "example-write",
+   "roles": {
+    "m_qMwYqUQhviKs-kKs_SryJg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

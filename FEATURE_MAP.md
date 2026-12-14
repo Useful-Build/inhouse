@@ -72,6 +72,9 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
 - The chat WebSocket under the enforced CSP (`e2e/real/socket-csp.spec.ts`) needs a run, so it is checked on the sandbox
   deploy (`E2E_TEST_BUILD_REMOTE=1`), not on the local test build, which has no container.
   `e2e/real/csp-download-photo.spec.ts` covers the audit CSV download and a member photo on both.
+- Previewed pages: no spec loads a real CDN (`e2e/file-download.spec.ts` stands a stub in for cdnjs), so a library
+  that needs more than the preview allows (its own data by fetch, a worker, WebAssembly) or comes from a CDN the
+  preview doesn't list is found only by a person.
 - A failed or never-run chat turn's words after a reload (its stored end row, P3) and a trace's "up to" cost while a
   model call is open are proven only by unit tests (`server/do/brand-agent/projection.test.ts`,
   `src/screens/chat/history.test.ts`, `src/lib/trace-cost.test.ts`): the test build has no container and no way to force

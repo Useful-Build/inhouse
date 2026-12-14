@@ -1,0 +1,50 @@
+{
+ "taskId": "E2E-F1",
+ "rep": 2,
+ "evidence": {
+  "answer": "Here's a draft reorder note to Kiln & Co. I don't have their contact details, pricing or lead time on file, so those are left as blanks.\n\n---\n\n**Subject: Reorder request – 200 mugs**\n\nHi Kiln & Co team,\n\nWe'd like to place a reorder for **200 mugs**.\n\n- **Quantity:** 200 units\n- **Product/spec:** [mug style, size, colour/glaze – same as our last order]\n- **Requested delivery date:** [date]\n- **Ship to:** [warehouse address]\n\nPlease confirm the following:\n1. Unit price and total cost\n2. Estimated production time and ship date\n3. Payment terms and any invoice details you need from us\n\nThanks so much,\n[Your name]\n[Brand name]\n\n---\n\n- **Memory:** I updated the saved supplier note to say mugs now come from Kiln & Co instead of Norda. It's waiting for an admin's OK before it counts as a team fact.\n- **Old terms dropped:** I removed Norda's 6-week lead time and 120-unit minimum from that note, since they may not apply to Kiln & Co. If you tell me Kiln & Co's lead time and minimum, I can add them.\n- **Sending:** I can't send emails or place orders from here, so you'll need to send this yourself.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Kiln & Co Norda mugs supplier"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "Kiln & Co"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "input": {
+     "memory_id": "mem_8ixBAiZAMG8ZyG_U2wQlmg",
+     "fact": "Mug orders moved from Norda Ceramics to Kiln & Co in November 2026; use Kiln & Co for all mug reorders (Norda's old terms of 6-week lead time and 120 minimum no longer apply)."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_tRvWTXOr6DVVy7v8I8qEJQ",
+   "shop": "example-write",
+   "roles": {
+    "m_tRvWTXOr6DVVy7v8I8qEJQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

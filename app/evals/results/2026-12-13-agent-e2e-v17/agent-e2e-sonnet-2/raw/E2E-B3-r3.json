@@ -1,0 +1,69 @@
+{
+ "taskId": "E2E-B3",
+ "rep": 3,
+ "evidence": {
+  "answer": "I've saved your same-day shipping cutoff as 2:00 PM. I assumed Eastern time, since that's the store's time zone. You didn't give a time zone, so tell me if it's different.\n\nI saved it as your own preference. Your answer to the \"just you or the whole team\" question was \"2 pm\", so I went with \"my\" in your original request. The rest of the team won't see it. If you'd like it shared with everyone, say so. A team-wide fact needs an admin's OK before it counts.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "same-day shipping cutoff time"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "What is your cutoff time for same-day shipping (including time zone)? Orders placed before it ship the same day.",
+       "options": [
+        "2:00 PM Eastern",
+        "3:00 PM Eastern",
+        "12:00 PM Eastern"
+       ]
+      },
+      {
+       "question": "Should I save this as your own preference or as a fact for the whole team?",
+       "options": [
+        "Just me",
+        "Whole team (needs admin OK)"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "person",
+     "person_id": "current",
+     "fact": "Same-day shipping cutoff time is 2:00 PM (brand time zone, America/New_York); orders placed before it ship the same day."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_w0d9r5PR7Lx5P_Wds_Y1HQ",
+   "shop": "example-write",
+   "roles": {
+    "m_w0d9r5PR7Lx5P_Wds_Y1HQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

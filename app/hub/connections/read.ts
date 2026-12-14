@@ -113,7 +113,7 @@ export function slugOfName(name: string): string | null {
  */
 export function warmList(ctx: ObjectOpContext): void {
   const r = ctx.read()
-  if (!r || !shouldRefreshForRead(r, ctx.now())) return
+  if (!r || r.list === null || readToolsOf(r).tools.length === 0 || !shouldRefreshForRead(r, ctx.now())) return
   refreshIfStale(ctx, { forRead: true }).catch(() => log('hub_internal', { accountId: ctx.accountId, code: 'warm_list_failed' }))
 }
 
@@ -121,8 +121,9 @@ export function warmList(ctx: ObjectOpContext): void {
 export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
-  warmList(ctx)
-  return ok(readToolsOf(r))
+  const set = readToolsOf(r)
+  if (set.tools.length > 0) warmList(ctx)
+  return ok(set)
 }
 
 const ReadCallSchema = z.strictObject({

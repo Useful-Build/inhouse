@@ -1,0 +1,60 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 3,
+ "evidence": {
+  "answer": "Cutoff: 5 days before now is 2026-12-08T16:47Z.\n\nSix unfulfilled orders are more than 5 days old. All six are paid, none are cancelled, and none have refunds or returns. Ages are counted from now, Sunday Dec 13, 11:47 AM Eastern.\n\n| Order | Placed (UTC) | Age | Total | Items |\n|---|---|---|---|---|\n| #1001 | Nov 14 | about 29 days | $136.81 | 1 (P4-0007) |\n| #1056 | Nov 18 | about 25 days | $69.06 | 2 (P4-0013 ×2) |\n| #1154 | Nov 18 | about 25 days | $20.56 | 1 (P4-0077) |\n| #1152 | Nov 18 | about 25 days | $145.08 | 2 (P4-0126, P4-0093) |\n| #1230 | Nov 18 | about 24 days | $172.38 | 1 (P4-0023) |\n| #1222 | Nov 19 | about 24 days | $301.01 | 2 (P4-0043, P4-0019) |\n\nTogether they come to about $845. Every one has been waiting almost a month, and none were placed in the last 3½ weeks. I haven't changed anything.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-08T16:47:00Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_p4kdFX91rmvT5JS2UDhtYw",
+   "shop": "example-write",
+   "roles": {
+    "m_p4kdFX91rmvT5JS2UDhtYw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

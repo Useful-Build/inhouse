@@ -276,6 +276,20 @@ const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 /** Names as a sentence lists them: "Shopify, Amazon and Meta Ads" (no Oxford comma). */
 export const listNames = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 
+/** Up to this many tools, the new task names them all; past it, it names `WORK_IN_NAMED` and counts the rest. */
+export const WORK_IN_ALL = 4
+export const WORK_IN_NAMED = 3
+/**
+ * The new task's line under its title, from the tools it can read now (in the composer's order, the store first): every
+ * name up to `WORK_IN_ALL` ("I can work in Shopify, Klaviyo and Gorgias."), else the first `WORK_IN_NAMED` and the rest
+ * as a count the screen makes a link to Tools ("I can work in Shopify, Klaviyo, Gorgias and 2 more of your tools.").
+ * The line reads `lead + more + tail`; `more` is empty when every tool is named. For one tool or more.
+ */
+export const workInLine = (names: string[]): { lead: string; more: string; tail: string } =>
+  names.length <= WORK_IN_ALL
+    ? { lead: `I can work in ${listNames(names)}.`, more: '', tail: '' }
+    : { lead: `I can work in ${names.slice(0, WORK_IN_NAMED).join(', ')} and `, more: `${names.length - WORK_IN_NAMED} more`, tail: ' of your tools.' }
+
 // ---------- the person and the cap, from Settings ----------
 
 /** The signed-in person's name: the Name they set in Settings, else the agent's current user. */

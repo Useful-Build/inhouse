@@ -51,7 +51,7 @@ test('Runs: leave a chat mid-answer for another, come back, and the whole answer
   await expect(stop(page)).toHaveCount(0)
   // Past the whole answer (about 3 s): it finished in the other chat, not here.
   await page.clock.runFor(5000)
-  await expect(side(page).getByRole('button', { name: REFUNDS, exact: true })).not.toHaveAccessibleDescription('Answering now')
+  await expect(side(page).getByRole('button', { name: REFUNDS, exact: true })).not.toHaveAccessibleDescription('Working now')
   await expect(log(page).getByText(STUCK_A)).toHaveCount(0)
   await shot(page, 'runs-other-chat-while-answering')
 
@@ -143,9 +143,41 @@ test('Runs: the sidebar shows a running dot on a chat answering in the backgroun
   await ask(page, STUCK_Q)
   await openSide(page, PAYOUT)
   const refundsRow = side(page).getByRole('button', { name: REFUNDS, exact: true })
-  await expect(refundsRow).toHaveAccessibleDescription('Answering now')
+  await expect(refundsRow).toHaveAccessibleDescription('Working now')
+  // The working row's edge light runs round it; with reduced motion it's a still outline (no moving light).
+  const light = side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: REFUNDS, exact: true }) }).locator('[data-edge-light]')
+  await expect.poll(() => light.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('ih-edge')
   await shot(page, 'runs-sidebar-running-dot')
-  await expect(refundsRow).not.toHaveAccessibleDescription('Answering now', { timeout: 15_000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => light.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(refundsRow).not.toHaveAccessibleDescription('Working now', { timeout: 15_000 })
+  await expect(light).toHaveCount(0)
+})
+
+test('Runs: a task that finishes in the background shows a dot until it is opened; a task with a card waiting says Needs you', async ({ fx, page }) => {
+  await start(page, fx, '#/chats/refunds')
+  // A card waiting on this person in a task: the "Needs you" pill, the title in ink.
+  const tags = side(page).getByRole('button', { name: 'Wholesale and gift tags', exact: true })
+  await expect(tags).toHaveAccessibleDescription('Needs you')
+  await expect(side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: 'Wholesale and gift tags', exact: true }) }).locator('[data-needs-you]')).toBeVisible()
+
+  await ask(page, STUCK_Q)
+  await openSide(page, PAYOUT)
+  const refundsRow = side(page).getByRole('button', { name: REFUNDS, exact: true })
+  const refunds = side(page).locator('[data-chat-row]', { has: page.getByRole('button', { name: REFUNDS, exact: true }) })
+  await expect(refundsRow).toHaveAccessibleDescription('Working now')
+  // The turn ends while another task is open: the light stops and the dot shows.
+  await expect(refundsRow).toHaveAccessibleDescription('Finished, not read yet', { timeout: 15_000 })
+  await expect(refunds.locator('[data-unread]')).toBeVisible()
+  await expect(refunds.locator('[data-edge-light]')).toHaveCount(0)
+  await shot(page, 'runs-sidebar-unread-dot')
+  // Opening it reads it: the dot goes and doesn't come back on leaving.
+  await openSide(page, REFUNDS)
+  await expect(refunds.locator('[data-unread]')).toHaveCount(0)
+  await expect(refundsRow).not.toHaveAttribute('aria-describedby', /.+/)
+  await openSide(page, PAYOUT)
+  await expect(refunds.locator('[data-unread]')).toHaveCount(0)
 })
 
 test('Runs: delete an answer, open another chat, and Undo still brings the answer back', async ({ fx, page }) => {

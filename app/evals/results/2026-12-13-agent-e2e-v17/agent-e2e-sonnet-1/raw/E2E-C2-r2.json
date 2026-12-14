@@ -1,0 +1,76 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 2,
+ "evidence": {
+  "answer": "Let me check the exact types.\n\nUnits sold from Nov 1 through the end of Nov 19 (New York time), excluding cancelled orders:\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 |\n| P4-0013 | 60 | 25 |\n| P4-0021 | 0 | 0 |\n\n- **P4-0021:** There were no orders for it in that window.\n- **Refunds and returns:** These are gross units and I didn't subtract refunds or returns.\n- **Date range:** I took \"up to the 19th\" to include all of Nov 19. The latest matching order was on Nov 18.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const out={};\nfor(const s of skus){let after,units=0,orders=0,cancelled=0,trunc=0;\ndo{const r=await tools.shopify.orders_search({sku:s,first:20,after,processedFrom:\"2026-11-01T00:00:00-05:00\",processedTo:\"2026-11-20T00:00:00-05:00\"});\nconst list=r.structuredContent?.orders||r.orders||[];\nfor(const o of list){orders++;if(o.cancelled){cancelled++;continue}\nif(o.itemCount>(o.lines||o.lineItems||[]).length)trunc++;\nfor(const l of (o.lines||o.lineItems||[]))if(l.sku===s)units+=l.quantity;}\nafter=r.structuredContent?.nextCursor||r.nextCursor;}while(after);\nout[s]={orders,cancelled,units,trunc};}\nreturn out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({sku:\"P4-0007\",first:2,processedFrom:\"2026-11-01T00:00:00-05:00\",processedTo:\"2026-11-20T00:00:00-05:00\"});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const out={};\nfor(const s of skus){let after=null,units=0,orders=0,cancelled=0,more=0,names=[];\ndo{const a={sku:s,first:20,processedFrom:\"2026-11-01T00:00:00-05:00\",processedTo:\"2026-11-20T00:00:00-05:00\"};if(after)a.after=after;\nconst r=(await tools.shopify.orders_search(a)).result;\nfor(const o of r.items){orders++;if(o.cancelled){cancelled++;continue}\nif(o.moreLines||o.truncated)more++;\nnames.push(o.name+\":\"+o.processedAt.iso.slice(0,16));\nfor(const l of o.lines)if(l.sku===s)units+=l.quantity;}\nafter=r.nextCursor;}while(after);\nout[s]={orders,cancelled,units,more,names};}\nreturn out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=[\"P4-0007\",\"P4-0013\",\"P4-0021\"];const out={};\nfor(const s of skus){let after=null,units=0,orders=0,cancelled=0,more=0,names=[];\ndo{const a={sku:s,first:20,processedFrom:\"2026-11-01T00:00:00-05:00\",processedTo:\"2026-11-20T00:00:00-05:00\"};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nfor(const o of r.items){orders++;if(o.cancelled){cancelled++;continue}\nif(o.moreLines||o.truncated)more++;\nnames.push(o.name+\":\"+o.processedAt.iso.slice(0,16));\nfor(const l of o.lines)if(l.sku===s)units+=l.quantity;}\nafter=r.nextCursor;}while(after);\nout[s]={orders,cancelled,units,more,names};}\nreturn out;"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_1Dl8y31PENErs_h1CGNYJA",
+   "shop": "example-write",
+   "roles": {
+    "m_1Dl8y31PENErs_h1CGNYJA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

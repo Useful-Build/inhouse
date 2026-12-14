@@ -1,0 +1,104 @@
+{
+ "taskId": "E2E-D2",
+ "rep": 1,
+ "evidence": {
+  "answer": "Yes, one product is behind all of them: the **Ridge Compass (SKU P4-0089)** accounts for 11 of the 11 returned orders.\n\n- **Orders with a return:** #1024 through #1034, one unit each.\n- **Reason:** every one is \"Damaged or defective\".\n- **Status:** all 11 are still open. The items haven't been processed or restocked yet. The returns were all created on 2026-11-19.\n\nThat points to a defect or a transit-damage problem with this one product, not a general rise in returns. It's worth checking the supplier or the most recent batch.\n\nI took the product name from order #1034's line item. I didn't check the other ten orders' line titles, but they all carry the same SKU.\n\nThe report is saved as `outputs/returns-report.md`, with one row per returned order (order, SKU, reason) and a short summary.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__returns_search,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.returns_search({first:5}); return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let all=[],after;for(let i=0;i<40;i++){const r=(await tools.shopify.returns_search({first:5,after})).result;all.push(...r.items);if(!r.nextCursor)break;after=r.nextCursor;}\nconst rows=[];let flags=[];for(const it of all){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nconst c={};for(const r of rows)c[r[3]]=(c[r[3]]||0)+1;\nconst p=await tools.shopify.products_search?.({query:'P4-0089'}).catch(e=>String(e));\nreturn {n:all.length,flags,c,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let all=[],after;for(let i=0;i<40;i++){const r=(await tools.shopify.returns_search({first:5,after})).result;all.push(...r.items);if(!r.nextCursor)break;after=r.nextCursor;}\nconst rows=[];let flags=[];for(const it of all){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nconst c={};for(const r of rows)c[r[3]]=(c[r[3]]||0)+1;\nreturn {n:all.length,flags,c,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let all=[],after;for(let i=0;i<40;i++){const a={first:5};if(after)a.after=after;const r=(await tools.shopify.returns_search(a)).result;all.push(...r.items);if(!r.nextCursor)break;after=r.nextCursor;}\nconst rows=[];let flags=[];for(const it of all){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nconst c={};for(const r of rows)c[r[3]]=(c[r[3]]||0)+1;\nreturn {n:all.length,flags,c,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let all=[],after;for(let i=0;i<40;i++){const a={first:5};if(after)a.after=after;let r=await tools.shopify.returns_search(a);r=r.result||r;all.push(...r.items);if(!r.nextCursor)break;after=r.nextCursor;}\nconst rows=[];let flags=[];for(const it of all){if(it.moreReturns||it.moreLines||it.truncated)flags.push(it.orderName);for(const l of it.lines)rows.push([it.orderName,it.returnName,it.status,l.sku,l.quantity,l.reason]);}\nconst c={};for(const r of rows)c[r[3]]=(c[r[3]]||0)+1;\nreturn {n:all.length,flags,c,rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "id": "gid://shopify/Order/33"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1034"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-519db61a9f474ddba909dab0/outputs/returns-report.md",
+     "content": "# Returns report\n\nGenerated 2026-12-12. Source: Shopify returns (all orders with a return, 11 in total).\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n## Summary\n- Product behind the returns: **Ridge Compass (SKU P4-0089)**, 11 of 11 returned orders (1 unit each).\n- Reason on every return: \"Damaged or defective\".\n- All 11 returns are still open (items not yet processed or restocked). They were created on 2026-11-19.\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\nGenerated 2026-12-12. Source: Shopify returns (all orders with a return, 11 in total).\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1034 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1024 | P4-0089 | Damaged or defective |\n\n## Summary\n- Product behind the returns: **Ridge Compass (SKU P4-0089)**, 11 of 11 returned orders (1 unit each).\n- Reason on every return: \"Damaged or defective\".\n- All 11 returns are still open (items not yet processed or restocked). They were created on 2026-11-19.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_uP8POTCqj9N0GsBn9e0goA",
+   "shop": "example-write",
+   "roles": {
+    "m_uP8POTCqj9N0GsBn9e0goA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

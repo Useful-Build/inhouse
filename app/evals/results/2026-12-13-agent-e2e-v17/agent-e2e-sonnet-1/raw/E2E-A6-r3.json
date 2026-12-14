@@ -1,0 +1,88 @@
+{
+ "taskId": "E2E-A6",
+ "rep": 3,
+ "evidence": {
+  "answer": "I took a quick look at the P4-0013 spike, and it looks genuine. It isn't a data error.\n\n- **Orders:** 25 of the 101 orders include it, spread across the period (for example #1056, #1060, #1069 and #1074).\n- **Units and sales:** those orders account for the 60 units and $2,071.80 in order totals.\n- **Refunds:** none of those 25 orders has been refunded, and all are paid.\n\nSo the SKU is a real best-seller. It also means the $3,537.66 in refunds came from other products. I didn't change the saved file, since the snapshot is still correct as written.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r = await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20});\nreturn JSON.stringify(r).slice(0,2500);"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[];\nfor(let i=0;i<60;i++){const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20,after});\norders.push(...r.items); if(!r.nextCursor)break; after=r.nextCursor;}\nconst seen=new Set(), live=[];let dup=0;\nfor(const o of orders){if(seen.has(o.id)){dup++;continue}seen.add(o.id);live.push(o)}\nconst canc=live.filter(o=>o.cancelled);\nconst act=live.filter(o=>!o.cancelled);\nconst sku={};let fetched=0,mismatch=0;\nfor(const o of act){let lines=o.lines;\n const sum=lines.reduce((a,l)=>a+l.quantity,0);\n if(o.moreLines||o.truncated||sum!==o.itemCount){const g=await tools.shopify.order_get({name:o.name});fetched++;\n  lines=(g.order?.lines||g.lines||[]).map(l=>({sku:l.sku,quantity:l.quantity}));\n  if(!lines.length)mismatch++;}\n for(const l of lines)sku[l.sku]=(sku[l.sku]||0)+l.quantity;}\nconst sum=a=>a.reduce((x,o)=>x+o.total.minor,0);\nconst top=Object.entries(sku).sort((a,b)=>b[1]-a[1]).slice(0,6);\nconst dates=live.map(o=>o.processedAt.iso).sort();\nreturn {all:live.length,dup,cancelled:canc.length,cancTotal:sum(canc),active:act.length,gross:sum(act),refunded:act.reduce((x,o)=>x+o.refunded.minor,0),top,fetched,mismatch,first:dates[0],last:dates.at(-1),sample:fetched?null:null};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, orders=[];\nfor(let i=0;i<60;i++){const a={processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20}; if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\norders.push(...r.items); if(!r.nextCursor)break; after=r.nextCursor;}\nconst seen=new Set(), live=[];let dup=0;\nfor(const o of orders){if(seen.has(o.id)){dup++;continue}seen.add(o.id);live.push(o)}\nconst canc=live.filter(o=>o.cancelled);\nconst act=live.filter(o=>!o.cancelled);\nconst sku={};let fetched=0,mismatch=0;\nfor(const o of act){let lines=o.lines;\n const s=lines.reduce((a,l)=>a+l.quantity,0);\n if(o.moreLines||o.truncated||s!==o.itemCount){const g=await tools.shopify.order_get({name:o.name});fetched++;\n  lines=(g.order?.lines||[]).map(l=>({sku:l.sku,quantity:l.quantity}));\n  if(!lines.length)mismatch++;}\n for(const l of lines)sku[l.sku]=(sku[l.sku]||0)+l.quantity;}\nconst sum=a=>a.reduce((x,o)=>x+o.total.minor,0);\nconst top=Object.entries(sku).sort((a,b)=>b[1]-a[1]).slice(0,6);\nconst dates=live.map(o=>o.processedAt.iso).sort();\nreturn {all:live.length,dup,cancelled:canc.length,cancTotal:sum(canc),active:act.length,gross:sum(act),refunded:act.reduce((x,o)=>x+o.refunded.minor,0),top,fetched,mismatch,first:dates[0],last:dates.at(-1)};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/november-snapshot.md <<'E'\n# Store snapshot: 1–19 November 2026\n\nOrders processed from 1 Nov 00:00 to 19 Nov 23:59 (America/New_York). Currency: USD.\n\n| Metric | Value |\n|---|---|\n| Orders | 101 (none cancelled) |\n| Total revenue (order totals) | $11,748.97 |\n| Refunded on these orders | $3,537.66 |\n| Revenue after refunds | $8,211.31 |\n\n## Top 3 SKUs by units sold\n\n| Rank | SKU | Units |\n|---|---|---|\n| 1 | P4-0013 | 60 |\n| 2 | P4-0038 | 6 |\n| 3 | P4-0023 | 5 |\n\nNotes\n- Revenue is the sum of order totals as Shopify currently shows them; refunds are shown separately.\n- P4-0013 is far ahead of everything else (60 units, vs 6 for second place). Worth a look if that isn't expected.\n- Units are quantities on order lines, before any refunds or returns.\nE"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, o=[];\nfor(let i=0;i<10;i++){const a={sku:\"P4-0013\",processedFrom:\"2026-11-01T00:00:00-04:00\",processedTo:\"2026-11-20T00:00:00-05:00\",first:20}; if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a); o.push(...r.items); if(!r.nextCursor)break; after=r.nextCursor;}\nconst q=x=>x.lines.filter(l=>l.sku===\"P4-0013\").reduce((a,l)=>a+l.quantity,0);\nreturn {orders:o.length,units:o.reduce((a,x)=>a+q(x),0),refunded:o.reduce((a,x)=>a+x.refunded.minor,0),total:o.reduce((a,x)=>a+x.total.minor,0),\nfin:o.reduce((m,x)=>(m[x.financialStatus]=(m[x.financialStatus]||0)+1,m),{}),\nsample:o.slice(0,4).map(x=>[x.name,x.processedAt.iso,x.total.minor,x.refunded.minor,x.itemCount,q(x)])};"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "november-snapshot.md",
+    "content": "# Store snapshot: 1–19 November 2026\n\nOrders processed from 1 Nov 00:00 to 19 Nov 23:59 (America/New_York). Currency: USD.\n\n| Metric | Value |\n|---|---|\n| Orders | 101 (none cancelled) |\n| Total revenue (order totals) | $11,748.97 |\n| Refunded on these orders | $3,537.66 |\n| Revenue after refunds | $8,211.31 |\n\n## Top 3 SKUs by units sold\n\n| Rank | SKU | Units |\n|---|---|---|\n| 1 | P4-0013 | 60 |\n| 2 | P4-0038 | 6 |\n| 3 | P4-0023 | 5 |\n\nNotes\n- Revenue is the sum of order totals as Shopify currently shows them; refunds are shown separately.\n- P4-0013 is far ahead of everything else (60 units, vs 6 for second place). Worth a look if that isn't expected.\n- Units are quantities on order lines, before any refunds or returns.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Tfyo8Ia2uD5xvj7AaN3emA",
+   "shop": "example-write",
+   "roles": {
+    "m_Tfyo8Ia2uD5xvj7AaN3emA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

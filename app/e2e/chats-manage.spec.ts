@@ -42,7 +42,7 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Where is order 4821?')
   await page.keyboard.press('Enter')
   const startedRow = side(page).getByRole('button', { name: 'Where is order 4821?', exact: true })
-  await expect(startedRow).toHaveAccessibleDescription('Answering now')
+  await expect(startedRow).toHaveAccessibleDescription('Working now')
   await expect(header(page)).toContainText('Where is order 4821?')
   await expect(startedRow).not.toHaveAttribute('aria-describedby', /.+/, { timeout: 15_000 })
 
@@ -230,8 +230,9 @@ test('Chats: Tab and Shift+Tab reach a row menu, and focus lands on a real eleme
   // The last row of Recent chats: focus goes to the row before it.
   const rows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   const last = rows.last()
-  const before = await rows.nth((await rows.count()) - 2).getByRole('button').first().innerText()
-  const lastTitle = await last.getByRole('button').first().innerText()
+  // The title alone: a row's mark (a Needs you pill) is part of its button's text, not its name.
+  const before = await rows.nth((await rows.count()) - 2).locator('[data-chat-title]').innerText()
+  const lastTitle = await last.locator('[data-chat-title]').innerText()
   await rowMenu(side(page), lastTitle, 'Delete')
   await expect(side(page).getByRole('button', { name: lastTitle, exact: true })).toHaveCount(0)
   await expect(side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').getByRole('button', { name: before, exact: true }).first()).toBeFocused()
@@ -286,7 +287,7 @@ test('Chats: focus never drops to the page after deleting from See all, in bulk,
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   const sideRows = side(page).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]')
   await expect(sideRows).toHaveCount(1)
-  await rowMenu(side(page), await sideRows.locator('[data-chat-open]').innerText(), 'Delete')
+  await rowMenu(side(page), await sideRows.locator('[data-chat-title]').innerText(), 'Delete')
   await expect(side(page).getByRole('group', { name: 'Recent tasks' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'New task', exact: true })).toBeFocused()
 

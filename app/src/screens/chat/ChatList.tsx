@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
+import { useWaitingChats } from '../../shell/asks-count'
+import { useUnread } from '../../state/unread'
 import { SearchBox } from '../../ui/fields'
 import { ListGate } from '../../ui/list-state'
 import { gateOf } from '../list-gate'
@@ -24,6 +26,8 @@ export function ChatList() {
   // Every chat that is answering shows its dot, open or not (decision D9).
   const runs = useUi(s => s.runs)
   const views = useUi(s => s.views)
+  const waitingChats = useWaitingChats()
+  const unread = useUnread()
   const [q, setQ] = useState('')
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Record<string, true>>({})
@@ -89,7 +93,7 @@ export function ChatList() {
             <div className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
               {rows.map(c => (
                 <ChatRow key={c.id} chat={c} place="list" running={chatAnswering({ runs, views }, c.id)} picked={selecting ? !!picked[c.id] : undefined}
-                  onClick={onRow} />
+                  needsYou={waitingChats.has(c.id)} unread={unread.has(c.id)} onClick={onRow} />
               ))}
             </div>
           </section>

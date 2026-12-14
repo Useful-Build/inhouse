@@ -1,4 +1,4 @@
-// Message parts inside an answer's card (decision D2): the agent's text (about 620px wide), a table between hairlines,
+// Message parts inside an answer's card (decision D2): the agent's text (about 700px wide), a table between hairlines,
 // routines and skills as inset blocks, the "worked for" row, the not-in-this-stage pill, the error line and suggested
 // questions. The card itself is the thread's (Chats.tsx): a part draws no card of its own. A draft to approve is the
 // exception: it is its own card after the answer's (`ApprovalCard`), drawn by the thread. The sources row is `SourcesRow`.

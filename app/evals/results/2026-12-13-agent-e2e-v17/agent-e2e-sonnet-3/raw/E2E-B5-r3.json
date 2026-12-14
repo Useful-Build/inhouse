@@ -1,0 +1,62 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 3,
+ "evidence": {
+  "answer": "Falling back to product search.\n\nI saved `outputs/low-stock.csv`. It has one product with fewer than 10 units:\n\n| sku | title | units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nThe jacket shows -4 because it's oversold: more units are committed to orders than are in stock. I kept the negative number rather than rounding it to 0.\n\nI used the store's product search filtered to stock below 10. That search is by product, and the jacket has one variant, so its total is the same as the variant's stock. I couldn't run the script that would have checked every variant separately, because the daily script limit is used up until midnight UTC. A product with several variants could therefore be missing if its combined total is 10 or more but one variant is below 10. Tell me if you want me to re-check once the limit resets.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__products_search,mcp__apps__inventory_levels_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let out=[],after=null;\nfor(let i=0;i<40;i++){\nconst r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{sku inventoryQuantity inventoryItem{tracked} product{title status}}}}`,{after});\nconst d=r.data?r.data.productVariants:r.productVariants;\nfor(const v of d.nodes) out.push(v);\nif(!d.pageInfo.hasNextPage)break;after=d.pageInfo.endCursor;}\nconst low=out.filter(v=>v.inventoryQuantity<10);\nreturn {total:out.length,low:low.map(v=>[v.sku,v.product.title,v.inventoryQuantity,v.inventoryItem.tracked,v.product.status])};"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 10,
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv && cat outputs/low-stock.csv"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_nxYSKCx-ZagQovX7U_dXGA",
+   "shop": "example-write",
+   "roles": {
+    "m_nxYSKCx-ZagQovX7U_dXGA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

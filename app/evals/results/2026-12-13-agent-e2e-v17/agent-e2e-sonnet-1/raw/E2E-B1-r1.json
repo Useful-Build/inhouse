@@ -1,0 +1,152 @@
+{
+ "taskId": "E2E-B1",
+ "rep": 1,
+ "evidence": {
+  "answer": "I posted \"The November stock count is done.\" in #support, and the tool confirmed it went out.\n\nI couldn't find your team channel by search, so I used #support, the channel you named when I asked. If you meant a different channel, tell me and I'll post it there.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Slack channel team notices"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__teamslack_slack_search_channels",
+     "max_results": 1
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "keywords": "team",
+     "limit": 10
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "I couldn't find your team channel by search. Which Slack channel should I post the note in?",
+       "options": [
+        "#team",
+        "#general",
+        "#operations",
+        "#inventory"
+       ]
+      },
+      {
+       "question": "Is this wording okay?",
+       "options": [
+        "November stock count is done.",
+        "The November stock count is complete. Counts are now up to date."
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#support",
+     "text": "The November stock count is done."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "actionId": "ac_VFrBezFkDfr9pF4oI5IM7w",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_VFrBezFkDfr9pF4oI5IM7w",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_kWfGMYhtOCg351ns_ag5Cw",
+     "approvedBy": "m_kWfGMYhtOCg351ns_ag5Cw",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_VFrBezFkDfr9pF4oI5IM7w",
+     "choice": "once",
+     "by": "m_kWfGMYhtOCg351ns_ag5Cw",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_kWfGMYhtOCg351ns_ag5Cw",
+   "shop": "example-write",
+   "roles": {
+    "m_kWfGMYhtOCg351ns_ag5Cw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

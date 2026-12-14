@@ -1,12 +1,14 @@
 // What a Library file looks like: the type badge, a document's first page, code, a media poster, a sheet.
 // Everything is drawn from the file's own data (see LibraryFile in agent/types.ts), so phase 2 only has to fill the same fields.
 // Colors in the drawn contents of a thumbnail (paper, poster, waveform) are content art and stay literal. Type chips use the tag tokens.
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DocPreview, LibraryFile } from '../../agent'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
-import { fmtMediaLength } from '../../lib/format'
-import { typeTone } from '../../lib/file-meta'
+import { fmtCount, fmtMediaLength } from '../../lib/format'
+import { typeIcon, typeTone } from '../../lib/file-meta'
+import { prettyJson } from '../chat/panel/json'
+import { cardLines, csvHead, isNumberCell, jsonTokens, mdBlocks } from './card-text'
 import { display } from '../../state/display'
 import { Icon, InhouseMark } from '../../ui'
 import { PAGE_SANDBOX } from '../../../shared/files/safe-markup'
@@ -19,9 +21,9 @@ export function TypeBadge({ type, size = 40 }: { type: string; size?: number }) 
   )
 }
 
-/** A small type chip beside a file name. */
-export function TypeChip({ type }: { type: string }) {
-  return <span aria-hidden="true" className={`inline-flex h-5 flex-none items-center rounded-sm px-[7px] font-mono text-2xs font-semibold tracking-[0.03em] ${typeTone(type)}`}>{type}</span>
+/** A small type chip beside a file name, or on a gallery tile; `plain` on a photo, where a tint wouldn't read. */
+export function TypeChip({ type, plain = false }: { type: string; plain?: boolean }) {
+  return <span aria-hidden="true" className={cn('inline-flex h-5 flex-none items-center rounded-sm px-[7px] font-mono text-2xs font-semibold tracking-[0.03em]', plain ? 'bg-card text-foreground shadow-xs' : typeTone(type))}>{type}</span>
 }
 
 /** First page of a document Inhouse agent made. Sizes use the page's own width, so it reads the same small or large. */
@@ -63,16 +65,20 @@ export function DocPage({ doc }: { doc: DocPreview }) {
 }
 
 /**
- * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab, never `allow-same-origin`),
- * so the person can use it as they would any page, but it has no cookie, storage or sign-in of the app's, and its page's
- * own CSP stops every fetch. The app's loading look holds its
+ * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab and downloads,
+ * never `allow-same-origin`), so the person can use it as they would any page, but it has no cookie, storage or sign-in
+ * of the app's, and the preview's CSP (PAGE_CSP) stops every fetch. The app's loading look holds its
  * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
  * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's
  * Download, never the server's answer shown in the frame. On a phone the frame is a square, so the viewer around it
  * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
  * background expects white; no token is white in both themes).
  */
-export function PageFrame({ src, title, phone, fill }: { src: string; title: string; phone: boolean; /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean }) {
+export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX }: {
+  src: string; title: string; phone: boolean
+  /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean
+  /** Narrower than PAGE_SANDBOX for a page nobody opened (the gallery's miniature); the route's CSP sandbox still applies. */ sandbox?: string
+}) {
   const [answer, setAnswer] = useState<'waiting' | 'ok' | 'failed'>('waiting')
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
@@ -101,7 +107,7 @@ export function PageFrame({ src, title, phone, fill }: { src: string; title: str
   const ready = loaded && answer === 'ok'
   return (
     <div className={`relative ${box} w-full`} aria-busy={!ready}>
-      <iframe src={src} title={title} sandbox={PAGE_SANDBOX} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
+      <iframe src={src} title={title} sandbox={sandbox} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
         className={cn('block size-full bg-[#fff]', frame, !ready && 'invisible')} />
       {!ready && <PreviewLoading className={cn('absolute inset-0', frame)} />}
     </div>
@@ -174,6 +180,176 @@ export function Sheet({ table }: { table: NonNullable<LibraryFile['table']> }) {
         </tbody>
       </table>
       <div className="px-3.5 py-2.25 text-xs text-muted-foreground">{table.total}</div>
+    </div>
+  )
+}
+
+// ---------- a gallery tile's preview ----------
+// What sits in a gallery card's tile. A document is a sheet of paper cut off at the tile's foot, a picture fills the tile.
+// Sheets the app draws a file's text on (Markdown, CSV, JSON, text, Excel, the fallback) take the paper tokens, so they
+// go dark with light text in dark mode; a page, a PDF, a slide or a picture keeps its own colours, a step dimmer in dark
+// (preview-dim). Sizes inside a sheet read off the sheet's own width (cqw), so a wider tile shows the same lines larger.
+
+/** The sheet lifts a little when the card is hovered; never with reduced motion. */
+const LIFT = 'transition duration-200 group-hover:-translate-y-1 group-hover:shadow-sheet-lift motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'
+/** A landscape sheet (text, tables, pages) and a portrait one (a PDF's page). */
+const SHEET = 'absolute inset-x-[12%] top-[21%] -bottom-3 overflow-hidden rounded-t-[7px] shadow-sheet'
+const PORTRAIT = 'absolute inset-x-[21%] top-[16%] -bottom-3 overflow-hidden rounded-t-[7px] shadow-sheet'
+
+/** The paper the app draws a file's text on. `className` sets the inside (its padding), which reads off the sheet's width. */
+function Paper({ className, children }: { className?: string; children?: React.ReactNode }) {
+  return (
+    <div aria-hidden="true" data-sheet="drawn" className={cn('@container bg-paper text-foreground', SHEET, LIFT)}>
+      <div className={className}>{children}</div>
+    </div>
+  )
+}
+
+/** A count on the tile's corner: "30 rows", "3 sheets", "12 slides". */
+export function TilePill({ children }: { children: React.ReactNode }) {
+  return <span className="absolute right-2.5 bottom-2.5 z-10 rounded-full bg-card px-2 py-1 text-2xs leading-none font-medium text-foreground-2 tabular-nums shadow-xs">{children}</span>
+}
+const count = (n: number, one: string, many: string) => `${fmtCount(n, display())} ${n === 1 ? one : many}`
+
+/** A Markdown note, typeset: its top heading, smaller headings, paragraphs and list items. */
+export function MarkdownFace({ text }: { text: string }) {
+  const blocks = useMemo(() => mdBlocks(text, 12), [text])
+  return (
+    <Paper className="px-[7cqw] pt-[6.5cqw]">
+      {blocks.map((b, i) => b.kind === 'h1'
+        ? <div key={i} className="mb-[2.5cqw] text-[9.5cqw] leading-[1.15] font-strong tracking-[-0.01em]">{b.text}</div>
+        : b.kind === 'h2'
+          ? <div key={i} className="mt-[3.5cqw] mb-[1.5cqw] text-[6cqw] leading-[1.2] font-strong">{b.text}</div>
+          : <div key={i} className={cn('text-[4.4cqw] leading-[1.5] text-muted-foreground', b.kind === 'li' ? 'relative ml-[4cqw] before:absolute before:top-[0.7em] before:-left-[3cqw] before:size-[1.2cqw] before:rounded-full before:bg-current' : 'mb-[1.5cqw]')}>{b.text}</div>)}
+    </Paper>
+  )
+}
+
+/** A table's first rows: the header on a soft row, numbers lined up on the right. */
+export function TableFace({ head, rows, pill }: { head: string[]; rows: string[][]; pill?: string }) {
+  const numeric = head.map((_, c) => rows.some(r => (r[c] ?? '') !== '') && rows.every(r => (r[c] ?? '') === '' || isNumberCell(r[c] ?? '')))
+  const cell = (c: number) => cn('truncate border-b border-paper-rule px-[3.2cqw] py-[2.7cqw]', numeric[c] ? 'text-right tabular-nums' : 'text-left')
+  return (
+    <>
+      <Paper>
+        <table className="w-full table-fixed border-collapse text-[4.4cqw] leading-none">
+          <thead><tr>{head.map((h, c) => <th key={c} className={cn(cell(c), 'bg-paper-head font-semibold')}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{head.map((_, c) => <td key={c} className={cn(cell(c), 'text-muted-foreground')}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
+        </table>
+      </Paper>
+      {pill && <TilePill>{pill}</TilePill>}
+    </>
+  )
+}
+
+/** A CSV file's header and first rows, read from its text, with the file's row count when the whole file was read. */
+export function CsvFace({ text, cut }: { text: string; cut: boolean }) {
+  const t = useMemo(() => csvHead(text, cut, 9, 6), [text, cut])
+  return <TableFace head={t.head} rows={t.rows} pill={t.total === null ? undefined : count(t.total, 'row', 'rows')} />
+}
+
+/** JSON laid out and coloured (keys, strings, numbers), or any other code as written, in mono. */
+export function CodeFace({ text, json }: { text: string; json: boolean }) {
+  const shown = useMemo(() => cardLines(json ? prettyJson(text) : text, 16), [text, json])
+  return (
+    <Paper className="px-[7cqw] pt-[6.5cqw]">
+      <pre className="m-0 font-mono text-[4.6cqw] leading-[1.6] whitespace-pre text-foreground">
+        {json ? jsonTokens(shown).map((t, i) => t.kind === 'plain' ? t.text : <span key={i} data-tok={JSON_TOK[t.kind]}>{t.text}</span>) : shown}
+      </pre>
+    </Paper>
+  )
+}
+const JSON_TOK = { key: 'function', string: 'string', literal: 'constant' } as const
+
+/** Plain text on its paper, wrapped. */
+export function TextFace({ text }: { text: string }) {
+  return (
+    <Paper className="px-[7cqw] pt-[6.5cqw]">
+      <div className="text-[4.6cqw] leading-[1.55] wrap-anywhere whitespace-pre-wrap text-muted-foreground">{cardLines(text, 14)}</div>
+    </Paper>
+  )
+}
+
+/** A file with no preview of its own (Word, ZIP, any other type): its type's icon on a narrow sheet. */
+export function IconFace({ type }: { type: string }) {
+  return (
+    <div aria-hidden="true" className={cn('absolute inset-x-[29%] top-[22%] -bottom-3 flex items-center justify-center rounded-t-lg bg-paper text-foreground-3 shadow-sheet', LIFT)}>
+      <Icon name={typeIcon(type)} size={48} />
+    </div>
+  )
+}
+
+/** A blank sheet while a preview is on its way (or before the card comes near the view). */
+export function BlankFace({ portrait = false }: { portrait?: boolean }) {
+  return <div aria-hidden="true" className={cn('bg-paper', portrait ? PORTRAIT : SHEET)} />
+}
+
+/** A picture filling the tile. Content art: a picture keeps its own colours, a step dimmer in dark. */
+export function PictureFace({ src, contain }: { src: string; contain: boolean }) {
+  // A chart or drawing sits whole on its own white card; a photo fills the tile.
+  if (contain) {
+    return (
+      <div aria-hidden="true" className={cn('absolute inset-x-[22%] top-[19%] bottom-[9%] flex items-center justify-center rounded-lg bg-[#fff] p-[4%] shadow-sheet preview-dim', LIFT)}>
+        <img src={src} alt="" loading="lazy" className="block max-h-full max-w-full object-contain" />
+      </div>
+    )
+  }
+  return <img src={src} alt="" loading="lazy" aria-hidden="true" className="absolute inset-0 block size-full object-cover preview-dim" />
+}
+
+/** A page of its own (a PDF the app drew, or a document's first page): white paper, its own colours, dimmed in dark. */
+export function PageFace({ children, pill }: { children: React.ReactNode; pill?: string }) {
+  return (
+    <>
+      <div aria-hidden="true" data-sheet="own" className={cn('bg-[#fff] preview-dim', PORTRAIT, LIFT)}>{children}</div>
+      {pill && <TilePill>{pill}</TilePill>}
+    </>
+  )
+}
+
+/** A deck's first slide, the rest of the deck as a sheet behind it. */
+export function SlideFace({ src, pill }: { src: string; pill?: string }) {
+  return (
+    <>
+      <div aria-hidden="true" className="absolute inset-x-[16%] top-[17%] aspect-video scale-95 rounded-md bg-paper shadow-sheet" />
+      <div aria-hidden="true" className={cn('absolute inset-x-[12%] top-[23%] aspect-video overflow-hidden rounded-md bg-[#fff] shadow-sheet preview-dim', LIFT)}>
+        <img src={src} alt="" className="block size-full object-cover" />
+      </div>
+      {pill && <TilePill>{pill}</TilePill>}
+    </>
+  )
+}
+
+/** The width an HTML page is laid out at before it's drawn small: a desktop window. */
+const PAGE_WIDTH = 1280
+/** A miniature's sandbox: its own script only (see PageMini). */
+export const MINI_SANDBOX = 'allow-scripts'
+
+/**
+ * An HTML page in miniature: the viewer's own frame and route (PageFrame), laid out at a desktop width and scaled down to
+ * the sheet. It runs as soon as the card comes near the view, before anyone opened the file, so its sandbox is
+ * `allow-scripts` alone: the page draws itself, but can't start a download, open a tab or send a form from a card nobody
+ * clicked. It can't be used from the card either: no pointer reaches it, `inert` keeps it and everything in it out of the
+ * tab order, and screen readers skip it (the card's name says what it is).
+ */
+export function PageMini({ src, name }: { src: string; name: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const k = size && size.w > 0 ? size.w / PAGE_WIDTH : 0
+  return (
+    <div ref={box} aria-hidden="true" inert className={cn('pointer-events-none bg-[#fff] preview-dim', SHEET, LIFT)}>
+      {k > 0 && size && (
+        <div className="origin-top-left" style={{ width: PAGE_WIDTH, height: size.h / k, transform: `scale(${k})` }}>
+          <PageFrame src={src} title={`Miniature of ${name}`} phone={false} fill sandbox={MINI_SANDBOX} />
+        </div>
+      )}
     </div>
   )
 }

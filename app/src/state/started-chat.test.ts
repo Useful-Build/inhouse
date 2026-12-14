@@ -18,6 +18,8 @@ const RANDOM = 'AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = `r_${RANDOM}`
 const TURN = `t_${RANDOM}`
 const Q = 'scenario:hello an old question 07a7587e'
+/** The chat's title: the question, with a capital first (chat-title.ts). */
+const TITLE = 'Scenario:hello an old question 07a7587e'
 
 let storage: Map<string, string>
 /** The open page's `pagehide` listeners: a reload runs them first, as the browser does. */
@@ -128,13 +130,13 @@ test('one question from Today makes one chat, listed once, before and after a re
   await page.answered()
   expect(page.ui().extras.map(m => (m.role === 'user' ? m.text : m.role === 'agent' && m.part.type === 'text' ? m.part.text : m.role)))
     .toEqual([Q, 'Hello from the scripted model.'])
-  expect(page.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, Q]])
+  expect(page.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, TITLE]])
 
   const again = await load(be)
   expect(saved()?.started, 'the server confirmed the create: the saved session lists no started chat').toEqual([])
   expect(again.ui().started, 'nor does the reloaded page').toEqual([])
   expect(again.bootCreates, 'the reload creates nothing the server has').toEqual([])
-  expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, Q]])
+  expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, TITLE]])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
   expect(be.creates, 'one create, before the reload: the reload made none').toEqual([id])
 })
@@ -156,7 +158,7 @@ test('a reload before the server answered the create keeps the chat and its ques
   await again.until(s => s.started.length === 0)
   expect(be.creates, 'created again once the list was read without it').toEqual([id, id])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
-  expect(again.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, Q]])
+  expect(again.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, TITLE]])
   expect(again.ui().drafts[id]?.text, 'the question waits in its composer').toBe(Q)
 
   // The next reload: the server has it, so nothing is saved as started and nothing is created.

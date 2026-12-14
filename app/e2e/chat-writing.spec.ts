@@ -2,7 +2,7 @@
 // mark and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
 // model writes them (its live frames), with no fade, and their stored part takes over in the same element (the same text
 // node and code block, its colours kept, its height within 4 px),
-// the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
+// the answer's text runs to about 700px and your message to about 600px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
 // at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
@@ -111,14 +111,14 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(answer).toContainText("can't answer that from your tools yet")
   await expect(thinking(page)).toHaveCount(0)
 
-  // The measures at 1440: the answer's text about 620px wide (it wraps), your message's bubble about 520px.
+  // The measures at 1440: the answer's text about 700px wide (it wraps), your message's bubble about 600px.
   const answerWidth = (await box.boundingBox())!.width
-  expect(answerWidth).toBeGreaterThan(610)
-  expect(answerWidth).toBeLessThanOrEqual(620.5)
+  expect(answerWidth).toBeGreaterThan(690)
+  expect(answerWidth).toBeLessThanOrEqual(700.5)
   const mine = log(page).locator('[data-chat-msg]').filter({ hasText: 'outdoor pop-up stand' }).locator('[data-slot=bubble-content]')
   const mineWidth = (await mine.boundingBox())!.width
-  expect(mineWidth).toBeGreaterThan(500)
-  expect(mineWidth).toBeLessThanOrEqual(520.5)
+  expect(mineWidth).toBeGreaterThan(580)
+  expect(mineWidth).toBeLessThanOrEqual(600.5)
 
   // It cites nothing: its steps line is there, its Sources pill is not.
   await expect(answer.getByRole('button', { name: /^Worked\b/ })).toBeVisible()

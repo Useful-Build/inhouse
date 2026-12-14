@@ -1,4 +1,97 @@
-// What a file card's preview shows of a file's text. The viewer shows the file as it is; a card is read at a glance.
+// What a gallery card's preview shows of a file's text. The viewer shows the file as it is; a card is read at a glance,
+// so it shows only the opening, typeset: a Markdown note as headings, paragraphs and list items, a CSV file as a table,
+// JSON with its keys, strings and numbers told apart. Pure, so the card draws what these return and nothing more.
+import { parseCsv } from '../chat/panel/csv'
 
-/** A Markdown note's headings as plain words ("# Friday email" reads "Friday email"); any other file's text as it is. */
-export const cardText = (type: string, text: string): string => (type === 'MD' ? text.replace(/^#{1,6}[ \t]+/gm, '') : text)
+/** One block of a Markdown note as a card draws it. */
+export type MdBlock = { kind: 'h1' | 'h2' | 'p' | 'li'; text: string }
+
+/** Inline Markdown as plain words: emphasis, code and links keep only their text. */
+const plainInline = (s: string): string => s
+  .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__)(.+?)\1/g, '$2')
+  .replace(/(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])/g, '$2')
+  .replace(/`([^`]+)`/g, '$1')
+  .trim()
+
+const HEADING = /^(#{1,6})[ \t]+(.*?)[ \t#]*$/
+const ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/
+const RULE = /^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/
+const FENCE = /^[ \t]*(```|~~~)/
+
+/**
+ * The first `max` blocks of a Markdown note: `#` makes the top heading and `##` to `######` a smaller one, list lines
+ * are items, and other lines run together into paragraphs until a blank line, a heading or an item. A heading reads as
+ * plain words ("# Friday email" is "Friday email"); a `#` with no space after it is just text. Rules and fence lines go;
+ * a fenced block's lines read as a paragraph.
+ */
+export function mdBlocks(text: string, max: number): MdBlock[] {
+  const out: MdBlock[] = []
+  let para: string[] = []
+  const endPara = () => {
+    if (para.length) out.push({ kind: 'p', text: plainInline(para.join(' ')) })
+    para = []
+  }
+  for (const raw of text.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
+    if (out.length >= max) break
+    const line = raw.replace(/^[ \t]*>[ \t]?/, '')
+    if (line.trim() === '' || FENCE.test(line) || RULE.test(line)) { endPara(); continue }
+    const h = HEADING.exec(line)
+    const item = h ? null : ITEM.exec(line)
+    if (h) { endPara(); out.push({ kind: h[1].length === 1 ? 'h1' : 'h2', text: plainInline(h[2]) }) }
+    else if (item) { endPara(); out.push({ kind: 'li', text: plainInline(item[1]) }) }
+    else para.push(line.trim())
+  }
+  endPara()
+  return out.filter(b => b.text !== '').slice(0, max)
+}
+
+/** The first `n` lines of a text, as written. */
+export const cardLines = (text: string, n: number): string => text.split(/\r\n|\r|\n/).slice(0, n).join('\n')
+
+/** The opening of a CSV file as a card's table: the header row, the first rows and how many data rows the file has. */
+export interface CsvHead {
+  head: string[]
+  rows: string[][]
+  /** Data rows in the whole file (the header not counted), or null when the text is only the file's start. */
+  total: number | null
+}
+
+/**
+ * The header and first `keep` rows of a CSV file's text, each `columns` wide at most. `cut` says the text is only the
+ * start of a longer file: its last row may be cut short, so it's left out, and the file's row count isn't known.
+ */
+export function csvHead(text: string, cut: boolean, keep: number, columns: number): CsvHead {
+  const t = parseCsv(text, keep + 2)
+  const [head = [], ...rest] = t.rows
+  const whole = rest.length > 0 && t.rows.length === t.total
+  const rows = (cut && whole ? rest.slice(0, -1) : rest).slice(0, keep)
+  const width = Math.min(columns, Math.max(head.length, ...rows.map(r => r.length)))
+  const cells = (r: string[]) => Array.from({ length: width }, (_, i) => r[i] ?? '')
+  return { head: cells(head), rows: rows.map(cells), total: cut ? null : Math.max(0, t.total - 1) }
+}
+
+/** Whether a cell reads as a number ("4", "$1,240.50", "-2.1%"), so its column lines up on the right. */
+export const isNumberCell = (s: string): boolean => /^[-+]?[$€£]?[-+]?\d[\d,]*(\.\d+)?%?$/.test(s.trim())
+
+/** A piece of a JSON text: a key, a string, a number or `true`/`false`/`null`, or anything else (punctuation, space). */
+export type JsonToken = { kind: 'key' | 'string' | 'literal' | 'plain'; text: string }
+
+const JSON_TOKEN = /("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|\btrue\b|\bfalse\b|\bnull\b)/g
+
+/** A JSON text cut into tokens, in order, every character kept: joined back, they are the text. Not a parser, so a cut or broken file still colours. */
+export function jsonTokens(text: string): JsonToken[] {
+  const out: JsonToken[] = []
+  let at = 0
+  for (const m of text.matchAll(JSON_TOKEN)) {
+    if (m.index > at) out.push({ kind: 'plain', text: text.slice(at, m.index) })
+    if (m[1] !== undefined) {
+      out.push({ kind: m[2] ? 'key' : 'string', text: m[1] })
+      if (m[2]) out.push({ kind: 'plain', text: m[2] })
+    } else out.push({ kind: 'literal', text: m[0] })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push({ kind: 'plain', text: text.slice(at) })
+  return out
+}

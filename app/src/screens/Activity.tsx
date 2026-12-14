@@ -133,7 +133,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
           <span className={cn('font-medium', r.kind === 'needs' ? 'text-warning-text' : 'text-foreground-2')}>{STATUS[r.kind]}</span>
           <span className="text-muted-foreground">· {day}, {r.t}</span>
           <div className="flex-1" />
-          <IconButton icon="close" label="Close" onClick={onClose} className={tap} />
+          <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={tap} />
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-6">
           <SheetTitle className="text-2xl leading-heading font-medium tracking-heading text-pretty">{keepUnitsTogether(r.text)}</SheetTitle>
