@@ -190,6 +190,8 @@ for (const size of SIZES) {
           await check(page, `${label} Needs you panel ${i}`)
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog')).toHaveCount(0)
+          // The panel hands focus back to its card a tick later; wait, as for Help above.
+          if (!phone) await expect(cards.nth(i).and(page.locator(':focus-within'))).toHaveCount(1)
         }
         await composerMenus(page, `${label} today`, phone, dayOne(scenario))
 
