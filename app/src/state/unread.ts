@@ -11,7 +11,7 @@ import { notRead, settleUnread } from '../ui/chat-row-state'
 import { isAnswering, openChatKey, own } from './store-types'
 import type { UiState } from './store-types'
 
-/** The key the list was kept under before the server kept the times: its task ids go from this browser. */
+/** The key the list was kept under before the server kept the times: its task ids go from this browser at sign out. */
 const RETIRED_KEY = 'inhouse.ui.unread'
 
 let unread: ReadonlySet<string> = new Set()
@@ -85,7 +85,6 @@ let openNow: () => string | null = () => null
 
 /** Follows every task's turn and the task on screen, and the person signed in. Run once, by the store. */
 export function watchUnread(subscribe: (listener: (s: UiState, prev: UiState) => void) => unknown, now: () => UiState): void {
-  localStorage.removeItem(RETIRED_KEY)
   openNow = () => shown(now())
   subscribe((s, prev) => {
     if (ended) return
@@ -127,6 +126,7 @@ export function forgetUnread(): void {
   endedHere = new Set()
   openedThen.clear()
   put(new Set())
+  localStorage.removeItem(RETIRED_KEY)
 }
 
 const subscribe = (l: () => void) => { heard.add(l); return () => { heard.delete(l) } }

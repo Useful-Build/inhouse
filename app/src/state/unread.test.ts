@@ -169,17 +169,18 @@ test('a write that fails says so in the console; the task stays read while it is
   warn.mockRestore()
 })
 
-test('this browser keeps no list: the one it kept before goes, and sign out clears the marks and writes nothing after', async () => {
+test('sign out removes the list from this browser, and a later change doesn\'t write it back', async () => {
   localStorage.setItem(RETIRED, JSON.stringify({ member: 'm_sam', ids: ['refunds'] }))
   fake.chats = [chat('refunds', 500, 400), chat('payout', 300, 300)]
   const l = await load()
-  expect(localStorage.getItem(RETIRED)).toBeNull()
   l.signIn('m_sam')
   l.to(ui(['payout'], null))
   l.to(ui([], null))
   expect(l.unread()).toEqual(['payout', 'refunds'])
   l.signOut()
   expect(l.unread()).toEqual([])
+  // The list this browser kept before the server kept the times goes too.
+  expect(localStorage.getItem(RETIRED)).toBeNull()
   // The agent still names the person until the page leaves: nothing is marked or saved for them again.
   l.list([...fake.chats])
   l.to(ui([], 'refunds'))
