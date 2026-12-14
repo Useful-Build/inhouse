@@ -1,6 +1,6 @@
 // The fixed texts behind the day's picks. Ways they could fail, written first:
 //  1. a card a table makes doesn't parse as a card the client draws (a missing field, a sixth card in a set);
-//  2. a lead's question takes the model's words beyond its value, keeps the `{value}` slot, or ignores a value;
+//  2. a lead's question takes any text from the model or the store but the sales change's unsigned percent;
 //  3. a starter set repeats a question, holds more than 4 questions, puts the store anywhere but the middle, offers a
 //     routine its tools can't run, or shows one tool's logo on every card;
 //  4. the no-tools and unreadable sets lose their connect or fix card, or offer a routine;
@@ -8,8 +8,9 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { LEAD_KINDS, PickCardSchema, PicksSchema } from './contract/picks.ts'
+import { LEAD_VALUE } from './contract/today-kinds.ts'
 import type { PickCard } from './contract/picks.ts'
-import { LEADS, ROUTINES, STARTER_TOOLS, STARTERS, TOPICS, arrange, leadCard, leadQuestion, noToolsSet, routineCard, starterCard, starterSet, topicOf, unreadableSet, withTopics } from './picks.ts'
+import { LEADS, ROUTINES, STARTER_TOOLS, STARTERS, TOPICS, arrange, leadCard, leadQuestion, leadValueOf, noToolsSet, routineCard, starterCard, starterSet, topicOf, unreadableSet, withTopics } from './picks.ts'
 
 const parses = (set: readonly PickCard[]) => expect(PicksSchema.safeParse({ sets: [set], fromRun: 'run' }).success).toBe(true)
 const questionOf = (c: PickCard) => c.question
@@ -36,27 +37,33 @@ describe('every card the tables make (failures 1 and 5)', () => {
   })
 })
 
-describe('leadQuestion (failure 2)', () => {
-  it('names the value where the kind has a slot, and the plain question without one', () => {
+describe('leadQuestion and leadValueOf (failure 2)', () => {
+  it('names only the sales change\'s percent; every other question is the plain one, whatever value it is given', () => {
     expect(leadQuestion('sales-change', '12.4%')).toBe('What drove the 12.4% change in sales this week?')
     expect(leadQuestion('sales-change', null)).toBe('What changed in sales this week, and what drove it?')
-    expect(leadQuestion('sales-change', '  ')).toBe('What changed in sales this week, and what drove it?')
-    expect(leadQuestion('refunds-rising', 'Summit Fleece')).toBe('Why are Summit Fleece refunds rising?')
+    expect(leadQuestion('sales-change', '12.4% jump over last week')).toBe('What changed in sales this week, and what drove it?')
+    expect(leadQuestion('refunds-rising', 'Summit Fleece')).toBe('Which products are being refunded more than usual?')
     expect(leadQuestion('sell-out-soon', 'Canvas Day Pack')).toBe('Which products will sell out in the next 14 days?')
   })
-  prop.prop([fc.constantFrom(...LEAD_KINDS), fc.option(fc.string({ maxLength: 40 }), { nil: null })])(
-    'is the fixed question, with at most the value put in its slot', (kind, value) => {
+  it('keeps the sales change\'s percent without its sign, and nothing else, as a value', () => {
+    expect(['12.4%', '+12.4%', '-8.1%', ' 3% ', '100%'].map(v => leadValueOf('sales-change', v))).toEqual(['12.4%', '12.4%', '8.1%', '3%', '100%'])
+    expect(['12.45%', '1234%', '12.4', 'twelve%', '12.4% up', '', '$&%', 5].map(v => leadValueOf('sales-change', v))).toEqual(Array(8).fill(null))
+    for (const kind of LEAD_KINDS.filter(k => k !== 'sales-change')) expect(leadValueOf(kind, '12.4%'), kind).toBeNull()
+  })
+  prop.prop([fc.constantFrom(...LEAD_KINDS), fc.option(fc.string({ maxLength: 60 }), { nil: null })])(
+    'any value: the question is the plain one or the sales change\'s with an unsigned percent, and holds no other text', (kind, raw) => {
+      const value = leadValueOf(kind, raw)
       const q = leadQuestion(kind, value)
-      const l = LEADS[kind]
-      const v = value?.trim() ?? ''
-      if (!v.includes('{value}')) expect(q).not.toContain('{value}')
-      expect(q).toBe(l.withValue !== null && v !== '' ? l.withValue.split('{value}').join(v) : l.plain)
+      if (value === null) expect(q).toBe(LEADS[kind].plain)
+      else {
+        expect(kind).toBe('sales-change')
+        expect(value).toMatch(LEAD_VALUE)
+        expect(q).toBe(`What drove the ${value} change in sales this week?`)
+      }
+      // Whatever the raw value, the question with it or without is one of the kind's two fixed texts.
+      expect([LEADS[kind].plain, LEADS[kind].withValue?.replace('{value}', () => value ?? '')]).toContain(leadQuestion(kind, raw))
     },
   )
-  it("puts a value with a replacement pattern ($& or $$) in as written", () => {
-    expect(leadQuestion('refunds-rising', 'Bundle $& Save')).toBe(LEADS['refunds-rising'].withValue!.split('{value}').join('Bundle $& Save'))
-    expect(leadQuestion('refunds-rising', '$$50 Pack')).toContain('$$50 Pack')
-  })
 })
 
 describe('arrange', () => {
