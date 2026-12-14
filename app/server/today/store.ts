@@ -17,7 +17,7 @@ import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
-import { byNewest, nextCheckMs, progressOf, receiptOf, shownIsPrevious, skippedToolOf, todayView } from './view.ts'
+import { byNewest, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
@@ -52,8 +52,8 @@ interface Shown {
   problems: Problem[]
   /** Which of them are the shown run's items (not status cards): what the handled list may hold. */
   itemIds: Set<string>
-  /** Whether the shown run's items are yesterday's beside today's failed or missing check (served as `previous`). */
-  previous: boolean
+  /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
+  standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
   scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool'>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
@@ -113,7 +113,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key))),
       skippedTool: skippedToolOf(view.cards),
     }
-    return { problems, itemIds: new Set(items.map(i => i.item.id)), previous: shownIsPrevious(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check }
+    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -144,8 +144,9 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       const byId = new Map(rows.map(r => [r.item_id, r]))
       const open = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
       // Beside today's failed or missing check, the shown run's open items are yesterday's: `previous`, not today's cards.
-      const previous = s.previous ? open.filter(p => s.itemIds.has(p.id)) : []
-      const items = s.previous ? open.filter(p => !s.itemIds.has(p.id)) : open
+      // Beside a store that isn't connected or a check that's off, they're neither: only the status card is listed.
+      const previous = s.standing === 'previous' ? open.filter(p => s.itemIds.has(p.id)) : []
+      const items = s.standing === 'today' ? open : open.filter(p => !s.itemIds.has(p.id))
       const listed = new Set(open.map(p => p.id))
       // The shown run's items a person set aside on the brand's local today (the "All handled" list); a status card isn't one.
       const today = s.zone(nowMs).date

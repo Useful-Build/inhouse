@@ -17,7 +17,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, nextCheckMs, progressOf, receiptOf, shownIsPrevious, skippedToolOf, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -372,21 +372,24 @@ describe('three checks a day (Today build 2)', () => {
 })
 
 describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
-  it("yesterday's run beside today's failed check is previous; beside a missed one too; today's earlier run never is", () => {
+  it("yesterday's run beside today's failed check is previous; beside a missed one too; beside a paused one withheld; today's earlier run never is", () => {
     const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31' })
     const failedToday = slot({ slot_key: 'f', failure: 'run_failed' })
-    expect(shownIsPrevious(view('2026-06-01T12:00:00Z', [yesterday, failedToday]), DAY)).toBe(true)
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, failedToday]), DAY)).toBe('previous')
     // 11:00 in New York, no slot today past the 06:10 deadline: the check hasn't run.
     expect(causes(view('2026-06-01T15:00:00Z', [yesterday]))).toEqual(['not_run'])
-    expect(shownIsPrevious(view('2026-06-01T15:00:00Z', [yesterday]), DAY)).toBe(true)
+    expect(shownStanding(view('2026-06-01T15:00:00Z', [yesterday]), DAY)).toBe('previous')
     // Before today's deadline yesterday's list simply stands.
-    expect(shownIsPrevious(view('2026-06-01T09:00:00Z', [yesterday]), DAY)).toBe(false)
+    expect(shownStanding(view('2026-06-01T09:00:00Z', [yesterday]), DAY)).toBe('today')
     // Today's 6:00 run held, a later Run now failed: today's cards stay today's.
     const good = slot({ slot_key: 'g' })
     const laterFailed = slot({ slot_key: 'f2', failure: 'run_failed', local_time: null, claimed_at_ms: at('2026-06-01T12:14:00Z'), ended_at_ms: at('2026-06-01T12:16:00Z') })
-    expect(shownIsPrevious(view('2026-06-01T13:00:00Z', [good, laterFailed]), DAY)).toBe(false)
-    // Store not connected or check off: the paused scene, not yesterday's cards.
-    expect(shownIsPrevious(view('2026-06-01T12:00:00Z', [yesterday, slot({ slot_key: 'n', failure: 'not_connected' })]), DAY)).toBe(false)
+    expect(shownStanding(view('2026-06-01T13:00:00Z', [good, laterFailed]), DAY)).toBe('today')
+    // Store not connected or check off: the paused scene, neither yesterday's cards as today's nor as previous.
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, slot({ slot_key: 'n', failure: 'not_connected' })]), DAY)).toBe('paused')
+    const offToday = slot({ slot_key: 'o', state: 'skipped', failure: null, reason: 'disabled', ended_at_ms: null, result_text: null })
+    expect(causes(view('2026-06-01T12:00:00Z', [yesterday, offToday]))).toEqual(['off'])
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, offToday]), DAY)).toBe('paused')
   })
 
   it('names Shopify as skipped only when an area went unread, not for the cap alone', () => {
@@ -397,13 +400,15 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
     expect(skippedToolOf(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'ok' })]).cards)).toBeNull()
   })
 
-  const call = (n: number, read: string, over: Partial<CallFacts> = {}): CallFacts => ({ n, hook: 'PreToolUse', tool: `mcp__apps__shopify_${read}`, decision: 'allow', ...over })
+  const call = (n: number, read: string, over: Partial<CallFacts> = {}): CallFacts => ({ n, hook: 'PreToolUse', tool: `mcp__apps__${read}`, decision: 'allow', ...over })
   const running = slot({ slot_key: 'r', state: 'started', ended_at_ms: null, result_text: null, claimed_at_ms: at('2026-06-01T10:00:05Z') })
   const states = (p: ReturnType<typeof progressOf>) => p?.sources.map(s => `${s.label}:${s.state}`)
-  it("a running check's sources: done, the one being read, the ones waiting; a denied call, a post hook and another tool don't count", () => {
+  it("a running check's sources: done, the one being read, the ones waiting; a denied call, a post hook, another hub call and another tool don't count", () => {
     const p = progressOf([running], DAY, [
       call(0, 'orders_search'), call(1, 'order_get'), call(2, 'orders_search', { hook: 'PostToolUse' }), call(3, 'products_search'), call(4, 'inventory_levels_get'),
       call(5, 'refunds_search', { decision: 'deny' }), { n: 6, hook: 'PreToolUse', tool: 'mcp__inhouse__memory_search', decision: 'allow' },
+      // Another hub call after a read (the code tools, a figures page) is no source: the one being read stays so.
+      call(7, 'code_describe'), call(8, 'code_run'), call(9, 'figures_sales_page'),
     ])
     expect(states(p)).toEqual(['Orders:done', 'Stock:reading', 'Returns:waiting', 'Refunds:waiting'])
     expect(p).toMatchObject({ startedAt: { ms: at('2026-06-01T10:00:05Z') }, found: null })

@@ -172,12 +172,16 @@ export function nextCheckMs(r: (RoutineFacts & { id: string }) | null, tz: strin
 // ---------- the scenes' data (Today and New Task redesign) ----------
 
 /**
- * Whether the shown run's open items are yesterday's cards beside today's failed or missing check (`previous`), rather
- * than today's cards: the shown run is from an earlier date and a card of today says the check failed or hasn't run.
- * A run of today that failed after an earlier valid one keeps that one's cards as today's.
+ * What the shown run's open items are on Today when the shown run is from an earlier date: yesterday's cards beside
+ * today's failed or missing check (`previous`); withheld beside a store that isn't connected or a check that's off today
+ * (`paused`: that scene, never yesterday's cards as today's); else still today's cards (`today`). A run of today, even
+ * one that failed after an earlier valid one, keeps its cards as today's.
  */
-export function shownIsPrevious(view: View, today: string): boolean {
-  return view.shown !== null && view.shown.local_date !== today && view.cards.some(c => (c.cause === 'failed' || c.cause === 'not_run') && c.localDate === today)
+export function shownStanding(view: View, today: string): 'today' | 'previous' | 'paused' {
+  if (view.shown === null || view.shown.local_date === today) return 'today'
+  const causes = new Set(view.cards.filter(c => c.localDate === today).map(c => c.cause))
+  if (causes.has('failed') || causes.has('not_run')) return 'previous'
+  return causes.has('not_connected') || causes.has('off') ? 'paused' : 'today'
 }
 
 /** The tool a run couldn't read in full, named with its `incomplete` card: Shopify, the one tool the check reads. Null when nothing went unread (a card for the cap alone). */
@@ -192,21 +196,22 @@ export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }
 ]
 /** A turn's tool call as `tool_calls` holds it: the hook's row, in call order. */
 export interface CallFacts { n: number; hook: string; tool: string; decision: string }
-const SHOPIFY_READ = /^mcp__apps__shopify_([a-z_]+)$/
+/** A hub tool as `tool_calls` names it: the `apps` server's prefix, then the pack tool's own name (`orders_search`). */
+const APPS_TOOL = /^mcp__apps__([a-z_]+)$/
 
 /**
  * The running check's progress, from today's newest slot while it is claimed or started and its turn's tool calls:
- * each source is waiting until a read of it is allowed, reading while the newest Shopify read is one of its own, and
+ * each source is waiting until a read of it is allowed, reading while the newest source read is one of its own, and
  * done once a later read moved on. How many problems it found isn't known until it ends (null). Null when no check runs.
  */
 export function progressOf(slots: readonly SlotFacts[], today: string, calls: readonly CallFacts[]): TodayProgress | null {
   const running = [...slots].filter(s => s.local_date === today).sort(byNewest)[0]
   if (running === undefined || (running.state !== 'claimed' && running.state !== 'started')) return null
-  const reads = [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n)
-    .flatMap(c => { const m = SHOPIFY_READ.exec(c.tool); return m ? [m[1]!] : [] })
-  const sourceOf = (read: string) => CHECK_SOURCES.findIndex(s => s.reads.includes(read))
-  const last = reads.length > 0 ? sourceOf(reads[reads.length - 1]!) : -1
-  const touched = new Set(reads.map(sourceOf))
+  // Only a read of one of the sources counts: another hub call (code_run, a figures page, another tool) moves nothing.
+  const sources = [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n)
+    .flatMap(c => { const m = APPS_TOOL.exec(c.tool); const i = m ? CHECK_SOURCES.findIndex(s => s.reads.includes(m[1]!)) : -1; return i >= 0 ? [i] : [] })
+  const last = sources.at(-1) ?? -1
+  const touched = new Set(sources)
   return {
     startedAt: { iso: new Date(running.claimed_at_ms).toISOString(), ms: running.claimed_at_ms },
     found: null,

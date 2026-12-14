@@ -176,12 +176,14 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
             shown run's open items move from `items` to `previous` (only the status card stays listed, so the page
             shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card,
             and its trace goes only where a card's would.
-            A run of today that failed after an earlier valid one keeps that one's cards as today's, and a store that
-            isn't connected or a check that's off gives no `previous`. `skippedTool` is `shopify` with an `incomplete`
+            A run of today that failed after an earlier valid one keeps that one's cards as today's. Beside a store
+            that isn't connected or a check that's off today, yesterday's open items are withheld from both `items`
+            and `previous`: only that status card is listed, so Today shows the paused scene. `skippedTool` is `shopify` with an `incomplete`
             card that names an unread area (not for the 10-card cap alone). `progress` is set while today's newest slot
             is claimed or started: its start, and the four sources (Orders, Stock, Returns, Refunds, all Shopify) from
-            the turn's allowed `PreToolUse` Shopify reads in call order: done once a later read moved on, reading for the
-            newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
+            the turn's allowed `PreToolUse` reads of those sources in call order (`tool_calls` names them
+            `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
+            reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
             figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
             that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
   Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a

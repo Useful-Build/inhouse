@@ -25,7 +25,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { routes } from '../routes.ts'
-import { intlZone } from '../routines/slots.ts'
+import { intlZone, prevDate } from '../routines/slots.ts'
 import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
 import { todayStore } from './store.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
@@ -457,6 +457,19 @@ describe("the scenes' data on route 57", () => {
     expect(titlesOf(after.handled.map(h => h.item))).toEqual(['Title of a'])
   })
 
+  it("beside today's not-connected store or a check switched off, yesterday's open cards are neither today's nor previous", async () => {
+    const y = await addSlot({ claimed: at('2026-05-31T10:00:00Z'), localDate: '2026-05-31' })
+    await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
+    const n = await addSlot({ state: 'ended', failure: 'not_connected', text: "Shopify isn't connected", claimed: at('2026-06-01T10:00:00Z'), ended: at('2026-06-01T10:00:30Z') })
+    const notConnected = await store().read(NOW)
+    expect([titlesOf(notConnected.items), notConnected.previous]).toEqual([["Shopify isn't connected yet"], []])
+    await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(n.key).run()
+    // No slot today and the check off past its 6:00 time: the "is off" card alone.
+    await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(ROUTINE).run()
+    const off = await store().read(NOW)
+    expect([off.items.length, off.items[0]!.id.includes('_off_'), off.previous]).toEqual([1, true, []])
+  })
+
   it("a day whose check ran keeps its cards as today's: previous is empty", async () => {
     await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a']), at('2026-06-01T10:03:00Z'))
     const r = await store().read(NOW)
@@ -467,7 +480,7 @@ describe("the scenes' data on route 57", () => {
   it("the running check's progress comes from its turn's allowed Shopify reads; none once it ended", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T14:58:00Z'), kind: 'manual' })
     const read = (n: number, tool: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'c', 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', 1)").bind(s.turnId, n, tool)
-    await db.batch([read(1, 'mcp__apps__shopify_orders_search'), read(2, 'mcp__apps__shopify_products_search')])
+    await db.batch([read(1, 'mcp__apps__orders_search'), read(2, 'mcp__apps__products_search'), read(3, 'mcp__apps__code_describe')])
     const r = await store().read(NOW)
     expect(r.progress).toEqual({
       startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null,
@@ -592,12 +605,13 @@ describe('the routes (rows 57 and 58), every role', () => {
   })
 
   it("a previous card's trace goes through the same check as a card's: the morning check's to an Admin, never a Member", async () => {
-    const zone = intlZone('America/New_York')
-    const yesterday = Date.now() - 86_400_000
-    const y = await addSlot({ claimed: yesterday, kind: 'manual', localDate: zone(yesterday).date })
-    await deliver(y, result(['a']), yesterday + 1000)
     const claimed = Date.now() - 1000
-    const t = await addSlot({ claimed, localDate: zone(claimed).date })
+    const today = intlZone('America/New_York')(claimed).date
+    // Yesterday by the calendar (prevDate), not 24 hours back: a 23- or 25-hour local day would land on the wrong date.
+    const yesterday = claimed - 86_400_000
+    const y = await addSlot({ claimed: yesterday, kind: 'manual', localDate: prevDate(today) })
+    await deliver(y, result(['a']), yesterday + 1000)
+    const t = await addSlot({ claimed, localDate: today })
     await deliver(t, null, Date.now(), { outcome: 'failed', failure: 'session_crashed' })
     const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(y.key).first<string>('chat_id'))!
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
