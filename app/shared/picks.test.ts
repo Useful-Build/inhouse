@@ -48,11 +48,15 @@ describe('leadQuestion (failure 2)', () => {
     'is the fixed question, with at most the value put in its slot', (kind, value) => {
       const q = leadQuestion(kind, value)
       const l = LEADS[kind]
-      expect(q).not.toContain('{value}')
       const v = value?.trim() ?? ''
-      expect(q).toBe(l.withValue !== null && v !== '' ? l.withValue.replace('{value}', v) : l.plain)
+      if (!v.includes('{value}')) expect(q).not.toContain('{value}')
+      expect(q).toBe(l.withValue !== null && v !== '' ? l.withValue.split('{value}').join(v) : l.plain)
     },
   )
+  it("puts a value with a replacement pattern ($& or $$) in as written", () => {
+    expect(leadQuestion('refunds-rising', 'Bundle $& Save')).toBe(LEADS['refunds-rising'].withValue!.split('{value}').join('Bundle $& Save'))
+    expect(leadQuestion('refunds-rising', '$$50 Pack')).toContain('$$50 Pack')
+  })
 })
 
 describe('arrange', () => {

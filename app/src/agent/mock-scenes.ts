@@ -54,6 +54,12 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   })
 
   const firstCheckTools = scenes['First check due'].tools.filter(k => Object.hasOwn(tools.details, k))
+  // Its tools are connected and readable: none still being set up (no progress, no going-live date), each connected this morning.
+  const firstCheckSince = sampleAt('the First check due scenario', scenes['First check due'].connectedAt)
+  const firstCheckDetails = { ...tools.details, ...Object.fromEntries(firstCheckTools.map(k => {
+    const { progress: _progress, liveBy: _liveBy, ...d } = tools.details[k]!
+    return [k, { ...d, since: d.since ?? firstCheckSince }]
+  })) }
   if (firstCheckTools.length !== scenes['First check due'].tools.length) throw new Error('Sample data: the First check due scenario names an unknown tool.')
   const storeTools = DATA.tools.connected.filter(k => k !== 'shopify')
   const unreadableSince = sampleAt('the Tools unreadable scenario', scenes['Tools unreadable'].at)
@@ -77,12 +83,12 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     'All handled': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, todayScene: { ...normal.todayScene, handled } },
     // An established store disconnected after its first check: no cards, the checks paused, yesterday's last run.
     'Store disconnected': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck, tools: { ...DATA.tools, connected: storeTools, readDone: storeTools.length } },
-    // Today's cards couldn't be read (route 57 failed): the error with its Retry, never a quiet day.
-    "Couldn't load": { ...normal, chat: WITHOUT_ACTION_CHATS, resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
+    // Today's cards couldn't be read (route 57 failed): no cards and no scene, so Today shows the error with its Retry, never a quiet day.
+    "Couldn't load": { ...DATA, chat: WITHOUT_ACTION_CHATS, problems: [], resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
     // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
     'First check due': {
       ...DATA, ...NOTHING_YET,
-      tools: { ...withoutAddressTools(DATA.tools), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length },
+      tools: { ...withoutAddressTools({ ...DATA.tools, details: firstCheckDetails }), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length },
       routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
     },
     // Shopify is the only tool connected: its picks show their topics.

@@ -270,9 +270,22 @@ describe('the demo shows what the scenario name used to decide', () => {
 
   test.each(everyDemo)('the "goes live by" line in %s', scenario => {
     const ctx = demoCtx(scenario)
-    // The sample data has a tool with a going-live date in every scenario, so only day one's rule hides the line.
-    expect(firstWithLiveBy(ctx)).not.toBeNull()
+    // The sample data has a tool with a going-live date in every scenario but First check due (its tools are all connected),
+    // so elsewhere only day one's rule hides the line.
+    expect(firstWithLiveBy(ctx) === null).toBe(scenario === 'First check due')
     expect(goingLive(ctx)).toEqual(isFirstDayScenario(scenario) ? null : firstWithLiveBy(ctx))
+  })
+
+  test("Couldn't load: no cards and no scene beside the failed read, so Today shows the error", () => {
+    const ctx = demoCtx("Couldn't load")
+    expect(ctx.data.resources.problems.status).toBe('error')
+    expect([ctx.data.problems, ctx.data.todayScene.picks, ctx.data.todayScene.handled]).toEqual([[], null, []])
+  })
+
+  test('First check due: every tool it names reads as connected, none as still being set up', () => {
+    const ctx = demoCtx('First check due')
+    expect(ctx.data.tools.connected).toEqual(['shopify', 'klaviyo'])
+    expect(ctx.data.tools.connected.map(k => toolState(ctx, k))).toEqual(['connected', 'connected'])
   })
 
   test.each(everyDemo)('the setup list in %s', scenario => {
