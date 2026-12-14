@@ -6,6 +6,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import { sampleJson as json } from './support/sample-reads.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { frontCard, ringCards } from './support/today-ring.js'
 import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
 
 async function start(fx: Fx, hash = '#/today') {
@@ -329,10 +330,9 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   await shot(page, 'usage-november')
 
   await page.goto('/?demo#/today')
-  const first = page.getByRole('article').first()
-  await expect(first).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
-  // One list, urgent first, then newest (Today redesign, build 1): no sort.
-  await expect(page.getByRole('article').nth(1)).toContainText('Ridge 30L Pack runs out in 9 days')
+  await expect(frontCard(page)).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
+  // One ring, urgent first, then newest: no sort.
+  await expect(ringCards(page).nth(1)).toContainText('Ridge 30L Pack runs out in 9 days')
   await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
   await side(page).getByRole('button', { name: /account and settings/i }).click()
@@ -366,7 +366,7 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
 
   // PO-1187: $5,100 on its Today card and in its PDF in the Library.
   await page.goto('/?demo#/today')
-  await expect(page.getByRole('article').filter({ hasText: 'PO-1187 from Kestrel is 6 days late' })).toContainText('$5,100')
+  await expect(ringCards(page).filter({ hasText: 'PO-1187 from Kestrel is 6 days late' })).toContainText('$5,100')
   await page.goto('/?demo#/library')
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: 'PO-1187-kestrel-summit-fleece.pdf' }).first().click()
   const viewer = page.getByRole('dialog', { name: 'File: PO-1187-kestrel-summit-fleece.pdf' })
@@ -397,13 +397,14 @@ test('Activity: every time sits on one line', async ({ page, fx }) => {
 
 test('A finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
   await start(fx)
-  // The oversell is a finding since #726 (the product has no approver note), so its window names no approver to ask.
-  await page.getByRole('article', { name: 'Trail Shell Jacket (M, Olive) is oversold by 5' }).click({ position: { x: 12, y: 12 } })
-  const panel = page.getByRole('dialog')
-  await expect(panel).toContainText('Pause the Olive M variant on Shopify')
-  await expect(panel).not.toContainText(/Ask Leo|signs off/)
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
+  // The oversell is a finding (the product has no approver note), so neither face of its card names an approver to ask.
+  const card = frontCard(page)
+  await expect(card).toHaveAttribute('aria-label', 'Trail Shell Jacket (M, Olive) is oversold by 5')
+  await expect(card).toContainText(/pause the Olive M variant on Shopify/i)
+  await card.getByRole('button', { name: 'How I found this', exact: true }).click()
+  await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
+  await expect(card).not.toContainText(/Ask Leo|signs off/)
+  await card.getByRole('button', { name: 'Back to the card', exact: true }).click()
 
   // The audit log's download: its times have a plain space, not the screen's no-break space.
   await page.evaluate(() => { location.hash = '#/settings/team-audit' })

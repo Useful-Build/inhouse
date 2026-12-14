@@ -256,8 +256,6 @@
   --app-playhead: 9px;                          /* the trace replay's playhead dot */
   --app-bar-tick: 3px;                          /* the Usage chart: a $0 day still draws a tick on the baseline */
   --app-today-top: clamp(14px, 4vh, 40px);
-  /* Today with no finding cards: the space kept under the group, so its centre sits near 40% of the window (the top bar is 66px of it) */
-  --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
@@ -485,7 +483,6 @@
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
   --spacing-bar-tick: var(--app-bar-tick);
   --spacing-today-top: var(--app-today-top);
-  --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-image-window: var(--app-image-window);
@@ -612,6 +609,102 @@
   --background-image-pick-floor: radial-gradient(ellipse at center, var(--app-pick-floor), transparent 70%);
   --background-image-pick-brand: linear-gradient(180deg, var(--brand-tint), transparent 52%);
   --background-image-pick-warning: linear-gradient(180deg, var(--warning-tint), transparent 52%);
+}
+/* Today on a computer (screens/today/): the page frame, the 3D ring of finding cards on the slab face, its dock and the
+ * page lifting while the composer is open. Numbers from the approved board (Final). The page sets type on the font's own
+ * line height, as the board does; the few lines that differ set their own. */
+:root {
+  --app-today-header: 1120px;       /* the header's width: date, greeting and status on the left, the money and progress on the right */
+  --app-text-today-display: 30px;   /* the greeting, and a card's amount */
+  --app-text-today-heading: 22px;   /* a card's title, and the money at stake */
+  --app-text-today-lead: 14.5px;    /* a card's detail */
+  --app-text-note: 12.5px;          /* a card's clock note and buttons, the note under the money */
+  --app-text-caps: 11.5px;          /* the card back's "How I found this" */
+  --app-tracking-today: -0.025em;   /* the greeting */
+  --app-tracking-band: .06em;       /* a card's band chip */
+  --app-tracking-label-wide: .08em; /* the band labels and the card back's head */
+  --app-leading-ring-title: 1.22;   /* a card's title */
+  --app-leading-body: 1.45;         /* a card's detail and suggestion, the body's own */
+  --app-slab-radius: 26px;          /* a ring card */
+  --app-ring-note-radius: 14px;     /* a card's suggestion box */
+  --app-ring-perspective: 1800px;
+  --app-ring-origin: 50% 32%;
+  --app-ring-ease: cubic-bezier(.2, .75, .1, 1);
+  --app-ring-turn: .8s;             /* the ring turning */
+  --app-ring-card: .7s;             /* each card moving to its place, and flipping */
+  --app-today-lift: .45s;           /* the ring or a scene making room for the open composer */
+  --app-shadow-ring-front: 0 0 0 2px var(--brand); /* the front card while the ring has keyboard focus */
+  --app-ring-floor: rgba(17, 17, 40, .14);  /* the soft shadow on the floor under the ring */
+  --app-ring-sheen: rgba(255, 255, 255, .8); /* the light under the pointer on the front card */
+  --app-ring-dock: rgba(255, 255, 255, .92); /* the dock's ground: the arrows and the actions */
+  --app-ring-well: rgba(17, 17, 40, .03);    /* the band dots' pill */
+}
+.dark {
+  --app-ring-floor: rgba(0, 0, 0, .55);
+  --app-ring-sheen: rgba(255, 255, 255, .08);
+  --app-ring-dock: rgba(31, 31, 36, .92);
+  --app-ring-well: rgba(255, 255, 255, .035);
+}
+@theme inline {
+  --container-today-header: var(--app-today-header);
+  --text-today-display: var(--app-text-today-display);
+  --text-today-heading: var(--app-text-today-heading);
+  --text-today-lead: var(--app-text-today-lead);
+  --text-note: var(--app-text-note);
+  --text-caps: var(--app-text-caps);
+  --tracking-today: var(--app-tracking-today);
+  --tracking-band: var(--app-tracking-band);
+  --tracking-label-wide: var(--app-tracking-label-wide);
+  --leading-ring-title: var(--app-leading-ring-title);
+  --leading-body: var(--app-leading-body);
+  --leading-today: normal;
+  --radius-slab: var(--app-slab-radius);
+  --radius-ring-note: var(--app-ring-note-radius);
+  --shadow-ring-front: var(--app-shadow-ring-front);
+  --color-ring-dock: var(--app-ring-dock);
+  --color-ring-well: var(--app-ring-well);
+  --color-today-wall: var(--app-cove-wall);
+}
+/* The stage the ring turns on: one perspective for every card, seen a little from above. */
+@utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
+@utility orbit-floor { background: radial-gradient(ellipse at center, var(--app-ring-floor), transparent 70%); }
+/* The pointer's light on the front card, at --sheen-x and --sheen-y (set from the pointer). */
+@utility orbit-sheen { background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), var(--app-ring-sheen), transparent 45%); }
+/* (`orbit-*`, not `ring-*`: cn() would read a ring-* class as a ring colour and drop one of two.)
+ * Motion: the ring turning, a card moving or flipping, the tilt following the pointer, a side card's veil, the sheen,
+ * the band dots, the progress ring, the page lifting and the hint folding. Under reduced motion every one is instant. */
+@utility orbit-turn {
+  transition: transform var(--app-ring-turn) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-move {
+  transition: transform var(--app-ring-card) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-tilt { transition: transform .12s linear; }
+@utility orbit-veil {
+  transition: opacity .6s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-fade {
+  transition: opacity .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-dot {
+  transition: width .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-progress {
+  transition: stroke-dashoffset .5s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-lift {
+  transition: translate var(--app-today-lift) var(--app-composer-ease), scale var(--app-today-lift) var(--app-composer-ease), margin var(--app-today-lift) var(--app-composer-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-fold {
+  transition: height var(--app-today-lift) var(--app-composer-ease), opacity .25s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
 /* Motion: the agent's marks. */

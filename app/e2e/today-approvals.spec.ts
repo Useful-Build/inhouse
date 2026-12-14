@@ -80,25 +80,6 @@ test('Approve all low-risk approves the three drafts at once, with no Undo', asy
   await expect(page.getByRole('region', { name: 'Approved today' }).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
 })
 
-test('Today: the whole card opens the panel from one real button, and the "···" menu does not', async ({ page }) => {
-  await start(page, '#/today')
-  const card = page.getByRole('article', { name: 'Ridge 30L Pack runs out in 9 days' })
-  // The title is a real button; the card has no click handler of its own.
-  await card.getByRole('button', { name: 'Ridge 30L Pack runs out in 9 days', exact: true }).focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toContainText(/Checked Shopify and PO sheet at /)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  // A click on the card's blank area lands on the title's stretched hit area and opens it too.
-  await card.click({ position: { x: 200, y: 100 } })
-  await expect(page.getByRole('dialog')).toContainText(/Checked Shopify and PO sheet at /)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await card.getByRole('button', { name: 'More actions for Ridge 30L Pack runs out in 9 days' }).click()
-  await expect(page.getByRole('menu', { name: 'Card actions' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-})
-
 test('Approvals, First day: nothing is waiting, said once, with the way back to Today', async ({ page }) => {
   await start(page, '#/approvals', 'First day')
   const empty = page.locator('[data-approvals-empty]')

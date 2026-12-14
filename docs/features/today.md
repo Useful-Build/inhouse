@@ -7,39 +7,68 @@ In the product build Today, Activity, the bell, the Library and Routines are rea
 proof: `e2e/api/today.spec.ts`, `e2e/api/activity.spec.ts`, `e2e/api/bell.spec.ts`, `e2e/api/library.spec.ts`,
 `e2e/api/routines.spec.ts` on the test build and the ship spec `e2e/ship/watch.spec.ts` (S1 to S8).
 
-Today: findings, Approvals line and freshness line (Today redesign, build 1)
-  Path:     Today
-  Selector: article cards `[data-finding]` (one column on desktop: a label row with the badge and "Ask Inhouse", the
-            title and sub on the left with the amount and its note on the right, a footer row for the suggestion) (one
-            list, urgent first, then newest), "Urgent" pill, "Suggested: <next>", "Ask Inhouse";
-            `[data-approvals-line]`; `[data-check-line]`; `[data-bottom-dock]`
-  Expected: the morning check's findings are one list (urgent first, then newest) with no Approve, Send or sort menu; a
-            card's "Ask Inhouse" puts a question quoting the finding's own facts in the composer with the card attached
-            ("Today: the composer that opens"; the phone still sends it at once), and its "···" menu holds only Snooze
-            until tomorrow and Not a problem; the headline counts the findings ("3 things need you today."); the
-            Approvals line says "{n} waiting for you · Open Approvals" when a question waits, "{n} waiting for your OK ·
-            Open Approvals" when only actions do, counts what the sidebar badge counts, and is hidden at 0; the
-            freshness line ("Last checked 6:00 AM · next tomorrow at 6:00 AM") shares the row on desktop; with cards the
-            composer docks at the foot and the cards scroll above it, and the layout picked on open holds for the visit
-            (setting the last card aside keeps it docked, with Activity's note); while the lists are read the page draws
-            in the layout stored here for the next open (`inhouse.ui.todayLayout.v1`: docked while cards show, centred
-            otherwise; not from a failed read or a phone), so a brand with cards never opens centred and then jumps, and
-            the composer is the same element in both layouts, keeping its text and focus; tab order follows the docked
-            layout (greeting, cards, composer), and a focused card is never hidden under the docked composer; a list
-            (findings, tools or routines) that failed shows its own error with Retry (beside the cards when there are
-            any), never a quiet day or day one; a store that disconnects after its first check says "Shopify isn't
-            connected." in amber with "Open Tools", never day one's welcome, and only once the tools are read; a status
-            card from the server ("The 6:00 AM check didn't finish") isn't a card but the amber line with its fix ("Run
-            the check again", or "View routine" for someone who can't run it, "Open Tools" for a store that isn't
-            connected), the headline says "Your store wasn't checked today." and the page never says "all caught up"; a
-            quiet day reads "You're all caught up." with "Checked at 6:00 AM." (and "Nothing needs you." only once
-            Approvals' lists are read and nothing waits; a check from an earlier day reads "Checked Thu, Nov 12, 6:00
-            AM." without it); figures a day old or more show "As of" in amber. The product has no numbers yet, so its
-            quiet day shows the sample questions; the demo's Quiet day and Check failed show sample figures (sales,
-            orders waiting, refunds), each beside the question that explains it, and the weekly routine
-  Covered:  e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts,
-            e2e/page-actions.spec.ts, src/state/today.test.ts, src/state/today-layout.test.ts,
-            src/shell/asks-count.test.ts
+Today: the page frame and header (Today and New Task redesign)
+  Path:     Today on a computer, in every state
+  Selector: `[data-today-frame]` > `[data-today-header]`, `[data-today-middle]`, `[data-bottom-dock]`;
+            `[data-today-date]`, `[data-today-status]`, `[data-check-line]`, `[data-approvals-line]`, `[data-today-side]`,
+            `[data-today-stake]`, the progress ring (`role="img"`, "N of M handled today"), the band dots (group "Cards by
+            band")
+  Expected: the header (max-width 1120, padding 40 44 0 at the window's top; the top bar floats over it and shows no
+            title on Today) holds the long date ("Monday, December 14"), the greeting h1 with the headline under it in
+            muted text ("6 things need you today."), and a status row: the freshness dot with "Checked 6:00 AM. Next
+            check tomorrow at 6:00 AM." (amber, with its fix, for a status card or a store that isn't connected); when
+            the check skipped a tool (`skippedTool`) the row is an amber notice (`role="status"`) naming it ("Stripe
+            wasn't read at 6:01 AM, so payment checks were skipped.") with "Check Stripe again" (or "View routine" for
+            someone who can't run it); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
+            counting what the sidebar badge counts). With cards the right side shows the money at stake (the sum of the
+            live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
+            (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
+            wide, a handled one dimmed and disabled; a click turns the ring to it). The middle row takes the rest of the
+            window and scrolls on its own; the composer is docked at the foot in every state (cards, scenes, loading,
+            errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
+            tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
+            from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
+            "View routine", "Open Tools"), and the headline says "Your store wasn't checked today."; the phone keeps its
+            stacked list and its old header (decision 0031)
+  Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
+            e2e/real/list-states.spec.ts, src/state/today.test.ts (the ring's order, the handled list, the skipped
+            notice), src/screens/today/ring.property.test.ts (the at-stake total and its note), src/shell/asks-count.test.ts
+  Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
+            inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
+            over the header's right corner on Today
+
+Today: the ring of cards (Today and New Task redesign)
+  Path:     Today on a computer with findings
+  Selector: the stage `[data-ring-stage]` ("Findings ring. Use the left and right arrow keys to turn it."), cards
+            `[data-finding]` (the front one `article[data-front]`, the only one exposed), `[data-ring-flip]`,
+            `[data-ring-back]`, the dock (toolbar "Card actions"), `[data-ring-ask]`, `[data-ring-hint]`
+  Expected: the morning check's findings stand in a 3D ring (400 x 388 cards, 40° apart on a 590px radius, perspective
+            1800 at 50% 32%, a floor shadow, side cards veiled by an overlay rather than faded), ordered by band (now,
+            today, this week; `band` from the server, else red is now, amber Stock this week, other amber today). The
+            ring turns 0.8s and each card 0.7s; past the last card it wraps on round the back the short way. The front
+            card tilts toward the pointer with a sheen. A card's front: band chip, area, tool logo, "How I found this",
+            title, sub (3 lines), three facts, the amount (or "Not priced"), its clock note (amber for NOW) and the
+            suggestion; its back (front card only): the source, "The rule:", what the check saw, and "Checked <time>.
+            Read only, nothing was changed." Turn by drag (0.18° a pixel, snapping on release), the Left and Right keys
+            on the focused stage, the dock's arrows, a band dot, or a click on a side card. The dock: Tomorrow (snooze),
+            Not a problem (dismiss), Done, then Ask Inhouse, which attaches the card to the composer over its question,
+            opens and focuses it, and reads "In the composer" until the card leaves it (a second press takes it out).
+            The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow keys.", "Done: <title>.
+            Undo" after a set-aside (Undo brings the card back to the front), and "Asked. The answer opens in a new
+            chat." after a send. Setting the last card aside hands over to the handled scene with the composer in place.
+            While the composer is open the ring lifts (translateY -14px, scale .94, from the top, 0.45s) and the hint
+            folds away, so nothing overlaps at 1440 x 900; a scene lifts -12px at scale .96. With reduced motion nothing
+            turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
+            About row on Approvals still does
+  Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
+            with Undo, Ask Inhouse, the partly checked morning, the hand-over, reduced motion), e2e/page-actions.spec.ts,
+            e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
+            (`act-today-busy`, `act-today-partly`, `act-today-ask`), src/screens/today/ring.property.test.ts (the
+            shortest turn, the wrap's nearest angle, the veil, the drag snap)
+  Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
+            (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
+            refunds as THIS WEEK. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
+            so they read lowercase in the card's suggestion box
 
 Today: first-day checklist and Hide setup
   Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
@@ -54,9 +83,8 @@ Today: first-day checklist and Hide setup
             "Ask an admin to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
             setup", and Finish setup back to Hide setup; the checklist goes once the store's first check is in (the
             optional team step doesn't keep it), and a hidden flag is cleared then; Tools offers Show setup only once
-            Today's lists are read; with no cards the page centres the greeting, composer and content near 40% of the
-            window, and Hide setup eases the move (none with reduced motion). The demo's First day and Setup hidden
-            scenarios start it shown and hidden
+            Today's lists are read; the composer stays docked at the foot while the checklist shows or hides. The demo's
+            First day and Setup hidden scenarios start it shown and hidden
   Covered:  e2e/today-redesign.spec.ts, e2e/data-states.spec.ts, e2e/visual.spec.ts, src/state/today.test.ts,
             src/state/setup-hidden.test.ts, src/screens/today-connect.test.ts (the store step's Connect and its note:
             the demo never leaves the store unconnected on day one)
@@ -168,17 +196,39 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
-  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
-            and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+  Gaps:     `picks` is null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+
+Today: the scenes' data from the server (product, Today and New Task redesign)
+  Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
+  Selector: none yet (the redesigned scenes read these)
+  Expected: when the shown run is from an earlier date and a card of today says the check failed or hasn't run, the
+            shown run's open items move from `items` to `previous` (only the status card stays listed, so the page
+            shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card,
+            and its trace goes only where a card's would.
+            A run of today that failed after an earlier valid one keeps that one's cards as today's. Beside a store
+            that isn't connected or a check that's off today, yesterday's open items are withheld from both `items`
+            and `previous`: only that status card is listed, so Today shows the paused scene. `skippedTool` is `shopify` with an `incomplete`
+            card that names an unread area (not for the 10-card cap alone). `progress` is set while today's newest slot
+            is claimed or started: its start, and the four sources (Orders, Stock, Returns, Refunds, all Shopify) from
+            the turn's allowed `PreToolUse` reads of those sources in call order (`tool_calls` names them
+            `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
+            reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
+            figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
+            that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
+  Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a
+            previous card's trace for a Member and an Admin)
+  Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
+            receipt has no per-kind figure ("3, none over 3 days") until the figures task stores one
 
 Today: snooze and dismiss
-  Path:     Today -> card "···" menu -> Snooze or Dismiss
-  Selector: card menu items, Approvals badge
-  Expected: the card leaves Today and Approvals, the badge agrees, a reload keeps it, Reset demo clears it
-  Covered:  e2e/page-actions.spec.ts
+  Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
+  Selector: the dock's buttons (the phone: card menu items), Approvals badge
+  Expected: the card leaves Today and Approvals, the badge agrees, a reload keeps it, Reset demo clears it; on a
+            computer Undo is in the hint line, on a phone in a toast
+  Covered:  e2e/page-actions.spec.ts, e2e/today-ring.spec.ts
 
 Today: the composer that opens
-  Path:     Today -> click into the composer, type, or a card's Ask Inhouse (a blank New Task uses the same box, held open:
+  Path:     Today -> click into the composer, type, or the dock's Ask Inhouse (a blank New Task uses the same box, held open:
             "Chat: New Task's composer" in chats.md)
   Selector: `[data-composer][data-composer-flex="rest"|"open"]`, the field "Ask Inhouse", the card chip
             `[data-composer-about]` with "Remove the card from this question"
@@ -201,14 +251,15 @@ Today: the composer that opens
             label clear of the model; the chip and its send; reduced motion), e2e/real/composer-tools-ui.spec.ts,
             src/components/composer-open.property.test.ts (the open rule and the box's height), e2e/problem-panel.spec.ts
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
-            mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page making room while the box
-            is open (the ring and scenes lifting) comes with Today's redesign
+            mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
+            open: "Today: the ring of cards"
 
-Today: open a card
-  Path:     Today -> click the card
+Today: open a card (phone)
+  Path:     Today on a phone -> tap the card
   Selector: one real button per card, the "···" menu is separate
-  Expected: the problem panel opens; the menu doesn't open it
-  Covered:  e2e/today-approvals.spec.ts
+  Expected: the problem panel opens; the menu doesn't open it. On a computer the ring's card turns over instead
+            ("Today: the ring of cards")
+  Covered:  e2e/today-approvals-phone.spec.ts (PHONE=1)
 
 Today: composer logo row
   Path:     Today -> composer

@@ -18,7 +18,7 @@ vi.stubGlobal('localStorage', {
 
 const { demo } = await import('../agent')
 const { useUi } = await import('../state/store')
-const { Checklist } = await import('./Today')
+const { Checklist } = await import('./today/NoCards')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
