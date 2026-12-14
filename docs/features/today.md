@@ -196,8 +196,29 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
-  Gaps:     the server serves `previous: []`, `progress`, `receipt` and `skippedTool` null until the Today data build,
-            and `picks` null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+  Gaps:     `picks` is null until the morning check's leads; the demo's Couldn't load can't recover with Try again
+
+Today: the scenes' data from the server (product, Today and New Task redesign)
+  Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
+  Selector: none yet (the redesigned scenes read these)
+  Expected: when the shown run is from an earlier date and a card of today says the check failed or hasn't run, the
+            shown run's open items move from `items` to `previous` (only the status card stays listed, so the page
+            shows the check that stopped, never yesterday's cards as today's); setting one aside works as on any card,
+            and its trace goes only where a card's would.
+            A run of today that failed after an earlier valid one keeps that one's cards as today's. Beside a store
+            that isn't connected or a check that's off today, yesterday's open items are withheld from both `items`
+            and `previous`: only that status card is listed, so Today shows the paused scene. `skippedTool` is `shopify` with an `incomplete`
+            card that names an unread area (not for the 10-card cap alone). `progress` is set while today's newest slot
+            is claimed or started: its start, and the four sources (Orders, Stock, Returns, Refunds, all Shopify) from
+            the turn's allowed `PreToolUse` reads of those sources in call order (`tool_calls` names them
+            `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
+            reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
+            figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
+            that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
+  Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a
+            previous card's trace for a Member and an Admin)
+  Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
+            receipt has no per-kind figure ("3, none over 3 days") until the figures task stores one
 
 Today: scenes with no finding cards (Today and New Task redesign)
   Path:     Today when the morning check gave no cards: the demo's Checking now, Quiet day, All handled, First day, First

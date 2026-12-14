@@ -17,8 +17,8 @@ import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
-import { nextCheckMs, todayView } from './view.ts'
-import type { RoutineFacts, SlotFacts } from './view.ts'
+import { byNewest, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
+import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
 
@@ -52,6 +52,10 @@ interface Shown {
   problems: Problem[]
   /** Which of them are the shown run's items (not status cards): what the handled list may hold. */
   itemIds: Set<string>
+  /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
+  standing: 'today' | 'previous' | 'paused'
+  /** The scenes' fields the shown run and the running check give. */
+  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool'>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
@@ -79,7 +83,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       more_times: routineRow.more_times, more_days_mask: routineRow.more_days_mask, updatedAtMs: routineRow.updated_at_ms,
     }
     const slots = await all<SlotFacts>(db, stmt(
-      `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms FROM routine_slots
+      `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms, turn_id FROM routine_slots
         WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, dayBefore(today),
     ))
     const view = todayView({ nowMs, tz, routine, slots })
@@ -100,7 +104,16 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       lastAt: view.shown === null ? null : instant(endedAt(view.shown)),
       nextAt: nextMs === null ? null : instant(nextMs),
     }
-    return { problems, itemIds: new Set(items.map(i => i.item.id)), ids: problems.map(p => p.id), zone, newAt, check }
+    // The running check's turn: today's newest slot while it is claimed or started (its tool calls are its progress).
+    const newestToday = [...slots].filter(sl => sl.local_date === today).sort(byNewest)[0]
+    const runningTurn = newestToday && (newestToday.state === 'claimed' || newestToday.state === 'started') ? newestToday.turn_id ?? null : null
+    const calls = runningTurn === null ? [] : await all<CallFacts>(db, stmt('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n', runningTurn))
+    const scene = {
+      progress: progressOf(slots, today, calls),
+      receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key))),
+      skippedTool: skippedToolOf(view.cards),
+    }
+    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -129,8 +142,12 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       const s = await shown(nowMs)
       const rows = await asideRows(s.ids)
       const byId = new Map(rows.map(r => [r.item_id, r]))
-      const items = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
-      const listed = new Set(items.map(p => p.id))
+      const open = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
+      // Beside today's failed or missing check, the shown run's open items are yesterday's: `previous`, not today's cards.
+      // Beside a store that isn't connected or a check that's off, they're neither: only the status card is listed.
+      const previous = s.standing === 'previous' ? open.filter(p => s.itemIds.has(p.id)) : []
+      const items = s.standing === 'today' ? open : open.filter(p => !s.itemIds.has(p.id))
+      const listed = new Set(open.map(p => p.id))
       // The shown run's items a person set aside on the brand's local today (the "All handled" list); a status card isn't one.
       const today = s.zone(nowMs).date
       const handled: TodayHandled[] = s.problems.flatMap(p => {
@@ -144,10 +161,8 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
         check: s.check,
         summary: await summary(nowMs),
         handled,
-        previous: [],
-        progress: null,
-        receipt: null,
-        skippedTool: null,
+        previous,
+        ...s.scene,
         picks: null,
       }
     },
