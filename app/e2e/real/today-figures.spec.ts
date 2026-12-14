@@ -1,13 +1,13 @@
 // Today's figures in the product (Today build 2, PR 3, after Today build 1): the summary the server stored after a check
 // (`today_summaries`, served on route 57 as `summary`) shows on a quiet Today, each figure beside its question, and with
-// none stored Today shows the sample questions instead. The summary row is written to the local D1, so the server's read,
+// none stored the clear day stands alone. The summary row is written to the local D1, so the server's read,
 // its 7-day rule, the client's tolerant schema and the page are all the real ones; e2e/api/today.spec.ts proves the row
-// is the store's own sums. Two routes are adjusted with `page.route` so the page is a quiet day whatever ran before on
-// this build: route 57's cards are emptied (its `summary` is the server's, untouched), and the store check gets a last run
-// (the checklist holds Today until the store was checked once). Ways it can fail, written first:
-//  1. the client drops route 57's `summary` (Today shows the sample questions though the server sent figures);
+// is the store's own sums. Three routes are adjusted with `page.route` so the page is a quiet day whatever ran before on
+// this build: route 57's cards are emptied (its `summary` is the server's, untouched), the store check gets a last run
+// (the checklist holds Today until the store was checked once) and the store reads as connected. Ways it can fail, written first:
+//  1. the client drops route 57's `summary` (Today shows no figures though the server sent them);
 //  2. a figure shows another's number, or the summary's time isn't the "As of" line;
-//  3. with no summary stored, Today shows an empty figures box or zeros instead of the sample questions.
+//  3. with no summary stored, Today shows an empty figures box or zeros.
 import type { Page } from '@playwright/test'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -18,8 +18,15 @@ const MORNING_CHECK = 'routine-morning-check'
 const HOUR = 3_600_000
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-/** Route 57 with no cards (its summary as the server sent it), and the store check with a last run. */
+/** Route 57 with no cards (its summary as the server sent it), the store check with a last run, the store connected. */
 async function quietDay(page: Page): Promise<void> {
+  // The store counts as connected (the test brand connects none): a checked brand without it is the paused scene.
+  await page.route(url => url.pathname === '/api/tools', async route => {
+    if (route.request().method() !== 'GET') { await route.fallback(); return }
+    const res = await route.fetch()
+    const json = await res.json() as { connected: string[] }
+    await route.fulfill({ response: res, json: { ...json, connected: [...new Set([...json.connected, 'shopify'])] } })
+  })
   await page.route(url => url.pathname === '/api/today', async route => {
     const res = await route.fetch()
     const json = await res.json() as Record<string, unknown>
