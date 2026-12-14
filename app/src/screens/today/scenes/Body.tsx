@@ -9,7 +9,7 @@ import { daysBefore, fmtClock, fmtNearDay, fmtTime } from '../../../lib/format'
 import { vendorTools } from '../../../state/derive'
 import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
-import { MORNING_CHECK, morningCheck, STORE, type CheckCause } from '../../../state/today'
+import { MORNING_CHECK, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
 import { listWords, stillAsk, worthALook } from '../../../state/today-scene'
 import { cap1, lastFullOf, nextCheckLabel, storeNameOf, useScene, useSceneMeter } from '../use-scene'
 import { SceneMeterView } from './Meter'
@@ -51,7 +51,7 @@ export function SceneBody(p: SceneProps) {
   if (scene === 'clear') {
     return (
       <div {...scene_}>
-        <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} summary={summary}
+        <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} nextWhen={routine && routine.next.ms > now ? nextText(routine.next, now, d) : null} summary={summary}
           leads={worthALook(ctx.data.todayScene.picks)} storeName={storeName} onAsk={p.onCompose} now={now} d={d} />
       </div>
     )

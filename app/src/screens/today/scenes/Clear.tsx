@@ -26,10 +26,12 @@ const oldestPaid = (at: Instant, now: number, d: Display): string => {
  */
 const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'Handled' : 'Not read')
 
-export function Clear({ receipt, checkAt, next, summary, leads, storeName, onAsk, now, d }: {
+export function Clear({ receipt, checkAt, next, nextWhen, summary, leads, storeName, onAsk, now, d }: {
   receipt: TodayReceiptRow[] | null; checkAt: string | null
   /** When the next check runs ("Tomorrow at 6:00 AM"), for a day with no recent run to show. */
   next: string | null
+  /** The same in a sentence (today.ts `nextText`): "tomorrow at 6:00 AM", "Mon, Dec 21 at 6:00 AM". */
+  nextWhen: string | null
   summary: TodaySummary | null; leads: PickCard[]; storeName: string; onAsk: (question: string) => void
   now: number; d: Display
 }) {
@@ -50,7 +52,7 @@ export function Clear({ receipt, checkAt, next, summary, leads, storeName, onAsk
               <span className="flex-1 text-sm font-medium text-foreground-3">{next ?? 'The morning check'}</span>
             </div>
             <SceneTitle className="mt-3.5">No recent check to show.</SceneTitle>
-            <Lead className="mt-1.5">{next ? `The next check runs ${next.charAt(0).toLowerCase()}${next.slice(1)}. ` : ''}I read orders, stock and refunds, then list what needs you.</Lead>
+            <Lead className="mt-1.5">{nextWhen ? `The next check runs ${nextWhen}. ` : ''}I read orders, stock and refunds, then list what needs you.</Lead>
           </>
         ) : (
           <>

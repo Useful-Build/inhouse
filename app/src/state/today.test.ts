@@ -18,7 +18,7 @@ import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, setupOpen, setupSteps, skippedNotice, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, nextText, setupOpen, setupSteps, skippedNotice, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
 
@@ -164,6 +164,15 @@ describe('the quiet day', () => {
     const ctx = ctxOf()
     expect(todayKind(ctx, { loading: true, error: false, setup: false, findings: 0 })).toBe('loading')
     expect(todayKind(ctx, { loading: false, error: true, setup: false, findings: 0 })).toBe('error')
+  })
+})
+
+describe('when the next check runs, in a sentence', () => {
+  test('today and tomorrow read in lower case; a later day keeps its capital ("Sat, Nov 21", never "sat")', () => {
+    expect(nextText(at('2026-11-16T23:00:00.000Z'), NOW, D)).toBe(t('at 6:00~PM'))
+    expect(nextText(at('2026-11-17T11:00:00.000Z'), NOW, D)).toBe(t('tomorrow at 6:00~AM'))
+    expect(nextText(at('2026-11-21T11:00:00.000Z'), NOW, D)).toBe(t('Sat, Nov 21 at 6:00~AM'))
+    expect(nextText(at('2026-11-30T11:00:00.000Z'), NOW, D)).toBe(t('Nov 30 at 6:00~AM'))
   })
 })
 

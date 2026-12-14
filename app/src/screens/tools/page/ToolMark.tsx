@@ -7,10 +7,10 @@ import { cn } from '@/lib/utils'
 import { LogoTile } from '../../../ui'
 import { initialsOf } from './initials'
 
-const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', stack: 'size-6 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
+const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', pick: 'size-5.5 rounded-sm text-2xs', stack: 'size-6 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
 /** A fetched icon's glyph, the size a logo's glyph is on the same tile (ui LogoTile); a round tile's 2px smaller. */
-const GLYPH = { sm: 'size-3.5', stack: 'size-4', lg: 'size-5.5', xl: 'size-7.5' } as const
-const ROUND_GLYPH = { sm: 'size-3', stack: 'size-3.5', lg: 'size-5', xl: 'size-7' } as const
+const GLYPH = { sm: 'size-3.5', pick: 'size-3.25', stack: 'size-4', lg: 'size-5.5', xl: 'size-7.5' } as const
+const ROUND_GLYPH = { sm: 'size-3', pick: 'size-3', stack: 'size-3.5', lg: 'size-5', xl: 'size-7' } as const
 
 type Props = { name: string; logo?: string | undefined; icon?: string | undefined; size?: keyof typeof SIZE; round?: boolean; className?: string }
 

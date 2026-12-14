@@ -10,6 +10,7 @@ import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
 import { PAGE_CSP } from '../../shared/files/safe-markup.ts'
+import { SOCKET_PING } from '../../shared/contract/keys.ts'
 
 const RUN = 'r_Reloadfilesaaaaaaaaaaa'
 const TURN = 't_Reloadfilesaaaaaaaaaaa'
@@ -57,6 +58,8 @@ test('a reload keeps the files an answer saved: their chips, the picture, and th
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
     })

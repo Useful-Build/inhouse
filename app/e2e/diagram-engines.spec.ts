@@ -47,12 +47,13 @@ async function probes(page: Page): Promise<string[]> {
 
 async function open(page: Page) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme: 'light', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
+  // New Task, where a send opens its chat (Today keeps its sends in the background).
+  await page.goto('/?demo#/chats/new')
 }
-/** Asks in the composer on screen (Today's, or a chat's) and waits for the answer's `count` diagrams to draw. */
+/** Asks in the composer on screen (New Task's, or a chat's) and waits for the answer's `count` diagrams to draw. */
 async function ask(page: Page, question: string, count: number) {
   const before = await cards(page).count()
-  await page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ }).fill(question)
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(question)
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
   // The log can read as not busy before the answer has started, so the cards get the answer's whole time to come.

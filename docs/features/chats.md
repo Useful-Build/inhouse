@@ -622,7 +622,7 @@ Chat: New Task's ideas (the card fan)
             the same way; the hint itself stays readable). Which tools are readable is one rule for the demo and the product
             (`vendorTools`, src/state/derive.ts): a built-in tool connected and live, or a connection by address that
             works, by its vendor (the product keys those `mcp:<slug>`, so the vendor is the logo Tools shows); a stopped
-            one names the fix (Reconnect, or Resume when paused). While the tools are read, or the fan's code loads: the title
+            one names the fix (Reconnect, or Resume when paused; a lost login wins over a pause), and its card draws the tool's mark as Tools does (the vendor logo, its own icon or its initials), never a logo file named by its `mcp:` key. While the tools are read, or the fan's code loads: the title
             and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
             face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
@@ -639,7 +639,7 @@ Chat: New Task's ideas (the card fan)
   Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
             set fits the fan, picks that outlive their tools, strongest-first and an empty set),
             src/state/vendor-tools.test.ts (the product's `mcp:` connections: readable vendors, starters, picks and the
-            fix), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
+            fix), src/screens/chat/pick-tool.test.ts (the fix card's mark and Resume or Reconnect), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
             shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
             Shuffle, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
