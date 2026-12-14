@@ -154,11 +154,10 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   note in the answer card's look (`bg-card`, the same corners and words; Wasim, 2026-12-14: one colour for the agent's
   words from the first, notes included); a card (an action to approve,
   a routine, a skill, a table) sits where it came between them. The status line sits under the newest one.
-- At turn end the last text part steps up into the answer card (a table just before it opens the card): the card is the
-  same element its first part had (keyed by that part), so its top
-  never moves while its fill eases in. Two notes or more before it fold into the steps row ("4 updates · 9
-  steps"), which opens to each note with the steps that followed it, then Details. One note doesn't fold. Cards stay
-  where they came.
+- At turn end the last text part becomes the answer card (a table just before it opens the card): the card is the
+  same element its first part had (keyed by that part), so it never moves and its look never changes. Every note
+  before it folds into the steps row ("4 updates · 9 steps", a single note too, so the answer card stands alone),
+  which opens to each note with the steps that followed it, then Details. Cards stay where they came.
 - The steps row shows the moment the turn ends, its count from the steps the view saw live (`turnSteps`), never waiting
   for the trace. What changes above the card at that moment is taken up by the view (`FoldHold`,
   `src/ui/agent/fold-hold.tsx`, through Message Scroller's own scroll), so the card stays still; the rows above it slide
