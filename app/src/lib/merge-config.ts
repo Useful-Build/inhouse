@@ -7,11 +7,11 @@ import type { ConfigExtension } from 'tailwind-merge'
 export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
-      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count'],
-      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab'],
-      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps'],
-      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading'],
-      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip'],
+      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'notice'],
+      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift'],
+      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'ask', 'pick'],
+      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'pick'],
+      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'pick'],
       animate: ['ih-wind', 'mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
       container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'page-narrow', 'page-default', 'page-wide', 'page-detail', 'detail-rail', 'reading-measure',
@@ -27,7 +27,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
     // Groups whose names aren't theme scales in tailwind-merge. Without these, bg-dot-grid reads as a color and
     // border-hairline as a border color, and cn() drops one of two classes that don't conflict.
     classGroups: {
-      'bg-image': [{ bg: ['topbar-fade', 'hatch-wait', 'hatch-approval', 'dot-grid', 'dot-grid-live', 'dot-grid-tool', 'sheet-fade', 'slab'] }],
+      'bg-image': [{ bg: ['topbar-fade', 'hatch-wait', 'hatch-approval', 'dot-grid', 'dot-grid-live', 'dot-grid-tool', 'sheet-fade', 'slab', 'pick-floor', 'pick-brand', 'pick-warning'] }],
       // The opening composer's morphs (index.css): each sets `transition`, so it replaces a component's own transition-*.
       transition: ['composer-morph', 'composer-morph-box'],
       'border-w': [{ border: ['hairline'] }],

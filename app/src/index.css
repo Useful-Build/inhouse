@@ -587,6 +587,33 @@
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
+/* New Task's ideas on a computer (screens/chat/PickFan.tsx): the card fan's cards, their lifted shadow, tints and the
+ * soft floor under them, and the page's own type. Numbers from the approved board (NewTaskFinal). */
+:root {
+  --app-pick-radius: 22px;
+  --app-tracking-ask: -0.028em;     /* New Task's title on a computer */
+  --app-tracking-pick: -0.012em;    /* a card's question */
+  --app-leading-pick: 1.32;
+  --app-text-notice: 13.5px;        /* the notice over New Task's composer (paused, connection lost) */
+  --app-pick-floor: rgba(17, 17, 40, .11);
+  --app-shadow-slab-lift: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .08), 0 44px 76px -30px rgba(17, 17, 40, .42);
+}
+.dark {
+  --app-pick-floor: rgba(0, 0, 0, .5);
+  --app-shadow-slab-lift: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 1px rgba(255, 255, 255, .14), 0 46px 84px -30px rgba(0, 0, 0, 1);
+}
+@theme inline {
+  --radius-pick: var(--app-pick-radius);
+  --tracking-ask: var(--app-tracking-ask);
+  --tracking-pick: var(--app-tracking-pick);
+  --leading-pick: var(--app-leading-pick);
+  --text-notice: var(--app-text-notice);
+  --shadow-slab-lift: var(--app-shadow-slab-lift);
+  --background-image-pick-floor: radial-gradient(ellipse at center, var(--app-pick-floor), transparent 70%);
+  --background-image-pick-brand: linear-gradient(180deg, var(--brand-tint), transparent 52%);
+  --background-image-pick-warning: linear-gradient(180deg, var(--warning-tint), transparent 52%);
+}
+
 /* Motion: the agent's marks. */
 @theme static {
   --animate-ih-wind: ih-wind 14s cubic-bezier(.45, 0, .55, 1) infinite alternate;

@@ -11,7 +11,7 @@ import { ListGate } from '../../ui/list-state'
 import { gateOf } from '../list-gate'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
-import { todaySamples } from '../../state/today'
+import { newTaskIdeas, questionsOf } from '../../state/new-task-ideas'
 
 export function ChatList() {
   const ctx = useCtx()
@@ -114,7 +114,7 @@ export function ChatList() {
                 <Icon name="forum" size={28} className="text-muted-foreground" />
                 <span className="text-md font-medium text-foreground">No tasks yet</span>
                 <span className="mt-1 flex flex-wrap justify-center gap-2">
-                  {todaySamples(ctx, nowOf(), display()).questions.map(t => <SuggestionChip key={t.text} question={t.text} onAsk={x => { void ask(x) }} />)}
+                  {questionsOf(newTaskIdeas(ctx).sets[0] ?? []).slice(0, 3).map(c => <SuggestionChip key={c.id} question={c.question} onAsk={x => { void ask(x) }} />)}
                 </span>
               </EmptyState>
             )}
