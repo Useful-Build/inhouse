@@ -80,8 +80,12 @@ describe('stakeOf', () => {
   })
 
   test('the note says what the sum leaves out', () => {
-    expect(stakeNote({ unpriced: 0, otherCurrency: 0 })).toBe('at stake')
-    expect(stakeNote({ unpriced: 1, otherCurrency: 0 })).toBe('at stake, plus 1 not priced')
-    expect(stakeNote({ unpriced: 2, otherCurrency: 1 })).toBe('at stake, plus 2 not priced, plus 1 in another currency')
+    const total = { minor: 100, currency: 'USD' }
+    expect(stakeNote({ total, unpriced: 0, otherCurrency: 0 })).toBe('at stake')
+    expect(stakeNote({ total, unpriced: 1, otherCurrency: 0 })).toBe('at stake, plus 1 not priced')
+    expect(stakeNote({ total, unpriced: 2, otherCurrency: 1 })).toBe('at stake, plus 2 not priced, plus 1 in another currency')
+    // Nothing priced: the money reads "Not priced", so the note never says "at stake".
+    expect(stakeNote({ total: null, unpriced: 1, otherCurrency: 0 })).toBe('1 card with no amount')
+    expect(stakeNote({ total: null, unpriced: 3, otherCurrency: 0 })).toBe('3 cards with no amount')
   })
 })

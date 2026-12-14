@@ -56,8 +56,12 @@ export function stakeOf(costs: readonly Money[]): { total: Money | null; unprice
   }
 }
 
-/** The note under the money: "at stake", ", plus 1 not priced" when a card has no amount. */
-export function stakeNote(s: { unpriced: number; otherCurrency: number }): string {
+/**
+ * The note under the money: "at stake", ", plus 1 not priced" when a card has no amount. With no card priced the money
+ * reads "Not priced", so the note only counts the cards ("1 card with no amount").
+ */
+export function stakeNote(s: { total: Money | null; unpriced: number; otherCurrency: number }): string {
+  if (s.total === null) return `${s.unpriced} ${s.unpriced === 1 ? 'card' : 'cards'} with no amount`
   const plus = [s.unpriced ? `${s.unpriced} not priced` : '', s.otherCurrency ? `${s.otherCurrency} in another currency` : ''].filter(Boolean)
   return `at stake${plus.map(p => `, plus ${p}`).join('')}`
 }

@@ -545,7 +545,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
             draws it); only its buttons take the pointer. */}
         <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
-          <div className="flex-none"><Banner /></div>
+          {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
+          <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
           {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>

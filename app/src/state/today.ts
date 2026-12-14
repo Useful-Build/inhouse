@@ -62,8 +62,8 @@ export interface TodayCards {
 
 /**
  * The ring's cards and the day's handled ones. The demo keeps a set-aside card in its list (hidden by its record); the
- * product leaves it out and lists it in `todayScene.handled`, and a card just set aside is only in the records until
- * Today is read again. Both count, once each; a card that is live again (an Undo) is never handled.
+ * product leaves it out and lists it in `todayScene.handled`, where the client puts a card at once when it's set aside
+ * (src/agent/http/client.ts `setAside`). Both count, once each; a card that is live again (an Undo) is never handled.
  */
 export function todayCards(ctx: Ctx): TodayCards {
   const found = todayFindings(ctx)
