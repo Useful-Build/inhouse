@@ -1,7 +1,8 @@
 // Detect: asks an address with no credential and says
 // which of six things it is, with the addresses it found, by purpose, for an Admin to confirm at prepare.
 //
-//   open              server/discover (or initialize) answers and tools/list answers with no credential
+//   open              server/discover (or initialize) answers and tools/list answers with no credential, and the
+//                     server publishes no resource metadata naming a login server (one that does is a sign-in)
 //   signin            a 401 with a Bearer challenge; the resource and login-server metadata read cleanly; the login
 //                     server takes our ID page or offers registration
 //   signin_needs_app  the same, but neither is offered
@@ -323,34 +324,52 @@ function namedAddress(raw: unknown, required: boolean): string | null {
   return raw
 }
 
+/** A resource-metadata document and the address it was read at. */
+type ResourceDoc = { body: Obj; address: string }
+
+/** The first resource-metadata document found: at the address a challenge names, else at the two well-known addresses. */
+async function resourceDoc(run: Run, target: URL, named: string | null): Promise<ResourceDoc | null> {
+  const addresses = named !== null
+    ? [named]
+    : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
+  for (const raw of addresses) {
+    if (!run.canGet()) break
+    const address = namedAddress(raw, true)!
+    const d = await run.doc(address)
+    if (d.v === 'bad') throw new Stop('metadata_unreadable')
+    if (d.v === 'doc') return { body: d.body, address }
+  }
+  return null
+}
+
+/**
+ * A server that lists its tools to anyone may still guard its calls with a sign-in (Google's Workspace servers do: the
+ * list answers with no credential, a call is refused). Such a server publishes resource metadata naming a login server
+ * (RFC 9728), and that, not the open list, says what it is: a sign-in. It is never `open`, so it never looks connected
+ * before an account signs in. A document that names no login server, or none at all, leaves the server open.
+ */
+async function advertisedSignIn(run: Run, target: URL, era: ConnectionEra, manifest: McpManifest | null, policies: readonly string[]): Promise<HubResult<DetectResult> | null> {
+  const found = await resourceDoc(run, target, null)
+  if (found === null) return null
+  const servers = found.body.authorization_servers
+  if (!Array.isArray(servers) || servers.length === 0) return null
+  return signInKind(run, target, { v: 'auth', status: 401, challenge: null }, era, manifest, policies, found)
+}
+
 /**
  * The anonymous request was refused: key, or a sign-in the metadata describes. At most 6 metadata GETs in all. A document
  * of another issuer, or resource metadata for another resource, is never accepted, and nothing here follows a redirect.
  * A refusal whose challenge names another scheme (an `ApiKey` header) is a key server's: asked no further.
  */
-async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 'auth' }>, era: ConnectionEra | null, manifest: McpManifest | null, policies: readonly string[]): Promise<HubResult<DetectResult>> {
+async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 'auth' }>, era: ConnectionEra | null, manifest: McpManifest | null, policies: readonly string[], found: ResourceDoc | null = null): Promise<HubResult<DetectResult>> {
   const key = () => answer('key', null, era, destinationsOf(target.href))
   const { bearer, resourceMetadata } = bearerChallenge(refusal.challenge)
   // A 403 says only "not you"; a 401 is asked further unless its challenge names another scheme.
   if (!bearer && (refusal.status === 403 || (refusal.challenge !== null && refusal.challenge.trim() !== ''))) return key()
 
   // The resource's metadata: the address the challenge names, else the two well-known addresses (RFC 9728 section 3).
-  const resourceAddresses = resourceMetadata !== null
-    ? [resourceMetadata]
-    : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
-  let resource: Obj | null = null
-  let resourceAddress: string | null = null
-  for (const raw of resourceAddresses) {
-    if (!run.canGet()) break
-    const address = namedAddress(raw, true)!
-    const d = await run.doc(address)
-    if (d.v === 'bad') throw new Stop('metadata_unreadable')
-    if (d.v === 'doc') {
-      resource = d.body
-      resourceAddress = address
-      break
-    }
-  }
+  // An open list's run has read them already (`advertisedSignIn`) and passes what it found.
+  const { body: resource, address: resourceAddress } = found ?? (await resourceDoc(run, target, resourceMetadata)) ?? { body: null, address: null }
 
   let issuerRaw: string
   let documentAddresses: string[]
@@ -541,6 +560,6 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   if (stopped) return stopped
   if (list.v === 'auth') return signInKind(run, target, list, era, manifest, policies)
   const result = rpcResult(list)
-  if (result !== null && Array.isArray(result.tools)) return answer('open', null, era, destinationsOf(mcp))
+  if (result !== null && Array.isArray(result.tools)) return (await advertisedSignIn(run, target, era, manifest, policies)) ?? answer('open', null, era, destinationsOf(mcp))
   return refuse('list_unreadable')
 }

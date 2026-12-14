@@ -137,7 +137,8 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             "Stop allowing this: {what it did}"
   Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
             plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
-            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), and a call whose name says it
+            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), a built-in write names an order
+            as its card does ("Add a tag to order #1311. Done", not Shopify's id), and a call whose name says it
             only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
             expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the
             audit log keeps every one); a member's action,
@@ -323,8 +324,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
             back. A key on a prepared sign-in moves the same connection to the key path at the generation read (route
-            161 with `rebind`; the hub refuses it for a live login, another address or a key going back to a sign-in),
-            then the key goes to the credential route. A notice shows our words and the time only: its reason code
+            161 with `rebind`; the hub refuses it for a live login, another address or a working key going back to a
+            sign-in), then the key goes to the credential route. A key the tool refuses there moves the connection back
+            to its sign-in (the hub takes that only while no key works, `waiting_key`), so the step is the sign-in
+            again with the key still offered. A notice shows our words and the time only: its reason code
             and the login server's own error are in Copy details. A sign-in refused
             because the tool's sign-in details changed (`signin_changed`) offers "Review the new sign-in details": the
             address is asked again with no login, and only a sign-in at the same address is shown, part by part beside
@@ -338,7 +341,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
             with where it goes (`Authorization: Bearer <key>`, editable before the first save, the hub's header rules
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
-            that needs no sign-in goes straight to its tools. On connect (no tool confirmed yet) there is no review: once
+            that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
+            metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
+            signs in (`hub/connections/detect.test.ts`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
@@ -506,8 +511,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
             permissions, Use an API key instead, then step 2)
-  Gaps:     after Use an API key instead moves a sign-in to a key, the only way back to a sign-in is to remove the tool
-            and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
+  Gaps:     after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
+            remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
             tab or a new session asks for the ID again); no e2e drives a refused app or a key instead through the
             screen (unit and hub tests only); no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
             through the screen (hub and unit tests only); a tool the server adds after connect shows on the tool's page
@@ -1047,7 +1052,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
             notice stored under the rule before renders in the same words). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
-            as `<slug>_<tool>`, with our line naming the connection before its quoted description; a write, new, off or
+            as `<slug>_<tool>`, with our line naming the connection before its quoted description (the leak check reads
+            that description as the server wrote it too, so an id after a line break or tab in it is still that
+            connection's own and is refused toward another untrusted one, server/egress/list-capture.test.ts); a write, new, off or
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
@@ -1201,7 +1208,8 @@ Skills: list
             data is deleted); a suggestion's Create (shown to anyone who can chat) opens a new chat holding
             `Create a skill that <its description>`; the product lists the six built-ins (PDF, Word, Spreadsheet,
             Slides, Skill Creator and About Inhouse, which answers questions about Inhouse itself and loads only for
-            those), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            those; it names every page under `src/screens/` and every one-click catalog server, the closed ones as not
+            available yet, so a new page or server fails its test until the skill says it), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with the file's own `description` as its line (the engine's bundled
             `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
             it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
@@ -1210,7 +1218,7 @@ Skills: list
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
             S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
-            server/skills/built-in.test.ts, build-support/skills.test.ts
+            server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
 
 Skills: a skill's page
   Path:     Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep

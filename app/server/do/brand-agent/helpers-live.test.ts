@@ -3,12 +3,13 @@
 //  1. a helper's start doesn't follow its `Agent` step, or carries the agent's raw words (uncut, with control marks);
 //  2. a helper's own step doesn't name its helper, or the main agent's step names one;
 //  3. a helper's end isn't the `Agent` call's result (an error read as done), comes for another tool's result or a
-//     helper's own call, or doesn't come after a restart (it is read from SQLite, not memory).
+//     helper's own call, or doesn't come after a restart (it is read from SQLite, not memory);
+//  4. a reopened task's trace loses a helper's name, kind or end, so the chat can't draw its rows.
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import type { Refusal } from './ports.ts'
-import { ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -67,5 +68,34 @@ describe('helpers in the chat events', () => {
     await settle()
     const ends = h2.events(a.runId).filter(e => e.type === 'helper.ended').map(({ seq: _, ...e }) => e)
     expect(ends).toEqual([{ type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_C', outcome: 'done' }])
+  }))
+
+  it('keeps each helper with the trace: its name, kind and how it ended, or no end when the turn ended first', () => inAgent(async h => {
+    const a = ok(await h.submit('c-help3', 'key-help03'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId, ev.started(), assistant(null,
+      agentCall('toolu_A', 'Read refund reasons', 'researcher'),
+      agentCall('toolu_B', 'Compare\u202e last\n4 weeks', 'analyst'),
+      agentCall('toolu_C', 'Pull Klaviyo flows', 'researcher'),
+    ))
+    h.clock.now = T0 + 4 * SEC
+    h.push(a.turnId, results(null, { tool_use_id: 'toolu_A', content: 'Refunds are mostly sizing.' }))
+    h.clock.now = T0 + 6 * SEC
+    h.push(a.turnId, results(null, { tool_use_id: 'toolu_B', is_error: true, content: 'Ran out of steps.' }))
+    // Its result again (a replay after a restart): the first end stands.
+    h.clock.now = T0 + 7 * SEC
+    h.push(a.turnId, results(null, { tool_use_id: 'toolu_B', content: 'done after all' }))
+    h.clock.now = T0 + 9 * SEC
+    h.push(a.turnId, ...fullAnswer('done', 2).slice(1))
+    await settle()
+    const trace = h.core.readTrace(a.turnId, { owner: MEMBER })!
+    const start = h.sql.exec<{ ms: number }>('SELECT COALESCE(started_at_ms, created_at_ms) AS ms FROM turns WHERE turn_id = ?', a.turnId).one().ms
+    const at = (s: number) => T0 + s * SEC - start
+    expect(trace.steps.filter(s => s.helper !== undefined).map(s => s.helper)).toEqual([
+      { id: 'toolu_A', name: 'Read refund reasons', work: 'reading', ended: { ms: at(4), outcome: 'done' } },
+      { id: 'toolu_B', name: 'Compare last 4 weeks', work: 'files', ended: { ms: at(6), outcome: 'failed' } },
+      { id: 'toolu_C', name: 'Pull Klaviyo flows', work: 'reading' },
+    ])
   }))
 })

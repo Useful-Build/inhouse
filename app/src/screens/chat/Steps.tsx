@@ -17,6 +17,7 @@ import { loadTrace, traceOf } from './traces'
 import { useKeptOpen } from '../../ui/agent/view-memory'
 import type { HelperFrame, TurnStep } from './view'
 import { useHelpersChunk } from './helpers-part'
+import { stepsSummaryOf } from '../../../shared/steps-summary'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
 // `traceId`: the trace the list is drawn from when it isn't read yet ('' when there's none to read), asked for once.
@@ -61,7 +62,8 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * in the chat's first frame, and its trace is read when the row is hovered, pressed or opened. A read that fails leaves
  * the row as it was, with "Couldn't load the steps." and Retry beside it. With notes folded (`notes`, option B) it opens to
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
- * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`) join the row's
+ * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`; for a turn
+ * from history, its summary's helper counts and its trace's helpers) join the row's
  * words ("Worked for 46s · 3 helpers", "Stopped · 3 helpers" on a stopped turn) and open first, in their final states.
  */
 export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
@@ -74,7 +76,9 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const helpers = useHelpersChunk(frames.length > 0)
+  // A turn from history (no frames) says its helpers from its summary, or its trace once read when it has no summary.
+  const counted = frames.length > 0 ? undefined : summary !== undefined ? summary.helpers : trace ? stepsSummaryOf(trace).helpers : undefined
+  const helpers = useHelpersChunk(frames.length > 0 || counted !== undefined)
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)
@@ -101,7 +105,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
         className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
         {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words from the helper chunk (helpers-part.ts). */}
         <span data-steps-label className="ellipsis min-w-0 tabular-nums">
-          {helpers && frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : workedLabel(workedMs)}
+          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted)}
         </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
@@ -112,7 +116,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
         </span>
       )}
       <TraceCollapsibleContent className="max-w-answer-measure pr-0">
-        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} frames={frames} traceId={traceId} meta={model ?? ''} />}
+        {Lists && <Lists.StepsList tree={tree} live={live} notes={notes} cards={cards} frames={frames} trace={trace} traceId={traceId} meta={model ?? ''} />}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )
