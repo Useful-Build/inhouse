@@ -14,6 +14,7 @@ import { watchNavigation } from './store-marks'
 import { watchUnread } from './unread'
 import { clearRevealed } from '../screens/chat/reveal'
 import { liveWords } from './live-words'
+import { frames } from './frame-clock'
 import { rememberTrigger } from '../ui/dialogs'
 import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
@@ -220,6 +221,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const cur = own(get().runs, cid)
     if (cur?.token !== token) return
     reached('first-frame', cid)
+    frames.arrived(f.at.ms, Date.now())
     liveWords.stored(cid, f.event) // before the view draws it: a stored part takes its live words' place
     const prev = own(get().views, cid) ?? emptyView()
     const next = lib().reduce(prev, f.event, f.at, f.runId)

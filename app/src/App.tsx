@@ -27,15 +27,14 @@ import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
 import { cn } from '@/lib/utils'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Button, GooDefs, Icon, Page as PageBox, SkyspaceBackground, Window } from './ui'
+import { Button, GooDefs, Icon, SkyspaceBackground, Window } from './ui'
 import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
-import { ChatLoadingPage } from './screens/chat/ThreadLoading'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
+import { FramePage, PageFallback } from './shell/frame-page'
 import { painted } from './lib/marks'
 
 // The heavy routes load on first visit: Settings, Usage, the Library (its viewer and previews come with it) and
@@ -177,21 +176,6 @@ window.addEventListener('vite:preloadError', e => {
   reloading = true
   location.reload()
 })
-
-/** What a lazy page shows while its chunk loads: the Library's loading look (skeleton blocks, a hidden status line). */
-function PageFallback() {
-  // The live region is on screen first and its text arrives a moment later, so a screen reader announces it.
-  const [text, setText] = useState('')
-  useEffect(() => { const t = setTimeout(() => setText('Loading'), 50); return () => clearTimeout(t) }, [])
-  return (
-    <PageBox width="wide" role="status" data-page-loading>
-      <span className="sr-only">{text}</span>
-      <Skeleton className="h-9 w-44 animate-none rounded-sm bg-fill-hover" />
-      <Skeleton className="mt-4 h-4 w-80 max-w-full animate-none rounded-sm" />
-      <Skeleton className="mt-7 h-40 animate-none rounded-2xl" />
-    </PageBox>
-  )
-}
 
 /** The page's h1 (or main, for a page without one) takes focus on a route change, not on first load. Rendered inside the page's Suspense, so a lazy page is in the DOM first. */
 let shownSlug: string | null = null
@@ -565,8 +549,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
-                The frame shows no page: an open chat's skeleton where its rows will be, any other page the page skeleton. */}
-            {frame ? (page === 'chats' && !chatList && !fresh ? <ChatLoadingPage /> : <PageFallback />) : <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
+                The frame shows no page: the page's own loading shape where it has one (frame-page.tsx). */}
+            {frame ? <FramePage page={page} chatList={chatList} fresh={fresh} /> : <RouteBoundary key={`${screenPage}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>
               <Suspense fallback={<PageFallback />}>
                 <Screen />
                 <RouteFocus slug={focusKey} />

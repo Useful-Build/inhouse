@@ -2,13 +2,14 @@
 // PDF the runner made of it, route 174) or a workbook's first rows. Its own chunk, loaded only when such a card comes near
 // the view, so PDF.js and the workbook reader never load with the Library. Two files are read at a time, whatever the
 // page holds, and a file drawn once is kept for the visit, so scrolling back or switching views costs nothing. A file
-// that can't be read (too large, a password, no deck preview, refused) shows its type's icon instead.
+// that can't be read (too large, a password, no deck preview, refused, no answer in time) shows its type's icon instead.
 import { useEffect, useState } from 'react'
 import type { LibraryFile } from '../../agent'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { sizeBytes } from '../../lib/file-meta'
+import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
 import { pdfjs, PDF_OPTIONS } from '../chat/panel/pdfjs'
 import { readWorkbookBlob, startXlsxReader } from '../chat/panel/xlsx-run'
 import { BlankFace, IconFace, PageFace, SlideFace, TableFace } from './Previews'
@@ -28,7 +29,8 @@ const DRAW_WIDTH = 640
 /** Files read at once, across every card on the page. */
 const AT_ONCE = 2
 
-const inTurn = turns(AT_ONCE)
+// A preview gets as long as the side panel gives a file: a read that hangs past it gives its place back.
+const inTurn = turns(AT_ONCE, PANEL_READ_DEADLINE_MS)
 
 /** Drawn files, by id, revision and kind, for the visit. */
 const drawn = new Map<string, Drawn>()

@@ -4,7 +4,9 @@
 // everything else here is ours. Pure, so it's tested without a page. Loaded with the helper rows, outside Today's first
 // load: it imports only what the lazy chat parts already share, so no new shared chunk joins the first load.
 import type { HelperWork } from '../../../shared/contract/runs'
+import type { StepsSummary, Trace } from '../../../shared/contract/trace'
 import { elapsedText } from '../../lib/format'
+import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
 
 /** A helper's newest step: the server's words for it and the call it made (its logo, "Using a tool" naming its tool). */
@@ -52,6 +54,20 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
   return hs
 }
 
+/**
+ * A reopened turn's helpers, from its saved trace (no frames: the turn ended before this tab saw it), in start order:
+ * done or failed as its `Agent` call's result said, else stopped (the turn ended first). Times are the trace's, ms from
+ * the run's start: only how long each took is shown.
+ */
+export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs'>): HelperInfo[] {
+  return trace.steps.flatMap((s): HelperInfo[] => {
+    const h = s.helper
+    if (h === undefined) return []
+    const base = { id: h.id, name: h.name, work: h.work, startMs: s.startMs, step: null }
+    return [h.ended === undefined ? { ...base, state: 'stopped', endMs: trace.durationMs } : { ...base, state: h.ended.outcome, endMs: Math.max(s.startMs, h.ended.ms) }]
+  })
+}
+
 /** Whether the turn the frames tell was stopped (or interrupted, or cancelled) while it ran. */
 export const stoppedTurn = (frames: readonly HelperFrame[]): boolean =>
   frames.some(({ ev }) => (ev.type === 'turn.finished' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')) || ev.type === 'turn.cancelled')
@@ -74,20 +90,26 @@ export function helpersWorking(hs: readonly HelperInfo[]): string {
 export function helpersSettled(worked: string, hs: readonly HelperInfo[], stopped: boolean): string {
   if (hs.length === 0) return worked
   if (stopped) return `Stopped · ${counted(hs.length)}`
-  const failed = hs.filter(h => h.state === 'failed').length
-  return `${worked} · ${counted(hs.length)}${failed > 0 ? `, ${failed} didn't finish` : ''}`
+  return helpersCounted(worked, { count: hs.length, failed: hs.filter(h => h.state === 'failed').length })
+}
+
+/** The steps row of a turn from history, from its summary's helper counts (or none): the same words as `helpersSettled`. */
+export function helpersCounted(worked: string, c: StepsSummary['helpers']): string {
+  if (c === undefined) return worked
+  return `${worked} · ${counted(c.count)}${c.failed > 0 ? `, ${c.failed} didn't finish` : ''}`
 }
 
 /**
  * A helper row's second line: a working helper's newest step (the server's words, "Thinking" before its first) and its
  * seconds so far (none in its first second); "Done" with how long it took; "Didn't finish"; "Stopped". The one step
- * timing the chat shows (DESIGN_APP.md), from the frames' times and the browser's clock (`now`). `words` says a step as
- * the status line does (step-data.ts `stepWords`: "Using a tool" names its tool).
+ * timing the chat shows (DESIGN_APP.md), from the frames' times: a working helper's seconds read the browser's `now` on
+ * the frames' clock (`clock`), so a browser clock ahead of the server's or behind it counts the same. `words` says a step
+ * as the status line does (step-data.ts `stepWords`: "Using a tool" names its tool).
  */
-export function helperLine(h: HelperInfo, now: number, words: (s: HelperStep) => string = s => s.label): { text: string; secs: string | null } {
+export function helperLine(h: HelperInfo, now: number, clock: FrameClock, words: (s: HelperStep) => string = s => s.label): { text: string; secs: string | null } {
   switch (h.state) {
     case 'working': {
-      const ms = now - h.startMs
+      const ms = clock.at(now) - h.startMs
       return { text: h.step === null ? HELPER_THINKING : words(h.step), secs: ms < 1000 ? null : elapsedText(ms) }
     }
     case 'done': return { text: 'Done', secs: elapsedText(Math.max(1000, h.endMs - h.startMs)) }

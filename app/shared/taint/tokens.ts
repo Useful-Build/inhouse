@@ -285,7 +285,9 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
     if (typeof v === 'string') {
       const head = v.trimStart()[0]
       const forms = [v]
-      if (head === '{' || head === '[') {
+      // A JSON string is unwrapped too: a hub tool whose data is one string answers it JSON-encoded in the content
+      // text, and read as it is, an escape glues a letter onto the id after it (`\nivy@...` as `nivy@...`).
+      if (head === '{' || head === '[' || head === '"') {
         const inner = nest < MAX_NESTED_JSON ? parseJson(v) : { ok: false as const }
         if (inner.ok) {
           stack.push({ v: inner.value, path: '', nest: nest + 1, data: nest === 0 && path === HUB_DATA_PATH })

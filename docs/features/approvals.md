@@ -216,7 +216,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             the sheet's item list says so once, quietly, when the batch has more than 10 items ("Store details are shown for the
             first 10 items." in `[data-sheet-detail-note]`); a call that may still become a card of its own is read as before; the sheet's search reads the names, customers and products too; a single
             card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount), and its
-            title, side panel and folded line name that order by the shop's name ("Add a tag to order #1311", not the id
+            title, side panel, folded line and Activity line name that order by the shop's name ("Add a tag to order #1311", not the id
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
@@ -401,7 +401,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
   Selector: rows `[data-switch="<tool>"]` with a Segmented control of three radios ("Off", "Ask each time", "On");
             picking On opens the Confirm "Turn on <tool>?"; the Approvals row "Members can use changes in <name>"
   Expected: a write tool is confirmed `ask` (Ask each time: every call is the exact admins card above) or `write` (On),
-            or `off`; a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
+            or `off`; a write tool whose schema has a top-level boolean `confirm` or `confirmed` (one that only previews
+            without it) is proposed with it set to true, on the card and in the call that runs, so the card is the
+            vendor's "the person agreed" and one approval makes the change; a tool switched On (no card) sends the
+            agent's own value (server/egress/acting-writes.test.ts); a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
             a tool left out as it is). The hub's record is v4 (modes read, write, ask, off, new; a v3 record reads as
             before, its write as Ask each time). On, an admin's call, or a member's when "Members can use changes" holds
             that tool, goes in approved with `approved_by` "switch" (no card), with no hold or Undo (#1570),

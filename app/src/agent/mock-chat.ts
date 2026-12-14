@@ -463,7 +463,7 @@ export class ChatEngine {
         step(s.thinking[i++])
       }
     }
-    await playHelpers(turn.turnId, s.helpers, { pause: () => this.pause_(this.h.k.THINKING_STEP_MS, turn), over: () => ended() || this.epoch !== myEpoch, step, emit: e => this.emit(run, e) })
+    await playHelpers(turn.turnId, s.helpers, { pause: () => this.pause_(this.h.k.THINKING_STEP_MS, turn), over: () => ended() || this.epoch !== myEpoch, step, emit: e => this.emit(run, e), now: () => this.nowInstant().ms - turn.queuedAt.ms, keep: helpers => { if (this.epoch === myEpoch) this.h.saveRunInfo(turn.turnId, info = { ...info, helpers }) } })
     if (this.epoch !== myEpoch) return false
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null
     if (!ended()) {
