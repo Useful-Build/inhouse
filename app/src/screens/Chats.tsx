@@ -15,6 +15,7 @@ import { newTaskIdeas } from '../state/new-task-ideas'
 import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
+import { useChunk } from '@/lib/lazy-route'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
@@ -24,7 +25,9 @@ import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
-import { PickFan, type FanHeld } from './chat/PickFan'
+import type { FanHeld } from './chat/PickFan'
+import { fanChunk } from './chat/fan-chunk'
+import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
@@ -476,6 +479,8 @@ function Thread() {
   // On a computer New Task is the approved board's: the card fan under the composer. The phone keeps its stacked cards (decision 0031).
   const fan = isBlank && !phone
   const ideas = fan ? newTaskIdeas(ctx) : null
+  // The fan's code isn't in Today's first load: its empty slots hold the room until it is in (the idle prefetch usually wins).
+  const fanCode = useChunk(fanChunk, fan)
   const composerTools = ideas?.tools
   const newTaskComposer = useMemo<ComposerFlex | undefined>(() => (composerTools === undefined ? NEW_TASK_COMPOSER : { open: true, glow, ...(composerTools === 'all' ? {} : { tools: composerTools }) }), [composerTools, glow])
   const openTools = (c: PickCard) => { if (c.kind === 'fix' && c.tool !== null) go('app', { appKey: c.tool }); else go('apps') }
@@ -763,7 +768,7 @@ function Thread() {
 
       {ideas ? (
         <NewTaskBelow fan>
-          <PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} />
+          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : <FanSlots />}
         </NewTaskBelow>
       ) : isBlank && (
         <NewTaskBelow>

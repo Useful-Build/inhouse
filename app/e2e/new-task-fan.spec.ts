@@ -228,10 +228,15 @@ test.describe('a card fills the composer, never sends', () => {
     await open(page, fx, 'Normal')
     await picksIn(page)
     const c = cards(page).nth(3)
+    // The round arrow at the card's foot: the footer's last circle.
+    const arrow = c.locator('span.rounded-full').last()
+    await expect(arrow).toHaveClass(/\bbg-fill\b/)
     await c.hover()
     await expect.poll(() => placeOf(c)).toEqual({ x: 206, y: -14, deg: 0, scale: 1.03 })
+    await expect(arrow).toHaveClass(/\bbg-primary\b/)
     await pointerAway(page)
     await expect.poll(() => placeOf(c)).toEqual({ x: 206, y: 12, deg: 1.8, scale: 1 })
+    await expect(arrow).toHaveClass(/\bbg-fill\b/)
   })
 
   test('drag up onto the composer: the box lights up, the drop fills it and the card deals back', async ({ fx, page }) => {

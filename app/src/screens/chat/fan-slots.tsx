@@ -1,6 +1,6 @@
-// The card fan's empty room while New Task's tools are read (and in the shell's frame on a reload): the label row's
-// height, the five card places on their soft floor and the hint line's height, so the cards land where the slots were
-// and nothing above them moves. No store: the frame draws before the member is known.
+// The card fan's empty room while New Task's tools are read or its chunk loads (and in the shell's frame on a reload):
+// the label row's height (30px, Shuffle's, whether or not a set has it), the five card places on their soft floor and
+// the hint line's height, so the cards land where the slots were and nothing above them moves. No store: the frame draws before the member is known.
 
 export const CARD_W = 202
 /** The board's spacing between card centres; a narrow window closes it up (PickFan measures the page). */
@@ -24,7 +24,7 @@ export const FAN_HINT = 'mt-1.5 h-4.5 text-chip text-muted-foreground'
 export function FanSlots({ gap = GAP }: { gap?: number }) {
   return (
     <div aria-hidden="true" data-fan-slots className="flex w-full flex-col items-center">
-      <div className="flex w-full items-center text-sm">{' '}</div>
+      <div className="flex min-h-7.5 w-full items-center text-sm">{' '}</div>
       <div className={FAN_BOX}>
         <div className={FAN_FLOOR} />
         {[-2, -1, 0, 1, 2].map(d => <div key={d} data-pick-slot className={`${FAN_PLACE} rounded-pick bg-fill/60`} style={{ transform: restAt(d, gap) }} />)}

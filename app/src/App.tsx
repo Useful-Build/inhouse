@@ -32,6 +32,7 @@ import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
+import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
@@ -73,6 +74,8 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
+  // New Task's card fan and its cards (screens/chat/PickFan.tsx), so a first blank task deals at once, not after its slots.
+  fanChunk.load, setsChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
 const settingsChunk = chunk(() => import('./screens/Settings'))

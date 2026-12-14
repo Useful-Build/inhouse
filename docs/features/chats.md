@@ -601,12 +601,15 @@ Chat: empty chat tool status
 
 Chat: New Task's ideas (the card fan)
   Path:     New Task with no messages, on a computer -> under the composer
-  Selector: the label row `[data-pick-label]` (sparkle, bold label, muted note, Shuffle "Show other ideas" with more than
-            one set), the fan `[data-pick-fan]` (each card `[data-pick-card=<kind>]` in a `[data-pick-slot]`), the hint
+  Selector: the label row `[data-pick-label]` (sparkle, bold label, muted note, Shuffle "Shuffle, show other ideas" with
+            more than one set; the row is 30px either way), the fan `[data-pick-fan]` (each card `[data-pick-card=<kind>]` in a `[data-pick-slot]`), the hint
             `[data-pick-hint]` (`aria-live="polite"`); src/screens/chat/PickFan.tsx, the set from
-            src/state/new-task-ideas.ts (`newTaskIdeas`), the texts from shared/picks.ts
+            src/state/new-task-ideas.ts (`newTaskIdeas`), the cards from src/state/new-task-sets.ts, the texts from
+            shared/picks.ts; the fan and its cards load on demand (src/screens/chat/fan-chunk.ts, read ahead at idle),
+            not with Today
   Expected: the state from its real trigger (HANDOFF-newtask §6): picks (readable tools and route 57's `picks`: "For you ·
-            Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets), starter
+            Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set asking
+            about a tool no longer read is left out, and with none left the starter set shows), starter
             (readable tools, no picks yet: "Your own picks come after the first check", each tool's template whose fact
             says what it reads, and a routine), Shopify only ("Picked from your store this week", topic tiles instead of
             one logo five times, the composer's Shopify logo alone), none ("To get started · No tools needed for these",
@@ -614,8 +617,8 @@ Chat: New Task's ideas (the card fan)
             them", Reconnect <tool> first with when its login failed, or Resume <tool> when paused, no routine), paused
             (the paused notice over the composer, `role="status"`; the label row and cards at 42%, `inert`; hint "The ideas
             come back when an Admin resumes the agent."; a lost connection or another notice over the composer fades them
-            the same way). While the tools are read: the title and composer with five empty card slots; the reload frame
-            draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
+            the same way; the hint itself stays readable). While the tools are read, or the fan's code loads: the title
+            and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
             face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
             the fact (12.5px), a divider, the time and a round arrow. Hover lifts a card 14px and straightens it, the
@@ -625,10 +628,11 @@ Chat: New Task's ideas (the card fan)
             there shrinks the card into the box, fills it and deals the card back; elsewhere it springs back. Typing
             your own words fades the label row and fan to 38%; clearing brings them back. Shuffle gathers and deals the
             next set 60ms apart. Connect and Fix open Tools (Fix at the tool's page) and never drag. A card never sends
-            by itself. Each card is one button named "<tag>: <question>". Reduced motion: no deal, lift, drag tilt or
+            by itself. Each card is one button named "<tag>: <question>"; a card
+            reached by the keyboard sits over its neighbours. Reduced motion: no deal, lift, drag tilt or
             absorb. The empty list of chats offers the same set's 3 strongest questions as chips
   Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
-            set fits the fan, strongest-first), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
+            set fits the fan, picks that outlive their tools, strongest-first and an empty set), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
             shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
             Shuffle, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,

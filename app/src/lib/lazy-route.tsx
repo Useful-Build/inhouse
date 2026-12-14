@@ -3,7 +3,7 @@
 // new per page, so its fallback flashed on every first visit. A `chunk` remembers its module once loaded; a route made
 // from it renders the component directly from then on, decided once per mount, so a mounted page never swaps under itself.
 // Only a cold first visit still shows the fallback, once.
-import { lazy, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 
 export interface Chunk<M> { load: () => Promise<M>; get: () => M | undefined }
@@ -32,4 +32,15 @@ export function lazyRoute<M>(c: Chunk<M>, pick: (m: M) => ComponentType): Compon
     const [Ready] = useState(() => { const m = c.get(); return m === undefined ? null : pick(m) })
     return Ready ? <Ready /> : <Lazy />
   }
+}
+
+/**
+ * A chunk's module for a part of a screen that draws its own stand-in until the module is in: undefined until then,
+ * at once when it is already loaded. Loads it once `want` is true. A failed load rejects loudly (App.tsx reloads a stale
+ * tab on `vite:preloadError`); Vite's undefined after that keeps the stand-in up until the reload.
+ */
+export function useChunk<M extends object>(c: Chunk<M>, want = true): M | undefined {
+  const [m, setM] = useState(c.get)
+  useEffect(() => { if (want && m === undefined) void c.load().then(setM) }, [c, want, m])
+  return m
 }

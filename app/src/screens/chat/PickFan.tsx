@@ -3,7 +3,7 @@
 // sends by itself. Connect and Fix cards open Tools instead. Every size, offset and timing is the approved board's
 // (NewTaskFinal): 202 x 232 cards 206px apart, each `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { PickCard, PickIcon } from '../../../shared/contract/picks'
 import { TOOL_NAMES, type StarterTool } from '../../../shared/picks'
 import { cn } from '@/lib/utils'
@@ -11,6 +11,7 @@ import { CardFace, LogoTile } from '../../ui'
 import { toolDetail, toolState } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import type { Ideas } from '../../state/new-task-ideas'
+import { setsOf } from '../../state/new-task-sets'
 import { prefersReducedMotion } from './reveal'
 import { CARD_W, FAN_BOX, FAN_FLOOR, FAN_HINT, FAN_PLACE, FanSlots, GAP, dragAt, restAt } from './fan-slots'
 
@@ -77,7 +78,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const [deal, setDeal] = useState(0)
   const [phase, setPhase] = useState<Phase>('rest')
   const [hot, setHot] = useState(-1)
-  const [drag, setDrag] = useState<Drag | null>(null)
+  const [dragging, setDrag] = useState<Drag | null>(null)
+  const [focused, setFocused] = useState(-1)
   const [absorb, setAbsorb] = useState(-1)
   const [back, setBack] = useState(-1)
   const [hint, setHint] = useState<string>(HINT.idle)
@@ -91,7 +93,10 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const ids = useId()
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(f, ms)) }
+  const later = (ms: number, f: () => void) => {
+    const id = window.setTimeout(() => { timers.current = timers.current.filter(t => t !== id); f() }, ms)
+    timers.current.push(id)
+  }
 
   // The fan is wider than the column: it spreads into the page's width, and closes up in a narrower window.
   useLayoutEffect(() => {
@@ -104,14 +109,19 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
     return () => ro.disconnect()
   }, [])
 
-  const armed = drag !== null && drag.dy < ARM_Y
-  useEffect(() => { onGlow(armed) }, [armed, onGlow])
-
   const loading = ideas.kind === 'loading'
-  const sets = ideas.sets
+  // Held back or gone to loading mid-drag, the card goes home: no release will come to end it.
+  const drag = held === null && !loading ? dragging : null
+  const armed = drag !== null && drag.dy < ARM_Y
+  // Leaving (the fan unmounts, or the drag ends any way at all) never leaves the composer lit.
+  useEffect(() => { onGlow(armed); return () => onGlow(false) }, [armed, onGlow])
+
+  const sets = setsOf(ideas.deal)
   const set = sets.length > 0 ? sets[deal % sets.length]! : []
   const typed = draft.trim() !== '' && draft !== filled
   const opacity = held !== null ? 0.42 : typed ? 0.38 : 1
+  // The hint says why the cards are held back, so it stays readable then; typing dims it with the cards.
+  const hintOpacity = held === null && typed ? 0.38 : 1
 
   const fill = (c: PickCard) => {
     useUi.getState().setComposerText(c.question, { focus: true })
@@ -121,6 +131,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const act = (c: PickCard) => { if (navigates(c)) onTools(c); else fill(c) }
 
   const shuffle = () => {
+    // One deal at a time: a second press mid-deal would let the first one's timers snap the new cards away.
+    if (phase !== 'rest') return
     setHot(-1)
     if (reduce) { setDeal(d => d + 1); return }
     setPhase('gather')
@@ -138,6 +150,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const move = (i: number, c: PickCard) => (e: ReactPointerEvent<HTMLButtonElement>) => {
     const p = press.current
     if (navigates(c) || !p || p.i !== i) return
+    // A press whose release never came here (capture lost, the fan held back meanwhile) is over.
+    if ((e.buttons & 1) === 0) { press.current = null; return }
     const dx = e.clientX - p.x
     const dy = e.clientY - p.y
     if (!p.moved && Math.hypot(dx, dy) < DRAG_START) return
@@ -175,7 +189,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
 
   return (
     <div ref={box} className="flex w-full flex-col items-center">
-      <div data-pick-label inert={held !== null} className="relative flex w-full items-center gap-2 transition-opacity duration-300" style={{ opacity }}>
+      <div data-pick-label inert={held !== null} className="relative flex min-h-7.5 w-full items-center gap-2 transition-opacity duration-300" style={{ opacity }}>
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-brand"><path d={SPARKLE} /></svg>
         <span className="text-sm font-semibold">{ideas.label}</span>
         <span className="text-sm text-muted-foreground">{ideas.note}</span>
@@ -212,6 +226,8 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
             if (!reduce) transform = `translateX(${d * gap}px) translateY(-14px) rotate(0deg) scale(1.03)`
             z = 30
           }
+          // A card reached by the keyboard sits over its neighbours, so its words and focus ring show whole.
+          if (focused === i && z < 30) z = 30
           const lit = (dragged && armed) || isHot
           const routine = c.kind === 'routine'
           const brand = routine || c.kind === 'connect'
@@ -221,7 +237,14 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
               style={{ transform, opacity: op, zIndex: z, transition, transitionDelay: `${phase === 'deal' ? i * DEAL_STAGGER : 0}ms` }}>
               <CardFace asChild lifted={dragged || isHot}>
                 <button type="button" data-pick-card={c.kind} aria-describedby={`${ids}-${i}`}
-                  onClick={() => { if (dropped.current) { dropped.current = false; return } act(c) }}
+                  onClick={(e: ReactMouseEvent) => {
+                    // A drag's release clicks too; a keyboard press (detail 0) is always a press.
+                    const fromDrop = dropped.current && e.detail !== 0
+                    dropped.current = false
+                    if (!fromDrop) act(c)
+                  }}
+                  onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setFocused(i) }}
+                  onBlur={() => setFocused(f => (f === i ? -1 : f))}
                   onPointerDown={down(i)} onPointerMove={move(i, c)} onPointerUp={up(i, c)} onPointerCancel={cancel}
                   onPointerEnter={() => { if (drag === null) setHot(i) }} onPointerLeave={() => { if (drag === null) setHot(h => (h === i ? -1 : h)) }}
                   className={cn('absolute inset-0 flex touch-none flex-col overflow-hidden rounded-pick border-0 px-4 pt-4 pb-3.5 text-left transition-shadow duration-350 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand',
@@ -260,7 +283,7 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
         })}
       </div>
 
-      <div data-pick-hint aria-live="polite" className={FAN_HINT} style={{ opacity }}>{held !== null ? HINT[held] : hint}</div>
+      <div data-pick-hint aria-live="polite" className={FAN_HINT} style={{ opacity: hintOpacity }}>{held !== null ? HINT[held] : hint}</div>
     </div>
   )
 }
