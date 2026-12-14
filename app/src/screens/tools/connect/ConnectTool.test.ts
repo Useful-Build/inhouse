@@ -1965,6 +1965,26 @@ describe("the team's own app and an API key instead", () => {
     }
   })
 
+  test('a key the tool refuses, on a sign-in that just moved to the key path, moves it back to its sign-in', async () => {
+    fake.read.mockResolvedValue(github({ state: 'sign_in_again', generation: 3 }))
+    useUi.setState({ connectKey: 'github' })
+    await show()
+    await press('Use an API key instead')
+    fake.prepare.mockResolvedValueOnce(github({ path: 'key', state: 'waiting_key', generation: 4 }))
+    fake.prepare.mockResolvedValueOnce(github({ state: 'waiting_signin', generation: 5 }))
+    fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'refused'))
+    await fill('connect-key', 'CANARY-pat-4')
+    await press('Save key and connect')
+    expect(fake.prepare).toHaveBeenLastCalledWith({
+      slug: 'github', name: 'GitHub', about: '', rebind: { generation: 4 },
+      binding: { transport: 'https', path: 'signin', destinations: GITHUB, settings: {} },
+    })
+    // The refusal is told, and the step is the sign-in again, with the key still offered.
+    expect(notice()).not.toBeNull()
+    expect(button('Continue to GitHub')).toBeDefined()
+    expect(button('Use an API key instead')).toBeDefined()
+  })
+
   test('Use an API key instead is never offered for a key connection or a built connector, and a refused move keeps the sign-in', async () => {
     fake.read.mockResolvedValue(github({ path: 'key', state: 'needs_key' }))
     useUi.setState({ connectKey: 'github' })
