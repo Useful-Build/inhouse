@@ -13,7 +13,9 @@
 # container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
-# burst of merges costs one run), on every ready PR into main, in the merge queue and on dispatch.
+# burst of merges costs one run) until the branch has a ready PR into main whose head is the pushed commit (that PR's
+# own run is then the proof, so the push skips the app's jobs), on every ready PR into main, in the merge queue and on
+# dispatch.
 # Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR into main runs the same fast set as a
 # fleet PR. Marking it ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and
 # every later push run the whole suite, and the merge queue always does. "Fast set" below means exactly:
@@ -65,13 +67,39 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # pull-requests: read, for the step that asks whether a ready PR into main covers a push to fleet/**.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       docs_only: ${{ steps.diff.outputs.docs_only }}
+      pr_covers: ${{ steps.pr.outputs.pr_covers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      # A push to fleet/** whose branch has a ready PR into main, with this commit as its head (Wasim, 2026-12-14): that
+      # PR's own run (pull_request: synchronize, the whole suite on the same commit, against the same main) is the proof,
+      # so this run skips the app's jobs instead of running the suite twice and queueing both behind GitHub's 20-job
+      # limit. Every other event, a draft PR, a PR whose head isn't this commit, or an answer GitHub can't give: a full
+      # run. Always says exactly true or false.
+      - name: A ready PR into main covers this push
+        id: pr
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          covers() { echo "pr_covers=$1" >> "$GITHUB_OUTPUT"; echo "pr covers: $1 ($2)"; exit 0; }
+          [ "$EVENT" = push ] || covers false "a $EVENT run"
+          prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid \
+            --jq "[.[] | select((.isDraft | not) and .headRefOid == \"$SHA\") | .number | tostring] | join(\",\")") ||
+            { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
+          [ -n "$prs" ] || covers false "no ready PR from $BRANCH into main has $SHA as its head"
+          covers true "PR #$prs into main runs the whole suite on $SHA"
       - name: Docs-only or a full run
         id: diff
         env:
@@ -138,7 +166,7 @@ jobs:
     name: e2e (${{ matrix.shard }}/4)
     needs: changes
     # Not on a docs-only run, and not in the fast set (a fleet or draft PR: the fast job stands in; the push or the ready PR runs e2e).
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
@@ -253,7 +281,7 @@ jobs:
   # still fails ci.
   unit:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The same image as e2e (keep the tag and digest in step with it).
@@ -313,7 +341,7 @@ jobs:
   # own. Every run but a docs-only one, the fast set included.
   inventory:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -438,7 +466,7 @@ jobs:
   hub:
     # Light (about a minute), so it also runs in the fast set: the fast job doesn't cover app/hub. Not on a docs-only run.
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -493,7 +521,7 @@ jobs:
   # deploy. Not on a docs-only run.
   ignore-scripts:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -560,7 +588,7 @@ jobs:
     name: test-build (${{ matrix.leg }})
     # Not on a docs-only run, and not in the fast set (on the push or the ready PR instead).
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     # The single job took 24-25 min and was cancelled once at 25 (#800). Green legs on 2026-12-05 took 616 to 857 s, but
     # failing real legs that day ran 1679 s and 1939 s (28 and 32 min, retries included), so 30 would have cut a failing
@@ -699,7 +727,7 @@ jobs:
   runner:
     # Not on a docs-only run.
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -781,7 +809,7 @@ jobs:
   # PR's preview build (preview.yml), as e2e's is on a ready PR into main. Target: 3 to 5 minutes.
   fast:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
@@ -846,7 +874,7 @@ jobs:
     needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
     # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
-    # unit, test-build, runner, hub, fast, ignore-scripts and inventory on a docs-only run. Each of those must be exactly
+    # unit, test-build, runner, hub, fast, ignore-scripts and inventory on a docs-only run or a push a ready PR covers. Each of those must be exactly
     # skipped, and every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass
     # rests on its answer alone.
     if: ${{ always() }}
@@ -879,6 +907,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          PR_COVERS: ${{ needs.changes.outputs.pr_covers }}
           FAST_SET: ${{ github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
           RESULT: ${{ needs.e2e.result }}
           UNIT: ${{ needs.unit.result }}
@@ -889,7 +918,7 @@ jobs:
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
           INVENTORY: ${{ needs.inventory.result }}
         run: |
-          echo "changes: $CHANGES (docs-only: $DOCS_ONLY)"
+          echo "changes: $CHANGES (docs-only: $DOCS_ONLY, a ready PR into main covers this push: $PR_COVERS)"
           echo "fast set (a fleet or draft PR): $FAST_SET"
           echo "e2e: $RESULT"
           echo "unit: $UNIT"
@@ -908,6 +937,12 @@ jobs:
             test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
+            exit 1
+          elif [ "$PR_COVERS" = true ]; then
+            echo "A ready PR into main has this commit as its head, and its own run is the proof, so the app's jobs skipped by design."
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
+          elif [ "$PR_COVERS" != false ]; then
+            echo "::error::The changes job's pr_covers is '$PR_COVERS', not true or false."
             exit 1
           elif [ "$FAST_SET" = true ]; then
             test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
