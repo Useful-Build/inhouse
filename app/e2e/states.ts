@@ -71,6 +71,19 @@ export const STATES: UiState[] = [
   page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
+  // The ring of cards as the approved board draws it: six cards, and the morning whose Stripe read failed.
+  page_('act-today-busy', 'Busy morning', '#/today', '6 things need you today.', true),
+  page_('act-today-partly', 'Partly checked', '#/today', "wasn't read at", true),
+  {
+    // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
+    name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => {
+      await page.getByRole('toolbar', { name: 'Card actions' }).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
+      await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
+      await atRest(page)
+    },
+  },
   // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
   page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
   // Nothing waits: one line and the way back to Today.

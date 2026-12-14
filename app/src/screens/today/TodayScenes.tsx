@@ -58,7 +58,7 @@ export function TodayScene(p: SceneProps) {
   const { go, openTool, showToast } = useUi.getState()
   const routine = morningCheck(ctx)
   const storeName = storeNameOf(ctx)
-  const scene_ = { 'data-scene': scene ?? undefined, className: 'mx-auto box-border w-full max-w-280 px-11 py-2' }
+  const scene_ = { 'data-scene': scene ?? undefined, 'data-today-scene': p.kind, className: 'mx-auto box-border w-full max-w-280 px-11 py-2' }
 
   if (scene === null) return null
   if (scene === 'error') {
@@ -72,13 +72,13 @@ export function TodayScene(p: SceneProps) {
     return (
       <div {...scene_}>
         <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} summary={summary}
-          leads={worthALook(ctx.data.todayScene.picks)} storeName={storeName} now={now} d={d} />
+          leads={worthALook(ctx.data.todayScene.picks)} storeName={storeName} onAsk={p.onCompose} now={now} d={d} />
       </div>
     )
   }
   if (scene === 'handled') return <div {...scene_}><Handled rows={handled} nextAt={routine && routine.next.ms > now ? fmtTime(routine.next, d) : null} d={d} /></div>
   if (scene === 'first') {
-    return <div {...scene_}><First steps={steps} connects={connects} storeName={storeName} nextLabel={nextCheckLabel(ctx, now, d)} setupHidden={p.setupHidden} onShowSetup={p.onShowSetup} /></div>
+    return <div {...scene_}><First steps={steps} connects={connects} storeName={storeName} nextLabel={nextCheckLabel(ctx, now, d)} setupHidden={p.setupHidden} onHideSetup={p.onHideSetup} onShowSetup={p.onShowSetup} onAsk={p.onCompose} /></div>
   }
 
   const viewRoutine: StopAction = { label: 'View routine', go: () => go('routines') }
@@ -108,7 +108,7 @@ export function TodayScene(p: SceneProps) {
     const side = previous.length > 0 && (
       <KeepList title={fromYesterday ? 'STILL OPEN FROM YESTERDAY' : 'STILL OPEN FROM YOUR LAST CHECK'} when={asOf ? (fromYesterday ? 'As of yesterday' : `As of ${fmtNearDay(asOf, now, d)}`) : null}
         note={fromYesterday ? "Yesterday's cards still count until a full check says otherwise." : 'These cards still count until a full check says otherwise.'}>
-        {previous.map(p => <OpenCardRow key={p.id} p={p} d={d} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${p.title.replace(/\.$/, '')}": where does it stand now?`} />)}
+        {previous.map(c => <OpenCardRow key={c.id} p={c} d={d} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
       </KeepList>
     )
     return (
@@ -135,7 +135,7 @@ export function TodayScene(p: SceneProps) {
   const reconnect: StopAction = { label: `Reconnect ${storeName}`, go: () => openTool(STORE) }
   const side = others.length > 0 && (
     <KeepList title="YOU CAN STILL ASK" when={null} note={off ? 'These tools can still be read.' : 'These tools are still connected.'}>
-      {others.map(q => <ToolQuestionRow key={q.tool} tool={q.tool} question={q.question} />)}
+      {others.map(q => <ToolQuestionRow key={q.tool} tool={q.tool} question={q.question} onAsk={p.onCompose} />)}
     </KeepList>
   )
   return (

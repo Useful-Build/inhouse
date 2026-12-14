@@ -2,7 +2,6 @@
 // spaced-out caps label, a question row, the scene's two button styles and the spinner.
 import type { ComponentProps, ReactNode } from 'react'
 import { CardFace, Icon } from '../../../ui'
-import { askInComposer } from './ask'
 import { cn } from '@/lib/utils'
 
 /** A scene's card: the today-slab face at the board's 26px corner. A region named by `label`. */
@@ -30,27 +29,27 @@ export type TagTone = keyof typeof TAG_TONE
 
 /** "ALL CLEAR", "CHECKS PAUSED", "Example": a 22px tag. `caps` spaces its letters. */
 export function Tag({ tone, caps = true, children }: { tone: TagTone; caps?: boolean; children: ReactNode }) {
-  return <span className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', caps && 'tracking-tag', TAG_TONE[tone])}>{children}</span>
+  return <span className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', caps && 'tracking-band', TAG_TONE[tone])}>{children}</span>
 }
 
 /** A card's band as a small tag on a row: NOW, TODAY, WEEK. */
 export function BandTag({ tone, children }: { tone: TagTone; children: ReactNode }) {
-  return <span className={cn('inline-flex h-5 flex-none items-center rounded-bar px-1.75 text-scene-tag font-semibold tracking-tag', TAG_TONE[tone])}>{children}</span>
+  return <span className={cn('inline-flex h-5 flex-none items-center rounded-bar px-1.75 text-scene-tag font-semibold tracking-band', TAG_TONE[tone])}>{children}</span>
 }
 
 /** "CHECKING NOW", "GET READY": the card's spaced caps label, taking the row's free room. */
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn('flex-1 text-xs font-semibold tracking-eyebrow text-muted-foreground', className)}>{children}</span>
+  return <span className={cn('flex-1 text-xs font-semibold tracking-label-wide text-muted-foreground', className)}>{children}</span>
 }
 
 /** A scene card's title. */
 export function SceneTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn('m-0 text-scene-title leading-scene font-semibold tracking-stat', className)}>{children}</h2>
+  return <h2 className={cn('m-0 text-today-heading leading-ring-title font-semibold tracking-stat', className)}>{children}</h2>
 }
 
 /** The line under a scene card's title. */
 export function Lead({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('m-0 text-scene-lead text-foreground-3', className)}>{children}</p>
+  return <p className={cn('m-0 text-today-lead text-foreground-3', className)}>{children}</p>
 }
 
 /** The spinner of something running. Still under reduced motion. */
@@ -59,10 +58,10 @@ export function Spinner({ size, className }: { size: number; className?: string 
 }
 
 /** A row that puts its question in the composer: the board's soft row with its trailing parts. */
-export function AskRow({ question, label, children }: { question: string; label?: string; children: ReactNode }) {
+export function AskRow({ question, onAsk, label, children }: { question: string; onAsk: (question: string) => void; label?: string; children: ReactNode }) {
   return (
-    <button type="button" onClick={() => askInComposer(question)} aria-label={label}
-      className="flex w-full items-center gap-2.5 rounded-scene-row bg-muted py-2.75 pr-3 pl-3.5 text-left text-base leading-menu text-foreground transition-colors hover:bg-fill">
+    <button type="button" onClick={() => onAsk(question)} aria-label={label}
+      className="flex w-full items-center gap-2.5 rounded-ring-note bg-muted py-2.75 pr-3 pl-3.5 text-left text-base leading-menu text-foreground transition-colors hover:bg-fill">
       {children}
     </button>
   )

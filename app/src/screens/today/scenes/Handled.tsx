@@ -45,9 +45,9 @@ export function Handled({ rows, nextAt, d }: { rows: HandledRow[]; nextAt: strin
       </div>
       <div className="mt-4.5 grid grid-cols-3 gap-2">
         {(['done', 'snoozed', 'dismissed'] as const).map(k => (
-          <div key={k} data-tally={k} className="rounded-scene-row bg-muted px-3.5 py-3">
-            <div className="text-scene-title font-semibold tabular-nums">{n[k]}</div>
-            <div className="mt-0.5 text-scene-note text-muted-foreground">{WORD[k].word}</div>
+          <div key={k} data-tally={k} className="rounded-ring-note bg-muted px-3.5 py-3">
+            <div className="text-today-heading font-semibold tabular-nums">{n[k]}</div>
+            <div className="mt-0.5 text-note text-muted-foreground">{WORD[k].word}</div>
           </div>
         ))}
       </div>
@@ -56,11 +56,11 @@ export function Handled({ rows, nextAt, d }: { rows: HandledRow[]; nextAt: strin
           const off = !!undone[r.item.id]
           return (
             <li key={r.item.id} data-handled={r.item.id} data-reason={off ? 'back' : r.reason} className={cn('flex h-11 items-center gap-3 border-b border-border', off && 'opacity-60')}>
-              <span className={cn('w-27 flex-none text-scene-note font-medium', off ? 'text-brand-text' : WORD[r.reason].tone)}>{off ? 'Back on Today' : WORD[r.reason].word}</span>
+              <span className={cn('w-27 flex-none text-note font-medium', off ? 'text-brand-text' : WORD[r.reason].tone)}>{off ? 'Back on Today' : WORD[r.reason].word}</span>
               <span className="ellipsis min-w-0 flex-1 text-base">{r.item.title}</span>
               <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(r.item.cost) ? fmtMoney(r.item.cost, d) : 'Not priced'}</span>
               <button type="button" onClick={() => toggle(r)} aria-label={`${off ? 'Redo' : 'Undo'}: ${r.item.title}`}
-                className="h-7 w-16 flex-none rounded-full text-center text-scene-note font-semibold text-foreground-2 transition-colors hover:bg-accent">{off ? 'Redo' : 'Undo'}</button>
+                className="h-7 w-16 flex-none rounded-full text-center text-note font-semibold text-foreground-2 transition-colors hover:bg-accent">{off ? 'Redo' : 'Undo'}</button>
             </li>
           )
         })}

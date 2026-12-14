@@ -4,15 +4,15 @@
 //    fix when the check didn't finish), or a failed check ever said "all caught up";
 //  - Hide setup didn't last through a reload, or neither "Finish setup" nor Tools brought the checklist back, or focus
 //    was lost when the checklist went or came back;
-//  - Today with cards opened centred and then jumped to the docked composer (a new composer, focus lost);
-//  - a short state sat at the top of the window instead of near 40%, or Today with cards lost its docked composer
-//    when the last card was set aside;
+//  - Today with cards remounted the composer while it loaded (a new composer, focus lost), or any state lost the
+//    composer docked at the foot (the last card set aside included);
 //  - the Approvals line, the badge and Approvals' sections counted differently;
 //  - the New chat keys showed at rest, or not on hover and keyboard focus.
 // The strings are the sample data's and the question table's (src/state/sample-questions.ts), written out: a spec
 // reads no app module.
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
+import { frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
 
 const SHOPIFY_POOL = [
   'What changed in sales this week against last week, and which products drove it?',
@@ -32,14 +32,8 @@ async function open(page: Page, fx: Fx, scenario: string, hash = '#/today') {
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
-/** The group a short state centres (greeting, composer, content), as a share of the page's height. */
-async function centreShare(page: Page) {
-  const scroller = (await page.locator('[data-today-centred]').boundingBox())!
-  // The parts are in docked order in the page; centred, CSS order shows them greeting, composer, content.
-  const boxes = await page.locator('[data-today-centred] > [data-today-part]').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.top, r.bottom]))
-  const top = Math.min(...boxes.map(b => b[0]!)), bottom = Math.max(...boxes.map(b => b[1]!))
-  return ((top + bottom) / 2 - scroller.y) / scroller.height
-}
+/** The composer, docked at the foot of the page in every state. */
+const docked = (page: Page) => page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')
 
 test('Hide setup: "Start with a question.", lasts through a reload, and both ways back bring the checklist again', async ({ fx, page }) => {
   await open(page, fx, 'First day')
@@ -82,46 +76,40 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await expect(page.locator('[data-show-setup]')).toHaveCount(0)
 })
 
-test('Setup hidden: centred near 40% of the window, and Finish setup brings the checklist back', async ({ fx, page }) => {
+test('Setup hidden: Finish setup brings the checklist back, and the composer stays docked at the foot', async ({ fx, page }) => {
   await open(page, fx, 'Setup hidden')
   await expect(h1(page)).toContainText('Start with a question.')
   await expect(page.locator('[data-finish-setup]')).toBeVisible()
-  const share = await centreShare(page)
-  expect(share, 'the short group sits near 40% of the page').toBeGreaterThan(0.3)
-  expect(share).toBeLessThan(0.5)
+  await expect(docked(page)).toBeVisible()
   await page.locator('[data-finish-setup]').click()
   await expect(page.locator('[data-setup]')).toBeVisible()
   await expect(page.locator('[data-finish-setup]')).toHaveCount(0)
+  await expect(docked(page)).toBeVisible()
 })
 
 test('Cards: findings above a docked composer, the Approvals line and the freshness line on one row', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('3 things need you today.')
-  await expect(page.getByRole('main').getByRole('article')).toContainText(FINDINGS)
+  await expect(ringCards(page)).toHaveCount(3)
+  for (const title of FINDINGS) await expect(page.locator('main [data-finding]').filter({ hasText: title })).toHaveCount(1)
   const line = page.locator('[data-approvals-line]')
   await expect(line).toContainText('12 waiting for you')
   await expect(line).toContainText('Open Approvals')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
   const fresh = page.locator('[data-check-line]')
-  await expect(fresh).toHaveText(/^Last checked 6:00\sAM · next tomorrow at 6:00\sAM$/)
+  await expect(fresh).toHaveText(/^Checked 6:00\sAM\. Next check tomorrow at 6:00\sAM\.$/)
   const a = (await line.boundingBox())!, f = (await fresh.boundingBox())!
   expect(Math.abs(a.y + a.height / 2 - (f.y + f.height / 2)), 'one row').toBeLessThan(6)
   // No approving from Today.
   await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
   await expect(composer(page)).toHaveAttribute('placeholder', 'Ask about orders, stock, refunds or sales')
-  const dock = page.locator('[data-bottom-dock]')
-  await expect(dock.locator('[data-composer]')).toBeVisible()
-  const last = (await page.getByRole('main').getByRole('article').last().boundingBox())!
-  expect(last.y).toBeLessThan((await dock.boundingBox())!.y)
+  await expect(docked(page)).toBeVisible()
+  expect((await frontCard(page).boundingBox())!.y).toBeLessThan((await docked(page).boundingBox())!.y)
 
-  // Every card set aside: the layout stays as it opened (docked), with Activity's note.
-  for (const title of FINDINGS) {
-    await page.getByRole('article', { name: title }).getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-    await expect(page.getByRole('article', { name: title })).toHaveCount(0)
-  }
+  // Every card set aside: the scene takes the ring's place, and the composer stays docked.
+  for (const title of FINDINGS) await setAsideOnToday(page, title, 'Tomorrow')
   await expect(page.locator('main')).toContainText('Every card is set aside for today.')
-  await expect(dock.locator('[data-composer]')).toBeVisible()
+  await expect(docked(page)).toBeVisible()
 
   await line.click()
   await expect(h1(page)).toHaveText('Approvals')
@@ -130,7 +118,7 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
 test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/list-states): the composer stays the same element in the same place', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('3 things need you today.')
-  await expect(page.locator('[data-bottom-dock] [data-composer]')).toBeVisible()
+  await expect(docked(page)).toBeVisible()
   // On the next load, note the composer the first time it's in the page, and where it was then.
   await page.addInitScript(() => {
     const w = window as unknown as { firstComposer?: { el: Element; top: number } }
@@ -141,7 +129,7 @@ test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/li
   })
   await page.reload()
   await expect(h1(page)).toContainText('3 things need you today.')
-  await expect(page.getByRole('main').getByRole('article')).toHaveCount(3)
+  await expect(ringCards(page)).toHaveCount(3)
   const seen = await page.evaluate(() => {
     const first = (window as unknown as { firstComposer?: { el: Element; top: number } }).firstComposer
     const el = document.querySelector('[data-composer]')
@@ -150,20 +138,6 @@ test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/li
   expect(seen.found, 'the composer was seen while the page loaded').toBe(true)
   expect(seen.same, 'the same composer, never remounted').toBe(true)
   expect(Math.abs(seen.from - seen.to), `the composer stayed put (${seen.from} then ${seen.to})`).toBeLessThan(1)
-})
-
-test('Docked: a card focused by keyboard is never under the composer', async ({ fx, page }) => {
-  await page.setViewportSize({ width: 1440, height: 560 })
-  await open(page, fx, 'Normal')
-  await expect(h1(page)).toContainText('3 things need you today.')
-  const dock = page.locator('[data-bottom-dock]')
-  const buttons = await page.getByRole('article').getByRole('button', { name: /^Ask Inhouse about/ }).all()
-  expect(buttons).toHaveLength(3)
-  for (const b of buttons) {
-    await b.focus()
-    const box = (await b.boundingBox())!
-    expect(box.y + box.height, `${await b.getAttribute('aria-label')} clears the composer`).toBeLessThanOrEqual((await dock.boundingBox())!.y)
-  }
 })
 
 test('Approvals: Needs your answer, Needs your approval and Waiting on your team; their counts are the badge', async ({ fx, page }) => {

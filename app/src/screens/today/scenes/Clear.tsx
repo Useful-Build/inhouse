@@ -11,7 +11,6 @@ import { whenText } from '../../../state/today'
 import { Icon, LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { AskRow, Lead, SceneTitle, Slab, Tag } from './parts'
-import { askInComposer } from './ask'
 
 const pct = (n: number) => `${(Math.abs(n) * 100).toFixed(1)}%`
 
@@ -24,8 +23,9 @@ const oldestPaid = (at: Instant, now: number, d: Display): string => {
 /** One receipt row's right side: its figure, or where it stands when it has none. */
 const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'On Today' : 'Not read')
 
-export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
-  receipt: TodayReceiptRow[] | null; checkAt: string | null; summary: TodaySummary | null; leads: PickCard[]; storeName: string; now: number; d: Display
+export function Clear({ receipt, checkAt, summary, leads, storeName, onAsk, now, d }: {
+  receipt: TodayReceiptRow[] | null; checkAt: string | null; summary: TodaySummary | null; leads: PickCard[]; storeName: string; onAsk: (question: string) => void
+  now: number; d: Display
 }) {
   const figures = summary ? figuresOf(summary, now, d) : []
   const tapNote = useId()
@@ -60,11 +60,11 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
               <div className="flex items-center gap-3 px-1">
                 <LogoTile k={summary.tool} size="sm" className="rounded-bar" />
                 <span className="flex-1 text-sm font-medium text-foreground-3">{storeName}, last 7 days</span>
-                <span data-as-of className={cn('text-scene-note', daysBefore(summary.asOf, now, d) >= 1 ? 'text-warning-text' : 'text-muted-foreground')}>As of {whenText(summary.asOf, now, d)}</span>
+                <span data-as-of className={cn('text-note', daysBefore(summary.asOf, now, d) >= 1 ? 'text-warning-text' : 'text-muted-foreground')}>As of {whenText(summary.asOf, now, d)}</span>
               </div>
               <div className={cn('mt-3 grid gap-2', figures.length === 3 ? 'grid-cols-3' : figures.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
                 {figures.map(g => (
-                  <button key={g.key} type="button" data-figure={g.key} onClick={() => askInComposer(g.question)} aria-describedby={tapNote}
+                  <button key={g.key} type="button" data-figure={g.key} onClick={() => onAsk(g.question)} aria-describedby={tapNote}
                     className="min-w-0 rounded-2xl border border-border bg-transparent px-3 pt-3 pb-2.75 text-left transition-colors hover:bg-accent">
                     <div className="ellipsis text-xs text-muted-foreground">{g.label}</div>
                     <div data-figure-value className="mt-2 text-scene-figure font-semibold tracking-card tabular-nums">{g.value}</div>
@@ -72,7 +72,7 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
                   </button>
                 ))}
               </div>
-              <p id={tapNote} className="m-0 mx-1 mt-2.5 text-scene-note text-muted-foreground">Tap a figure to ask what's behind it.</p>
+              <p id={tapNote} className="m-0 mx-1 mt-2.5 text-note text-muted-foreground">Tap a figure to ask what's behind it.</p>
             </Slab>
           )}
           {leads.length > 0 && (
@@ -83,10 +83,10 @@ export function Clear({ receipt, checkAt, summary, leads, storeName, now, d }: {
               </div>
               <div className="mt-3 flex flex-col gap-1.5">
                 {leads.map(c => (
-                  <AskRow key={c.id} question={c.question}>
+                  <AskRow key={c.id} question={c.question} onAsk={onAsk}>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{c.fact.replace(/\.$/, '')}</span>
-                      <span className="mt-0.5 block text-scene-note text-muted-foreground">{c.question}</span>
+                      <span className="mt-0.5 block text-note text-muted-foreground">{c.question}</span>
                     </span>
                     <Icon name="arrow_forward" size={16} className="text-muted-foreground" />
                   </AskRow>

@@ -18,8 +18,8 @@ const GHOST_LINES = [
 /** Two dimmed cards either side of the stage, turned toward the middle, with a highlight sweeping across. */
 export function GhostStage({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="scene-stage relative h-117.5">
-      <div aria-hidden="true" className="absolute top-100 left-1/2 -ml-115 h-19 w-230 bg-scene-floor" />
+    <div className="orbit-stage relative h-117.5">
+      <div aria-hidden="true" className="absolute top-100 left-1/2 -ml-115 h-19 w-230 orbit-floor" />
       {GHOST_LINES.map((w, i) => (
         <Ghost key={i} className={cn('scene-shimmer absolute top-7.5 left-1/2 -ml-50 h-95 w-100 p-6 opacity-38', i === 0 ? 'scene-ghost-left' : 'scene-ghost-right')}>
           <Bar className="h-5 w-16" />
@@ -44,7 +44,7 @@ export function Checking({ progress }: { progress: TodayProgress }) {
         <div className="flex items-center gap-3">
           <Spinner size={18} className="text-brand" />
           <Eyebrow>CHECKING NOW</Eyebrow>
-          <span className="text-scene-note text-muted-foreground tabular-nums">{read} of {progress.sources.length}</span>
+          <span className="text-note text-muted-foreground tabular-nums">{read} of {progress.sources.length}</span>
         </div>
         <SceneTitle className="mt-3.5">Reading your store</SceneTitle>
         <Lead className="mt-1.5">Cards land here as I find them. You can ask something meanwhile.</Lead>
@@ -55,7 +55,7 @@ export function Checking({ progress }: { progress: TodayProgress }) {
             return (
               <li key={`${s.tool}-${s.label}-${i}`} data-source={s.state} className="flex h-11.5 items-center gap-3 border-b border-border">
                 <LogoTile k={s.tool} size="row" />
-                <span className="min-w-0 flex-1"><span className="text-base font-medium">{s.label}</span><span className="ml-2 text-scene-note text-muted-foreground">{note}</span></span>
+                <span className="min-w-0 flex-1"><span className="text-base font-medium">{s.label}</span><span className="ml-2 text-note text-muted-foreground">{note}</span></span>
                 <span className={cn('grid size-5.5 flex-none place-items-center', s.state === 'done' ? 'text-success' : 'text-brand')}>
                   {s.state === 'done' && <Icon name="check" size={16} weight={600} />}
                   {s.state === 'reading' && <Spinner size={15} />}

@@ -49,7 +49,7 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
 
   await page.goto('/?demo#/today')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
-  await skyspaceBehind(page, 'hero', ['#sidebar', '.today-card', '[data-composer]'])
+  await skyspaceBehind(page, 'hero', ['#sidebar', 'main article[data-front]', '[data-composer]'])
 
   // A chat with messages keeps a softly quieted Skyspace background behind messages.
   await page.goto('/?demo#/chats')
@@ -74,7 +74,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // Under the title: the line to Approvals and when the store was last checked, on one row. No other line.
     const status = page.locator('[data-today-status]')
     await expect(status.locator('[data-approvals-line]')).toBeVisible()
-    await expect(status.locator('[data-check-line]')).toHaveText(/^Last checked \d{1,2}:\d\d\s[AP]M · next /)
+    await expect(status.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check /)
     const [line, fresh] = await Promise.all([status.locator('[data-approvals-line]').boundingBox(), status.locator('[data-check-line]').boundingBox()])
     expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
@@ -85,7 +85,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // The cards sit under the lines; the composer docks at the foot of the window, in the bottom dock.
     const place = await page.evaluate(() => {
       const c = document.querySelector('[data-composer]')!.getBoundingClientRect()
-      const card = document.querySelector('.today-card')!.getBoundingClientRect()
+      const card = document.querySelector('main article[data-front]')!.getBoundingClientRect()
       return { footGap: window.innerHeight - c.bottom, docked: !!document.querySelector('[data-bottom-dock] [data-composer]'), cardAboveComposer: card.top < c.top }
     })
     expect(place.docked, 'the composer is in the bottom dock').toBe(true)

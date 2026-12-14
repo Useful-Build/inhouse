@@ -6,28 +6,24 @@ import { TOPICS } from '../../../../shared/picks'
 import { useUi } from '../../../state/store'
 import { STORE, stepsLeft, stepsLeftText, type SetupStep } from '../../../state/today'
 import { chipText } from '../../../state/today-scene'
-import { Icon } from '../../../ui'
 import { cn } from '@/lib/utils'
+import { FinishSetup } from '../NoCards'
 import { Bar, BandTag, Eyebrow, Ghost, Slab, Tag } from './parts'
-import { askInComposer } from './ask'
 
 /** "Try asking": the no-tools questions, the board's three. */
 const TRIES = [TOPICS.about.question, TOPICS.setup.question, TOPICS.brand.question]
 
-export function First({ steps, connects, storeName, nextLabel, setupHidden, onShowSetup }: {
-  steps: SetupStep[]; connects: boolean; storeName: string; nextLabel: string; setupHidden: boolean; onShowSetup: () => void
+export function First({ steps, connects, storeName, nextLabel, setupHidden, onHideSetup, onShowSetup, onAsk }: {
+  steps: SetupStep[]; connects: boolean; storeName: string; nextLabel: string; setupHidden: boolean; onHideSetup: () => void; onShowSetup: () => void
+  onAsk: (question: string) => void
 }) {
   const { openTool, openSettings } = useUi.getState()
-  // Someone who hid the checklist before the board dropped Hide setup keeps the way back, and the questions.
+  // Hidden checklist: the way back, then the questions.
   if (setupHidden) {
     return (
       <div className="flex flex-col items-center">
-        <button type="button" data-finish-setup onClick={onShowSetup}
-          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-accent">
-          <span className="font-medium text-foreground-2">Finish setup</span><span aria-hidden="true">·</span><span>{stepsLeftText(stepsLeft(steps))}</span>
-          <Icon name="chevron_right" size={16} />
-        </button>
-        <TryAsking />
+        <FinishSetup left={stepsLeft(steps)} onShow={onShowSetup} />
+        <TryAsking onAsk={onAsk} />
       </div>
     )
   }
@@ -39,7 +35,9 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onSh
         <Slab label="Setup" data-setup className="px-6 pt-5.5 pb-2.5">
           <div className="flex items-center gap-3">
             <Eyebrow>GET READY</Eyebrow>
-            <span className="text-scene-note text-muted-foreground tabular-nums">{stepsLeftText(stepsLeft(steps))}</span>
+            <span className="text-note text-muted-foreground tabular-nums">{stepsLeftText(stepsLeft(steps))}</span>
+            <button type="button" data-hide-setup onClick={onHideSetup}
+              className="-my-1.5 -mr-1.5 flex h-7 items-center rounded-md px-1.5 text-note text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">Hide setup</button>
           </div>
           <ol className="m-0 mt-2.5 list-none p-0">
             {steps.map((s, i) => {
@@ -69,7 +67,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onSh
                       </button>
                     )}
                   </span>
-                  <span className="flex-none pt-1.25 text-scene-note text-muted-foreground">{done ? 'Done' : s.note}</span>
+                  <span className="flex-none pt-1.25 text-note text-muted-foreground">{done ? 'Done' : s.note}</span>
                 </li>
               )
             })}
@@ -96,22 +94,22 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onSh
             </Ghost>
           </div>
           <ul aria-label="What the morning check looks for" className="m-0 mt-1 flex list-none flex-wrap gap-1.5 p-0">
-            {PROBLEM_KEYS.map(k => <li key={k} className="inline-flex h-6.5 items-center rounded-full bg-muted px-2.5 text-scene-note text-foreground-3">{PROBLEM_KINDS[k].name}</li>)}
+            {PROBLEM_KEYS.map(k => <li key={k} className="inline-flex h-6.5 items-center rounded-full bg-muted px-2.5 text-note text-foreground-3">{PROBLEM_KINDS[k].name}</li>)}
           </ul>
         </Slab>
       </div>
-      <TryAsking />
+      <TryAsking onAsk={onAsk} />
     </>
   )
 }
 
 /** "Try asking": the questions that need no tools, each put in the composer for the person to send. */
-function TryAsking() {
+function TryAsking({ onAsk }: { onAsk: (question: string) => void }) {
   return (
     <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
       <span className="mr-1 text-sm text-muted-foreground">Try asking</span>
       {TRIES.map(q => (
-        <button key={q} type="button" data-try={q} onClick={() => askInComposer(q)} aria-label={q}
+        <button key={q} type="button" data-try={q} onClick={() => onAsk(q)} aria-label={q}
           className="h-8.5 rounded-full border border-input bg-card px-3.5 text-sm text-foreground-2 transition-colors hover:bg-accent">{chipText(q)}</button>
       ))}
     </div>

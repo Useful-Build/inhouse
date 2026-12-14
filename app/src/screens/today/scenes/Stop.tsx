@@ -53,19 +53,19 @@ export function KeepList({ title, when, note, children }: { title: string; when:
     <Slab label={title.charAt(0) + title.slice(1).toLowerCase()} data-keep className="px-4.5 pt-4.5 pb-3.5">
       <div className="flex items-center gap-3 px-1">
         <Eyebrow>{title}</Eyebrow>
-        {when && <span className="text-scene-note text-warning-text">{when}</span>}
+        {when && <span className="text-note text-warning-text">{when}</span>}
       </div>
       <div className="mt-2.5 flex flex-col gap-1.5">{children}</div>
-      <p className="m-0 mx-1 mt-2.5 text-scene-note text-muted-foreground">{note}</p>
+      <p className="m-0 mx-1 mt-2.5 text-note text-muted-foreground">{note}</p>
     </Slab>
   )
 }
 
 /** A card still open from the last full check: its band, title and amount; a click asks where it stands now. */
-export function OpenCardRow({ p, question, d }: { p: Problem; question: string; d: Display }) {
+export function OpenCardRow({ p, question, onAsk, d }: { p: Problem; question: string; onAsk: (question: string) => void; d: Display }) {
   const band = BAND[bandOfCard(p)]
   return (
-    <AskRow question={question}>
+    <AskRow question={question} onAsk={onAsk}>
       <BandTag tone={band.tone}>{band.word}</BandTag>
       <span className="ellipsis min-w-0 flex-1 font-medium">{p.title}</span>
       <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(p.cost) ? fmtMoney(p.cost, d) : 'Not priced'}</span>
@@ -74,9 +74,9 @@ export function OpenCardRow({ p, question, d }: { p: Problem; question: string; 
 }
 
 /** A question another tool still answers, with that tool's logo. */
-export function ToolQuestionRow({ tool, question }: { tool: string; question: string }) {
+export function ToolQuestionRow({ tool, question, onAsk }: { tool: string; question: string; onAsk: (question: string) => void }) {
   return (
-    <AskRow question={question}>
+    <AskRow question={question} onAsk={onAsk}>
       <LogoTile k={tool} size="sm" />
       <span className="ellipsis min-w-0 flex-1 font-medium">{question}</span>
     </AskRow>

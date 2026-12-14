@@ -6,15 +6,20 @@
 //  - Ask Inhouse sends the title alone, not the finding's facts;
 //  - an old check reads as today's ("Checked at 6:00 AM. Nothing needs you." four days later);
 //  - "Nothing needs you." shows before Approvals' count is read;
-//  - a brand whose store disconnects after its first check falls back to day one's welcome.
+//  - a brand whose store disconnects after its first check falls back to day one's welcome;
+//  - the ring orders its cards other than now, today, this week; a card set aside counts twice (the demo's record and
+//    the product's handled list), a declined draft counts as handled, or a card back on Today after an Undo still does;
+//  - the notice for a tool the check couldn't read names the wrong tool or time, or offers a run to someone who can't.
 import { describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
+import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayFindings, todayHead, todayKind,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, setupOpen, setupSteps, skippedNotice, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  todayHead, todayKind,
 } from './today'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -107,7 +112,7 @@ describe('the status cards', () => {
   })
 
   test('a check that ran: when, and when the next one runs', () => {
-    expect(checkLine(ctxOf(), NOW, D, null)).toEqual({ amber: false, text: t('Last checked 6:00~AM · next tomorrow at 6:00~AM'), fix: null })
+    expect(checkLine(ctxOf(), NOW, D, null)).toEqual({ amber: false, text: t('Checked 6:00~AM. Next check tomorrow at 6:00~AM.'), fix: null })
     // Never run: no line rather than an invented time.
     expect(checkLine(ctxOf({ routines: [morning()] }), NOW, D, null)).toBeNull()
   })
@@ -216,5 +221,45 @@ describe("day one's checklist", () => {
     const head = (setupHidden: boolean) => todayHead(ctx, { kind: 'setup', cards: 0, now: NOW, d: D, setupHidden, partOfDay: 'morning', waiting: 0, waitingReady: true })
     expect(head(false)).toEqual({ greeting: 'Welcome, Sam.', headline: "Let's get your Inhouse agent ready.", sub: null })
     expect(head(true).headline).toBe('Start with a question.')
+  })
+})
+
+describe('the ring (Today on a computer)', () => {
+  const [AMBER, RED] = SEVERITIES
+  const week = problem({ id: 'p_week', sev: AMBER, area: 'Stock', draftedAt: at('2026-11-16T11:30:00.000Z') })
+  const today = problem({ id: 'p_today', sev: AMBER, area: 'Orders' })
+  const now = problem({ id: 'p_now', sev: RED, area: 'Orders', draftedAt: at('2026-11-15T11:00:00.000Z') })
+  const banded = problem({ id: 'p_banded', sev: AMBER, area: 'Stock', band: 'now' })
+
+  test("cards in band order (the server's band first, else worked out the same way), then as the list has them", () => {
+    expect(todayCards(ctxOf({ problems: [week, today, now, banded] })).live.map(p => p.id)).toEqual(['p_now', 'p_banded', 'p_today', 'p_week'])
+  })
+
+  test("the day's handled cards: once each, never a declined draft, never a card that is live again", () => {
+    const done = problem({ id: 'p_done' })
+    const declined = problem({ id: 'p_declined' })
+    const record = (reason: 'done' | 'snoozed' | 'dismissed' | 'declined') => ({ reason, at: SIX_AM, by: 'm_Sam', loggedAt: SIX_AM })
+    const served = problem({ id: 'p_served' })
+    const ctx = ctxOf(
+      { problems: [now, done, declined], todayScene: { ...EMPTY.todayScene, handled: [{ item: done, aside: { ...record('done'), rev: 1 } }, { item: served, aside: { ...record('snoozed'), rev: 1 } }, { item: now, aside: { ...record('dismissed'), rev: 2 } }] } },
+      { p_done: record('done'), p_declined: record('declined') },
+    )
+    const c = todayCards(ctx)
+    expect(c.live.map(p => p.id)).toEqual(['p_now'])
+    expect(c.handled.map(h => [h.item.id, h.reason])).toEqual([['p_done', 'done'], ['p_served', 'snoozed']])
+  })
+
+  test("a tool the check couldn't read: named, at the check's time, with a run for whoever may run it", () => {
+    const partly = (over: Partial<RoutineDef> = {}) => ctxOf({
+      problems: [now, status('incomplete', "The 6:00 AM check couldn't read everything: Stripe")],
+      routines: [morning({ last: { at: SIX_AM, result: 'found 1 thing' }, ...over })],
+      tools: { ...EMPTY.tools, connected: ['shopify', 'stripe'], readDone: 2, details: { shopify: tool('Shopify'), stripe: tool('Stripe') } },
+      todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' },
+    })
+    expect(skippedNotice(partly(), D)).toEqual({ text: t("Stripe wasn't read at 6:00~AM, so payment checks were skipped."), fix: { kind: 'run', label: 'Check Stripe again' } })
+    expect(skippedNotice(partly({ canManage: false }), D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
+    // No tool named, or a day the check read everything: no notice.
+    expect(skippedNotice(ctxOf({ problems: [status('incomplete', 'x')] }), D)).toBeNull()
+    expect(skippedNotice(ctxOf({ problems: [now], todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' } }), D)).toBeNull()
   })
 })

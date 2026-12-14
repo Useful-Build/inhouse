@@ -256,8 +256,6 @@
   --app-playhead: 9px;                          /* the trace replay's playhead dot */
   --app-bar-tick: 3px;                          /* the Usage chart: a $0 day still draws a tick on the baseline */
   --app-today-top: clamp(14px, 4vh, 40px);
-  /* Today with no finding cards: the space kept under the group, so its centre sits near 40% of the window (the top bar is 66px of it) */
-  --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
@@ -485,7 +483,6 @@
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
   --spacing-bar-tick: var(--app-bar-tick);
   --spacing-today-top: var(--app-today-top);
-  --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-image-window: var(--app-image-window);
@@ -587,54 +584,131 @@
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
-/* Today's scenes with no finding cards (src/screens/today/scenes): checking, clear, handled, day one, stopped, paused and
- * the load error. Numbers from the approved board (TodayScene.dc.html). */
+/* Today on a computer (screens/today/): the page frame, the 3D ring of finding cards on the slab face, its dock and the
+ * page lifting while the composer is open. Numbers from the approved board (Final). The page sets type on the font's own
+ * line height, as the board does; the few lines that differ set their own. */
 :root {
-  --app-text-scene-note: 12.5px;    /* a row's side note, a figure's label line */
+  --app-today-header: 1120px;       /* the header's width: date, greeting and status on the left, the money and progress on the right */
+  --app-text-today-display: 30px;   /* the greeting, and a card's amount */
+  --app-text-today-heading: 22px;   /* a card's title, and the money at stake */
+  --app-text-today-lead: 14.5px;    /* a card's detail */
+  --app-text-note: 12.5px;          /* a card's clock note and buttons, the note under the money */
+  --app-text-caps: 11.5px;          /* the card back's "How I found this" */
+  --app-tracking-today: -0.025em;   /* the greeting */
+  --app-tracking-band: .06em;       /* a card's band chip */
+  --app-tracking-label-wide: .08em; /* the band labels and the card back's head */
+  --app-leading-ring-title: 1.22;   /* a card's title */
+  --app-leading-body: 1.45;         /* a card's detail and suggestion, the body's own */
+  --app-slab-radius: 26px;          /* a ring card */
+  --app-ring-note-radius: 14px;     /* a card's suggestion box */
+  --app-ring-perspective: 1800px;
+  --app-ring-origin: 50% 32%;
+  --app-ring-ease: cubic-bezier(.2, .75, .1, 1);
+  --app-ring-turn: .8s;             /* the ring turning */
+  --app-ring-card: .7s;             /* each card moving to its place, and flipping */
+  --app-today-lift: .45s;           /* the ring or a scene making room for the open composer */
+  --app-shadow-ring-front: 0 0 0 2px var(--brand); /* the front card while the ring has keyboard focus */
+  --app-ring-floor: rgba(17, 17, 40, .14);  /* the soft shadow on the floor under the ring */
+  --app-ring-sheen: rgba(255, 255, 255, .8); /* the light under the pointer on the front card */
+  --app-ring-dock: rgba(255, 255, 255, .92); /* the dock's ground: the arrows and the actions */
+  --app-ring-well: rgba(17, 17, 40, .03);    /* the band dots' pill */
+}
+.dark {
+  --app-ring-floor: rgba(0, 0, 0, .55);
+  --app-ring-sheen: rgba(255, 255, 255, .08);
+  --app-ring-dock: rgba(31, 31, 36, .92);
+  --app-ring-well: rgba(255, 255, 255, .035);
+}
+@theme inline {
+  --container-today-header: var(--app-today-header);
+  --text-today-display: var(--app-text-today-display);
+  --text-today-heading: var(--app-text-today-heading);
+  --text-today-lead: var(--app-text-today-lead);
+  --text-note: var(--app-text-note);
+  --text-caps: var(--app-text-caps);
+  --tracking-today: var(--app-tracking-today);
+  --tracking-band: var(--app-tracking-band);
+  --tracking-label-wide: var(--app-tracking-label-wide);
+  --leading-ring-title: var(--app-leading-ring-title);
+  --leading-body: var(--app-leading-body);
+  --leading-today: normal;
+  --radius-slab: var(--app-slab-radius);
+  --radius-ring-note: var(--app-ring-note-radius);
+  --shadow-ring-front: var(--app-shadow-ring-front);
+  --color-ring-dock: var(--app-ring-dock);
+  --color-ring-well: var(--app-ring-well);
+  --color-today-wall: var(--app-cove-wall);
+}
+/* The stage the ring turns on: one perspective for every card, seen a little from above. */
+@utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
+@utility orbit-floor { background: radial-gradient(ellipse at center, var(--app-ring-floor), transparent 70%); }
+/* The pointer's light on the front card, at --sheen-x and --sheen-y (set from the pointer). */
+@utility orbit-sheen { background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), var(--app-ring-sheen), transparent 45%); }
+/* (`orbit-*`, not `ring-*`: cn() would read a ring-* class as a ring colour and drop one of two.)
+ * Motion: the ring turning, a card moving or flipping, the tilt following the pointer, a side card's veil, the sheen,
+ * the band dots, the progress ring, the page lifting and the hint folding. Under reduced motion every one is instant. */
+@utility orbit-turn {
+  transition: transform var(--app-ring-turn) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-move {
+  transition: transform var(--app-ring-card) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-tilt { transition: transform .12s linear; }
+@utility orbit-veil {
+  transition: opacity .6s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-fade {
+  transition: opacity .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-dot {
+  transition: width .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-progress {
+  transition: stroke-dashoffset .5s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-lift {
+  transition: translate var(--app-today-lift) var(--app-composer-ease), scale var(--app-today-lift) var(--app-composer-ease), margin var(--app-today-lift) var(--app-composer-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-fold {
+  transition: height var(--app-today-lift) var(--app-composer-ease), opacity .25s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+/* Today's scenes with no finding cards (src/screens/today/scenes): checking, clear, handled, day one, stopped, paused and
+ * the load error. Numbers from the approved board (TodayScene.dc.html); the sizes, radii and tracking they share with
+ * the ring use its tokens above. */
+:root {
   --app-text-scene-row: 13.5px;     /* the status card's rows */
-  --app-text-scene-lead: 14.5px;    /* the line under a scene card's title */
   --app-text-scene-figure: 20px;    /* a figure, day one's card title */
   --app-text-scene-alert: 21px;     /* the load error's title */
-  --app-text-scene-title: 22px;     /* a scene card's title, a tally */
   --app-text-scene-tag: 10.5px;     /* the band tag on day one's example card */
-  --app-leading-scene: 1.22;        /* a scene card's title */
-  --app-tracking-eyebrow: .08em;    /* "CHECKING NOW", "GET READY" */
-  --app-tracking-tag: .06em;        /* "ALL CLEAR", "NOW" */
-  --app-radius-slab: 26px;          /* a scene card (the today-slab face) */
-  --app-radius-ghost: 22px;         /* a dimmed card behind or beside it */
-  --app-radius-scene-row: 14px;     /* a question row, a tally */
+  --app-radius-ghost: 22px;         /* a dimmed card behind or beside the scene's card */
   --app-radius-scene-tile: 7px;     /* the checking card's 26px logo tile */
-  --app-scene-floor: rgba(17, 17, 40, .14);  /* the soft shadow on the floor under the checking stage */
   --app-scene-shimmer: rgba(17, 17, 40, .03);
   --app-scene-shimmer-hi: rgba(255, 255, 255, .06);
   --app-grid-scene-clear: minmax(0, 1.08fr) minmax(0, 1fr);
   --app-grid-scene-stop: minmax(0, 1.1fr) minmax(0, 1fr);
 }
 .dark {
-  --app-scene-floor: rgba(0, 0, 0, .55);
   --app-scene-shimmer: rgba(255, 255, 255, .035);
 }
 @theme inline {
-  --text-scene-note: var(--app-text-scene-note);
   --text-scene-row: var(--app-text-scene-row);
-  --text-scene-lead: var(--app-text-scene-lead);
   --text-scene-figure: var(--app-text-scene-figure);
   --text-scene-alert: var(--app-text-scene-alert);
-  --text-scene-title: var(--app-text-scene-title);
   --text-scene-tag: var(--app-text-scene-tag);
-  --leading-scene: var(--app-leading-scene);
-  --tracking-eyebrow: var(--app-tracking-eyebrow);
-  --tracking-tag: var(--app-tracking-tag);
-  --radius-slab: var(--app-radius-slab);
   --radius-ghost: var(--app-radius-ghost);
-  --radius-scene-row: var(--app-radius-scene-row);
   --radius-scene-tile: var(--app-radius-scene-tile);
   --grid-template-columns-scene-clear: var(--app-grid-scene-clear);
   --grid-template-columns-scene-stop: var(--app-grid-scene-stop);
-  --background-image-scene-floor: radial-gradient(ellipse at center, var(--app-scene-floor), transparent 70%);
 }
-/* The checking stage: a perspective for the dimmed cards either side of the live one, each turned toward it. */
-@utility scene-stage { perspective: 1800px; perspective-origin: 50% 32%; }
+/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it. */
 @utility scene-ghost-left { transform: translateX(-372px) translateZ(-150px) rotateY(40deg); }
 @utility scene-ghost-right { transform: translateX(372px) translateZ(-150px) rotateY(-40deg); }
 /* Day one's example ring: two small cards turned toward the front one. */

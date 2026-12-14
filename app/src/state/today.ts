@@ -3,6 +3,8 @@
 // never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
+import type { Band } from '../../shared/contract/problem'
+import { bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -38,6 +40,43 @@ export function todayFindings(ctx: Ctx): Problem[] {
   return visibleProblems(ctx)
     .filter(p => !hasDraft(p) && statusOf(p) === null)
     .sort((a, b) => Number(isUrgent(b.sev)) - Number(isUrgent(a.sev)) || b.draftedAt.ms - a.draftedAt.ms)
+}
+
+// ---------- the ring (Today on a computer) ----------
+
+/** The bands in the ring's order: what can't wait first. */
+export const BAND_ORDER: readonly Band[] = ['now', 'today', 'week']
+/** A card's band: the server's, or (on an item from before bands) the same rule worked out here. */
+export const bandOfCard = (p: Pick<Problem, 'band' | 'sev' | 'area'>): Band => p.band ?? bandOf(p)
+
+/** How a card was set aside today, as the ring and its band dots say it. */
+export type HandledReason = 'done' | 'snoozed' | 'dismissed'
+export const HANDLED_WORD: Record<HandledReason, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem' }
+
+export interface TodayCards {
+  /** The cards still to look at, in the ring's order: by band, then as `todayFindings` lists them. */
+  live: Problem[]
+  /** The cards set aside today, each with how. */
+  handled: { item: Problem; reason: HandledReason }[]
+}
+
+/**
+ * The ring's cards and the day's handled ones. The demo keeps a set-aside card in its list (hidden by its record); the
+ * product leaves it out and lists it in `todayScene.handled`, and a card just set aside is only in the records until
+ * Today is read again. Both count, once each; a card that is live again (an Undo) is never handled.
+ */
+export function todayCards(ctx: Ctx): TodayCards {
+  const found = todayFindings(ctx)
+  const live = BAND_ORDER.flatMap(b => found.filter(p => bandOfCard(p) === b))
+  const liveIds = new Set(live.map(p => p.id))
+  const handled: TodayCards['handled'] = []
+  const take = (item: Problem, reason: string | null | undefined) => {
+    if (liveIds.has(item.id) || handled.some(h => h.item.id === item.id)) return
+    if (reason === 'done' || reason === 'snoozed' || reason === 'dismissed') handled.push({ item, reason })
+  }
+  for (const p of ctx.data.problems) if (!hasDraft(p) && statusOf(p) === null) take(p, ctx.agent.setAside[p.id]?.reason)
+  for (const h of ctx.data.todayScene.handled) take(h.item, ctx.agent.setAside[h.item.id]?.reason ?? h.aside.reason)
+  return { live, handled }
 }
 
 /** A finding's area, as the sample questions name them (shared/contract/today.ts `AREAS`). */
@@ -92,8 +131,8 @@ const nextText = (at: Instant, now: number, d: Display): string => {
 
 /**
  * The freshness line. A status card turns it amber with its fix: "Run the check again" when this person may run it, else
- * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Last checked
- * 6:00 AM · next tomorrow at 6:00 AM" from the morning check, or nothing when it has never run.
+ * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Checked
+ * 6:01 AM. Next check tomorrow at 6:00 AM." from the morning check, or nothing when it has never run.
  */
 export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instant | null): CheckLine | null {
   const status = checkStatus(ctx)
@@ -110,8 +149,31 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }
   if (!routine?.last) return null
-  const next = routine.next.ms > now ? ` · next ${nextText(routine.next, now, d)}` : ''
-  return { amber: false, text: `Last checked ${whenText(routine.last.at, now, d)}${next}`, fix: null }
+  const next = routine.next.ms > now ? ` Next check ${nextText(routine.next, now, d)}.` : ''
+  return { amber: false, text: `Checked ${whenText(routine.last.at, now, d)}.${next}`, fix: null }
+}
+
+/** What each tool's checks are about, for the notice that it wasn't read ("so payment checks were skipped"). */
+const CHECKS_OF: Record<string, string> = { stripe: 'payment', shopify: 'store', klaviyo: 'email', gorgias: 'support', slack: 'Slack' }
+
+/**
+ * The amber notice when today's check couldn't read one tool (the `incomplete` status card with the tool it
+ * names): "Stripe wasn't read at 6:01 AM, so payment checks were skipped." and "Check Stripe again" for whoever may run
+ * the check. Null for any other day.
+ */
+export function skippedNotice(ctx: Ctx, d: Display): { text: string; fix: CheckLine['fix'] } | null {
+  const status = checkStatus(ctx)
+  const tool = ctx.data.todayScene.skippedTool
+  if (status?.cause !== 'incomplete' || tool === null) return null
+  const name = ctx.data.tools.details[tool]?.name ?? tool.charAt(0).toUpperCase() + tool.slice(1)
+  const routine = morningCheck(ctx)
+  const at = routine?.last?.at ?? status.problem.draftedAt
+  const what = CHECKS_OF[tool]
+  const canRun = routine !== undefined && routine.canManage !== false
+  return {
+    text: `${name} wasn't read at ${fmtTime(at, d)}, so ${what ? `${what} checks were` : 'its checks were'} skipped.`,
+    fix: canRun ? { kind: 'run', label: `Check ${name} again` } : routine ? { kind: 'routine', label: 'View routine' } : null,
+  }
 }
 
 // ---------- first day ----------
