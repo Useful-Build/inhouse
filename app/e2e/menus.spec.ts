@@ -124,6 +124,8 @@ for (const width of [1440, 390]) {
       // On a phone the composer is slim: Tools read and Model live inside "+" (Attach), so only that one opens.
       const composerMenus = phone ? [['Attach', 'attach']] as const : [['Attach', 'attach'], ['Tools read', 'tools'], ['Model', 'model']] as const
       for (const [label, name] of composerMenus) {
+        // Today's composer opens (and shows its tools) once the field has focus.
+        if (!phone) await page.getByRole('textbox', { name: 'Ask Inhouse' }).focus()
         await page.getByRole('button', { name: new RegExp(`^${label}`) }).click()
         const menu = page.getByRole('menu')
         await expect(menu).toHaveCount(1)

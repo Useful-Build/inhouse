@@ -49,7 +49,7 @@ export function NewTaskLoadingPage() {
     <div className="flex min-h-0 flex-1">
       <div className={threadColumn(true)}>
         <NewTaskHead />
-        <div className={dockBox(true)}><div className={dockColumn(true)}><ComposerFrame variant="chat" /></div></div>
+        <div className={dockBox(true)}><div className={dockColumn(true)}><ComposerFrame variant="chat" flex /></div></div>
         <NewTaskBelow>
           <div aria-hidden="true" className="invisible"><PromptBento questions={NO_TOOLS} routine={null} onAsk={() => {}} onRoutine={() => {}} /></div>
         </NewTaskBelow>
