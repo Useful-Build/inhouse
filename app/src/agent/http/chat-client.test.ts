@@ -121,6 +121,54 @@ describe('the chat list', () => {
   })
 })
 
+describe('the open time (route 177)', () => {
+  const opened = (c: HttpAgent) => c.read().chat.chats.map(x => [x.id, x.openedAt?.ms ?? null])
+
+  test('a read that left before the open and lands after it doesn\'t take the open time back', async () => {
+    let release!: () => void
+    const held = new Promise<void>(r => { release = r })
+    const s = server({
+      ...reads({ chats: [chatRow('c1', { at: iso(3000), openedAt: iso(1000) })] }),
+      'GET /api/chats/c1': { body: { chat: chatRow('c1', { at: iso(3000), openedAt: iso(1000) }), messages: [], files: [], nextCursor: null, runs: [] } },
+      'POST /api/chats/c1/opened': { body: chatRow('c1', { at: iso(3000), openedAt: iso(4000) }) },
+    })
+    const slow: typeof fetch = async (i, init) => { if (String(i).endsWith('/api/chats/c1') && (init?.method ?? 'GET') === 'GET') await held; return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
+    await agent.whenLoaded()
+    const page = agent.getChat('c1')
+    await agent.openedChat('c1')
+    expect(opened(agent)).toEqual([['c1', 4000]])
+    release()
+    await page
+    // Same rev (an open doesn't move it): the read's older time would put the dot back on a task just read.
+    expect(opened(agent)).toEqual([['c1', 4000]])
+  })
+
+  test('a write\'s answer from before the open keeps the open time, and an older copy\'s later time is kept', async () => {
+    const { agent } = await loaded({
+      ...reads({ chats: [chatRow('c1', { openedAt: iso(1000) })] }),
+      'POST /api/chats/c1/opened': { body: chatRow('c1', { openedAt: iso(4000) }) },
+      'PUT /api/chats/c1/title': { body: chatRow('c1', { rev: 2, customTitle: 'Stock', title: 'Stock', openedAt: iso(1000) }) },
+      'GET /api/chats': { body: { items: [chatRow('c1', { openedAt: iso(6000) })], nextCursor: null } },
+    })
+    await agent.openedChat('c1')
+    await agent.renameChat('c1', 'Stock')
+    expect(opened(agent)).toEqual([['c1', 4000]])
+    // Opened on another device, read at the rev before the rename: the title stays, the newer open time comes in.
+    await agent.listChats()
+    expect(opened(agent)).toEqual([['c1', 6000]])
+    expect(agent.getSnapshot().chatTitles.c1).toBe('Stock')
+  })
+
+  test('a chat made here sends nothing until its save answers (the save marks it opened), and nothing at all if it fails', async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'POST /api/chats': refusal(503, 'unavailable') })
+    const made = errorOf(agent.createChat({ id: 'c_a', title: 'Hello' }))
+    await agent.openedChat('c_a')
+    expect(await made).toMatchObject({ code: 'unavailable' })
+    expect(calls.filter(c => c.path.endsWith('/opened'))).toEqual([])
+  })
+})
+
 describe('createChat', () => {
   test('shows the chat at once, saves it (route 23) and keeps the server\'s record', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'POST /api/chats': r => ({ body: chatRow(json(r).id, { title: json(r).title, rev: 1, at: iso(5000) }) }) })
@@ -128,7 +176,7 @@ describe('createChat', () => {
     expect(agent.allChatIds()).toEqual(['c_a'])
     await p
     expect(json(calls.at(-1)!)).toEqual({ id: 'c_a', title: 'Hello' })
-    expect(agent.read().chat.chats).toEqual([{ id: 'c_a', title: 'Hello', at: iso(5000), turns: [] }])
+    expect(agent.read().chat.chats).toEqual([{ id: 'c_a', title: 'Hello', at: iso(5000), openedAt: iso(1000), turns: [] }])
   })
 
   test('a failed save takes the chat back, rejects with the error and sends one notice', async () => {

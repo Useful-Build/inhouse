@@ -56,7 +56,7 @@ describe('loadHistory', () => {
     const l = await load()
     const id = l.mock.allChatIds()[0]
     const page = (pos: number[], next: string | null) => ({
-      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: false },
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: false, openedAt: null },
       messages: pos.map(p => ({ id: `t_AAAAAAAAAAAAAAAAAAAAAA.${p === 0 ? 'u' : p}`, role: 'user' as const, text: `m${p}`, turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: p, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 } })),
       files: [], nextCursor: next, runs: [],
     })
@@ -93,7 +93,7 @@ describe('loadHistory', () => {
     const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
     const f = (turnId: string, k: string) => ({ turnId, fileId: `f_${k.repeat(22)}`, name: `${k}.csv`, bytes: 1, contentType: 'text/csv' })
     const page = (pos: number[], files: ReturnType<typeof f>[], next: string | null) => ({
-      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false },
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false, openedAt: null },
       messages: pos.map(p => ({ id: `${p < 2 ? T1 : T2}.${p}`, role: 'event' as const, text: `m${p}`, turnId: p < 2 ? T1 : T2, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: p, at })),
       files, nextCursor: next, runs: [],
     })
@@ -151,7 +151,7 @@ describe('history around a chat just started', () => {
     const R1 = 'r_AAAAAAAAAAAAAAAAAAAAAA', R2 = 'r_BBBBBBBBBBBBBBBBBBBBBB'
     const attach = vi.spyOn(l.mock, 'attach').mockReturnValue(() => {})
     vi.spyOn(l.mock, 'getChat').mockResolvedValue({
-      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: true },
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: true, openedAt: null },
       messages: [], files: [], nextCursor: null, runs: [{ runId: R1, chatId: id, lastSeq: 9, live: true }, { runId: R2, chatId: id, lastSeq: 3, live: false }],
     })
     l.ui().loadHistory(id)

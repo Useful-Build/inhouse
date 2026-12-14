@@ -27,6 +27,8 @@ export interface ChatRecord {
   deleted: boolean
   at: { iso: string; ms: number }
   rev: number
+  /** When the owner last opened it; null when they never did (a chat the server made for them). */
+  openedAt: { iso: string; ms: number } | null
 }
 
 /** Where a page of chats starts: after this `(last_at_ms, id)`. */
@@ -51,6 +53,12 @@ export interface ChatStore {
   /** The custom title (null: back to the first question's), while the rev is `ifRev`; null when the chat isn't the owner's. */
   setTitle(chatId: string, ownerId: string, title: string | null, ifRev: number, at: At): Promise<RevWrite>
   setPinned(chatId: string, ownerId: string, pinned: boolean, ifRev: number, at: At): Promise<RevWrite>
+  /**
+   * The owner opened the chat at `at.nowMs`: their last-opened time moves forward, never back (a late write from another
+   * tab can't bring back an answer already read). The rev doesn't move: it isn't a change to the chat, so a rename or pin
+   * sent with the rev the person read still applies. The chat after, or null when it isn't the owner's.
+   */
+  markOpened(chatId: string, ownerId: string, at: At): Promise<ChatRecord | null>
   /** Each id's owner, rev and whether it's deleted (ids not found are absent). */
   statesOf(chatIds: string[]): Promise<Map<string, { ownerId: string; rev: number; deleted: boolean }>>
   /**
@@ -82,14 +90,14 @@ export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; fil
 
 interface ChatRow {
   id: string; owner_id: string; title: string; custom_title: string | null; pinned: number; deleted_at_ms: number | null
-  last_at_ms: number; rev: number
+  last_at_ms: number; rev: number; opened_at_ms: number | null
 }
 interface MessageRow {
   id: string; run_id: string; turn_id: string; pos: number; role: 'user' | 'agent' | 'event'; text: string
   part_json: string | null; extra_json: string | null; model: string | null; at_ms: number
 }
 
-const CHAT_COLUMNS = 'id, owner_id, title, custom_title, pinned, deleted_at_ms, last_at_ms, rev'
+const CHAT_COLUMNS = 'id, owner_id, title, custom_title, pinned, deleted_at_ms, last_at_ms, rev, opened_at_ms'
 const MESSAGE_COLUMNS = 'id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms'
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
@@ -102,7 +110,7 @@ const inOrder = (chatIds: string[], rows: ChatRow[]): ChatRecord[] => {
 
 const record = (r: ChatRow): ChatRecord => ({
   id: r.id, ownerId: r.owner_id, title: r.custom_title ?? r.title, customTitle: r.custom_title, pinned: r.pinned === 1,
-  deleted: r.deleted_at_ms !== null, at: instant(r.last_at_ms), rev: r.rev,
+  deleted: r.deleted_at_ms !== null, at: instant(r.last_at_ms), rev: r.rev, openedAt: r.opened_at_ms === null ? null : instant(r.opened_at_ms),
 })
 
 /** What a reloaded chat shows for a job's continuation: the agent went on by itself (no button, nothing to answer). */
@@ -190,15 +198,23 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
       return rows.map(record)
     },
     async create(chat, at) {
+      // The person who starts a chat is in it: opened as it's made.
       await runBatch(db, [stmt(
-        'INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, req_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
-        chat.id, at.actorId, chat.title, at.nowMs, at.nowMs, at.requestId)])
+        'INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, opened_at_ms, req_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+        chat.id, at.actorId, chat.title, at.nowMs, at.nowMs, at.nowMs, at.requestId)])
       const saved = await get(chat.id)
       if (!saved) throw new Error(`chats ${chat.id}: not there after its insert`)
       return saved
     },
     setTitle: (chatId, ownerId, title, ifRev, at) => revWrite(chatId, ownerId, 'custom_title', title, ifRev, at),
     setPinned: (chatId, ownerId, pinned, ifRev, at) => revWrite(chatId, ownerId, 'pinned', pinned ? 1 : 0, ifRev, at),
+    async markOpened(chatId, ownerId, at) {
+      const [res] = await runBatch(db, [stmt(
+        `UPDATE chats SET opened_at_ms = MAX(COALESCE(opened_at_ms, 0), ?) WHERE id = ? AND owner_id = ? RETURNING ${CHAT_COLUMNS}`,
+        at.nowMs, chatId, ownerId)])
+      const r = (res.results as ChatRow[])[0]
+      return r ? record(r) : null
+    },
     async statesOf(chatIds) {
       const rows = await all<{ id: string; owner_id: string; rev: number; deleted_at_ms: number | null }>(db,
         stmt(`SELECT id, owner_id, rev, deleted_at_ms FROM chats WHERE id IN (${marks(chatIds.length)})`, ...chatIds))

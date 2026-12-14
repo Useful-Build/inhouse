@@ -98,6 +98,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/chats/:id/pin', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/chats/delete', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/chats/restore', class: 'personal', allow: ['member', 'admin'] },
+  // Row 177: the owner marks their chat opened.
+  { method: 'POST', pattern: '/api/chats/:id/opened', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/chats/:id/turns', class: 'personal', allow: ['member', 'admin'], services: ['smoke'] },
   { method: 'POST', pattern: '/api/turns/:turnId/interrupt', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/turns/:turnId/stop', class: 'personal', allow: ['member', 'admin'] },

@@ -17,7 +17,11 @@ export type { ChatId } from './chat-ids.ts'
 /** A chat's title: 1 to 200 characters. */
 export const ChatTitleSchema = z.string().min(1).max(200)
 
-/** One chat in the list. `title` is what shows (the custom title, else the first question's); `running` while a run is live. */
+/**
+ * One chat in the list. `title` is what shows (the custom title, else the first question's); `running` while a run is
+ * live. `at`: its last activity (its start, or its last turn's end). `openedAt`: when its owner last opened it (route
+ * 177), null when they never did; a chat whose `at` is later has an answer they haven't seen.
+ */
 export const ChatSummarySchema = z.object({
   id: ChatIdSchema,
   title: ChatTitleSchema,
@@ -27,6 +31,7 @@ export const ChatSummarySchema = z.object({
   at: InstantSchema,
   rev: z.number().int().min(1),
   running: z.boolean(),
+  openedAt: InstantSchema.nullable(),
 })
 export type ChatSummary = z.infer<typeof ChatSummarySchema>
 

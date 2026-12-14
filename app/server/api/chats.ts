@@ -1,4 +1,4 @@
-// Chats: routes 22 to 28 and 49.
+// Chats: routes 22 to 28, 49 and 177.
 //
 // A chat is its owner's: a member (a person, or the smoke check on its own chat) reads and changes only their
 // own, and another person's chat answers 404 before `requireObject` (a caught refusal would be a 403); a list filters
@@ -47,7 +47,7 @@ async function runningOf(c: HandlerContext, ids: string[]): Promise<Set<string>>
 }
 
 const summary = (r: ChatRecord, running: Set<string>): ChatSummary =>
-  ({ id: r.id, title: r.title, customTitle: r.customTitle, pinned: r.pinned, deleted: r.deleted, at: r.at, rev: r.rev, running: running.has(r.id) })
+  ({ id: r.id, title: r.title, customTitle: r.customTitle, pinned: r.pinned, deleted: r.deleted, at: r.at, rev: r.rev, running: running.has(r.id), openedAt: r.openedAt })
 
 const summaries = async (c: HandlerContext, rs: ChatRecord[]) => {
   const running = await runningOf(c, rs.map(r => r.id))
@@ -161,7 +161,7 @@ export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: s
   return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`) }
 }
 
-/** The owner's own chat for a write (25, 26), or the 404 answer; `requireObject` passed. */
+/** The owner's own chat for a write (25, 26, 177), or the 404 answer; `requireObject` passed. */
 async function ownChat(c: HandlerContext): Promise<{ chatId: string; ownerId: string } | { error: Response }> {
   const by = actorOf(c.principal)
   if (!by) return { error: apiError('forbidden') }
@@ -196,6 +196,18 @@ export const pinChat: Handler = async c => {
   const own = await ownChat(c)
   if ('error' in own) return own.error
   return revAnswer(c, await storesOf(c).chats.setPinned(own.chatId, own.ownerId, body.ok.pinned, body.ok.ifRev, writer(c)))
+}
+
+/**
+ * Route 177, `POST /api/chats/:id/opened` (no body): the owner opened the chat now (the sidebar's not-read dot, on every device).
+ * Their own chat only, a deleted one too (the trash opens it); anyone else's is 404 before the object check.
+ */
+export const openedChat: Handler = async c => {
+  const own = await ownChat(c)
+  if ('error' in own) return own.error
+  const done = await storesOf(c).chats.markOpened(own.chatId, own.ownerId, writer(c))
+  if (done === null) return apiError('not_found')
+  return apiJson((await summaries(c, [done]))[0])
 }
 
 /**

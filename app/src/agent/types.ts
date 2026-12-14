@@ -355,6 +355,12 @@ export interface AgentClient {
   deleteChats(ids: string[]): Promise<void>
   /** Undo a delete (1 to 50). */
   restoreChats(ids: string[]): Promise<void>
+  /**
+   * The person opened the chat now: the server keeps the time (`ChatThread.openedAt`, on every device), so an answer that
+   * ended before it is read. One call per open, never per render. Not found for a chat that isn't theirs. Nothing is sent
+   * for a chat made here whose save hasn't answered: that save marks it opened.
+   */
+  openedChat(id: string): Promise<void>
 
   // ---------- Who is signed in, the team, paging and retry ----------
   // Every write to a record sends the record's last `rev` as `ifRev`. A stale one rejects with `conflict` and `current`; the

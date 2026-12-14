@@ -11,7 +11,8 @@
 //  8. a send whose D1 read happened before a delete committed is admitted into the deleted chat, or a restored chat
 //     still refuses sends;
 //  9. a delete answers 200 and the BrandAgent still admits sends (a restore before it named a rev the chat never had
-//     deleted, or one equal to the delete's), or a restore that answers 409 has flipped some of its chats.
+//     deleted, or one equal to the delete's), or a restore that answers 409 has flipped some of its chats;
+// 10. a person marks or reads another person's last-opened time, the time goes back, or marking it moves the rev.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -28,7 +29,7 @@ import type { HandlerContext } from '../routes.ts'
 import type { Principal } from '../auth/index.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { sendTurnWith } from './runs.ts'
-import { createChat, deleteChats, getChat, listChats, pinChat, renameChat, restoreChats } from './chats.ts'
+import { createChat, deleteChats, getChat, listChats, openedChat, pinChat, renameChat, restoreChats } from './chats.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -55,9 +56,9 @@ const chat = async (id: string, owner: string, o: { lastAt?: number; deleted?: b
   db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, owner, o.title ?? 'A chat', 1_000, o.lastAt ?? 2_000, o.deleted ? 1_500 : null).run()
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const summary = (id: string, o: Partial<{ title: string; customTitle: string | null; pinned: boolean; deleted: boolean; at: number; rev: number; running: boolean }> = {}) => ({
+const summary = (id: string, o: Partial<{ title: string; customTitle: string | null; pinned: boolean; deleted: boolean; at: number; rev: number; running: boolean; openedAt: number | null }> = {}) => ({
   id, title: o.title ?? o.customTitle ?? 'A chat', customTitle: o.customTitle ?? null, pinned: o.pinned ?? false, deleted: o.deleted ?? false,
-  at: instant(o.at ?? 2_000), rev: o.rev ?? 1, running: o.running ?? false,
+  at: instant(o.at ?? 2_000), rev: o.rev ?? 1, running: o.running ?? false, openedAt: o.openedAt == null ? null : instant(o.openedAt),
 })
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r-smoke' }
 const me = (who: string, role: 'member' | 'admin' = 'member') => personPrincipal(who, role)
@@ -371,11 +372,12 @@ describe('route 23: create (failure 5)', () => {
     const id = `c-${uniq()}`
     const first = await create(me(alice), { id, title: 'Plan' })
     expect(first).toMatchObject({ status: 200, objects: [{ ownerId: alice }] })
-    expect(first.body).toEqual(summary(id, { title: 'Plan', at: NOW }))
-    expect((await create(me(alice), { id, title: 'Other' })).body).toEqual(summary(id, { title: 'Plan', at: NOW }))
+    expect(first.body).toEqual(summary(id, { title: 'Plan', at: NOW, openedAt: NOW }))
+    expect((await create(me(alice), { id, title: 'Other' })).body).toEqual(summary(id, { title: 'Plan', at: NOW, openedAt: NOW }))
     expect(await create(me(bob), { id, title: 'Mine' })).toMatchObject({ status: 404, objects: [] })
     expect(await db.prepare('SELECT owner_id, title, created_at_ms, last_at_ms, rev FROM chats WHERE id = ?').bind(id).all().then(r => r.results))
       .toEqual([{ owner_id: alice, title: 'Plan', created_at_ms: NOW, last_at_ms: NOW, rev: 1 }])
+    // Its maker is in it as it's made: opened then, so it isn't marked not read before its first answer.
     expect((await create(me(alice), {})).status).toBe(400)
     expect((await create(me(alice), { id: 'bad id!', title: 'x' })).status).toBe(400)
     expect((await create(smoke, { id: `${id}-s`, title: 'Smoke' })).objects).toEqual([{ ownerId: 'm_smoke' }])
@@ -389,7 +391,7 @@ describe('route 23: create (failure 5)', () => {
     let lost = true
     const lossy = { ...stores, chats: chatStore({ db: { prepare: (q: string) => db.prepare(q), batch: async (s: D1PreparedStatement[]) => { const r = await db.batch(s); if (lost) { lost = false; throw new Error('Network connection lost.') } return r } } as unknown as D1Database }) }
     await expect(create(me(alice), { id, title: 'Plan' }, lossy)).rejects.toBeInstanceOf(StoreUnavailableError)
-    expect((await create(me(alice), { id, title: 'Plan' }, lossy)).body).toEqual(summary(id, { title: 'Plan', at: NOW }))
+    expect((await create(me(alice), { id, title: 'Plan' }, lossy)).body).toEqual(summary(id, { title: 'Plan', at: NOW, openedAt: NOW }))
     expect(await db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').bind(id).first('n')).toBe(1)
   })
 })
@@ -420,6 +422,48 @@ describe('routes 25 and 26: rename and pin with ifRev (failures 1 and 3)', () =>
     expect((await rename(me(alice), id, { title: '', ifRev: 1 })).status).toBe(400)
     expect((await pin(me(alice), id, { pinned: 'yes', ifRev: 1 })).status).toBe(400)
     expect(await db.prepare('SELECT custom_title, pinned, rev FROM chats WHERE id = ?').bind(id).first()).toEqual({ custom_title: null, pinned: 0, rev: 1 })
+  })
+})
+
+describe('route 177: the owner opened their chat (failure 10)', () => {
+  const opened = (p: Principal, id: string, nowMs = NOW) => call(openedChat, p, { method: 'POST', path: `/api/chats/${id}/opened`, params: { id }, nowMs })
+
+  it('saves when its owner opened it, answered on the list and the chat, without moving the rev; never back in time', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice, { lastAt: 8_300_000_000_000_000 })
+    // Never opened (a chat the server made): the list says so.
+    expect((await list(me(alice), '?limit=1')).body.items).toEqual([summary(id, { at: 8_300_000_000_000_000 })])
+    expect(await opened(me(alice), id)).toMatchObject({ status: 200, body: summary(id, { at: 8_300_000_000_000_000, openedAt: NOW }), objects: [{ ownerId: alice }] })
+    expect((await list(me(alice), '?limit=1')).body.items).toEqual([summary(id, { at: 8_300_000_000_000_000, openedAt: NOW })])
+    const page = await call(getChat, me(alice), { path: `/api/chats/${id}`, params: { id } })
+    expect(page.body.chat).toEqual(summary(id, { at: 8_300_000_000_000_000, openedAt: NOW }))
+    // Another tab's write that was sent earlier and lands later keeps the later time.
+    expect((await opened(me(alice), id, NOW - 5_000)).body).toEqual(summary(id, { at: 8_300_000_000_000_000, openedAt: NOW }))
+    expect((await opened(me(alice), id, NOW + 5_000)).body).toEqual(summary(id, { at: 8_300_000_000_000_000, openedAt: NOW + 5_000 }))
+    // The rev the person read still applies to a rename.
+    const rename = await call(renameChat, me(alice), { method: 'PUT', path: `/api/chats/${id}/title`, params: { id }, body: { title: 'Read', ifRev: 1 } })
+    expect(rename.body).toEqual(summary(id, { at: 8_300_000_000_000_000, customTitle: 'Read', rev: 2, openedAt: NOW + 5_000 }))
+  })
+
+  it('a deleted chat of the owner\'s can be marked (the trash opens it)', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice, { deleted: true })
+    expect(await opened(me(alice), id)).toMatchObject({ status: 200, body: summary(id, { deleted: true, openedAt: NOW }) })
+  })
+
+  it("another member, an Admin, smoke or no chat is 404 before the object check and marks nothing; they can't read it either", async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    const theirs = `c-${uniq()}`
+    await chat(theirs, admin)
+    for (const p of [me(bob), me(admin2, 'admin'), smoke]) expect(await opened(p, id)).toMatchObject({ status: 404, body: { error: { code: 'not_found' } }, objects: [] })
+    expect(await opened(me(alice), theirs)).toMatchObject({ status: 404, objects: [] })
+    expect(await opened(me(alice), 'c-none')).toMatchObject({ status: 404, objects: [] })
+    expect(await opened(me(alice), 'bad id!')).toMatchObject({ status: 404, objects: [] })
+    for (const c of [id, theirs]) expect(await db.prepare('SELECT opened_at_ms, rev FROM chats WHERE id = ?').bind(c).first()).toEqual({ opened_at_ms: null, rev: 1 })
+    // Another person reads nothing of it: not on their list, and the chat itself is 404.
+    expect(ids(await list(me(bob), '?limit=100'))).not.toContain(id)
+    expect((await call(getChat, me(bob), { path: `/api/chats/${id}`, params: { id } })).status).toBe(404)
   })
 })
 

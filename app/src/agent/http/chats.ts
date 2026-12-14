@@ -30,5 +30,9 @@ export const putPin = (http: Transport, k: Contract, id: string, pinned: boolean
 export const postDeleted = (http: Transport, k: Contract, ids: string[], deleted: boolean): Promise<{ items: ChatSummary[] }> =>
   http.call({ method: 'POST', path: deleted ? '/api/chats/delete' : '/api/chats/restore', schema: 'chatItems', json: k.BODIES.chatIds.parse({ ids }) })
 
+/** Route 177: the person opened their chat now. The answer is the chat with its new `openedAt`. */
+export const postOpened = (http: Transport, id: string): Promise<ChatSummary> =>
+  http.call({ method: 'POST', path: `/api/chats/${encodeURIComponent(id)}/opened`, schema: 'chat' })
+
 export const postSessionReset = (http: Transport, id: string): Promise<unknown> =>
   http.call({ method: 'POST', path: `/api/chats/${encodeURIComponent(id)}/session/reset`, schema: 'ack' })
