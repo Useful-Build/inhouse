@@ -13,7 +13,7 @@ import { getConnection, listConnections, prepareConnection, removeConnection } f
 import { INDEX_OBJECT } from './index'
 import { isStoredConnection, type StoredConnection } from './record'
 import { writeTool } from './write'
-import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, OPEN, server } from './testing/kit'
 import { signinDestinations } from '../oauth/testing/flow-kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
@@ -102,7 +102,7 @@ describe('prepare, list, remove', () => {
     expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
   })
 
-  it('a sign-in with no working login moves to an API key at the same endpoint; a live login, another endpoint or a key back to a sign-in is refused', async () => {
+  it('a sign-in with no working login moves to an API key at the same endpoint and back while no key works; a live login, another endpoint or a working key back to a sign-in is refused', async () => {
     const w = world()
     const id = 'mcp:forge'
     const d = signinDestinations('std')
@@ -124,9 +124,21 @@ describe('prepare, list, remove', () => {
     expect(moved).toMatchObject({ ok: true, value: { accountId: id, generation: 2, state: 'waiting_key', path: 'key' } })
     expect(w.raw(id)).toMatchObject({ generation: 2, client: null, token: null, binding: { path: 'key', key: { header: 'Authorization', prefix: 'Bearer ' } } })
     expect(revoked).toEqual([client])
-    // A key never moves back to a sign-in here.
+    // A key that works never moves back to a sign-in.
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'needs_review' })
     expect(await rebind(signin, 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
     expect(w.raw(id)).toMatchObject({ generation: 2, binding: { path: 'key' } })
+    // One still waiting for its key (the key was refused) goes back to the sign-in, a new generation, nothing held.
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'waiting_key' })
+    expect(await rebind(key(), 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    // The way back keeps the sign-in addresses it had: other addresses at the same endpoint are refused.
+    expect(await rebind({ ...signin, destinations: signinDestinations('reg-only', { mcp: d.mcp }) }, 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(await rebind(signin, 2)).toMatchObject({ ok: true, value: { accountId: id, generation: 3, state: 'waiting_signin', path: 'signin' } })
+    expect(w.raw(id)).toMatchObject({ generation: 3, key: null, binding: { path: 'signin' } })
+    // A connection that was a key from the start (no sign-in addresses) never turns into a sign-in this way.
+    expect(await prep(w, 'keyonly', binding(undefined, { path: 'key' }))).toMatchObject({ ok: true, value: { generation: 1, state: 'waiting_key' } })
+    const asSignin = { transport: 'https' as const, path: 'signin' as const, destinations: { ...d, mcp: OPEN }, settings: {} }
+    expect(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'keyonly', binding: asSignin, rebind: { generation: 1 } })).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
   })
 
   it('new sign-in details move a sign-in connection to a new generation under the same slug; anything else is refused', async () => {

@@ -132,16 +132,19 @@ describe('the connect flow in the demo', () => {
     const { takeReturnRefusal } = await import('../screens/tools/connect/pending')
     expect(takeReturnRefusal('github')).toMatchObject({ code: 'client_fault' })
     expect(JSON.stringify(await a.connections.read(m.id))).not.toContain('demo-secret')
-    // The move to a key: a stale generation is a conflict, another address or a key back to a sign-in is refused.
+    // The move to a key: a stale generation is a conflict, another address is refused; a key back to a sign-in only
+    // while no key works (a refused key goes back), never once a key works.
     const key = { ...signin, path: 'key' as const, key: { header: 'Authorization', prefix: 'Bearer ' } }
     const at = (await a.connections.read(m.id)).generation
     await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: key })).rejects.toMatchObject({ code: 'conflict' })
     await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: { ...key, destinations: { ...d.destinations, mcp: 'https://elsewhere.example.com/mcp' } } })).rejects.toMatchObject({ code: 'invalid' })
     const moved = await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at }, binding: key })
     expect(moved).toMatchObject({ id: m.id, path: 'key', state: 'waiting_key', generation: at + 1 })
-    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
+    expect(await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 1 }, binding: signin })).toMatchObject({ path: 'signin', state: 'waiting_signin', generation: at + 2 })
+    await a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: at + 2 }, binding: key })
     await a.connections.giveCredential(m.id, { kind: 'key', key: 'demo-key' })
     expect((await a.connections.read(m.id)).state).toBe('needs_review')
+    await expect(a.connections.prepare({ slug: 'github', name: 'GitHub', about: '', rebind: { generation: (await a.connections.read(m.id)).generation }, binding: signin })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('a second app given after a turned-away one signs in', async () => {

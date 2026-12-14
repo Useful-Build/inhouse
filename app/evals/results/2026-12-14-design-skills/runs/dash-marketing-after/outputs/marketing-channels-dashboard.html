@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketing channels: what we get back for what we spend</title>
+<style>
+  :root {
+    --page: #F6F7F9; --card: #FFFFFF; --text: #1F2328; --muted: #5B6470; --grid: #E5E7EB;
+    --s1: #3B5BDB; --s2: #E8590C; --s3: #0C8599; --s4: #C2255C; --s5: #7048E8; --s6: #5C940D;
+    --up: #2B8A3E; --down: #C92A2A;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #15181D; --card: #1D2127; --text: #E6E8EB; --muted: #9AA3AE; --grid: #2C313A;
+      --s1: #748FFC; --s2: #FF922B; --s3: #3BC9DB; --s4: #F06595; --s5: #9775FA; --s6: #94D82D;
+      --up: #51CF66; --down: #FF6B6B;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; font-weight: 650; }
+  .source { color: var(--muted); font-size: 12px; margin: 0 0 24px; }
+  .grid { display: grid; gap: 24px; grid-template-columns: repeat(12, 1fr); }
+  .card { grid-column: span 12; background: var(--card); border: 1px solid var(--grid); border-radius: 12px; padding: 20px 24px; min-width: 0; }
+  .card h2 { font-size: 16px; font-weight: 600; margin: 0; }
+  .card .sub { color: var(--muted); font-size: 12px; margin: 2px 0 12px; }
+  .card .note { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
+  .kpis { grid-column: span 12; display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .kpis .card { grid-column: auto; }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 32px; font-weight: 650; line-height: 1.2; margin: 4px 0; }
+  .delta.up { color: var(--up); } .delta.down { color: var(--down); } .delta { font-size: 13px; }
+  .num, .value, td.n { font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  tr.total td { font-weight: 600; border-bottom: none; }
+  th.n, td.n { text-align: right; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; vertical-align: -1px; }
+  .key:first-child { margin-left: 0; }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  svg text.lbl { fill: var(--text); }
+  @media (min-width: 900px) { .span-7 { grid-column: span 7; } .span-5 { grid-column: span 5; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which marketing channels pay back what we spend</h1>
+  <p class="source">From campaigns.csv: weekly spend, clicks, orders and revenue for 4 channels, Oct 5 to Nov 29 2026 (8 weeks). Revenue is what each channel reports as its own, before product and shipping costs.</p>
+  <div class="grid">
+    <section class="kpis" id="kpis"></section>
+
+    <section class="card">
+      <h2>Paid social takes 43% of the budget but brings 18% of the revenue; email is the reverse</h2>
+      <p class="sub"><span class="key" style="background:var(--muted)"></span>Share of ad spend <span class="key" style="background:var(--text)"></span>Share of campaign revenue (in the channel's colour) · Oct 5 to Nov 29 2026</p>
+      <div id="share"></div>
+    </section>
+
+    <section class="card span-7">
+      <h2>Paid social fell to about €1 back per €1 spent in November</h2>
+      <p class="sub">Revenue per €1 spent, by week · dashed line is €1, where a channel only returns its own cost. Email is left out: it returned €16 to €31 every week.</p>
+      <div id="trend"></div>
+    </section>
+
+    <section class="card span-5">
+      <h2>An email order costs €2.71; a paid social order costs €39.60</h2>
+      <p class="sub">Ad spend per order, EUR · Oct 5 to Nov 29 2026</p>
+      <div id="cpo"></div>
+    </section>
+
+    <section class="card">
+      <h2>Channel by channel</h2>
+      <p class="sub">Oct 5 to Nov 29 2026, sorted by revenue per €1 spent</p>
+      <div class="tablewrap"><table id="table"></table></div>
+      <p class="note">Revenue per €1 is before product, shipping and payment costs. A channel near €1 to €2 is likely losing money once those are paid; check it against your margin.</p>
+    </section>
+  </div>
+</main>
+<script>
+const DATA = {"kpis": [{"label": "Ad spend, November", "value": 19732, "prev": 17768, "vs": "October", "money": true, "badWhenUp": true, "fmt": "k"}, {"label": "Revenue from campaigns, November", "value": 60012, "prev": 65399, "vs": "October", "money": true, "fmt": "k"}, {"label": "Revenue per \u20ac1 spent, November", "value": 3.04, "prev": 3.68, "vs": "October", "fmt": "x"}, {"label": "Cost per order, November", "value": 20.55, "prev": 16.7, "vs": "October", "money": true, "badWhenUp": true, "fmt": "eur2"}], "share": [["Email", 6.3, 42.5], ["Google Ads", 31.0, 28.8], ["Influencers", 19.4, 10.2], ["Paid social", 43.2, 18.5]], "colors": {"Email": "--s2", "Google Ads": "--s1", "Influencers": "--s3", "Paid social": "--s4"}, "weeks": ["Oct 5", "Oct 12", "Oct 19", "Oct 26", "Nov 2", "Nov 9", "Nov 16", "Nov 23"], "trend": [{"name": "Google Ads", "values": [3.91, 2.19, 2.96, 3.36, 4.12, 3.13, 2.44, 2.83], "color": "--s1"}, {"name": "Influencers", "values": [1.81, 1.82, 1.58, 1.16, 1.87, 2.52, 1.74, 1.56], "color": "--s3"}, {"name": "Paid social", "values": [1.57, 1.76, 1.73, 2.13, 1.49, 1.02, 0.95, 1.1], "color": "--s4"}], "cpo": [["Email", 2.71], ["Google Ads", 20.9], ["Influencers", 40.28], ["Paid social", 39.6]], "rows": [["Email", "\u20ac2,373", "6%", "\u20ac53,262", "877", "\u20ac2.71", "\u20ac22.45", "\u20ac25.11 \u2192 \u20ac19.92"], ["Google Ads", "\u20ac11,640", "31%", "\u20ac36,139", "557", "\u20ac20.90", "\u20ac3.10", "\u20ac3.06 \u2192 \u20ac3.14"], ["Influencers", "\u20ac7,291", "19%", "\u20ac12,764", "181", "\u20ac40.28", "\u20ac1.75", "\u20ac1.59 \u2192 \u20ac1.91"], ["Paid social", "\u20ac16,195", "43%", "\u20ac23,247", "409", "\u20ac39.60", "\u20ac1.44", "\u20ac1.80 \u2192 \u20ac1.14"], ["All channels", "\u20ac37,500", "100%", "\u20ac125,411", "2,024", "\u20ac18.53", "\u20ac3.34", "\u20ac3.68 \u2192 \u20ac3.04"]]};
+
+const NS = 'http://www.w3.org/2000/svg'; // the SVG namespace name, not a load
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const text = (parent, x, y, s, anchor = 'start', cls) => { const t = el('text', { x, y, 'text-anchor': anchor }, parent); if (cls) t.setAttribute('class', cls); t.textContent = s; return t; };
+const niceMax = v => { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= v); };
+const F = {
+  k: v => '€' + (v / 1000).toFixed(1) + 'k',
+  x: v => '€' + v.toFixed(2),
+  eur2: v => '€' + v.toFixed(2),
+};
+
+function kpis(root, items) {
+  for (const k of items) {
+    const ch = (k.value - k.prev) / k.prev, good = k.badWhenUp ? ch <= 0 : ch >= 0;
+    const card = document.createElement('div'); card.className = 'card kpi';
+    card.innerHTML = '<div class="label"></div><div class="value"></div><div class="delta"></div>';
+    card.children[0].textContent = k.label;
+    card.children[1].textContent = F[k.fmt](k.value);
+    card.children[2].textContent = (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch * 100).toFixed(1) + '% vs ' + k.vs + ' (' + F[k.fmt](k.prev) + ')';
+    card.children[2].classList.add(good ? 'up' : 'down');
+    root.appendChild(card);
+  }
+}
+
+// Two bars per channel: share of spend (muted) and share of revenue (channel colour).
+function shareChart(root, rows) {
+  const w = root.clientWidth || 800, bh = 16, inner = 4, gap = 20, labelW = Math.min(120, w * 0.3);
+  const h = rows.length * (bh * 2 + inner + gap) - gap + 4;
+  const svg = el('svg', { width: '100%', height: h, viewBox: `0 0 ${w} ${h}`, role: 'img' }, root);
+  const max = 50, iw = w - labelW - 100;
+  rows.forEach(([name, sp, rv], i) => {
+    const y0 = i * (bh * 2 + inner + gap);
+    text(svg, 0, y0 + bh + 6, name, 'start', 'lbl');
+    el('rect', { x: labelW, y: y0, width: Math.max(1, sp / max * iw), height: bh, rx: 3, fill: css('--muted') }, svg);
+    text(svg, labelW + sp / max * iw + 6, y0 + bh - 3, sp.toFixed(1) + '% of spend');
+    el('rect', { x: labelW, y: y0 + bh + inner, width: Math.max(1, rv / max * iw), height: bh, rx: 3, fill: css(DATA.colors[name]) }, svg);
+    text(svg, labelW + rv / max * iw + 6, y0 + bh * 2 + inner - 3, rv.toFixed(1) + '% of revenue', 'start', 'lbl');
+  });
+}
+
+function lineChart(root, labels, series, { height = 260, fmt = v => v, ref = null } = {}) {
+  const w = root.clientWidth || 600, pad = { l: 48, r: 96, t: 8, b: 28 };
+  const svg = el('svg', { width: '100%', height, viewBox: `0 0 ${w} ${height}`, role: 'img' }, root);
+  const max = niceMax(Math.max(...series.flatMap(s => s.values))), iw = w - pad.l - pad.r, ih = height - pad.t - pad.b;
+  const x = i => pad.l + i * iw / (labels.length - 1);
+  const y = v => pad.t + ih - v / max * ih;
+  for (let i = 0; i <= 5; i++) {
+    const v = max * i / 5;
+    el('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: css('--grid') }, svg);
+    text(svg, pad.l - 8, y(v) + 4, fmt(v), 'end');
+  }
+  if (ref !== null) el('line', { x1: pad.l, x2: w - pad.r, y1: y(ref), y2: y(ref), stroke: css('--muted'), 'stroke-dasharray': '4 4' }, svg);
+  labels.forEach((l, i) => text(svg, x(i), height - 8, l, 'middle'));
+  // End labels, nudged apart so they don't overlap.
+  const ends = series.map(s => ({ s, y: y(s.values.at(-1)) + 4 })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  for (const s of series) {
+    const c = css(s.color);
+    el('polyline', { points: s.values.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: c, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, svg);
+    s.values.forEach((v, i) => el('circle', { cx: x(i), cy: y(v), r: 3, fill: c }, svg));
+  }
+  for (const e of ends) text(svg, x(labels.length - 1) + 8, e.y, e.s.name, 'start', 'lbl').style.fill = css(e.s.color);
+}
+
+function barChart(root, rows, { fmt = v => v } = {}) {
+  rows = [...rows].sort((a, b) => b[1] - a[1]);
+  const w = root.clientWidth || 400, bh = 24, gap = 14, labelW = Math.min(110, w * 0.35), h = rows.length * (bh + gap) - gap;
+  const svg = el('svg', { width: '100%', height: h, viewBox: `0 0 ${w} ${h}`, role: 'img' }, root);
+  const max = Math.max(...rows.map(r => r[1])), iw = w - labelW - 64;
+  rows.forEach(([name, v], i) => {
+    const y0 = i * (bh + gap);
+    text(svg, 0, y0 + bh / 2 + 4, name, 'start', 'lbl');
+    el('rect', { x: labelW, y: y0, width: Math.max(1, v / max * iw), height: bh, rx: 3, fill: css(DATA.colors[name]) }, svg);
+    text(svg, labelW + v / max * iw + 6, y0 + bh / 2 + 4, fmt(v), 'start', 'lbl');
+  });
+}
+
+function table(root, head, rows, numeric) {
+  const tr = document.createElement('tr');
+  head.forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (numeric[i]) th.className = 'n'; tr.appendChild(th); });
+  root.appendChild(tr);
+  rows.forEach((r, ri) => {
+    const row = document.createElement('tr');
+    if (ri === rows.length - 1) row.className = 'total';
+    r.forEach((c, i) => { const td = document.createElement('td'); td.textContent = c; if (numeric[i]) td.className = 'n'; row.appendChild(td); });
+    root.appendChild(row);
+  });
+}
+
+function draw() {
+  for (const id of ['kpis', 'share', 'trend', 'cpo', 'table']) document.getElementById(id).replaceChildren();
+  kpis(document.getElementById('kpis'), DATA.kpis);
+  shareChart(document.getElementById('share'), DATA.share);
+  lineChart(document.getElementById('trend'), DATA.weeks, DATA.trend, { fmt: v => '€' + v.toFixed(2), ref: 1 });
+  barChart(document.getElementById('cpo'), DATA.cpo, { fmt: v => '€' + v.toFixed(2) });
+  table(document.getElementById('table'),
+    ['Channel', 'Ad spend', 'Share of spend', 'Revenue', 'Orders', 'Cost per order', 'Revenue per €1', 'Per €1: Oct → Nov'],
+    DATA.rows, [false, true, true, true, true, true, true, true]);
+}
+draw();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 150); });
+</script>
+</body>
+</html>

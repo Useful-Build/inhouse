@@ -1,0 +1,13 @@
+{
+  "task": "dash-marketing",
+  "arm": "before",
+  "exit": 0,
+  "cost_usd": 0.33284820000000004,
+  "turns": 6,
+  "duration_s": 85,
+  "skills_loaded": [],
+  "outputs": [
+    "marketing-dashboard.html"
+  ],
+  "is_error": false
+}

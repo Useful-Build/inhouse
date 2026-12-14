@@ -14,14 +14,15 @@ export const dockBox = (blank: boolean) => cn('relative z-composer flex-none px-
 export const dockColumn = (blank: boolean) => cn('relative mx-auto w-full', blank ? 'max-w-today-column' : 'max-w-chat-column')
 
 /**
- * The title, centred in the room above the composer and lifted a little, so the title and its line stay in the cove's
- * light (SkyspaceBackground is fixed to the window's top) at any window height. The lift is a translate, not padding:
- * padding here would grow this block's share of the height and move the composer down. `children`: the line under it.
+ * New Task is one group with fixed gaps from the 4px scale (DESIGN_APP.md): the title, 8px, its line, 24px (the dock's
+ * `pt-6`), the composer, 20px, the sample questions. The free height splits 2:3 above and below the group, so it rests a
+ * little above the middle and the title stays in the cove's light (SkyspaceBackground is fixed to the window's top) at
+ * any window height, while the gaps inside never stretch. `children`: the line under the title.
  */
 export function NewTaskHead({ children }: { children?: ReactNode }) {
   return (
-    <div data-new-task className="flex grow shrink-0 flex-col justify-center px-(--app-pad-x) pt-8">
-      <div className="mx-auto flex w-full max-w-today-column -translate-y-5 flex-col items-center text-center">
+    <div data-new-task className="flex grow-2 shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
+      <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
         <h2 className="text-3xl leading-title font-medium tracking-title">What should we work on today?</h2>
         {children}
       </div>
@@ -29,10 +30,10 @@ export function NewTaskHead({ children }: { children?: ReactNode }) {
   )
 }
 
-/** Under the composer: the sample questions, sharing the free height with the title so the composer sits between them. */
+/** Under the composer: the sample questions, 20px below it, then the larger share (3 of 5) of the free height. */
 export function NewTaskBelow({ children }: { children: ReactNode }) {
   return (
-    <div className="flex grow shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
+    <div className="flex grow-3 shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
       <div className="mx-auto w-full max-w-today-column">{children}</div>
     </div>
   )
