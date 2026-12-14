@@ -202,6 +202,9 @@
   --app-text-done: var(--muted-foreground);            /* handled and approved cards: muted, never dimmed */
   --app-destructive-solid: var(--destructive);         /* a destructive button's fill, and the text on it */
   --app-on-destructive: var(--primary-foreground);
+  --app-stop: #cc3329;                                 /* the composer's Stop while the agent works: a true red (white on it 5.2:1) */
+  --app-stop-hover: #b92a24;                           /* 6.1:1 */
+  --app-on-stop: #ffffff;
   --app-switch-off: #888888;                           /* an off switch's track: 3:1 on a card, the page, a window and a menu's cursor */
   --app-side-hover: #ededf0;                           /* a hovered sidebar row. Solid, so a chat row's "···" button covers the title with it; it reads on the page and on the Skyspace wall */
   --app-side-rule: rgba(15, 15, 20, .09);              /* the one line between the sidebar and the page */
@@ -316,6 +319,8 @@
 .dark {
   --app-destructive-solid: #bd432b;   /* a deeper terracotta, so light text on it reads (4.9:1); the base's light red needs dark text */
   --app-on-destructive: #fafafa;
+  --app-stop: #d1342b;                /* white on it 5.0:1 */
+  --app-stop-hover: #d63a2f;          /* lighter on hover in dark, 4.7:1 */
   --app-switch-off: #808088;          /* 3:1 on a card, a window, a menu (#242429), a hovered row and a menu's cursor */
   --app-side-hover: #1e1e22;          /* a clear step off the page (#111113) and the Skyspace wall (#0d0d0f) */
   --app-side-rule: rgba(255, 255, 255, .09);
@@ -454,6 +459,9 @@
   --z-index-dev: var(--app-z-dev);
   --color-done: var(--app-text-done);
   --color-destructive-solid: var(--app-destructive-solid);
+  --color-stop: var(--app-stop);
+  --color-stop-hover: var(--app-stop-hover);
+  --color-on-stop: var(--app-on-stop);
   --color-on-destructive: var(--app-on-destructive);
   --color-switch-off: var(--app-switch-off);
   --color-window-surface: var(--app-window-surface);

@@ -59,6 +59,8 @@ const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const ROUND = 'flex size-8.5 flex-none items-center justify-center rounded-full'
 // A disabled Send keeps its flat look, not Button's faded one, and still takes the pointer (its tooltip says why it's off).
 const SEND = 'size-9 flex-none rounded-full disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 disabled:pointer-events-auto'
+// Stop while the agent works is red, so "this stops the agent" reads at a glance and never as Send. Same size and focus ring.
+const STOP = 'bg-stop text-on-stop hover:bg-stop-hover'
 // The bar over the field that says what Send will do (replying to an answer, editing a question). A `block-start` addon.
 const NOTE_BAR = 'mb-2 -ml-1.5 w-auto cursor-default gap-2 rounded-lg bg-accent px-0 py-1.75 pr-2 pl-2.5 text-sm font-normal text-foreground-3'
 // The addons carry the box's padding on the box itself (our card look), so they add none, and a click on them focuses nothing:
@@ -500,7 +502,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
           </Tip>
         )}
         {running ? (
-          <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={SEND}>
+          <InputGroupButton variant={null} size="icon-sm" data-composer-send aria-label="Stop" onClick={() => stopRun()} className={cn(SEND, STOP)}>
             <Icon name="stop" size={19} weight={400} fill />
           </InputGroupButton>
         ) : (

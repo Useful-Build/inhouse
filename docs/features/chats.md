@@ -9,7 +9,9 @@ Chat: ask a question
   Path:     Today or a chat -> composer -> Send
   Selector: composer field, Send, Stop
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
-            was changed; Send is off while the field is empty
+            was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
+            square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
+            it keeps its look
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
