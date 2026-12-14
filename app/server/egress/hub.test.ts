@@ -612,14 +612,14 @@ describe('the turn cache', () => {
   const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list' }
   const names = (r: { body: unknown }) => (r.body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
 
-  it('a connect reads the hub\'s list once: its tools/list is answered from what initialize read, and the next list reads now', async () => {
+  it('a connect reads the hub\'s list once: the CLI\'s list and the runner\'s baseline after it are answered from that read, and a reconnect reads again', async () => {
     const clock = { now: 1_800_000_000_000 }
     const { f, lists, listed } = cached(clock)
     expect((await call(f, INIT)).status).toBe(200)
-    // The hub's list moves after the connect read it: the connect's own tools/list still answers what it read.
-    listed.delete('products_get')
-    expect(names(await call(f, LIST))).toEqual(['orders_search', 'products_get'])
-    expect(lists, countGuard('per tool server connect', 'hub listings in one initialize and its tools/list', 'server/egress/hub.test.ts')).toEqual(['*'])
+    listed.delete('products_get') // The hub's list moves: the turn's lists (the CLI's, the baseline's) answer the connect's read.
+    expect([names(await call(f, LIST)), names(await call(f, LIST))]).toEqual([['orders_search', 'products_get'], ['orders_search', 'products_get']])
+    expect(lists, countGuard('per tool server connect', 'hub listings in one initialize, its tools/list and the baseline\'s', 'server/egress/hub.test.ts')).toEqual(['*'])
+    expect((await call(f, INIT)).status).toBe(200)
     expect(names(await call(f, LIST))).toEqual(['orders_search'])
     expect(lists).toEqual(['*', '*'])
   })
@@ -680,7 +680,7 @@ describe('the turn cache', () => {
       const clock = { now: 1_800_000_000_000 }
       const { f, lists, acting, listed } = cached(clock)
       const read = new Map<string, number>()
-      // What each grant's last connect read, until a list takes it.
+      // What each grant's last connect read, served to its lists until it is 5 minutes old.
       const connects = new Map<string, { at: number; names: string[] }>()
       const listedNow = () => TOOLS.filter(t => listed.has(t.name)).map(t => t.name)
       const key = (g: RunGrant, what: string) => JSON.stringify([g.turnId, g.runId, g.memberId, [...(g.connectionsOff ?? [])].sort(), what])
@@ -706,14 +706,14 @@ describe('the turn cache', () => {
           expect(acting.length - actingBefore).toBe(actingFresh ? 0 : 1)
           if (!actingFresh) read.set(key(g, 'acting'), clock.now)
           if (s.method === 'initialize') {
-            // A connect reads the list now and keeps it for its grant's next list; like the cache, it drops every read 5 minutes old by this clock (a clock going back doesn't revive one).
+            // A connect reads the list now and keeps it for its grant's lists; like the cache, it drops every read 5 minutes old by this clock (a clock going back doesn't revive one).
             expect(lists.length - listsBefore).toBe(1)
             for (const [ck, c] of connects) if (clock.now - c.at >= HUB_TURN_CACHE_MS) connects.delete(ck)
             connects.set(k, { at: clock.now, names: listedNow() })
           } else {
-            // A list takes its own grant's connect read once (when young enough), else reads now.
-            connects.delete(k)
+            // A list gets its own grant's connect read while young enough (an old one is forgotten), else reads now.
             const taken = kept !== undefined && clock.now >= kept.at && clock.now - kept.at < HUB_TURN_CACHE_MS
+            if (!taken) connects.delete(k)
             expect(lists.length - listsBefore).toBe(taken ? 0 : 1)
             expect((r.body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)).toEqual(taken ? kept.names : listedNow())
           }
@@ -739,7 +739,7 @@ describe('the turn cache', () => {
     c.keepConnect('b', 'listing b', 1000)
     // Another grant connects with the clock 1 ms back: b's read is from its future, not expired.
     c.keepConnect('a', 'listing a', 999)
-    expect(c.takeConnect('b', 1000)).toEqual({ value: 'listing b' })
+    expect(c.connectRead('b', 1000)).toEqual({ value: 'listing b' })
   })
 
   it('a value read at the 5-minute mark is read again, and so is one the clock went back past', () => {
@@ -763,16 +763,16 @@ describe('the turn cache', () => {
     expect(c.get('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
   })
 
-  it(`keeps at most ${CONNECT_READS_KEEP_MAX} connect reads whose list never came: the expired go on every connect, then the oldest`, () => {
+  it(`keeps at most ${CONNECT_READS_KEEP_MAX} connect reads: the expired go on every connect, then the oldest`, () => {
     const c = new HubTurnCache()
     c.keepConnect('old', 1, 0)
     for (let i = 0; i < CONNECT_READS_KEEP_MAX; i++) c.keepConnect(`k${i}`, i, HUB_TURN_CACHE_MS)
     expect(c.connectSize).toBe(CONNECT_READS_KEEP_MAX)
-    expect(c.takeConnect('old', HUB_TURN_CACHE_MS)).toBeUndefined()
+    expect(c.connectRead('old', HUB_TURN_CACHE_MS)).toBeUndefined()
     c.keepConnect('new', 'n', HUB_TURN_CACHE_MS)
     expect(c.connectSize).toBe(CONNECT_READS_KEEP_MAX)
-    expect(c.takeConnect('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
-    expect(c.takeConnect('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
+    expect(c.connectRead('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
+    expect(c.connectRead('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
     // Not only at the cap: a connect drops every expired read.
     c.keepConnect('later', 'l', 2 * HUB_TURN_CACHE_MS)
     expect(c.connectSize).toBe(1)
