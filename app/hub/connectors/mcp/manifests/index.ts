@@ -118,35 +118,67 @@ export function ruleRefusal(m: McpManifest | null, tool: string, args: Record<st
 
 /** How deep `expandRefusal` reads a call's arguments; a call nested deeper is refused, never read part way. */
 const EXPAND_DEPTH = 16
-/** An `expand` query parameter in a string (`expand=`, `expand[]=`, `expand[0]=`, percent-encoded brackets too). */
-const EXPAND_PARAM = /(?:^|[?&\s])expand(?:\[\d*\]|%5B\d*%5D)?=([^&#\s"']*)/gi
+/** An argument name, or a pair's name, that asks for an expand: `expand`, `expand[]`, `expand[0]`, any case. */
+const EXPAND_NAME = /^\s*expand\s*(?:\[\s*\d*\s*\])?\s*$/i
+/** An `expand` parameter inside a string (a path, a query, a form body): after any non-word character or the start. */
+const EXPAND_PARAM = /(?:^|[^a-z0-9_])expand\s*(?:\[\s*\d*\s*\])?\s*=([^&;#"'\\]*)/gi
+
+/** A string as the server may finally read it: `+` as a space and every `%XX` decoded, again until it stops changing. */
+function decodedFully(s: string): string {
+  let now = s
+  for (let i = 0; i < 8; i++) {
+    const next = now.replace(/\+/g, ' ').replace(/%([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    if (next === now) break
+    now = next
+  }
+  return now
+}
 
 /**
- * For a tool whose manifest names `refusedExpands`: the first expand target the call names that ends in a refused field,
- * or `'expand'` for arguments nested past `EXPAND_DEPTH`; null when the call asks for none. Reads every `expand` key
- * (`expand`, `expand[]`, `expand[0]`, any case) at any depth, its strings comma-split, and every string's `expand`
- * query parameters, decoded, so a path like `/v1/issuing/cards/ic_1?expand[]=number` is caught too.
+ * For a tool whose manifest names `refusedExpands`: `expand <field>` for the first refused field the call asks the
+ * server to expand, `expand` for arguments nested past `EXPAND_DEPTH`, or null. The argument shape is the server's, so
+ * every string and key is read as the server may finally read it (fully decoded), and found wherever it names an
+ * expand: a key named `expand` at any depth, a name/value pair or list whose name is `expand`, an `expand` parameter in
+ * any string (a path like `/v1/issuing/cards/ic_1?expand[]=number`), and JSON inside a string, read as its own value.
+ * A target is refused by its last segment (`number` refuses `number` and `data.number`), any case.
  */
 export function expandRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>): string | null {
   const fields = m?.refusedExpands?.[tool]
   if (!fields || fields.length === 0) return null
-  const refused = new Set(fields.map(f => f.toLowerCase()))
-  const hit = (target: string): boolean => refused.has((target.trim().split('.').pop() ?? '').toLowerCase())
-  const decode = (s: string): string => { try { return decodeURIComponent(s) } catch { return s } }
+  const refusedField = (target: string): string | null => {
+    const last = target.replace(/[[\]"'{}()\s]/g, '').split('.').pop()?.toLowerCase() ?? ''
+    return fields.find(f => f.toLowerCase() === last) ?? null
+  }
+  const inTargets = (text: string): string | null => {
+    for (const t of text.split(/[,;\s]+/)) { const f = refusedField(t); if (f !== null) return f }
+    return null
+  }
+  const isExpandName = (v: unknown): boolean => typeof v === 'string' && EXPAND_NAME.test(decodedFully(v))
   const walk = (v: unknown, underExpand: boolean, depth: number): string | null => {
     if (depth > EXPAND_DEPTH) return 'expand'
     if (typeof v === 'string') {
-      if (underExpand) for (const t of v.split(',')) if (hit(decode(t))) return t.trim()
-      for (const match of v.matchAll(EXPAND_PARAM)) for (const t of decode(match[1] ?? '').split(',')) if (hit(t)) return t.trim()
+      const text = decodedFully(v)
+      if (underExpand) { const f = inTargets(text); if (f !== null) return f }
+      for (const match of text.matchAll(EXPAND_PARAM)) { const f = inTargets(decodedFully(match[1] ?? '')); if (f !== null) return f }
+      const t = text.trim()
+      if (t.startsWith('{') || t.startsWith('[') || t.startsWith('"')) {
+        let parsed: unknown
+        try { parsed = JSON.parse(t) } catch { return null }
+        return walk(parsed, underExpand, depth + 1)
+      }
       return null
     }
     if (Array.isArray(v)) {
-      for (const x of v) { const r = walk(x, underExpand, depth + 1); if (r !== null) return r }
+      // A pair or list whose first item names the expand (`["expand[]", "number"]`) puts the rest under it.
+      const named = underExpand || v.some(isExpandName)
+      for (const x of v) { const r = walk(x, named, depth + 1); if (r !== null) return r }
       return null
     }
     if (isObject(v)) {
+      // A name/value pair (`{ name: "expand[]", value: "number" }`) puts its other values under the expand.
+      const pair = Object.values(v).some(isExpandName)
       for (const [k, x] of Object.entries(v)) {
-        const r = walk(x, underExpand || /^expand(?:\[\d*\])?$/i.test(k), depth + 1)
+        const r = walk(x, underExpand || pair || EXPAND_NAME.test(decodedFully(k)), depth + 1)
         if (r !== null) return r
       }
     }

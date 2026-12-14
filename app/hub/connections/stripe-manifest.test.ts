@@ -19,12 +19,29 @@ describe("Stripe's generic read", () => {
     expect(read({ method: 'GetIssuingCardsCard', params: { card: 'ic_1', expand: ['number'] } })).toBe('expand number')
     expect(read({ params: { expand: ['cardholder', 'cvc'] } })).toBe('expand cvc')
     expect(read({ expand: 'number,cardholder' })).toBe('expand number')
-    expect(read({ query: { 'expand[]': 'CVC' } })).toBe('expand CVC')
-    expect(read({ query: { 'expand[0]': ' data.number ' } })).toBe('expand data.number')
+    expect(read({ query: { 'expand[]': 'CVC' } })).toBe('expand cvc')
+    expect(read({ query: { 'expand[0]': ' data.number ' } })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?expand[]=number' })).toBe('expand number')
     expect(read({ path: '/v1/issuing/cards/ic_1?limit=1&expand%5B%5D=cvc' })).toBe('expand cvc')
     expect(read({ url: 'v1/issuing/cards/ic_1?expand=number%2Ccardholder' })).toBe('expand number')
-    expect(read({ a: [{ b: { Expand: [['data.cvc']] } }] })).toBe('expand data.cvc')
+    expect(read({ a: [{ b: { Expand: [['data.cvc']] } }] })).toBe('expand cvc')
+  })
+
+  it('refuses the shapes a server might decode or parse before Stripe reads them (Opus review of #1965)', () => {
+    // Percent-encoded letters or brackets in the name, double encoding, `+` for a space, `;` between parameters.
+    expect(read({ path: '/v1/issuing/cards/ic_1?%65xpand[]=number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?exp%61nd%5B%5D=cvc' })).toBe('expand cvc')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand[%5D=number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?expand%255B%255D=number' })).toBe('expand number')
+    expect(read({ path: '/v1/issuing/cards/ic_1?limit=1;expand[]=cvc' })).toBe('expand cvc')
+    expect(read({ body: 'card=ic_1&expand[]=data+.number' })).toBe('expand number')
+    // An encoded key, JSON inside a string, a name/value pair and a pair list.
+    expect(read({ query: { 'expand%5B%5D': 'number' } })).toBe('expand number')
+    expect(read({ params: '{"card":"ic_1","expand":["number"]}' })).toBe('expand number')
+    expect(read({ expand: '["cvc"]' })).toBe('expand cvc')
+    expect(read({ params: [{ name: 'expand[]', value: 'number' }] })).toBe('expand number')
+    expect(read({ params: [['expand[]', 'cvc']] })).toBe('expand cvc')
+    expect(read({ params: '"{\\"expand\\":[\\"number\\"]}"' })).toBe('expand number')
   })
 
   it('lets every other read through: other expands, and "number" or "cvc" anywhere but an expand', () => {
