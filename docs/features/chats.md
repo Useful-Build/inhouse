@@ -1172,7 +1172,9 @@ Chat: runs in the background
             turn ends, never per render), so a task whose last answer ended after that carries the dot on every device,
             a turn that ends with no tab open included, and opening it on one device clears it on the others at their
             next list read (the write tells their tabs to read it); a task started here counts as opened as it's
-            saved; stored tasks counted as opened at their last answer when this came in; the browser keeps no list;
+            saved (no separate write); a task on screen in a hidden tab isn't being read: a turn ending there marks it,
+            and coming back into view on it writes the open; the open time only moves forward, even when a read from
+            before an open lands after it; stored tasks counted as opened at their last answer when this came in; the browser keeps no list;
             the demo's sample has three tasks finished since last opened (Friday's email, Order 4601, Weekly numbers),
             and its opens are kept with the demo's state until Reset demo; a task where a card or question waits
             on the person (the Approvals badge's own lists, matched by the card's or question's `chatId`) shows a
@@ -1180,7 +1182,9 @@ Chat: runs in the background
             the "···" button keeps the row's end and the dot or pill moves left of it, the title's start never moves;
             the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
   Covered:  e2e/run-lifecycle.spec.ts, src/ui/chat-row-state.test.ts (priority, settle rules, the not-read rule as a
-            property), src/state/unread.test.ts (server times, one write per open, another device's open, sign out),
+            property), src/state/unread.test.ts (server times, one write per open, another device's open, a hidden
+            tab, two writes on their way, sign out), src/agent/http/chat-client.test.ts (the open time never goes back,
+            no write for a chat not saved yet),
             server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept), server/migrations/
             0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
   Gaps:     a dot from a turn that ended in the demo doesn't survive a reload (the demo keeps no turn's end)

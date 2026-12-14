@@ -1,7 +1,8 @@
 // The tasks finished and not read yet: a task whose last turn ended after the person last opened it. The server keeps
 // when they last opened each task (`openedAt` on the chat list, the same on every device), so a turn that ends while no
 // tab is open is marked, and opening a task on one device clears it on the others at their next list read. Opening a task
-// here saves that once (`openedChat`), and so does its turn ending while it is open. A turn that ends in this tab while
+// here saves that once (`openedChat`), and so does its turn ending while it is open. A task counts as open only while this
+// tab is in view: a hidden tab saves nothing, and coming back into view on a task saves it. A turn that ends in this tab while
 // its task isn't open is marked at once, before the list is read again; that mark holds until the task is opened here,
 // or the list says it was opened elsewhere. Nothing is kept in this browser.
 import { useSyncExternalStore } from 'react'
@@ -19,8 +20,8 @@ const heard = new Set<() => void>()
 /** The tasks whose turn ended in this tab while they weren't open (`settleUnread`), and each one's `openedAt` then. */
 let endedHere: ReadonlySet<string> = new Set()
 const openedThen = new Map<string, number | null>()
-/** Tasks whose "opened" write is on its way: the list may still hold the time before it. */
-const saving = new Set<string>()
+/** How many "opened" writes are on their way for each task: until the last answers, the list may hold the time before it. */
+const saving = new Map<string, number>()
 /** The task the last "opened" write was for, while it stays open: one write per open, never one per render. */
 let marked: string | null = null
 /** The person signed in, once the app knows: until then nothing is written. */
@@ -30,8 +31,14 @@ let ended = false
 
 const working = (s: Pick<UiState, 'runs' | 'views'>): Set<string> =>
   new Set(Object.keys(s.runs).filter(id => isAnswering(own(s.runs, id), own(s.views, id))))
-/** The task on screen: the one a sidebar row shows as open. */
-const shown = (s: UiState): string | null => s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null
+/** This tab is in view. With no document (the store run without a page, as in node tests) nothing is hidden. */
+const inView = (): boolean => typeof document === 'undefined' || document.visibilityState === 'visible'
+/**
+ * The task being read: the one a sidebar row shows as open, while this tab is in view. A hidden tab reads nothing, so its
+ * open task isn't saved as opened (that would clear the dot on every device) until the person comes back to it.
+ */
+const shown = (s: UiState): string | null =>
+  inView() && s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null
 const listed = (id: string): ChatThread | undefined => agent.read().chat.chats.find(c => c.id === id)
 const openedMs = (c: ChatThread | undefined): number | null => c?.openedAt?.ms ?? null
 
@@ -71,11 +78,12 @@ function opened(id: string, again = false) {
   if (endedHere.has(id)) forgetEnded(id)
   if (member === undefined || (marked === id && !again) || listed(id) === undefined) return
   marked = id
-  saving.add(id)
+  saving.set(id, (saving.get(id) ?? 0) + 1)
   agent.openedChat(id)
     .catch((e: unknown) => console.warn('Inhouse: could not save that this task was opened, so it may show as not read on another device.', e))
     .finally(() => {
-      saving.delete(id)
+      const left = saving.get(id)! - 1
+      if (left === 0) saving.delete(id); else saving.set(id, left)
       if (endedHere.has(id)) openedThen.set(id, openedMs(listed(id)))
       put(current(openNow()))
     })
@@ -111,10 +119,13 @@ export function watchUnread(subscribe: (listener: (s: UiState, prev: UiState) =>
       marked = null
     }
     const open = openNow()
+    // Hidden, or moved on: coming back to the task is a new open, saved again.
+    if (open !== marked) marked = null
     if (open !== null) opened(open)
     put(current(open))
   }
   agent.subscribe(follow)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', follow)
   follow()
 }
 

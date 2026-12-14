@@ -21,7 +21,7 @@ import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
 import { postToolDisconnect, putToolPaused } from './tools'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { byRecent, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
+import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
 import type { Slices } from './client-shared'
 import { HttpAgentWrites } from './client-writes'
 export { touchedBy } from './client-shared'
@@ -53,7 +53,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       // A first message that carried the title saved the chat already, whichever answer comes first: the chat exists and
       // its answer is running, so this save failing changes nothing and takes nothing back.
       send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (await this.savedByTurn.get(temp.id)) return null; throw e }),
-      done: (s, c) => { if (c === null) return s; this.confirmed.set(`chat:${c.id}`, c); return { ...s, chats: replaceChat(s.chats, c).sort(byRecent) } },
+      done: (s, c) => (c === null ? s : { ...s, chats: replaceChat(s.chats, confirmChat(this.confirmed, c)).sort(byRecent) }),
       undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
     const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
@@ -78,8 +78,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     this.patch({ chats: this.mergeChats([page.chat]) })
     return page
   }
-  /** Route 177: the person opened the chat now. A chat made a moment ago is marked after its own save has answered. */
+  /**
+   * Route 177: the person opened the chat now. Not for a chat made here whose save hasn't answered yet: that save (route
+   * 23) marks it opened as it makes it, and a save that fails takes the chat back.
+   */
   openedChat = async (id: string): Promise<void> => {
+    if (!this.confirmed.has(`chat:${id}`)) return
     await this.lanes.get(`chat:${id}`)
     const chat = await postOpened(this.http, id)
     this.patch({ chats: this.mergeChats([chat]) })
@@ -95,13 +99,13 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       apply: s => this.chatAs(s, change(s.chats.find(c => c.id === id) ?? have)),
       // The rev as it is when the write leaves: an earlier write on this chat has answered by then.
       send: () => send(k, (this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? this.s.chats.find(c => c.id === id)?.rev ?? have.rev),
-      done: (s, c, others) => { this.confirmed.set(`chat:${id}`, c); return others ? s : this.chatAs(s, c) },
+      done: (s, c, others) => { const kept = confirmChat(this.confirmed, c); return others ? s : this.chatAs(s, kept) },
       undo: (s, _before, others) => { const c = this.confirmed.get(`chat:${id}`) as ChatSummary | undefined; return others || !c ? s : this.chatAs(s, c) },
       onConflict: (s, current, others) => {
         const c = k.ANSWERS.chat.safeParse(current)
         if (!c.success) return s
-        this.confirmed.set(`chat:${id}`, c.data)
-        return others ? s : this.chatAs(s, c.data)
+        const kept = confirmChat(this.confirmed, c.data)
+        return others ? s : this.chatAs(s, kept)
       },
     })
   }
@@ -121,7 +125,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       field: `chats:${[...ids].sort().join(',')}`,
       apply: s => mark(s, deleted),
       send: () => postDeleted(this.http, k, ids, deleted),
-      done: (s, r) => { r.items.forEach(c => this.confirmed.set(`chat:${c.id}`, c)); return { ...s, chats: r.items.reduce(replaceChat, s.chats).sort(byRecent) } },
+      done: (s, r) => ({ ...s, chats: r.items.map(c => confirmChat(this.confirmed, c)).reduce(replaceChat, s.chats).sort(byRecent) }),
       undo: s => ({ ...s, chats: s.chats.map(c => (ids.includes(c.id) ? ((this.confirmed.get(`chat:${c.id}`) as ChatSummary | undefined) ?? c) : c)) }),
     })
   }

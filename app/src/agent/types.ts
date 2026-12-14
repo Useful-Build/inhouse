@@ -352,7 +352,8 @@ export interface AgentClient {
   restoreChats(ids: string[]): Promise<void>
   /**
    * The person opened the chat now: the server keeps the time (`ChatThread.openedAt`, on every device), so an answer that
-   * ended before it is read. One call per open, never per render. Not found for a chat that isn't theirs.
+   * ended before it is read. One call per open, never per render. Not found for a chat that isn't theirs. Nothing is sent
+   * for a chat made here whose save hasn't answered: that save marks it opened.
    */
   openedChat(id: string): Promise<void>
 
