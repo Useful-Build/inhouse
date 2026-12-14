@@ -102,7 +102,7 @@ describe('prepare, list, remove', () => {
     expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
   })
 
-  it('a sign-in with no working login moves to an API key at the same endpoint; a live login, another endpoint or a key back to a sign-in is refused', async () => {
+  it('a sign-in with no working login moves to an API key at the same endpoint and back while no key works; a live login, another endpoint or a working key back to a sign-in is refused', async () => {
     const w = world()
     const id = 'mcp:forge'
     const d = signinDestinations('std')
@@ -124,9 +124,15 @@ describe('prepare, list, remove', () => {
     expect(moved).toMatchObject({ ok: true, value: { accountId: id, generation: 2, state: 'waiting_key', path: 'key' } })
     expect(w.raw(id)).toMatchObject({ generation: 2, client: null, token: null, binding: { path: 'key', key: { header: 'Authorization', prefix: 'Bearer ' } } })
     expect(revoked).toEqual([client])
-    // A key never moves back to a sign-in here.
+    // A key that works never moves back to a sign-in.
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'needs_review' })
     expect(await rebind(signin, 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
     expect(w.raw(id)).toMatchObject({ generation: 2, binding: { path: 'key' } })
+    // One still waiting for its key (the key was refused) goes back to the sign-in, a new generation, nothing held.
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'waiting_key' })
+    expect(await rebind(key(), 2)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(await rebind(signin, 2)).toMatchObject({ ok: true, value: { accountId: id, generation: 3, state: 'waiting_signin', path: 'signin' } })
+    expect(w.raw(id)).toMatchObject({ generation: 3, key: null, binding: { path: 'signin' } })
   })
 
   it('new sign-in details move a sign-in connection to a new generation under the same slug; anything else is refused', async () => {

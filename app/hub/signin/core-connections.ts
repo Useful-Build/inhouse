@@ -178,7 +178,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     if (stored === null) return err('unknown_tool')
     if (stored.generation !== generation) return err('connect_stale', 'generation')
     const from = stored.binding
-    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin') return err('invalid_args', 'rebind')
+    // A key that never worked (still waiting for one) may go back to the sign-in it came from, so a refused key on a
+    // sign-in that moved to "Use an API key instead" never strands it on the key path. A key that works never moves.
+    const back = from.path === 'key' && asked.path === 'signin' && stored.state === 'waiting_key'
+    if (from.transport !== 'https' || asked.transport !== 'https' || (from.path !== 'signin' && !back)) return err('invalid_args', 'rebind')
     if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
     // A sign-in that holds no working login may move to an API key at the same endpoint (Use an API key instead), unless
     // its workspace is pinned or its manifest pins OAuth workspace/scopes (Slack, Xero): a working login is never dropped this way.

@@ -323,8 +323,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
             back. A key on a prepared sign-in moves the same connection to the key path at the generation read (route
-            161 with `rebind`; the hub refuses it for a live login, another address or a key going back to a sign-in),
-            then the key goes to the credential route. A notice shows our words and the time only: its reason code
+            161 with `rebind`; the hub refuses it for a live login, another address or a working key going back to a
+            sign-in), then the key goes to the credential route. A key the tool refuses there moves the connection back
+            to its sign-in (the hub takes that only while no key works, `waiting_key`), so the step is the sign-in
+            again with the key still offered. A notice shows our words and the time only: its reason code
             and the login server's own error are in Copy details. A sign-in refused
             because the tool's sign-in details changed (`signin_changed`) offers "Review the new sign-in details": the
             address is asked again with no login, and only a sign-in at the same address is shown, part by part beside
@@ -495,8 +497,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
             permissions, Use an API key instead, then step 2)
-  Gaps:     after Use an API key instead moves a sign-in to a key, the only way back to a sign-in is to remove the tool
-            and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
+  Gaps:     after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
+            remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
             tab or a new session asks for the ID again); no e2e drives a refused app or a key instead through the
             screen (unit and hub tests only); no e2e drives a moved address, a sign-in at the origin's login server or a review of new sign-in details
             through the screen (hub and unit tests only); a tool the server adds after connect shows on the tool's page
