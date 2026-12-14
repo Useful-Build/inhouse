@@ -583,8 +583,9 @@ Chat: near and at the spending cap (S-45)
 
 Chat: empty chat tool status
   Path:     New Task with no messages
-  Selector: copy and action under "What should we work on today?" (`[data-new-task]`, centred in the room above the
-            composer and lifted a little, so it stays in the Skyspace cove's light at any window height)
+  Selector: copy and action under "What should we work on today?" (`[data-new-task]`): the title, 8px, its line, 24px,
+            the composer, 20px, the sample questions, one group with fixed gaps resting a little above the middle (the
+            free height splits 2:3 above and below it), so it stays in the Skyspace cove's light at any window height
   Expected: "I can work in ..." names the tools the composer's menu lists (built-in, then connected by address): all of
             them up to four ("I can work in Shopify, Klaviyo and Gorgias."), else the first three and "and N more of
             your tools.", where "N more" is a link that opens Tools (`workInLine`). If

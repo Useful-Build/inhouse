@@ -1,0 +1,12 @@
+{"task": "dash-marketing", "arm": "before", "exit": 0, "cost_usd": 0.33284820000000004, "turns": 6, "duration_s": 85, "skills_loaded": [], "outputs": ["marketing-dashboard.html"], "is_error": false}
+{"task": "dash-sales", "arm": "after", "exit": 0, "cost_usd": 0.47309509999999994, "turns": 12, "duration_s": 86, "skills_loaded": ["inhouse:dashboard"], "outputs": ["october-november-2026-sales.html"], "is_error": false}
+{"task": "dash-sales", "arm": "before", "exit": 0, "cost_usd": 0.4383603, "turns": 13, "duration_s": 96, "skills_loaded": [], "outputs": ["oct-nov-2026-dashboard.html"], "is_error": false}
+{"task": "deck-review", "arm": "before", "exit": 0, "cost_usd": 0.37889390000000006, "turns": 17, "duration_s": 80, "skills_loaded": ["inhouse:slides"], "outputs": ["nov-vs-oct-review.pptx"], "is_error": false}
+{"task": "deck-review", "arm": "after", "exit": 0, "cost_usd": 0.39725849999999996, "turns": 9, "duration_s": 81, "skills_loaded": ["inhouse:slides"], "outputs": ["november-vs-october-review.pptx"], "is_error": false}
+{"task": "dash-marketing", "arm": "after", "exit": 0, "cost_usd": 0.5171676000000001, "turns": 12, "duration_s": 99, "skills_loaded": ["inhouse:dashboard"], "outputs": ["marketing-channels-dashboard.html"], "is_error": false}
+{"task": "deck-pitch", "arm": "before", "exit": 0, "cost_usd": 0.21531509999999995, "turns": 6, "duration_s": 53, "skills_loaded": ["inhouse:slides"], "outputs": ["northwind-linen-wholesale-pitch.pptx"], "is_error": false}
+{"task": "deck-pitch", "arm": "after", "exit": 0, "cost_usd": 0.308565, "turns": 7, "duration_s": 60, "skills_loaded": ["inhouse:slides"], "outputs": ["northwind-linen-pitch.pptx"], "is_error": false}
+{"task": "pdf-summary", "arm": "before", "exit": 0, "cost_usd": 0.29715680000000005, "turns": 12, "duration_s": 60, "skills_loaded": ["inhouse:pdf"], "outputs": ["november-2026-summary.pdf"], "is_error": false}
+{"task": "pdf-summary", "arm": "after", "exit": 0, "cost_usd": 0.35040479999999996, "turns": 11, "duration_s": 59, "skills_loaded": ["inhouse:pdf"], "outputs": ["november-summary.pdf"], "is_error": false}
+{"task": "pdf-reorder", "arm": "before", "exit": 0, "cost_usd": 0.28443260000000004, "turns": 10, "duration_s": 59, "skills_loaded": ["inhouse:pdf"], "outputs": ["weekly-reorder-plan.pdf"], "is_error": false}
+{"task": "pdf-reorder", "arm": "after", "exit": 0, "cost_usd": 0.40056749999999997, "turns": 13, "duration_s": 75, "skills_loaded": ["inhouse:pdf"], "outputs": ["reorder-plan-week-of-dec-14.pdf"], "is_error": false}

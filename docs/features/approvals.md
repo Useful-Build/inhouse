@@ -163,8 +163,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             than as it's written. The demo keeps
             its cards, answers and permissions across a reload as it keeps the rest of its state
             (`inhouse.demo.actions.v1`; Reset demo clears it), except the brand's own permission an alerts mark makes
-            (the channel list it belongs to starts again). The bell's "A question is waiting" is read, and waits on no
-            one, once the last question is answered. Every id the demo makes for a follow-up or a permission is under
+            (the channel list it belongs to starts again). The bell's question and card notices are read, and wait on
+            no one, once their own question or card is dealt with (the rule per kind: shell-and-states.md,
+            Notifications). Every id the demo makes for a follow-up or a permission is under
             the page load's session, so nothing saved by id meets a new one (#771); Stage 2 S-41: the demo shows a
             routine's permission on Always allowed, and a Run now of "Monday reorder list" asks one routine card once
             its seeded permission is removed on Always allowed (while it stands, the product asks nothing) ("Always

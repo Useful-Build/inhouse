@@ -1,0 +1,11 @@
+sku,product,on_hand,sold_last_30_days,lead_time_days,unit_cost_eur,supplier
+LS-01,Linen shirt,40,96,21,28,Baltic Linen Co
+CT-02,Canvas tote,310,150,14,7,Porto Textiles
+WT-03,Wool throw,22,61,35,46,Highland Mills
+CM-04,Ceramic mug,95,140,28,5.5,Stoke Ceramics
+OB-05,Oak serving board,64,38,42,16,Jura Woodworks
+LN-06,Linen napkins (set of 4),18,70,21,9,Baltic Linen Co
+BC-07,Beeswax candle,220,88,10,6,Hive & Wick
+CA-08,Cotton apron,12,33,18,11,Porto Textiles
+WT-09,Wool throw (charcoal),5,19,35,46,Highland Mills
+CM-10,Ceramic mug (speckled),160,24,28,5.5,Stoke Ceramics

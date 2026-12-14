@@ -1180,14 +1180,21 @@ Skills: list
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); a brand skill's row says "Made by <name>" (or "Made by a former member" once the maker's personal
             data is deleted); a suggestion's Create (shown to anyone who can chat) opens a new chat holding
-            `Create a skill that <its description>`; the product lists the six built-ins (PDF, Word, Spreadsheet,
-            Slides, Skill Creator and About Inhouse, which answers questions about Inhouse itself and loads only for
+            `Create a skill that <its description>`; the product lists the seven built-ins (PDF, Word, Spreadsheet,
+            Slides, Skill Creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/` and every one-click catalog server, the closed ones as not
-            available yet, so a new page or server fails its test until the skill says it), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            available yet, so a new page or server fails its test until the skill says it, and Skill scanner, which
+            reads a skill as data and answers Safe, Needs a look or Not safe with the lines that decided it: the agent
+            loads it before `skill_save` (Skill Creator says so), for a skill pasted from elsewhere, before sharing and
+            when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
+            with no paid eval yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with the file's own `description` as its line (the engine's bundled
             `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
             it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
-            page opens, and after every run) with no Off badge
+            page opens, and after every run) with no Off badge; the PDF skill carries the team's design rules (answer
+            first, a type scale, a quiet table and KPI row, one palette for charts; values from data are escaped so they
+            can't become links), proposed after a side-by-side eval and awaiting Wasim's verdict
+            (app/evals/results/2026-12-14-design-skills.md)
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: a suggestion's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
