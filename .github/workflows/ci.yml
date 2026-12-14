@@ -79,11 +79,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A push to fleet/** whose branch has a ready PR into main, with this commit as its head (Wasim, 2026-12-14): that
-      # PR's own run (pull_request: synchronize, the whole suite on the same commit, against the same main) is the proof,
-      # so this run skips the app's jobs instead of running the suite twice and queueing both behind GitHub's 20-job
-      # limit. Every other event, a draft PR, a PR whose head isn't this commit, or an answer GitHub can't give: a full
-      # run. Always says exactly true or false.
+      # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
+      # merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this commit
+      # merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and queueing
+      # both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only a PR it
+      # calls MERGEABLE counts (UNKNOWN, still being worked out, doesn't). Every other event, a draft, a fork's PR, a PR
+      # whose head isn't this commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
       - name: A ready PR into main covers this push
         id: pr
         env:
@@ -95,10 +96,10 @@ jobs:
         run: |
           covers() { echo "pr_covers=$1" >> "$GITHUB_OUTPUT"; echo "pr covers: $1 ($2)"; exit 0; }
           [ "$EVENT" = push ] || covers false "a $EVENT run"
-          prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid \
-            --jq "[.[] | select((.isDraft | not) and .headRefOid == \"$SHA\") | .number | tostring] | join(\",\")") ||
+          prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid,isCrossRepository,mergeable \
+            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .mergeable == \"MERGEABLE\" and .headRefOid == \"$SHA\") | .number | tostring] | join(\",\")") ||
             { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
-          [ -n "$prs" ] || covers false "no ready PR from $BRANCH into main has $SHA as its head"
+          [ -n "$prs" ] || covers false "no ready, mergeable PR from $BRANCH into main has $SHA as its head"
           covers true "PR #$prs into main runs the whole suite on $SHA"
       - name: Docs-only or a full run
         id: diff
@@ -903,11 +904,12 @@ jobs:
             echo "::error::This run ran the draft fast set, but PR #$PR is no longer a draft. Its ready run (the whole suite) is its proof: see the newest run."
             exit 1
           fi
-      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job, ignore-scripts and inventory)
+      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job, ignore-scripts and inventory)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           PR_COVERS: ${{ needs.changes.outputs.pr_covers }}
+          EVENT: ${{ github.event_name }}
           FAST_SET: ${{ github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
           RESULT: ${{ needs.e2e.result }}
           UNIT: ${{ needs.unit.result }}
@@ -939,6 +941,7 @@ jobs:
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
           elif [ "$PR_COVERS" = true ]; then
+            [ "$EVENT" = push ] || { echo "::error::pr_covers is true on a $EVENT run; only a push to fleet/** may skip for a PR."; exit 1; }
             echo "A ready PR into main has this commit as its head, and its own run is the proof, so the app's jobs skipped by design."
             test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
           elif [ "$PR_COVERS" != false ]; then
