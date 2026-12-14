@@ -372,6 +372,8 @@ describe('what a server\'s metadata may say', () => {
     // As the MCP SDK's echo check: a named issuer ending in `/` takes its document's issuer without it (Google's
     // `https://accounts.google.com/` and `https://accounts.google.com`), never the other way round (above).
     expect(value(await detect(rig(world(prm({ authorization_servers: ['https://login.example.com/'] }), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin', destinations: { authorize: 'https://login.example.com/authorize' } })
+    // Only with no path: the sign-in holds a path exactly, so detect never takes what it would refuse.
+    expect(refusedWith(await detect(rig(world(prm({ authorization_servers: ['https://login.example.com/t/'] }), doc({ issuer: 'https://login.example.com/t' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://evil.example.com' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(value(await detect(rig(world(prm(), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
   })
