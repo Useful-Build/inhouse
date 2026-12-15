@@ -137,8 +137,8 @@ test('A press anywhere inside the open box keeps it open: the gap over the bar, 
   const b = (await box(page).boundingBox())!
   const t = (await tools(page).boundingBox())!
   const send = (await box(page).getByRole('button', { name: 'Send' }).boundingBox())!
-  // The gap between the field (52px above the foot) and the bar, beside the tools stack, and the empty box's Send (the
-  // browser's own rule keeps focus there; it guards that the box doesn't close on it either).
+  // The gap between the field (52px above the foot) and the bar, beside the tools stack, and the empty box's disabled Send
+  // (a press on a disabled button blurs the field in Chromium, so the Send lets it through to the box).
   for (const [x, y] of [[b.x + b.width / 2, b.y + b.height - 48], [t.x + t.width + 24, t.y + t.height / 2], [send.x + send.width / 2, send.y + send.height / 2]]) {
     await page.mouse.click(x, y)
     await expect(todayField(page)).toBeFocused()

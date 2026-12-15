@@ -275,8 +275,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     inputRef.current?.focus()
   }
   /** A press on the box's own ground (a gap, a line, a chip's words) keeps focus where it is: the browser would blur the
-   *  field first, the box would start to close, and the click's refocus would open it again, a visible flicker. A
-   *  disabled button's press doesn't reach here in Chromium or Firefox, which keep focus themselves. */
+   *  field first, the box would start to close, and the click's refocus would open it again, a visible flicker. The
+   *  disabled Send lets a press through to the box for the same reason (Chromium blurs the field on a press on a
+   *  disabled button), except while it says "No model yet", whose tooltip needs the pointer. */
   const holdFocus = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
     if (!e.currentTarget.contains(t) || t.closest('button:enabled, a[href], input, textarea')) return
@@ -684,7 +685,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           </InputGroupButton>
         ) : (
           <Tip label={noModel ? NO_MODEL_YET : null}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at]))}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at], !noModel && 'disabled:pointer-events-none'))}>
               <Icon name="arrow_upward" size={flexOn ? 16 : 19} weight={400} />
             </InputGroupButton>
           </Tip>
