@@ -86,10 +86,16 @@ const titles = async (nowMs = NOW) => (await todayStore({ db }).read(nowMs)).ite
 const rowCount = async () => (await db.prepare('SELECT COUNT(*) AS n FROM today_items').first<number>('n'))!
 const slotRow = (key: string) => db.prepare('SELECT state, failure, result_text FROM routine_slots WHERE slot_key = ?').bind(key).first<{ state: string; failure: string | null; result_text: string | null }>()
 
+/** The routine row as the migrations leave it, read before the cases below move it. */
+let seeded: Record<string, unknown> | null = null
+
 beforeAll(async () => {
   const m = (id: string, role: string) => db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, `Name of ${id}`)
+  seeded = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
   await db.batch([
     m(MEMBER, 'member'), m(ADMIN, 'admin'),
+    // These cases are written for a day of 06:00, 13:00 and 18:00 runs: the seeded times are the migration test's.
+    db.prepare("UPDATE routines SET hour = 6, minute = 0, more_times = '13:00,18:00', catch_up_within_min = 240 WHERE id = ?").bind(ROUTINE),
   ])
 })
 beforeEach(async () => {
@@ -101,10 +107,10 @@ beforeEach(async () => {
 
 describe('the migration', () => {
   it("makes the system routine row (0221), moved by 0900: every day at 06:00, weekdays also 13:00 and 18:00, every stage, catch up for four hours, with a prompt ref that has a prompt", async () => {
-    const r = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
+    const r = seeded
     expect(r).toMatchObject({
-      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 6, minute: 0, missed: 'catch_up',
-      more_times: '13:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 240, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
+      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 7, minute: 30, missed: 'catch_up',
+      more_times: '11:30,14:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 120, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
     })
     expect(r!.checked_until_ms).toBeGreaterThan(1_700_000_000_000)
     expect(Object.hasOwn(SYSTEM_ROUTINE_PROMPTS, r!.prompt_ref as string)).toBe(true)
@@ -158,7 +164,6 @@ describe('order, not delivery', () => {
     await deliver(manual, result(['a', 'b']), at('2026-06-01T14:02:00Z'))
     expect(await titles()).toEqual(['Title of a', 'Title of b'])
   })
-
   it('saves the item with its fixed fields: id from key and date, the run as its trace, since parsed, a bad since null', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, { coverage: 'complete', gaps: [], items: [item('a'), item('b', { since: 'last Tuesday' })] }, at('2026-06-01T10:03:00Z'))
@@ -169,7 +174,6 @@ describe('order, not delivery', () => {
     expect(b.since).toBeNull()
     expect(await slotRow(s.key)).toEqual({ state: 'ended', failure: null, result_text: 'found 2 things' })
   })
-
   it('writes its Activity line (the slot\'s, once) and one bell notice for the team (once, whatever the deliveries)', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, result(['a', 'b']), at('2026-06-01T10:03:00Z'))
@@ -179,7 +183,6 @@ describe('order, not delivery', () => {
     const notices = (await db.prepare("SELECT audience, template, fields_json, link_json FROM notices WHERE template = 'morning_check_found' AND id LIKE 'mc_%'").all<{ audience: string; fields_json: string; link_json: string }>()).results
     expect(notices.filter(x => x.fields_json === '{"items":2}')).toEqual([{ audience: 'team', template: 'morning_check_found', fields_json: '{"items":2}', link_json: '{"to":"page","page":"today"}' }])
   })
-
   it('zero items: complete, no notice, an empty list', async () => {
     const before = (await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'morning_check_found'").first<number>('n'))!
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
@@ -221,13 +224,11 @@ describe('what is never saved', () => {
       expect(row?.result_text).toBe("didn't finish")
     }
   })
-
   it('a clean end with no structured output is run_failed', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, null, at('2026-06-01T10:03:00Z'))
     expect((await slotRow(s.key))?.failure).toBe('run_failed')
   })
-
   it('a structurally wrong result saves nothing and says invalid_result; a cosmetic overrun still saves', async () => {
     const wrong = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(wrong, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1.5, currency: 'USD' } })] }, at('2026-06-01T10:03:00Z'))
@@ -237,7 +238,6 @@ describe('what is never saved', () => {
     await deliver(long, result(['a'], { items: [item('a', { title: 'x'.repeat(130) })] }), at('2026-06-01T11:03:00Z'))
     expect(await titles()).toEqual([`${'x'.repeat(119)}…`])
   })
-
   it('a currency that is not the brand\'s saves the item with its cost null (zero in the brand\'s currency, no note)', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1, currency: 'GBP' } })] }, at('2026-06-01T10:03:00Z'))
@@ -532,7 +532,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'durationMs', 'escalatedIds', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
@@ -714,5 +714,86 @@ describe('Today build 2, PR 3: the figures after the check, and the summary on r
     expect((await todayStore({ db }).read(NOW - 2 * 86_400_000 + 7 * 86_400_000 + 1)).summary).toBeNull()
     await store(DAY, NOW - 1000, { ...summaryOf(NOW - 1000), sales: { total: { minor: 1.5, currency: 'USD' }, previous: null } })
     await expect(todayStore({ db }).read(NOW)).rejects.toThrow()
+  })
+})
+
+// More tools than the store, end to end. Ways it can fail, written first:
+//  1. another tool's card stands though the turn never called that tool, or is dropped though it did;
+//  2. a Shopify-only run's summary or receipt changes; a run that read Stripe doesn't list Stripe's kinds;
+//  3. a card found amber then red the same day isn't marked escalated, or one red from the start, or back to amber, is;
+//  4. an incomplete run that names only another tool's gap moves the store's earlier cards, or leaves that tool's behind.
+describe('more tools than the store', () => {
+  // Earlier tests leave stored figures and picks behind; these read Today whole.
+  beforeEach(async () => { await db.batch([db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_picks')]) })
+  const STRIPE_TOOL: ToolInfo = { name: 'payments_list_disputes', connector: 'mcp:payments', description: 'x', inputSchema: {} }
+  const STRIPE_CONNECTION = {
+    accountId: 'mcp:payments', slug: 'payments', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
+    state: 'live', list: null, tools: [{ name: 'list_disputes', hubName: 'payments_list_disputes', defHash: 'a'.repeat(64), mode: 'read', hidden: null }], owner: null,
+    destinations: { mcp: 'https://mcp.stripe.com/' },
+  }
+  const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number) => {
+    const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
+    const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
+    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [STRIPE_CONNECTION] }) } }
+    return routineEnd(task, { nowMs, env: env_ as unknown as Env, scheduler, agent: { changed: () => {} } })
+  }
+  const stripeCall = (turnId: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 1, 'c', 'm_system', 'pre', 'mcp__apps__payments_list_disputes', 'allow', 1, 'x', 1)").bind(turnId).run()
+  const dispute = (sev: string) => item('dispute-deadline', { sev, area: 'Money' })
+
+  it("drops a Stripe card from a turn that never called Stripe (counted), and the summary and receipt stay the store's", async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
+    expect(await titles()).toEqual(['Title of a'])
+    expect((await slotRow(s.key))?.result_text).toBe('found 1 thing (fixed: 1 unread)')
+    const today = await todayStore({ db }).read(NOW)
+    expect(today.receipt!.map(r => r.key)).toEqual(Object.keys(PROBLEM_KINDS).slice(0, 8))
+  })
+
+  it("keeps it when the turn called Stripe: the summary names the tools checked and the receipt lists Stripe's kinds", async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await stripeCall(s.turnId)
+    await deliverWith(s, result([], { items: [dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
+    expect(await titles()).toEqual(['Title of dispute-deadline'])
+    expect((await slotRow(s.key))?.result_text).toBe('found 1 thing; checked Shopify, Stripe')
+    const today = await todayStore({ db }).read(NOW)
+    expect(today.receipt!.filter(r => r.state === 'found').map(r => r.key)).toEqual(['dispute-deadline'])
+    expect(today.receipt!.map(r => r.key).slice(8)).toEqual(['dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning'])
+    expect(today.items[0]).toMatchObject({ logos: ['stripe'], fix: 'Send the evidence in Stripe before the deadline.' })
+    expect(today.durationMs).toBe(180_000)
+  })
+
+  it('marks a card escalated when a later run of the day finds it red after amber, and keeps the mark while it stays red', async () => {
+    const first = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), kind: 'manual' })
+    await stripeCall(first.turnId)
+    await deliverWith(first, result([], { items: [dispute('#b97a14'), item('c')] }), at('2026-06-01T10:03:00Z'))
+    expect((await todayStore({ db }).read(NOW)).escalatedIds).toEqual([])
+    const second = await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' })
+    await stripeCall(second.turnId)
+    await deliverWith(second, result([], { items: [dispute('#b23c22'), item('c')] }), at('2026-06-01T12:03:00Z'))
+    const read = await todayStore({ db }).read(NOW)
+    const disputeId = read.items.find(p => p.title === 'Title of dispute-deadline')!.id
+    expect(read.escalatedIds).toEqual([disputeId])
+    const third = await addSlot({ claimed: at('2026-06-01T13:00:00Z'), kind: 'manual' })
+    await stripeCall(third.turnId)
+    await deliverWith(third, result([], { items: [dispute('#b23c22')] }), at('2026-06-01T13:03:00Z'))
+    expect((await todayStore({ db }).read(NOW)).escalatedIds).toEqual([disputeId])
+    const fourth = await addSlot({ claimed: at('2026-06-01T14:00:00Z'), kind: 'manual' })
+    await stripeCall(fourth.turnId)
+    await deliverWith(fourth, result([], { items: [dispute('#b97a14')] }), at('2026-06-01T14:03:00Z'))
+    expect((await todayStore({ db }).read(NOW)).escalatedIds).toEqual([])
+  })
+
+  it("a later run that couldn't read Stripe keeps Stripe's earlier card, moves none of the store's and names Stripe as skipped", async () => {
+    const first = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), kind: 'manual' })
+    await stripeCall(first.turnId)
+    await deliverWith(first, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
+    const second = await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' })
+    await deliverWith(second, result([], { coverage: 'incomplete', gaps: ['stripe:disputes', 'stripe:payouts', 'stripe:charges', 'stripe:fraud'] }), at('2026-06-01T12:03:00Z'))
+    const words = 'Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud'
+    expect((await slotRow(second.key))?.result_text).toBe(`found 0 things; couldn't read ${words}; checked Shopify, Stripe`)
+    const read = await todayStore({ db }).read(NOW)
+    expect(read.items.map(p => p.title)).toEqual(['Title of dispute-deadline', `The 8:03 AM check couldn't read everything: ${words}`])
+    expect(read.skippedTools?.map(t => t.tool)).toEqual(['stripe'])
+    expect(read.skippedTool).toBe('stripe')
   })
 })

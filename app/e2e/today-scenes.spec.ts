@@ -2,12 +2,13 @@
 // (TodayScene.dc.html) numbers where a part's size is the point. It would fail if:
 //  - a scene's header said the wrong thing (a running check "all caught up", All handled the quiet day's words, a stopped
 //    or paused check an amber notice repeating its card's button, day one or the load error no status line);
-//  - a scenario showed the wrong scene, or a scene lost its own parts (the checking card's sources and count, the clear
-//    day's receipt with the real count of checks, the handled list's tallies and Undo, day one's steps and example,
-//    the stopped card's two actions, the paused card's way back, the load error's Try again);
+//  - a scenario showed the wrong scene, or a scene lost its own parts (the checking card's tools and count, the clear
+//    day's receipt by tool with the real count of checks and the tool it skipped, the handled list's states and Undo, day
+//    one's steps and example, how far the stopped check got and its two actions, the paused card's way back, the load
+//    error's Try again);
 //  - a figure, a "Worth a look" row, a question still open or a "Try asking" chip sent at once instead of putting its
 //    question in the composer for the person to send;
-//  - Undo on a handled card didn't say it's back on Today, or the tallies kept counting it;
+//  - Undo on a handled card lost the list, didn't say it's back on Today, or the header kept counting it;
 //  - reduced motion still turned the spinners or swept the dimmed cards.
 // The strings are the sample data's (src/agent/sample-data/today-scenes.json, scenarios.json) and the board's copy,
 // written out: a spec reads no app module. Each scene's shot goes to the run's artifacts for a side-by-side with its board.
@@ -43,19 +44,21 @@ for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: Checking now: the live card with each source, the count found, and the dimmed cards either side`, async ({ fx, page }) => {
     await open(page, fx, 'Checking now', theme)
     // The header says the check is running and since when, never that the day is done.
-    await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.Checking your store now\.$/)
-    await expect(status(page)).toHaveText(/^Started 6:00\sAM\. Usually done in about 2 minutes\.$/)
+    await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.Checking your tools now\.$/)
+    await expect(status(page)).toHaveText(/^The 6:00\sAM check started\. Usually done in about 3 minutes\.$/)
     await expect(page.locator('[data-check-line=amber]')).toHaveCount(0)
     const card = page.locator('[data-scene-card=checking]')
     await expect(card).toContainText('CHECKING NOW')
-    await expect(card).toContainText('Reading your store')
-    await expect(card).toContainText('2 of 4')
-    await expect(card.locator('[data-source]')).toHaveCount(4)
-    expect(await card.locator('[data-source]').evaluateAll(els => els.map(e => e.getAttribute('data-source')))).toEqual(['done', 'done', 'reading', 'waiting'])
-    await expect(card.locator('[data-source]').nth(0)).toContainText('214 orders since Nov 1')
-    await expect(card.locator('[data-source]').nth(2)).toContainText('Shopify, reading')
-    await expect(card.getByRole('status')).toContainText('1 found')
-    expect(await box(page, '[data-scene-card=checking]')).toEqual({ width: 440, radius: '26px' })
+    await expect(card).toContainText('Reading your connected tools')
+    await expect(card).toContainText('Cards show up here when the check ends. You can ask something meanwhile.')
+    await expect(card).toContainText('2 of 5 tools')
+    await expect(card.locator('[data-source]')).toHaveCount(6)
+    expect(await card.locator('[data-source]').evaluateAll(els => els.map(e => e.getAttribute('data-source')))).toEqual(['done', 'done', 'reading', 'waiting', 'waiting', 'skipped'])
+    await expect(card.locator('[data-source]').nth(0)).toContainText('orders, stock, refunds')
+    await expect(card.locator('[data-source]').nth(2)).toContainText('reading shipments')
+    await expect(card.locator('[data-source-tool=gorgias]')).toContainText('Sign-in expired, skipped')
+    await expect(card.getByRole('status')).toHaveText(/^1 found so far\s*The cards from yesterday stay until this ends\.$/)
+    expect(await box(page, '[data-scene-card=checking]')).toEqual({ width: 460, radius: '26px' })
     await expect(scene(page, 'checking').locator('[data-card-face][aria-hidden=true]')).toHaveCount(2)
     await shot(page, `${theme}-scene-checking`)
   })
@@ -63,60 +66,93 @@ for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: Clear day: the receipt with every check, the figures and Worth a look, each putting its question in the composer`, async ({ fx, page }) => {
     await open(page, fx, 'Quiet day', theme)
     await expect(h1(page)).toContainText("You're all caught up.")
-    await expect(status(page)).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check tomorrow at 6:00\sAM\.$/)
+    await expect(status(page)).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
     const receipt = page.locator('[data-scene-card=clear]')
     await expect(receipt).toContainText('ALL CLEAR')
     await expect(receipt).toContainText('The 6:00 AM check')
-    await expect(receipt.getByRole('heading', { level: 2 })).toHaveText('I checked 8 things. None need you.')
+    await expect(receipt.getByRole('heading', { level: 2 })).toHaveText('I ran 18 checks across 6 tools. None need you.')
+    await expect(receipt.locator('[data-took]')).toHaveText('Took 3 min')
+    // The tool it couldn't read comes first, with its fix; then a row per tool, the first one open.
+    const skipped = receipt.locator('[data-tool-notice=klaviyo]')
+    await expect(skipped.getByRole('status')).toHaveText(/^Klaviyo needs reconnecting, so email checks were skipped at 6:00\sAM\.$/)
+    await expect(skipped.getByRole('button', { name: 'Reconnect Klaviyo' })).toBeVisible()
+    await expect(receipt.locator('[data-receipt-tool]')).toHaveCount(6)
+    const shopify = receipt.locator('[data-receipt-tool=shopify]').getByRole('button')
+    await expect(shopify).toHaveText(/Shopify\s*8 checks passed/)
+    await expect(shopify).toHaveAttribute('aria-expanded', 'true')
     await expect(receipt.locator('[data-receipt]')).toHaveCount(8)
     await expect(receipt.locator('[data-receipt=late-orders]')).toContainText('Paid orders waiting to ship')
     await expect(receipt.locator('[data-receipt=late-orders]')).toContainText('3, none over 3 days')
     const figures = page.locator('[data-figures]')
     await expect(figures.locator('[data-figure=sales]')).toContainText('$48,260')
-    await expect(figures.locator('[data-figure=sales]')).toContainText(/8\.4%\s*on last week/)
-    await expect(figures.locator('[data-figure=waiting]')).toContainText('23 orders')
+    await expect(figures.locator('[data-figure=sales]')).toContainText('Up 8% on last week')
+    await expect(figures.locator('[data-sales-note]')).toHaveText('Sales are up 8% on last week, worked out from your Shopify orders.')
+    await expect(figures.locator('[data-figure=waiting]')).toContainText('3 orders')
     await expect(figures.locator('[data-figure=refunds]')).toContainText('2.1% of sales')
     expect(await box(page, '[data-scene-card=clear]')).toMatchObject({ radius: '26px' })
     await shot(page, `${theme}-scene-clear`)
+
+    // A tool opens to its checks, and closes again.
+    const stripe = receipt.locator('[data-receipt-tool=stripe]')
+    await stripe.getByRole('button').click()
+    await expect(stripe.locator('[data-receipt]')).toHaveCount(4)
+    await stripe.getByRole('button').click()
+    await expect(stripe.locator('[data-receipt]')).toHaveCount(0)
 
     // A figure's question goes into the composer for the person to send; nothing is asked yet.
     await figures.locator('[data-figure=sales]').click()
     await expect(field(page)).toHaveValue(/^What changed in sales this week/)
     await expect(page.getByRole('log', { name: 'Conversation' })).toHaveCount(0)
     const look = page.locator('[data-worth-a-look]')
-    await expect(look.getByRole('button')).toHaveCount(2)
+    await expect(look.getByRole('button')).toHaveCount(3)
+    // A row says its line, and how close it is when its own number says so.
+    const stock = look.getByRole('button').filter({ hasText: 'Canvas Day Pack has 9 days of stock left' })
+    await expect(stock.locator('[data-lead-line]')).toHaveText('I flag it at 7 days.')
+    await expect(stock.locator('[data-gauge]')).toHaveText('9 days, at 7')
     await look.getByRole('button').first().click()
-    await expect(field(page)).toHaveValue('Which products will sell out in the next 14 days?')
+    await expect(field(page)).toHaveValue('Which paid orders have waited longest to ship?')
   })
 
   test(`${theme}: All handled: the tallies, a row per card with Undo, and how many come back tomorrow`, async ({ fx, page }) => {
     await open(page, fx, 'All handled', theme)
-    await expect(h1(page)).toContainText("That's everything for today.")
-    await expect(status(page)).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check tomorrow at 6:00\sAM\.$/)
+    await expect(h1(page)).toContainText('Nothing else needs you today.')
+    await expect(status(page)).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
     const card = page.locator('[data-scene-card=handled]')
-    await expect(card.getByRole('heading', { level: 2 })).toHaveText('You worked through all 6 cards')
-    await expect(card).toContainText('Last one at 9:42')
-    await expect(card.locator('[data-tally=done]')).toContainText('3')
-    await expect(card.locator('[data-tally=snoozed]')).toContainText('2')
-    await expect(card.locator('[data-tally=dismissed]')).toContainText('1')
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText('You handled all 6 cards today')
+    await expect(card).toContainText(/Next check tomorrow at 6:00\sAM\. Anything new lands here\./)
+    // Newest first, each with how it was handled.
     await expect(card.locator('[data-handled]')).toHaveCount(6)
-    await expect(card).toContainText('2 cards come back at 6:00')
-    expect(await box(page, '[data-scene-card=handled]')).toEqual({ width: 760, radius: '26px' })
+    expect(await card.locator('[data-handled]').evaluateAll(els => els.map(e => e.getAttribute('data-reason')))).toEqual(['dismissed', 'snoozed', 'done', 'snoozed', 'done', 'done'])
+    await expect(card.locator('[data-reason=snoozed]')).toContainText(['Back tomorrow', 'Back tomorrow'])
+    await expect(card.locator('[data-handled]').first()).toContainText(/Refunds doubled on one product\s*9:42\sAM/)
+    await expect(page.locator('[data-ring-hint]')).toHaveCount(0)
+    // The header keeps the cards' side: nothing left at stake, and the tool the check couldn't read.
+    const header = page.locator('[data-today-header]')
+    await expect(header.locator('[data-today-stake]')).toHaveText('$0.00')
+    await expect(header.locator('[data-today-side]')).toContainText('nothing left at stake')
+    await expect(header.locator('[data-tool-notice=klaviyo]')).toContainText('Klaviyo needs reconnecting')
+    expect(await box(page, '[data-scene-card=handled]')).toEqual({ width: 720, radius: '26px' })
     await shot(page, `${theme}-scene-handled`)
 
-    // Undo: the row says it's back on Today, and the tallies and the header's figure stop counting it; Redo sets it aside again.
-    const meter = page.locator('[data-scene-meter]')
-    await expect(meter).toContainText('6 of 6')
+    // Undo keeps the list: the row says it's back with Redo, a banner offers to show it, and the header stops counting it.
+    await expect(header.getByRole('img', { name: '6 of 6 handled today' })).toBeVisible()
     const first = card.locator('[data-handled]').first()
     await first.getByRole('button', { name: /^Undo: / }).click()
     await expect(first).toHaveAttribute('data-reason', 'back')
     await expect(first).toContainText('Back on Today')
-    await expect(card.locator('[data-tally=done]')).toContainText('2')
-    await expect(meter).toContainText('5 of 6')
+    await expect(card.locator('[data-back-banner]')).toContainText('1 card is back on Today.')
+    await expect(header.getByRole('img', { name: '5 of 6 handled today' })).toBeVisible()
     await first.getByRole('button', { name: /^Redo: / }).click()
-    await expect(first).toHaveAttribute('data-reason', 'done')
-    await expect(card.locator('[data-tally=done]')).toContainText('3')
-    await expect(meter).toContainText('6 of 6')
+    await expect(card.locator('[data-back-banner]')).toHaveCount(0)
+    await expect(header.getByRole('img', { name: '6 of 6 handled today' })).toBeVisible()
+
+    // Two undone: "Show them" brings them to the ring, with the rest still in Handled today.
+    await card.getByRole('button', { name: /^Undo: / }).nth(0).click()
+    await card.getByRole('button', { name: /^Undo: / }).nth(0).click()
+    await expect(card.locator('[data-back-banner]')).toContainText('2 cards are back on Today.')
+    await card.getByRole('button', { name: 'Show them' }).click()
+    await expect(page.locator('main [data-finding]')).toHaveCount(2)
+    await expect(page.getByRole('tab', { name: /^Handled today/ })).toHaveText('Handled today4')
   })
 
   test(`${theme}: Day one: the steps with Connect on the first, the example morning and the questions that need no tools`, async ({ fx, page }) => {
@@ -143,17 +179,22 @@ for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: Check stopped: what stopped, Run the check now and View routine, beside the cards still open`, async ({ fx, page }) => {
     await open(page, fx, 'Check failed', theme)
     // A plain amber line says what happened; the card's own button is the one way to run it again.
-    await expect(status(page)).toHaveText(/^The 6:00\sAM check stopped at \d{1,2}:\d\d\s[AP]M\.$/)
+    await expect(status(page)).toHaveText(/^Stopped 6:03\sAM\. Last full check Fri, Nov 13, 6:00\sAM\.$/)
+    await expect(h1(page)).toContainText('The 6:00 AM check stopped early.')
     await expect(page.locator('[data-check-line=amber]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Run the check again' })).toHaveCount(0)
     const card = page.locator('[data-scene-card=failed]')
     await expect(card).toContainText('CHECK STOPPED')
     await expect(card.getByRole('heading', { level: 2 })).toHaveText("The 6:00 AM check didn't finish")
-    await expect(card.locator('[data-stop-row="Last full check"]')).toBeVisible()
+    await expect(card.locator('[data-stop-row=Stopped]')).toContainText(/6:03\sAM, 3 minutes in/)
+    await expect(card.locator('[data-stop-row="What failed"]')).toContainText('ShipBob, while reading shipments')
+    await expect(card.locator('[data-stop-row="Read before it stopped"]')).toContainText('Shopify, Stripe and Gorgias')
+    await expect(card.locator('[data-stop-row="Not read"]')).toContainText('ShipBob')
     await expect(card.getByRole('button', { name: 'View routine' })).toBeVisible()
     const keep = page.locator('[data-keep]')
     await expect(keep.getByRole('button')).toHaveCount(3)
     await expect(keep).toContainText('STILL OPEN FROM')
+    await expect(keep).toContainText('These still count until a full check says otherwise.')
     await expect(page.locator('main')).not.toContainText(/caught up/i)
     await shot(page, `${theme}-scene-failed`)
 
@@ -166,15 +207,15 @@ for (const theme of ['dark', 'light'] as const) {
     await open(page, fx, 'Store disconnected', theme)
     await expect(page.locator('[data-check-line=amber]')).toHaveCount(0)
     await expect(page.locator('[data-today-header]').getByRole('button', { name: 'Open Tools' })).toHaveCount(0)
+    await expect(status(page)).toHaveText(/^Disconnected yesterday at 4:12\sPM\.$/)
     const card = page.locator('[data-scene-card=paused]')
     await expect(card).toContainText('CHECKS PAUSED')
     await expect(card.getByRole('heading', { level: 2 })).toHaveText("I can't read your store until Shopify is back")
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
-    // The sample brand reads no other tool with questions (Amazon, ShipBob, Xero, Gorgias, Meta Ads and the two helpdesks
-    // connected by address have none), so there's nothing to ask beside the card, and it stands alone in the middle.
+    // ShipBob and Gorgias still read and have questions, so what still works lists beside the card.
     await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 4 more')
-    await expect(page.locator('[data-keep]')).toHaveCount(0)
+    await expect(page.locator('[data-keep]')).toHaveCount(1)
     await shot(page, `${theme}-scene-paused`)
 
     await card.getByRole('button', { name: 'Open Tools' }).click()

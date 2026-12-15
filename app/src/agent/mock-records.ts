@@ -1,6 +1,6 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { library, notifications } from './data'
-import { routineIdOf, sampleAt, sampleReports, sampleRuns } from './data'
+import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
@@ -23,7 +23,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -444,30 +444,41 @@ export class MockAgentRecords extends MockAgentCore {
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
    * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
    */
-  routineRunHistory(id: string): Promise<RoutineRunHistory> {
+  async routineRunHistory(id: string): Promise<RoutineRunHistory> {
+    if (id === MORNING_CHECK) await scenesReady
     const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
     if (!r || this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
     const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
       at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
     }))
     const need = 'need' in r ? r.need : 1
-    const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
+    const sample = 'last' in r && r.last && DEMO_VIEW >= need ? (id === MORNING_CHECK ? checkRunsOf(this.demo.scenario)?.map(c => c.run) : undefined) ?? sampleRuns[r.name] ?? [] : []
     // One door, as route 86: the steps link only for whoever may read them (`mayReadSteps`), so nobody else is offered Steps.
     const steps = this.mayReadSteps('by' in r ? r.by : undefined)
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
       .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
-    return Promise.resolve({ runs })
+    return { runs }
   }
-  /** Route 175's answer from the sample data: the report the run wrote, as its chat's one message. Only a run route 86 lists. */
+  /**
+   * Route 175's answer from the sample data: the report the run wrote as its chat's one message, the files it saved and
+   * the approvals it asked for as they stand now. Only a run route 86 lists.
+   */
   async routineRunChat(id: string, chatId: string): Promise<RoutineRunChat> {
     const run = (await this.routineRunHistory(id)).runs.find(x => x.chatId === chatId)
-    const report = run ? sampleReports[chatId] : undefined
+    const scene = id === MORNING_CHECK ? checkRunsOf(this.demo.scenario) : undefined
+    const report = !run ? undefined : scene ? scene.find(c => c.run.chatId === chatId)?.report : (await loadRunReports())[chatId]
     if (!run || report === undefined) return this.rejected(NOT_FOUND, "This run isn't here any more.", false)
     const key = chatId.slice(3).replace(/[^A-Za-z0-9]/g, '').padEnd(22, '0').slice(0, 22)
     const turnId = `t_${key}`
     return {
-      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: report }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
-      files: [], nextCursor: null,
+      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: report.text }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
+      files: (report.files ?? []).map(fileId => {
+        const f = demoFile(fileId)
+        if (!f) throw new Error(`Sample data: the run "${chatId}" saved "${fileId}", which isn't one of the demo's files.`)
+        return { turnId, fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.preview ? { previewPages: f.preview.pages } : {}) }
+      }),
+      nextCursor: null,
+      approvals: (await this.demoActions()).list().filter(c => c.routineRun?.runChatId === chatId),
     }
   }
   deleteRoutine(id: string) {

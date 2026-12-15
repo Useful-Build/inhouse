@@ -1,0 +1,46 @@
+{
+  "note": "What each sample run in routines.json wrote, by its chat id (the routine's name and the run's place in the list), with the files it saved (demo-files.ts ids). In its own chunk, read when a run is opened. Every run has one, except a run only its maker reads.",
+  "reports": {
+    "rc_morning-check-0": {
+      "text": "I read Shopify, ShipBob, Amazon, Xero and Gorgias and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both."
+    },
+    "rc_morning-check-1": {
+      "text": "I read every tool and found 3 things for Today.\n\n- **Ridge 30L Pack** runs out in 12 days.\n- **PO-1187** from Kestrel is 3 days late.\n- **6 returns** are back at ShipBob but not restocked.\n\nNothing is urgent yet. The pack is the one to watch.\n\nFrom Monday this check runs at 7:30 AM every day, and three more times on weekdays."
+    },
+    "rc_morning-check-2": {
+      "text": "I read every tool and found 4 things for Today.\n\n- **Ridge 30L Pack** runs out in 13 days.\n- **PO-1187** from Kestrel is 2 days late.\n- **4 returns** are back at ShipBob but not restocked.\n- **Order #4790** has no tracking after 2 days."
+    },
+    "rc_monday-reorder-list-0": {
+      "text": "Only one product is under 21 days of stock this week.\n\n| Product | In stock | Sells a day | Days left |\n|---|---|---|---|\n| Ridge 30L Pack | 180 | 20 | 9 |\n\nI'd reorder 600 from Kestrel, about 30 days of cover. Everything else has more than 21 days left."
+    },
+    "rc_amazon-payout-check-0": {
+      "text": "The settlement for Oct 30 to Nov 12 paid $18,420. Xero expected $19,660, so the payout is $1,240 short.\n\n18 orders were charged the large-item fee, though they ship as standard size. That's an Amazon error, so it can be claimed back. It's on Today for Dana to open the reimbursement case."
+    },
+    "rc_amazon-payout-check-1": {
+      "text": "Every Amazon payout since the last check matched what Xero expected, to the cent. Nothing to do."
+    },
+    "rc_weekly-numbers-report-0": {
+      "text": "Here's the week of Nov 7 to 13. The chart, the dashboard and the workbook are saved below.\n\n| Measure | This week | Last week | Change |\n|---|---|---|---|\n| Revenue | $61,840 | $58,210 | +6% |\n| Orders | 1,284 | 1,196 | +7% |\n| Refund requests | 31 | 14 | +17 |\n| Ad spend | $9,260 | $9,010 | +3% |\n\nGross margin held at 52%. Refund requests more than doubled, mostly for the Trail Shell Jacket in size M, which runs small.",
+      "files": [
+        "f_demoRefundsByProduct01",
+        "f_demoWeeklyDashboard001",
+        "f_demoWeeklyWorkbook0001"
+      ]
+    },
+    "rc_held-orders-check-0": {
+      "text": "I checked the 4 orders tagged Hold. One is clear to ship.\n\n- **Order #4470** for Owen Pratt was held for an address check. The address was confirmed on Sunday, so the tag can come off.\n- **3 more orders** are still waiting on the customer.\n\nI asked to remove the Hold tag from #4470. Nothing changes until it's approved."
+    },
+    "rc_held-orders-check-1": {
+      "text": "No order tagged Hold is clear to ship, so there was nothing to do."
+    },
+    "rc_held-orders-check-2": {
+      "text": "No order tagged Hold is clear to ship, so there was nothing to do."
+    },
+    "rc_held-orders-check-3": {
+      "text": "No order tagged Hold is clear to ship, so there was nothing to do."
+    },
+    "rc_held-orders-check-4": {
+      "text": "Two orders have been on hold for over a week.\n\n- **Order #4391** waits on a new card.\n- **Order #4402** waits on a size change.\n\nI posted both to #ops-alerts so someone can follow up. Nothing was changed in Shopify."
+    }
+  }
+}

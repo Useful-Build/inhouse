@@ -277,6 +277,8 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
+  /** A handshake (`server/discover` or `initialize`) deadline when narrower than `timeoutMs` (so `tools/list` keeps `timeoutMs`). */
+  handshakeTimeoutMs?: number
   /** A `tools/call` request's own deadline (a tool's call, 60 s); every other request keeps `timeoutMs`. */
   callTimeoutMs?: number
   maxBytes?: number
@@ -375,7 +377,9 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     }
     if (rpc === 'tools/call') calls++
     handshakeOk = false
-    const requestMs = rpc === 'tools/call' ? (o.callTimeoutMs ?? timeoutMs) : timeoutMs
+    const requestMs = rpc === 'tools/call' ? (o.callTimeoutMs ?? timeoutMs)
+      : (rpc === 'server/discover' || rpc === 'initialize' || rpc === 'notifications/initialized') ? (o.handshakeTimeoutMs ?? timeoutMs)
+      : timeoutMs
     const deadlineMs = Math.min(requestMs, leftMs)
     const capBytes = Math.min(maxBytes, leftBytes)
 

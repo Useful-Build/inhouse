@@ -186,14 +186,15 @@ export const tools = {
 }
 
 /** A routine as the sample data has it: the mock gives each its id. */
-type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual' | 'chatId'> & { at: string; report?: string }
-type RawRoutine = Omit<RoutineDef, 'id' | 'time' | 'next' | 'last' | 'need' | 'rev'> & { time: string; next: string; need: number; last?: { at: string; result: string }; runs?: RawRun[] }
+type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual' | 'chatId'> & { at: string }
+type RawRoutine = Omit<RoutineDef, 'id' | 'time' | 'times' | 'next' | 'last' | 'need' | 'rev'> & { time: string; times?: string[]; next: string; need: number; last?: Omit<NonNullable<RoutineDef['last']>, 'at'> & { at: string }; runs?: RawRun[] }
 const routineOf = (r: RawRoutine): Omit<RoutineDef, 'id'> => {
   const what = `the routine "${r.name}"`
-  const { last, runs: _runs, ...rest } = r
+  const { last, times, runs: _runs, ...rest } = r
   return {
     ...rest, rev: 1, need: needOf(what, r.need), time: clockTimeOf(what, r.time), next: sampleAt(what, r.next),
-    ...(last ? { last: { at: sampleAt(what, last.at), result: last.result } } : {}),
+    ...(times ? { times: times.map(t => clockTimeOf(what, t)) } : {}),
+    ...(last ? { last: { ...last, at: sampleAt(what, last.at) } } : {}),
   }
 }
 export const routines = (routinesJson.routines as RawRoutine[]).map(routineOf)
@@ -202,18 +203,21 @@ export const seedRoutine = routineOf(routinesJson.createdInSeedChat as RawRoutin
 export const routineIdOf = (name: string) => 'routine-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 /** A sample run's chat id, from its routine's name and its place in the runs: "rc_morning-check-0". */
 const runChatOf = (name: string, i: number) => `rc_${routineIdOf(name).slice('routine-'.length)}-${i}`
+/** The morning check's newest run: the one Today's cards came from, so their report link opens it. */
+export const CHECK_RUN = runChatOf('Morning check', 0)
 /**
- * Each sample routine's recent runs by its name, newest first, as route 86 answers them (none is a Run now). A run that
- * wrote a report names its chat, which `sampleReports` holds.
+ * Runs as the sample data writes them, newest first, as route 86 answers them (none is a Run now). A run names its chat,
+ * which holds its report, unless only its maker reads it.
  */
-export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [
-  r.name, (r.runs ?? []).map(({ report, ...x }, i) => ({
-    ...x, at: sampleAt(`a run of the routine "${r.name}"`, x.at), manual: false, ...(report !== undefined ? { chatId: runChatOf(r.name, i) } : {}),
-  })),
-]))
-/** What each sample run wrote, by its chat id (route 175's answer is this one message). */
-export const sampleReports: Record<string, string> = Object.fromEntries((routinesJson.routines as RawRoutine[]).flatMap(r =>
-  (r.runs ?? []).flatMap((x, i) => (x.report !== undefined ? [[runChatOf(r.name, i), x.report]] : []))))
+export const runsOf = (name: string, runs: readonly RawRun[]): RoutineHistoryRun[] => runs.map((x, i) => ({
+  ...x, at: sampleAt(`a run of the routine "${name}"`, x.at), manual: false, ...(x.privateTo === undefined ? { chatId: runChatOf(name, i) } : {}),
+}))
+/** Each sample routine's recent runs by its name. */
+export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [r.name, runsOf(r.name, r.runs ?? [])]))
+/** What a sample run wrote (route 175's answer is this one message) and the files it saved, by their ids in demo-files.ts. */
+export interface RunReport { text: string; files?: string[] }
+/** Every sample run's report by its chat id, in a chunk of their own: read when a run is opened, outside Today's first load. */
+export const loadRunReports = async (): Promise<Record<string, RunReport>> => keepTimesTogether((await import('@sample/routine-reports.json')).default).reports
 
 /** A skill as the sample data has it: its times as "-3d 10:00" and the routines that use it by name. */
 type RawSkill = Omit<SkillDef, 'need' | 'updatedAt' | 'versions'> & { need: number; updatedAt?: string; versions?: { by: string; at: string; note: string }[] }

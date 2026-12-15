@@ -20,6 +20,7 @@ import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
+import { goRoutine } from './routine-route'
 
 // Approvals holds what needs you, so Activity only tells what happened.
 const TABS: [ActivityFilter, string][] = [['all', 'All'], ['change', 'Changes']]
@@ -143,6 +144,12 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
               {r.review
                 ? <Button size="lg" className={tap} onClick={() => review(r.review!)}>Review the draft</Button>
                 : <Button variant="outline" size="lg" className={tap} onClick={() => undo(r.undo!)}>Undo</Button>}
+            </div>
+          )}
+          {/* A routine run's line opens its report on Routines, with the routine and list under it for Back. */}
+          {r.run && !r.review && !r.undo && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button variant="outline" size="lg" className={tap} onClick={() => { onClose(); goRoutine(r.run!.routineId, r.run!.chatId) }}>Open run report<Icon name="chevron_right" size={16} /></Button>
             </div>
           )}
           {steps.length > 0 && (

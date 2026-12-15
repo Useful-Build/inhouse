@@ -223,10 +223,11 @@ export interface AsksDeps {
   /** Route 29's settings for the asking turn's picker id, read now (as a job's continuation, compose.ts `jobDeps`). */
   settings(pickerId: string): Promise<JobTurnSettings | { refused: 'model_off' | 'invalid' }>
   /**
-   * The brand's default settings (its Default model, as a routine's turn runs), for a resume whose asking turn is
-   * gone or whose model is off now. Refused: no model is usable at all.
+   * The settings a routine's turn in this chat would run on (a system routine's floor included), else the brand's
+   * default (its Default model), for a resume whose asking turn is gone or whose model is off now. Refused: no model is
+   * usable at all.
    */
-  defaultSettings(): Promise<JobTurnSettings | { refused: unknown }>
+  defaultSettings(chatId: string): Promise<JobTurnSettings | { refused: unknown }>
 }
 
 /**
@@ -429,7 +430,7 @@ export class Asks {
     if (owner === undefined) return 'gone'
     let settings = asking ? await this.p.deps.settings(asking.picker_id) : null
     if (settings === null || 'refused' in settings) {
-      const fallback = await this.p.deps.defaultSettings()
+      const fallback = await this.p.deps.defaultSettings(row.chatId)
       if ('refused' in fallback) {
         console.error({ event: 'action_resume_no_model', actionId: row.id })
         return 'retry'

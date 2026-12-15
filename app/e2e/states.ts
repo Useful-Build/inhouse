@@ -77,8 +77,8 @@ export const STATES: UiState[] = [
   page_('act-loading', 'Loading', '#/today', 'Good morning'),
   // Today's scenes with no finding cards (TodayScene.dc.html): a check running, every card set aside, checks paused and
   // the load error. Day one, the quiet day and the stopped check are the states above.
-  page_('act-today-checking', 'Checking now', '#/today', 'Reading your store', true),
-  page_('act-today-handled', 'All handled', '#/today', 'You worked through all 6 cards', true),
+  page_('act-today-checking', 'Checking now', '#/today', 'Reading your connected tools', true),
+  page_('act-today-handled', 'All handled', '#/today', 'You handled all 6 cards today', true),
   page_('act-today-paused', 'Store disconnected', '#/today', 'CHECKS PAUSED', true),
   page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),

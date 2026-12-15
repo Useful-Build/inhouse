@@ -3,10 +3,13 @@
 // slot key's text; Today shows the shown run's items only, so a late older result can't bring a resolved problem back.
 import { ON_TIME_MS } from '../routines/limits.ts'
 import { NEXT_WITHIN_MS, instantOf, intlZone, nextSlot, prevDate, runsOn, timesOn } from '../routines/slots.ts'
-import { gapsOfSummary } from './words.ts'
+import { gapsOfSummary, toolsOfSummary } from './words.ts'
 import type { CardCause } from './ids.ts'
-import { GAP_AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { TodayProgress, TodayReceiptRow } from '../../shared/contract/today.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
+import { KIND_TOOLS } from './coverage.ts'
 
 export interface SlotFacts {
   slot_key: string
@@ -17,9 +20,15 @@ export interface SlotFacts {
   failure: string | null
   result_text: string | null
   claimed_at_ms: number
+  /** When the run's turn started, once it has: a run's length counts from here (else from its claim), as Routines counts it. */
+  started_at_ms?: number | null
   ended_at_ms: number | null
   /** The slot's turn, once it has one: whose tool calls show a running check's progress. */
   turn_id?: string | null
+  /** The check's own account of its read (end.ts writes them from the handler's `meta`); NULL on older rows. */
+  failed_step?: string | null
+  read_areas_json?: string | null
+  skipped_tools_json?: string | null
 }
 
 export interface RoutineFacts {
@@ -50,7 +59,7 @@ export interface Card {
   clock: string | null
   /** The instant shown as the card's time. */
   atMs: number
-  /** `incomplete` only: the areas the run couldn't read, and whether it found more than the cap. */
+  /** `incomplete` only: the gaps the run couldn't read (stored form: Shopify's bare, `<tool>:<area>` else), and whether it found more than the cap. */
   areas: string[]
   tooMany: boolean
 }
@@ -109,7 +118,7 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
   // does every "is off" card: one dismissal holds for the day. A time a spring-forward gap moved onto an earlier time's
   // instant is that slot.
   const r = input.routine
-  const late = r === null || !runsOn(r, today) ? undefined : latestPastDeadline(r, today, input.nowMs, zone)
+  const late = r === null || !runsOn(r, today) ? undefined : latestPastDeadline(r, today, input.nowMs, zone, slots)
   if (r !== null && late !== undefined && !slots.some(s => s.local_date === today && (s.local_time === late.time || s.claimed_at_ms >= late.due))) {
     const off = !r.enabled || r.deleted
     const own = late.time !== firstTime(r) && !off
@@ -143,16 +152,19 @@ function endOf(s: SlotFacts): number {
 
 /**
  * The latest of a date's times whose deadline (due plus `ON_TIME_MS`) has passed, skipping a time due at an earlier time's
- * instant, and a later time due before the routine last changed (`updatedAtMs`: the tick made no slot for it).
+ * instant, and a time due before the routine last changed (`updatedAtMs`: the tick made no slot for it). The day's first
+ * time is skipped so only when the date already had a scheduled slot before the change: the first time moved later (06:00
+ * to 07:30) after the day's check had its turn, and that slot speaks for it. With none, the first time is still owed.
  */
-function latestPastDeadline(r: RoutineFacts, date: string, nowMs: number, zone: ReturnType<typeof intlZone>): { time: string; due: number } | undefined {
+function latestPastDeadline(r: RoutineFacts, date: string, nowMs: number, zone: ReturnType<typeof intlZone>, slots: readonly SlotFacts[]): { time: string; due: number } | undefined {
+  const hadItsTurn = slots.some(s => s.local_date === date && s.local_time !== null && s.claimed_at_ms < r.updatedAtMs)
   const seen = new Set<number>()
   let latest: { time: string; due: number } | undefined
   for (const time of timesOn(r, date)) {
     const due = instantOf(zone, date, time)
     if (seen.has(due)) continue
     seen.add(due)
-    if (time !== firstTime(r) && due < r.updatedAtMs) continue
+    if (due < r.updatedAtMs && (time !== firstTime(r) || hadItsTurn)) continue
     if (nowMs > due + ON_TIME_MS) latest = { time, due }
   }
   return latest
@@ -185,56 +197,159 @@ export function shownStanding(view: View, today: string): 'today' | 'previous' |
 }
 
 /**
- * The tool a run couldn't read at all, named with its `incomplete` card: Shopify, the one tool the check reads, when every
- * one of its areas went unread. Null for a partial read (the card names the areas it missed, and the cards it did read
- * still show) and for a card for the cap alone.
+ * The tools a run couldn't read at all, named with its `incomplete` card, in `CHECK_TOOLS` order: each tool every one of
+ * whose units went unread. None for a partial read (the card names the areas it missed, and the cards it did read still
+ * show) and for a card for the cap alone. `skippedTool` (older tabs) is the first of them.
  */
-export const skippedToolOf = (cards: readonly Card[]): string | null =>
-  (cards.some(c => c.cause === 'incomplete' && GAP_AREAS.every(a => c.areas.includes(a))) ? 'shopify' : null)
+export function skippedToolsOf(cards: readonly Card[]): TodaySkippedTool[] {
+  const card = cards.find(c => c.cause === 'incomplete')
+  if (card === undefined) return []
+  const at = { iso: new Date(card.atMs).toISOString(), ms: card.atMs }
+  return CHECK_TOOLS.flatMap(tool => {
+    const gaps = unitsOf(tool).map(gapOf)
+    if (!gaps.every(g => card.areas.includes(g))) return []
+    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason: 'not_read' as const, areaNote: `Couldn't read ${gaps.map(gapWords).join(', ')}`, at }]
+  })
+}
+export const skippedToolOf = (cards: readonly Card[]): string | null => skippedToolsOf(cards)[0]?.tool ?? null
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
-export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }[] = [
-  { label: 'Orders', reads: ['orders_search', 'order_get'] },
-  { label: 'Stock', reads: ['products_search', 'inventory_levels_get'] },
-  { label: 'Returns', reads: ['returns_search'] },
-  { label: 'Refunds', reads: ['refunds_search'] },
+export const CHECK_SOURCES: readonly { label: string; unit: StoredGap; reads: readonly string[] }[] = [
+  { label: 'Orders', unit: 'orders', reads: ['orders_search', 'order_get'] },
+  { label: 'Stock', unit: 'inventory', reads: ['products_search', 'inventory_levels_get'] },
+  { label: 'Returns', unit: 'returns', reads: ['returns_search'] },
+  { label: 'Refunds', unit: 'refunds', reads: ['refunds_search'] },
 ]
+/** Each other tool's one source on the "Checking now" card: its tools' names differ by server, so it is read as one. */
+export const TOOL_SOURCE_LABELS: Readonly<Record<CheckTool, string>> = {
+  shopify: 'Store', stripe: 'Payments', klaviyo: 'Email', gorgias: 'Tickets', shipbob: 'Shipments', loopreturns: 'Returns', triplewhale: 'Ad metrics', slack: 'Messages',
+}
 /** A turn's tool call as `tool_calls` holds it: the hook's row, in call order. */
 export interface CallFacts { n: number; hook: string; tool: string; decision: string }
-/** A hub tool as `tool_calls` names it: the `apps` server's prefix, then the pack tool's own name (`orders_search`). */
-const APPS_TOOL = /^mcp__apps__([a-z_]+)$/
+/** A hub tool as `tool_calls` names it: the `apps` server's prefix, then the hub tool's own name (`orders_search`, `payments_list_disputes`). */
+const APPS_TOOL = /^mcp__apps__(.+)$/
+
+/**
+ * The tools a running check can read and which check tool each hub tool belongs to (coverage.ts `toolOwners`), from the
+ * hub's lists. Absent: the store's sources alone, each known by its tool's name.
+ */
+export interface ProgressPlan { owners: ReadonlyMap<string, CheckTool>; tools: readonly CheckTool[] }
+
+interface Source { tool: CheckTool; label: string; unit: StoredGap; reads: readonly string[] | null }
+
+/** The sources in reading order: the store's four while it is connected, then one per other connected tool, in `CHECK_TOOLS` order. */
+function sourcesOf(plan: ProgressPlan | undefined): Source[] {
+  const store = plan === undefined || plan.tools.includes('shopify')
+  return [
+    ...(store ? CHECK_SOURCES.map(s => ({ tool: 'shopify' as const, label: s.label, unit: s.unit, reads: s.reads })) : []),
+    ...KIND_TOOLS.filter(t => t !== 'shopify' && plan !== undefined && plan.tools.includes(t)).map(tool => ({ tool, label: TOOL_SOURCE_LABELS[tool], unit: gapOf(unitsOf(tool)[0]!), reads: null })),
+  ]
+}
+
+/** The source of each allowed read, in call order. Another hub call (code_run, a figures page, a tool no source reads) moves nothing. */
+function sourceSteps(calls: readonly CallFacts[], sources: readonly Source[], plan: ProgressPlan | undefined): number[] {
+  return [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n).flatMap(c => {
+    const name = APPS_TOOL.exec(c.tool)?.[1]
+    if (name === undefined) return []
+    const owner = plan === undefined ? 'shopify' : plan.owners.get(name)
+    const i = sources.findIndex(s => s.tool === owner && (s.reads === null || s.reads.includes(name)))
+    return i >= 0 ? [i] : []
+  })
+}
 
 /**
  * The running check's progress, from today's newest slot while it is claimed or started and its turn's tool calls:
  * each source is waiting until a read of it is allowed, reading while the newest source read is one of its own, and
  * done once a later read moved on. How many problems it found isn't known until it ends (null). Null when no check runs.
  */
-export function progressOf(slots: readonly SlotFacts[], today: string, calls: readonly CallFacts[]): TodayProgress | null {
+export function progressOf(slots: readonly SlotFacts[], today: string, calls: readonly CallFacts[], plan?: ProgressPlan): TodayProgress | null {
   const running = [...slots].filter(s => s.local_date === today).sort(byNewest)[0]
   if (running === undefined || (running.state !== 'claimed' && running.state !== 'started')) return null
-  // Only a read of one of the sources counts: another hub call (code_run, a figures page, another tool) moves nothing.
-  const sources = [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n)
-    .flatMap(c => { const m = APPS_TOOL.exec(c.tool); const i = m ? CHECK_SOURCES.findIndex(s => s.reads.includes(m[1]!)) : -1; return i >= 0 ? [i] : [] })
-  const last = sources.at(-1) ?? -1
-  const touched = new Set(sources)
+  const sources = sourcesOf(plan)
+  const steps = sourceSteps(calls, sources, plan)
+  const last = steps.at(-1) ?? -1
+  const touched = new Set(steps)
   return {
     startedAt: { iso: new Date(running.claimed_at_ms).toISOString(), ms: running.claimed_at_ms },
     found: null,
-    sources: CHECK_SOURCES.map((s, i) => ({ tool: 'shopify', label: s.label, reads: null, state: i === last ? 'reading' : touched.has(i) ? 'done' : 'waiting' })),
+    sources: sources.map((s, i) => ({ tool: s.tool, label: s.label, reads: null, state: i === last ? 'reading' : touched.has(i) ? 'done' : 'waiting' })),
   }
 }
 
 /**
- * The clear day's receipt for the shown run: one row per problem kind, in the kinds' order. `found` when the run has an
- * item of that kind (set aside or not), `notRead` when it couldn't read an area the kind needs, else `clear`. Null with
- * no shown run. No figures yet (`note` null): the stored summary holds totals, not one per kind.
+ * What a stopped run read, as canonical read-unit keys (`StoredGap`, matching `today-scene.ts` `unitOf`) for
+ * `stoppedMeta`: the source it was reading when it stopped (null when it read nothing, or when its turn finished and
+ * only its result failed), and the sources it read before that, first read first.
  */
-export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>): TodayReceiptRow[] | null {
-  if (shown === null) return null
-  const { areas } = gapsOfSummary(shown.result_text)
-  return PROBLEM_KEYS.map(key => {
-    const kind = PROBLEM_KINDS[key]
-    const state = foundKeys.has(key) ? 'found' : kind.reads.some(a => areas.includes(a)) ? 'notRead' : 'clear'
-    return { key, label: kind.label, state, note: null }
+export function stoppedStepsOf(calls: readonly CallFacts[], plan: ProgressPlan | undefined, finished: boolean): { failedStep: string | null; readAreas: string[] } {
+  const sources = sourcesOf(plan)
+  const steps = sourceSteps(calls, sources, plan)
+  const unit = (i: number) => sources[i]!.unit
+  const order = [...new Set(steps)]
+  const last = finished ? undefined : steps.at(-1)
+  return { failedStep: last === undefined ? null : unit(last), readAreas: order.filter(i => i !== last).map(unit) }
+}
+
+/** Why a tool was skipped, in fixed words for its row (a `not_read` tool names the areas it couldn't read). */
+function skippedNote(tool: CheckTool, reason: TodaySkippedTool['reason']): string {
+  switch (reason) {
+    case 'not_read': return `Couldn't read ${unitsOf(tool).map(gapOf).map(gapWords).join(', ')}`
+    case 'login_expired': return 'Needs someone to sign in again'
+    case 'paused': return 'Paused in Tools'
+    case 'unavailable': return "Wasn't answering"
+  }
+}
+
+const SKIP_REASONS: readonly string[] = ['not_read', 'login_expired', 'paused', 'unavailable']
+
+/**
+ * The tools a run recorded it couldn't read (`skipped_tools_json`), as Today serves them, dated `atMs`; null when the run
+ * recorded none (a row from before the column). A tool or reason a newer build recorded that this one can't name is
+ * left out, for a rollback. A value that isn't a list of entries is a broken row: it throws.
+ */
+export function storedSkippedTools(json: string | null | undefined, atMs: number): TodaySkippedTool[] | null {
+  if (json === null || json === undefined) return null
+  const value: unknown = JSON.parse(json)
+  if (!Array.isArray(value) || !value.every(e => typeof e === 'object' && e !== null && typeof e.tool === 'string' && typeof e.reason === 'string')) {
+    throw new Error('today: a slot\'s skipped tools are not a list of entries')
+  }
+  const at = { iso: new Date(atMs).toISOString(), ms: atMs }
+  return (value as { tool: string; reason: string }[]).flatMap(e => {
+    if (!(CHECK_TOOLS as readonly string[]).includes(e.tool) || !SKIP_REASONS.includes(e.reason)) return []
+    const tool = e.tool as CheckTool
+    const reason = e.reason as TodaySkippedTool['reason']
+    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason, areaNote: skippedNote(tool, reason), at }]
   })
 }
+
+/**
+ * A stopped run's step and the areas it read before it (`failed_step`, `read_areas_json`), for its `failed` card; null
+ * when the run recorded none. A stored list that isn't one of strings is a broken row: it throws.
+ */
+export function storedStoppedMeta(s: Pick<SlotFacts, 'failed_step' | 'read_areas_json'>): { failedStep: string | null; readAreas: string[] } | null {
+  if (s.read_areas_json === null || s.read_areas_json === undefined) return null
+  const areas: unknown = JSON.parse(s.read_areas_json)
+  if (!Array.isArray(areas) || !areas.every(a => typeof a === 'string')) throw new Error('today: a slot\'s read areas are not a list of strings')
+  return { failedStep: s.failed_step ?? null, readAreas: areas as string[] }
+}
+
+/**
+ * The clear day's receipt for the shown run: one row per problem kind of the tools it checked (its summary names them;
+ * Shopify alone when it names none, so a Shopify-only brand's receipt is Shopify's eight), in the kinds' order. `found`
+ * when the run has an item of that kind (set aside or not), `notRead` when it couldn't read a unit the kind needs (a
+ * gap, or a tool it couldn't read at all), else `clear`. Null with no shown run. No figures yet (`note` null): the
+ * stored summary holds totals, not one per kind.
+ */
+export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>, skipped: readonly Pick<TodaySkippedTool, 'tool'>[] = []): TodayReceiptRow[] | null {
+  if (shown === null) return null
+  const unread = new Set([...gapsOfSummary(shown.result_text).areas.map(unitOf), ...skipped.flatMap(s => ((CHECK_TOOLS as readonly string[]).includes(s.tool) ? unitsOf(s.tool as CheckTool) : []))])
+  return kindsOfTools(toolsOfSummary(shown.result_text)).map(key => {
+    const kind = PROBLEM_KINDS[key]
+    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) ? 'notRead' : 'clear'
+    return { key, label: kind.label, state, note: null, ...(kind.thresholdNote === undefined ? {} : { thresholdNote: kind.thresholdNote }) }
+  })
+}
+
+/** How long the shown run took, from its start (else its claim) to its end, as Routines counts it; null with no shown run. */
+export const durationOf = (shown: SlotFacts | null): number | null =>
+  (shown === null || shown.ended_at_ms === null ? null : Math.max(0, shown.ended_at_ms - (shown.started_at_ms ?? shown.claimed_at_ms)))

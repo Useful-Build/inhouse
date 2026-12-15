@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+// Today on a computer, over the app's real store and the demo's real agent: what the switch, Undo and the list do to each
+// other, which the pure tests of each part can't see. Ways it could break, written first:
+//  - a handled card isn't in Handled today, or bringing it back doesn't put it in To do;
+//  - Undo stops after one card, or the keys also undo while someone types;
+//  - undoing a row of the day's list loses the list, or "Show it" shows nothing;
+//  - opening the composer marks a card asked, or sending its question doesn't;
+//  - a member gets an admin's button.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Scenario } from '../../agent/types'
+
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v) },
+  removeItem: (k: string) => { store.delete(k) },
+})
+vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+
+const { agent, demo } = await import('../../agent')
+const { scenesReady } = await import('../../agent/mock-data')
+const { useUi } = await import('../../state/store')
+const { useTodayVisit } = await import('../../state/today-visit')
+const { Today } = await import('../Today')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot> | null = null
+let host: HTMLDivElement
+const close = () => { act(() => root?.unmount()); root = null; host?.remove() }
+afterEach(() => { close(); vi.restoreAllMocks() })
+beforeEach(() => {
+  store.clear()
+  demo!.reset()
+  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {} })
+})
+
+const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+async function open(scenario?: Scenario, viewAs: 'admin' | 'member' = 'admin') {
+  if (scenario) { await scenesReady; act(() => demo!.setDemo({ scenario, viewAs })) }
+  act(() => useUi.setState({ page: 'today', phone: false, todayDraft: '', chatId: null }))
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Today))))
+  // The scenes load on demand.
+  await act(async () => { await import('./scenes/Body') })
+  await flush()
+}
+const q = <T extends HTMLElement = HTMLElement>(sel: string) => host.querySelector<T>(sel)
+const all = (sel: string) => [...host.querySelectorAll<HTMLElement>(sel)]
+const button = (name: string | RegExp, within: ParentNode = host) => {
+  const b = [...within.querySelectorAll<HTMLButtonElement>('button')].find(x => { const n = x.getAttribute('aria-label') ?? [...x.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join(''); return typeof name === 'string' ? n === name : name.test(n) })
+  if (!b) throw new Error(`No button ${String(name)}`)
+  return b
+}
+const press = async (name: string | RegExp, within?: ParentNode) => { await act(async () => button(name, within).click()); await flush() }
+const front = () => q('article[data-front]')?.getAttribute('aria-label')
+const counts = () => all('[role=tab]').map(t => t.textContent)
+const key = (init: KeyboardEventInit, on: EventTarget = document.body) => act(async () => { on.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, metaKey: false, key: 'z', ...init })) })
+
+const DISPUTE = 'A chargeback is due in 2 days'
+const UNSHIPPED = 'Paid orders still not shipped'
+
+describe('To do and Handled today', () => {
+  test('a handled card moves to Handled today, wears its stamp there, and comes back to To do', async () => {
+    await open('Busy morning')
+    expect(counts()).toEqual(['To do6', 'Handled today0'])
+    expect(button(/^Handled today/).disabled).toBe(true)
+    await press('Done')
+    expect(q('article[data-front] [data-fresh]')?.dataset.fresh).toBe('up')
+    await press('Tomorrow')
+    expect(counts()).toEqual(['To do4', 'Handled today2'])
+    await press(/^Handled today/)
+    expect(front()).toBe(UNSHIPPED)
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('BACK TOMORROW')
+    expect(q('[data-dock-note]')?.textContent).toMatch(/^Snoozed at \d{1,2}:\d\d\s[AP]M$/)
+    // The stamp stands alone: NEW and MOVED UP are for cards still to do.
+    expect(all('[data-fresh]')).toHaveLength(0)
+    await press('Bring back to To do')
+    expect(front()).toBe(DISPUTE)
+    expect(q('[data-ring-hint]')?.textContent).toBe('1 of 1 handled. Bring any of them back to To do.')
+    await press('Bring back to To do')
+    expect(counts()).toEqual(['To do6', 'Handled today0'])
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('todo')
+  })
+
+  test('Undo and its keys walk back one card at a time; keys pressed in a field are the field’s', async () => {
+    await open('Busy morning')
+    for (const how of ['Done', 'Not a problem', 'Done']) await press(how)
+    expect(q('[data-undo-count]')?.textContent).toMatch(/^· 3 to undo, or press (⌘Z|Ctrl\+Z)$/)
+    await key({}, q('textarea')!)
+    expect(counts()[0]).toBe('To do3')
+    await key({}); await flush()
+    expect(counts()[0]).toBe('To do4')
+    await press('Undo')
+    expect(front()).toBe(UNSHIPPED)
+    await key({}); await flush()
+    expect(front()).toBe(DISPUTE)
+    expect(counts()).toEqual(['To do6', 'Handled today0'])
+    // Nothing left: the keys do nothing.
+    await key({})
+    expect(counts()[0]).toBe('To do6')
+  })
+
+  test('a band dot of a handled card opens Handled today on that card', async () => {
+    await open('Busy morning')
+    await press('Done'); await press('Done')
+    await press(`${DISPUTE}, done. Open Handled today`)
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('handled')
+    expect(front()).toBe(DISPUTE)
+  })
+})
+
+describe("the list of the day's handled cards", () => {
+  test('undoing keeps the list with Redo and a banner, until it is shown', async () => {
+    await open('Busy morning')
+    for (let i = 0; i < 6; i++) await press('Done')
+    expect(q('h2')?.textContent).toBe('You handled all 6 cards today')
+    expect(q('[data-ring-hint]')).toBeNull()
+    await press(`Undo: ${DISPUTE}`)
+    expect(all('[data-handled]')).toHaveLength(6)
+    expect(q('[data-back-banner]')?.textContent).toContain('1 card is back on Today.')
+    await press(`Undo: ${UNSHIPPED}`)
+    expect(q('[data-back-banner]')?.textContent).toContain('2 cards are back on Today.')
+    await press(`Redo: ${DISPUTE}`)
+    await press('Show it')
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('todo')
+    expect(front()).toBe(UNSHIPPED)
+    expect(counts()).toEqual(['To do1', 'Handled today5'])
+  })
+
+  test('the sample day opens on its list, and its rows undo the same way', async () => {
+    await open('All handled')
+    expect(q('[data-today-stake]')?.textContent).toBe('$0.00')
+    await press(/^Undo: Refunds doubled/)
+    expect(q('[data-back-banner]')?.textContent).toContain('1 card is back on Today.')
+    await press('Show it')
+    expect(front()).toBe('Refunds doubled on one product')
+    expect(counts()).toEqual(['To do1', 'Handled today5'])
+  })
+})
+
+describe('Ask Inhouse', () => {
+  test('opening the composer handles nothing; sending the question marks the card asked, with its task', async () => {
+    await open('Busy morning')
+    await press('Ask Inhouse')
+    expect(counts()).toEqual(['To do6', 'Handled today0'])
+    await act(async () => q('textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await flush()
+    const { chatId } = useUi.getState()
+    expect(chatId).toBeTruthy()
+    close()
+    await open()
+    expect(counts()).toEqual(['To do5', 'Handled today1'])
+    await press(/^Handled today/)
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
+    await press('Open task')
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chatId })
+  })
+})
+
+describe('what each person gets', () => {
+  test('a tool to reconnect: the button for an admin, who to ask for a member; Steps for an admin only', async () => {
+    await open('Quiet day')
+    expect(q('[data-tool-notice]')?.textContent).toMatch(/^Klaviyo needs reconnecting, so email checks were skipped at .*Reconnect Klaviyo$/)
+    expect(q('h2')?.textContent).toBe('I ran 18 checks across 6 tools. None need you.')
+    close()
+    await open('Quiet day', 'member')
+    expect(q('[data-tool-notice]')?.textContent).toMatch(/^Klaviyo wasn't read at .*\. Ask an admin to reconnect Klaviyo\.$/)
+    close()
+    await open('Busy morning', 'member')
+    expect(q('[data-ring-back]')?.textContent).toContain('Open check report')
+    expect(q('[data-ring-back]')?.textContent).not.toContain('Steps')
+    expect(agent.me()?.role).toBe('member')
+  })
+
+  test('each scene opens with its own words', async () => {
+    const said = async (s: Scenario) => { await open(s); const t = host.textContent ?? ''; close(); return t.replaceAll(' ', ' ') }
+    const checking = await said('Checking now')
+    for (const w of ['Reading your connected tools', '2 of 5 tools', 'Sign-in expired, skipped', '1 found so far', 'The cards from yesterday stay until this ends.']) expect(checking).toContain(w)
+    const stopped = await said('Check failed')
+    for (const w of ['The 6:00 AM check stopped early.', '6:03 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
+    expect(await said('Store disconnected')).toContain('Disconnected yesterday at 4:12 PM.')
+  })
+})

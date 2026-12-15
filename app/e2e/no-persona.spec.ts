@@ -19,7 +19,7 @@ const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width:
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
-/** The agent reads no tool: day one, and tools that are connected but can't be read ("0 of 6 tools connected"). */
+/** The agent reads no tool: day one, and tools that are connected but can't be read ("6 need attention"). */
 const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
 /** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
 const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'
@@ -204,7 +204,7 @@ for (const size of SIZES) {
           const nCards = await page.locator('main [data-finding]').count()
           const front = page.locator('main article[data-front]')
           for (let i = 0; i < nCards; i++) {
-            await front.getByRole('button', { name: 'How I found this', exact: true }).click()
+            await front.getByRole('button', { name: /^How I found this/ }).click()
             await expect(front.getByRole('button', { name: 'Back to the card', exact: true })).toBeVisible()
             await check(page, `${label} Today card ${i}, both faces`)
             await front.getByRole('button', { name: 'Back to the card', exact: true }).click()

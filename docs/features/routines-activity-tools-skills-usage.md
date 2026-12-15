@@ -2,36 +2,68 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
+Routines: the list (Wave 4)
+  Path:     Routines
+  Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
+            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
+            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the built-in check's tool logos with
+            "<n> tools · Read only", "Read only" or "Drafts for your approval", "Made by <name>", the personal note
+            (`data-personal`), the last run line, the status (`data-routine-status`: "On", "Off" or "Paused") with
+            "Next <date>", and "Actions for <name>" (Run now, Pause or Resume, Edit in a task, Delete)
+  Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
+            member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
+            times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
+            a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
+            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a
+            routine whose maker holds a personal connection reads "Uses your own Gorgias sign-in" to the maker and
+            "Uses Sam's own sign-in" to a teammate (`personal`: the maker's name, and their own live tools' names only
+            for the maker; a maker who left reads "a former member"); the last run line is its summary
+            for a viewer who may read the run ("Sent 1 notice to #support") and "Private to Sam" for anyone else
+            (`last.privateTo`); the next run shows only while it's on; the client reads routes 52, 53 and 86 with
+            unknown keys dropped, so a tab open across a deploy keeps the page
+  Covered:  src/screens/routine-lines.test.ts, server/api/routines.test.ts ("routes 52 and 86: ..."),
+            e2e/page-details.spec.ts
+  Gaps:     a team routine's row shows no tool logos (no route names the tools a team routine uses); "Posts to
+            Slack" isn't told apart from "Read only"; the row's last run doesn't say it waits on a question (the sheet
+            does)
+
 Routines: details and actions
   Path:     Routines -> a routine
-  Selector: row switch "<name> on or off"; the side panel: name and what it does, the schedule card (schedule sentence,
-            next run, the same switch, one "how it works" line), Run now, Edit in a task, "More for <name>" (Delete),
-            list "Last runs" (`data-run-line`: an outcome icon, "Today, <time>" or "<weekday>, <date>, <time>", one
-            plain line, Steps when the run has steps the viewer may read), Made by
-  Expected: the panel leads with the schedule sentence and the next run; its switch replaces Pause, says "Off. It won't
-            run until you turn it on." when off and agrees with the row; while the agent is paused both switches still
-            show the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for the next
-            run; the row's "Next run" reads "Paused" while the agent is paused and "Off" for a routine switched off,
-            never a date it won't run at (`rowNextRun`); Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
+  Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
+            "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
+            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last runs"
+            (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
+            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
+  Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
+            run until you turn it on." when off and agrees with the row's status; while the agent is paused the switch
+            still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
+            the next run and the row's status; Run now is anyone's, the switch and Delete only the maker's or an
+            Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
-            one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
+            one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
+            or more quiet runs in a row fold into "<n> quiet runs · Nothing to report", which opens in place to list
+            them; a run only its maker reads shows "Finished · Private to Sam" with a lock, opens nothing and never
+            folds (route 86 sends `quiet`, `summary` and `durationMs` only beside `chatId`, `privateTo` otherwise); a run
+            with an open question reads "Waiting on Sam to answer a question" (route 86's `openQuestion`: who it waits
+            on, never the question or an answer) and "Waiting for your answer" for the one it asks; a routine with none
+            says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
-            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing;
-            then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing
+            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
-            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
+            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/screens/routine-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
             server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
-            more), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
+            more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
@@ -40,8 +72,12 @@ Routines: details and actions
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
-            routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
-            "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
+            routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
+            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
+            parts as a chat draws them), "Saved files" (`data-run-file`: an image drawn inline, Open and Download;
+            Open shows `data-run-preview` beside the run, the sheet widening from 540 to 940px, with Download and
+            "Close preview"), "Drafted approvals" (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
+            so on, "Open in Approvals"), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
@@ -53,22 +89,45 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
-            ready", the routine's current name, opening Routines); the store check and other pack routines keep their
-            own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
+            ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
+            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, asked no
+            question and saved no file: no bell at all); its run carries a summary in fixed words from what it did
+            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
+            `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
+            result words); route 175 also answers the approval cards the run asked for that the reader sees on
+            Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a
+            viewer who may read that run; every run's end keeps its duration; the store check and other pack routines
+            keep their own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
             the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended)
+            can read neither the open question nor how it ended); the preview's widening takes 0.35 s, none with
+            reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
+            routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
+            `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
   Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/chat/ChatQuestion.test.ts (the
+            server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
+            and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
+            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
+            src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/api/cases.ts (row 175)
-  Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
-            change and its evals); the ready notice opens Routines, not the run itself (a notice link has no run kind);
-            an approval card a routine drafted doesn't name its run yet, and the run doesn't list its cards; Activity's
-            run line and a Today finding don't open the run
+  Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
+            by run); a run older than the 20 Last runs opens without its meta line
+
+Routines: links to a routine and a run (Wave 4)
+  Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",
+            an Activity run line's "Open run report", Approvals' "From <routine>" or Today's "Open check report")
+  Selector: the sheet's heading (focused on open); the routine's row (`data-routine-open`, focused on close)
+  Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
+            (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
+            list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
+            Activity line names its run (route 59's `run`) only for a viewer who may read it; App leaves a
+            #/routines/... hash alone (shell/route-sync.ts), as it does the Library's
+  Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
+            server/api/routines.test.ts (the Activity line's run)
+  Gaps:     no browser spec walks Back through a deep link yet
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
@@ -556,8 +615,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 13 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
-            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square), each with its exact endpoint,
+            `catalogEntryFor(address)`): 16 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
+            Triple Whale, read 2026-12-15), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. An entry is listed only once its live proof on house sets `proven`
             (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
@@ -565,14 +625,18 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
-            and Customer.io, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
+            and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
             gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Stripe's generic
             `stripe_api_read` is a read too, and the hub refuses any call of it that expands an Issuing card's `number`
             or `cvc` (the card secret a GET returns, and only when asked by name), a Secret Store `payload` or an Identity
             session's `verified_outputs` or `id_number`, wherever the call names the expand
             (`refusedExpands`, `hub/connections/stripe-manifest.test.ts`). Gorgias's app
-            sign-in link and integration configs and Klaviyo's Beta secret tools ask though their vendor marks them
-            read-only (a config's headers or a secret could hold a credential). A read is only a
+            sign-in link and integration configs, Klaviyo's Beta secret tools and ShipBob's webhook read ask though
+            their vendor marks them read-only (a config's headers, a secret or a webhook address could hold a
+            credential). ShipBob's 17 tools its page names since the captured name list ask until a live list is
+            reviewed. Triple Whale's resource metadata names its older `/sse` address, so its manifest pins that
+            `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
+            sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
             `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
             list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
@@ -593,7 +657,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 13) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 16) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -612,7 +676,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
             handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
             only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
-            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in.
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in. A read's handshake
+            (and a stale list's refresh before a call) that a server never answers, or answers 5xx, before any
+            `tools/call` left starts once more on a new connection: the first attempt's requests get 8 s of the 20 s
+            handshake deadline and the second the other 12 s, so a hung first contact costs about 8 s, not a failed read
+            at 21 s. A write's handshake and any other list are one attempt at 20 s. The call's log line counts both
+            attempts' requests.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
@@ -637,7 +706,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
-            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
+            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason),
+            hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
+            read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
+            script budget and a list someone asked for never do)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
             classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
@@ -646,7 +718,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
-            review now shows (to read on the next live try); no e2e spec drives the grid (it is hidden until a proof)
+            review now shows (to read on the next live try); Klaviyo's 1-in-12 first-call hang is fixed by the handshake
+            retry in tests only (house QA's ten first-of-turn reads re-check it); ShipBob's, Loop's and Triple Whale's
+            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives the grid (it
+            is hidden until a proof)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's

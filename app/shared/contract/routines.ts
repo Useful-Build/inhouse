@@ -2,6 +2,7 @@
 // response schemas, strict, parsed at the boundary both ways. A routine as the page shows it is `RoutineDef`
 // (./routine.ts); a Run now's answer is `RoutineRun`; a routine's own recent runs are `RoutineRunHistory`.
 import { z } from 'zod'
+import { ActionCardSchema } from './actions.ts'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { StoredMessageSchema } from './chats.ts'
@@ -68,6 +69,22 @@ export const RoutineHistoryRunSchema = z.strictObject({
    * routines (the team's, not one person's; nobody sends in it, and it's in no one's chat list).
    */
   chatId: ChatIdSchema.optional(),
+  /** A team routine's run in fixed words ("Sent 1 notice"), only beside its `chatId`: for a viewer who may read the run. */
+  summary: z.string().min(1).optional(),
+  /** How long it took, from its start to its end, only beside its `chatId`. */
+  durationMs: z.number().int().min(0).optional(),
+  /**
+   * It ended with nothing sent, drafted, asked or saved, only beside its `chatId`: never for a run the viewer may not
+   * read, since folding those away would tell that they were quiet.
+   */
+  quiet: z.literal(true).optional(),
+  /** A run that started and only its maker reads (it may use their own sign-ins): the maker's name, for "Private to Sam". */
+  privateTo: z.string().min(1).optional(),
+  /**
+   * The run asked a question nobody has answered yet: whether it's the viewer's to answer, else who it waits on (a
+   * member's name, or `admins` for any Admin). Never the question or an answer.
+   */
+  openQuestion: z.object({ isSelf: z.boolean(), waitingOn: z.string().min(1).optional(), admins: z.literal(true).optional() }).optional(),
 })
 export type RoutineHistoryRun = z.infer<typeof RoutineHistoryRunSchema>
 
@@ -83,5 +100,10 @@ export const RoutineRunChatSchema = z.strictObject({
   messages: z.array(StoredMessageSchema),
   files: z.array(TurnFileSchema),
   nextCursor: CursorSchema.nullable(),
+  /**
+   * The approval cards the run asked for, newest first, those the reader may see (as on Approvals). The server always
+   * sends it; absent reads as none, so a tab reading a server from before it (a rollback) still opens the run.
+   */
+  approvals: z.array(ActionCardSchema).optional(),
 })
 export type RoutineRunChat = z.infer<typeof RoutineRunChatSchema>

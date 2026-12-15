@@ -38,8 +38,14 @@
 //   server refused the request for its session (a 404 by the spec; a 400 or a 401 from servers that check the session
 //   first) with no JSON-RPC answer to the request's own id, so the call never ran. The new session's handshake carries
 //   no session id, so a credential the server really refuses is refused there;
-// - a write is exactly one `tools/call` POST, whatever comes back (our fetch also caps it at one). A write on a 2025
-//   server starts its own session. `sent: 'no'` only when no `tools/call` POST left the hub.
+// - a read's handshake (and a list made for a call: a stale list's refresh) that hung or got a 5xx before any
+//   `tools/call` left is started once more, on a new connection (`retryingHungHandshake`). The first attempt's handshake
+//   gets `FIRST_HANDSHAKE_SHARE` of its deadline and the second the rest, so both together never wait longer than one
+//   attempt did; nothing that could act is ever sent twice. A server that sometimes takes a first request and never
+//   answers it otherwise cost a full handshake deadline and a failed read;
+// - a write is exactly one `tools/call` POST, whatever comes back (our fetch also caps it at one), and its handshake
+//   is one attempt. A write on a 2025 server starts its own session. `sent: 'no'` only when no `tools/call` POST left
+//   the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
 //
 // Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES, any other answer
@@ -82,6 +88,14 @@ const LIST_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initializ
  */
 export const TOOLS_PAGE = z.looseObject({ tools: z.array(z.looseObject({ name: z.string() })), nextCursor: z.string().optional() })
 const CALL_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized', 'tools/call'])
+/** The requests before a list's or a call's own: the probe and the 2025 handshake. */
+const HANDSHAKE_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized'])
+/**
+ * The share of the handshake deadline (MCP_TIMEOUT_MS, or the deps' `timeoutMs`) a retried operation's first attempt
+ * gets per handshake request: 8 s of 20 s. Real handshakes answer in well under 2 s; one that hangs is started again
+ * with the other 12 s (`retryingHungHandshake`).
+ */
+export const FIRST_HANDSHAKE_SHARE = 0.4
 
 export type Era = 'modern' | 'legacy'
 
@@ -233,6 +247,8 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
+  /** A handshake (`server/discover` or `initialize`) deadline (`handshakeMs` on a retried operation; otherwise `timeoutMs`). */
+  handshakeTimeoutMs: number
   /** A `tools/call` request's deadline (MCP_CALL_TIMEOUT_MS for a tool's call; otherwise `timeoutMs`). */
   callTimeoutMs: number
   /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too. */
@@ -241,14 +257,17 @@ type Op = {
 
 /**
  * `toolCall`: a tool's call (a read or a write), whose `tools/call` requests get MCP_CALL_TIMEOUT_MS; its handshake
- * and lists keep MCP_TIMEOUT_MS (so a whole call stays inside the list grace, snapshot.ts).
+ * and lists keep MCP_TIMEOUT_MS (so a whole call stays inside the list grace, snapshot.ts). `handshakeMs`: one attempt
+ * of a retried operation (`retryingHungHandshake`): only handshake requests (`server/discover`, `initialize`) get that
+ * instead, while `tools/list` keeps `timeoutMs`.
  */
-function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, toolCall = false): Op {
+function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, toolCall = false, handshakeMs?: number): Op {
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
+  const handshakeTimeoutMs = handshakeMs ?? timeoutMs
   const callTimeoutMs = deps.timeoutMs ?? (toolCall ? MCP_CALL_TIMEOUT_MS : MCP_TIMEOUT_MS)
   const call = allow.has('tools/call')
-  const op: Op = { call, fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
+  const op: Op = { call, fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, handshakeTimeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
     endpoint: target.endpoint,
@@ -256,6 +275,7 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
     allow,
     maxCalls,
     timeoutMs,
+    handshakeTimeoutMs,
     callTimeoutMs,
     // A list's pages may be bigger than a call's answer (a vendor's whole catalog in one page).
     maxBytes: deps.maxBytes ?? (call ? MCP_MAX_BYTES : MCP_LIST_MAX_BYTES),
@@ -271,7 +291,7 @@ type Conn = { client: Client; transport: StreamableHTTPClientTransport }
 
 function connection(op: Op, target: McpTarget, session: LegacySession | null): Conn {
   return {
-    client: new Client({ ...SDK_CLIENT_INFO }, clientOptions(op.timeoutMs)),
+    client: new Client({ ...SDK_CLIENT_INFO }, clientOptions(op.handshakeTimeoutMs)),
     transport: new StreamableHTTPClientTransport(new URL(target.endpoint), transportOptions(op.fetch, session)),
   }
 }
@@ -412,6 +432,45 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
 }
 
 /**
+ * Whether a failed attempt hung or broke in its handshake, so it may be started again with nothing sent twice that
+ * could act: no `tools/call` left, no budget ran out, and the last request that left was the probe or the 2025
+ * handshake and got no answer (its deadline passed, its stream broke, the network failed) or a 5xx. A refusal (4xx), a
+ * redirect or an answer that wasn't MCP says something about the server, so it stands.
+ */
+export function handshakeHung(f: McpFail): boolean {
+  if (f.sent !== 'no' || f.wire.some(e => e.overBudget)) return false
+  const last = lastSent(f.wire)
+  if (last === undefined || last.rpc === null || !HANDSHAKE_METHODS.has(last.rpc)) return false
+  if (last.answer === 'response') return (last.status ?? 0) >= 500
+  return last.answer === undefined || last.answer === 'lost' || last.answer === 'open' || last.answer === 'network'
+}
+
+type Budget = { bytes: number; ms: number }
+
+/**
+ * One operation that may be tried twice (the module header): the first attempt's handshake requests get
+ * `FIRST_HANDSHAKE_SHARE` of the handshake deadline; when it failed in its handshake (`handshakeHung`), a second attempt,
+ * on a new connection, gets the rest, and only what the first left of `budget`. The answer carries both attempts' record
+ * and bytes, so the call's log line names every request.
+ */
+async function retryingHungHandshake<T extends { kind: 'ok'; wire: WireEvent[]; bytes?: number }>(
+  deps: SdkDeps,
+  budget: Budget | undefined,
+  attempt: (handshakeMs: number, budget: Budget | undefined) => Promise<T | McpFail>,
+): Promise<T | McpFail> {
+  const whole = deps.timeoutMs ?? MCP_TIMEOUT_MS
+  const firstMs = Math.round(whole * FIRST_HANDSHAKE_SHARE)
+  const startedAt = Date.now()
+  const first = await attempt(firstMs, budget)
+  if (first.kind === 'ok' || !handshakeHung(first)) return first
+  const left = budget ? { bytes: budget.bytes - wireBytes(first.wire), ms: budget.ms - (Date.now() - startedAt) } : undefined
+  if (left && (left.bytes <= 0 || left.ms <= 0)) return first
+  const second = await attempt(whole - firstMs, left)
+  const wire = [...first.wire, ...second.wire]
+  return { ...second, wire, bytes: wireBytes(wire) }
+}
+
+/**
  * `connect`, and when the probe was refused 401 or 403, the 2025 handshake once, on a new connection in the same
  * operation (its record and budget). A 2025 server may refuse `server/discover`, a method it doesn't know, that way with a
  * good credential (a 4xx with no modern error is a 2025 server: 2026-07-28 basic/versioning, "Backward Compatibility"),
@@ -460,13 +519,21 @@ function iconsOf(client: Client): { icons?: string[]; inlineIcon?: string } {
  * none it probes and caches what it found. A cached verdict is never renewed from itself, so it runs out and the next
  * operation probes. `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
-export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
+export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number }; forCall?: true } = {}): Promise<McpListOk | McpFail> {
   // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
   const whole = deps.listBudget ?? LIST_BUDGET
-  const op = operation(deps, target, LIST_METHODS, 0, opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole)
+  const budget = opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole
+  // A list made for a call (`forCall`: a stale list's refresh) may start its hung handshake again; any other list is
+  // one attempt.
+  if (opts.forCall) return retryingHungHandshake(deps, budget, (handshakeMs, b) => listAttempt(deps, target, opts.era, b!, handshakeMs))
+  return listAttempt(deps, target, opts.era, budget)
+}
+
+async function listAttempt(deps: SdkDeps, target: McpTarget, pinned: 'legacy' | undefined, budget: Budget, handshakeMs?: number): Promise<McpListOk | McpFail> {
+  const op = operation(deps, target, LIST_METHODS, 0, budget, false, handshakeMs)
   const conn = connection(op, target, null)
   try {
-    const prior: PriorDiscovery | null = opts.era === 'legacy' ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
+    const prior: PriorDiscovery | null = pinned === 'legacy' ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
     const negotiated = await negotiate(op, conn, target, prior)
     if (!negotiated.ok) {
       // A budget that ran out says nothing about the server's era: the cache stays.
@@ -474,7 +541,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       return failFrom(op, deps, target, negotiated.blame)
     }
     const { client } = conn
-    const era = opts.era === 'legacy' || prior === null ? remember(deps, target, client) : prior.kind
+    const era = pinned === 'legacy' || prior === null ? remember(deps, target, client) : prior.kind
     if (!era) return fail(op, 'malformed')
     // The capability is a server's own word about itself, and real servers list tools without declaring it: the list
     // is asked for either way. Only a server that declared none and doesn't know the method has no tools.
@@ -613,13 +680,20 @@ function readLeniently(op: Op, conn: Conn, lenient: { dropped: number }): void {
  * module header for the recovery rules.
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
+  if (call.mode !== 'read') return callAttempt(deps, target, call)
+  // Only a read that sent no `tools/call` is started again (`handshakeHung`), so never one on a reused session: that one
+  // sends no handshake, and its new session after a refusal follows a `tools/call` that left.
+  return retryingHungHandshake(deps, call.budget, (handshakeMs, budget) => callAttempt(deps, target, { ...call, ...(budget ? { budget } : {}) }, handshakeMs))
+}
+
+async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, handshakeMs?: number): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
   /** Whether the recovery rules may send it a second time: a read not asked `once`. */
   const again = read && call.once !== true
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   // A second `tools/call` may leave for a read that may be sent again, or for any read on a reused session (only after
   // the server refused the first for its session, below).
-  const op = operation(deps, target, CALL_METHODS, again || reuse ? 2 : 1, read ? call.budget : undefined, true)
+  const op = operation(deps, target, CALL_METHODS, again || reuse ? 2 : 1, read ? call.budget : undefined, true, handshakeMs)
   let recovered = false
   let conn = connection(op, target, reuse)
   let usedSession = reuse

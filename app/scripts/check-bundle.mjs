@@ -59,6 +59,10 @@
 // fleet's review fixes: the scenes' header words (scene-head.ts) and the scene pick (`sceneOf`, now in today.ts), the
 // readable-tools helper (`vendorTools` in derive.ts), Ask Inhouse's short question and its facts, the poll while a check
 // runs and the store's send that keeps Today load with Today, at 328.5 KB in CI, plus 1 KB.
+// Raised to 335 on 2026-12-15 (Wasim's OK, Proactive routines Wave 4): Today's To do / Handled today switch, multi-step
+// undo state, 4-dot header, role-aware skipped-tool rows, multi-logo cards and updated scenes measure 331.8 KB in CI
+// (+3.3 KB net, no new library); 335 gives room for Wave 4B/4C shared entry-chunk pieces and tightens to measured + 1 KB
+// on the final fleet PR into main.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -67,7 +71,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 329.5)
+const budgetKb = Number(process.env.BUDGET_KB ?? 335)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

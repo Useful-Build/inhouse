@@ -1,7 +1,9 @@
-// The morning check's shared Today helpers (p4-w3.md section 3). The handler itself is the Shopify pack's
-// (packs/ecommerce-shopify/routines/result.ts); the store reads the brand's currency and the item upsert from here.
-import { PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+// The store check's shared Today helpers (p4-w3.md section 3). The handler itself is check.ts; the store reads the
+// brand's currency and the item upsert from here.
+import { KIND_KEYS, PROBLEM_KINDS, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
+import type { MorningCheckLead, ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+import { LEAD_VALUE, SEVERITIES, unitOf } from '../../shared/contract/today-kinds.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { EndSlot } from '../routines/results.ts'
 import { intlZone } from '../routines/slots.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
@@ -22,29 +24,37 @@ export async function brandZone(db: D1Database): Promise<string> {
   return tz
 }
 
+const [AMBER, RED] = SEVERITIES
+
 /**
  * One item's idempotent upsert: an older slot never overwrites a newer one's row (both ordered by (local_date,
  * claimed_at_ms)). `first_slot_key` and `created_at_ms` are the first insert's: a later run updates the card, not when it
- * was first found (Today build 2, dedupe rule 2).
+ * was first found (Today build 2, dedupe rule 2). A card a later run finds red after the stored row was amber (or was
+ * already marked) is marked `escalated`, read from the row it replaces: no other table holds a card's history.
  */
 export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date' | 'claimed_at_ms'>, runId: string, item: TodayItem, nowMs: number): D1PreparedStatement =>
   db.prepare(
-    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (id) DO UPDATE SET item_json = excluded.item_json, slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms,
-        run_id = excluded.run_id
+    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?4)
+      ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms, run_id = excluded.run_id,
+        item_json = CASE WHEN json_extract(excluded.item_json, '$.sev') = ?9
+            AND (json_extract(today_items.item_json, '$.sev') = ?10 OR json_extract(today_items.item_json, '$.escalated') = 1)
+          THEN json_set(excluded.item_json, '$.escalated', json('true')) ELSE excluded.item_json END
       WHERE excluded.local_date = today_items.local_date AND excluded.claimed_at_ms > today_items.claimed_at_ms`,
-  ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, slot.slot_key)
+  ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, RED, AMBER)
 
 /** A run Today may show: ended clean, or ended `incomplete` (the same rule as view.ts `valid`). */
 const VALID_SLOT = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
 
-/** The kinds read from any of these store areas (`PROBLEM_KINDS[k].reads`). */
-export const kindsReadFrom = (areas: readonly string[]): ProblemKey[] =>
-  PROBLEM_KEYS.filter(k => PROBLEM_KINDS[k].reads.some(a => areas.includes(a)))
+/** The kinds read from any of these gaps' units (`PROBLEM_KINDS[k].reads`); a gap that names no unit names no kind. */
+export function kindsReadFrom(gaps: readonly string[]): ProblemKey[] {
+  const units = new Set(gaps.map(unitOf))
+  return KIND_KEYS.filter(k => PROBLEM_KINDS[k].reads.some(u => units.has(u)))
+}
 
 /**
  * Dedupe rule 4: an incomplete run keeps the earlier cards it couldn't re-read. The previous shown run of the same local
- * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` to this slot, so
+ * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` (any `(tool, area)`
+ * unit, so a run that read one tool keeps every other tool's cards when it names their units) to this slot, so
  * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
  * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them).
  * Accepted: when runs overlap (a Run now beside a scheduled check), a run claimed earlier that ends later never moves a
@@ -69,7 +79,7 @@ export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'r
  */
 export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_id' | 'local_date' | 'claimed_at_ms'>, ids: readonly string[]): Promise<{ stored: Set<string>; laterCheck: boolean; overtaken: boolean }> {
   const stored = new Set<string>()
-  // D1 binds at most 100 parameters per statement; a result has at most 10 items.
+  // D1 binds at most 100 parameters per statement; a result has at most ITEMS_MAX (15) items.
   if (ids.length > 0) {
     const rows = await db.prepare(`SELECT id FROM today_items WHERE local_date = ? AND id IN (${ids.map(() => '?').join(', ')})`).bind(slot.local_date, ...ids).all<{ id: string }>()
     for (const r of rows.results) stored.add(r.id)
@@ -80,4 +90,37 @@ export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_
   ).bind(slot.routine_id, slot.local_date, slot.claimed_at_ms).first<{ earlier: number; newer: number }>()
   if (around === null) throw new Error('earlierFinds: the slot read returned no row')
   return { stored, laterCheck: around.earlier === 1, overtaken: around.newer === 1 }
+}
+
+/** The smallest move of the week's sales against the week before that makes a lead (the prompt's "10% or more"). */
+export const SALES_CHANGE_MIN = 10
+
+/** A minor amount in the currency's own major units, whole, with its symbol ("$18,420"). */
+function wholeMoney(minor: number, currency: string): string {
+  const digits = currencyDigits(currency)
+  if (digits === undefined) throw new Error(`salesChangeLead: no minor digits for ${currency}`)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(Math.round(minor / 10 ** digits))
+}
+
+/**
+ * The sales-change lead, worked out in code from the summary the figures task stored for `localDate`: the last 7
+ * closed days against the 7 before, the same days and sums Today's Sales figure shows, so the two always agree. Null
+ * when that date has no summary yet (the day's first check runs before its figures are read), when either week is
+ * unknown or the week before sold nothing, or when sales moved less than `SALES_CHANGE_MIN` percent. The model's own
+ * sales-change lead is never kept: a percent from model arithmetic could disagree with the figure beside it.
+ */
+export async function salesChangeLead(db: D1Database, localDate: string): Promise<MorningCheckLead | null> {
+  const row = await db.prepare('SELECT summary_json FROM today_summaries WHERE local_date = ?').bind(localDate).first<{ summary_json: string }>()
+  if (row === null) return null
+  const sales = TodaySummaryReadSchema.parse(JSON.parse(row.summary_json))?.sales ?? null
+  const before = sales?.previous ?? null
+  if (sales === null || before === null || before.minor <= 0 || before.currency !== sales.total.currency) return null
+  const change = ((sales.total.minor - before.minor) / before.minor) * 100
+  if (Math.abs(change) < SALES_CHANGE_MIN) return null
+  const value = `${Math.abs(change).toFixed(1)}%`
+  // Past 999.9% the question's value can't name it; such a week reads better as the plain question anyway.
+  if (!LEAD_VALUE.test(value)) return null
+  const currency = sales.total.currency
+  const fact = `${wholeMoney(sales.total.minor, currency)} in the last 7 days, ${change > 0 ? 'up' : 'down'} from ${wholeMoney(before.minor, currency)} the 7 days before`
+  return { kind: 'sales-change', tool: 'shopify', fact, value }
 }

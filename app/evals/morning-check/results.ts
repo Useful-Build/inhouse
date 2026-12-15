@@ -31,7 +31,12 @@ export interface ResultFile {
   sha: string
   /** The model the run was asked for (--model). In remote mode every case's `ranOn` must be it, else the case fails and the run stops. */
   model: string
+  /** Which sets ran (runner.ts setOf): absent for the Shopify set alone, as in every file before the multi-tool set. */
+  set?: 'tools' | 'all'
+  /** The Shopify set's summary (META); a run of the multi-tool set alone has it partial. */
   summary: Summary
+  /** The multi-tool set's summary (TOOL_META), on a run that included it: the same threshold over its own cases. */
+  tools?: Summary
   cases: CaseResult[]
   /** The cases a stopped run never ran (empty for a run that went through). */
   notRun: string[]

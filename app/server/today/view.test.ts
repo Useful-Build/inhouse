@@ -7,7 +7,8 @@
 //  5. the mapped `Problem` doesn't parse, or the status card shows model words;
 //  6. yesterday's cards pass for today's beside a failed check, or today's earlier cards are taken for yesterday's;
 //  7. the running check's progress shows a source read that wasn't (a denied call, another tool, a later slot), misses
-//     the one being read, or shows progress when no check runs; the receipt calls a kind clear that wasn't read.
+//     the one being read, or shows progress when no check runs; the receipt calls a kind clear that wasn't read;
+//  8. a stored account of a run (its skipped tools, its stopped step) a newer build wrote fails Today, or a broken one passes.
 import { describe, expect, it } from 'vitest'
 import { ProblemSchema } from '../../shared/contract/problem.ts'
 import { MorningCheckItemSchema } from '../../shared/contract/today.ts'
@@ -15,9 +16,9 @@ import { intlZone } from '../routines/slots.ts'
 import { cardId, itemId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
-import { fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords } from './words.ts'
+import { checkedWords, fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -207,8 +208,8 @@ describe('the words', () => {
     expect(thingsWords(1)).toBe('found 1 thing')
     expect(thingsWords(4)).toBe('found 4 things')
     expect(incompleteSummary(3, ['returns', 'refunds'])).toBe("found 3 things; couldn't read refunds, returns")
-    expect(incompleteSummary(10, ['too_many'])).toBe('found more than 10 things; showing 10')
-    expect(incompleteSummary(10, ['too_many', 'orders'])).toBe("found more than 10 things; showing 10; couldn't read orders")
+    expect(incompleteSummary(15, ['too_many'])).toBe('found more than 15 things; showing 15')
+    expect(incompleteSummary(15, ['too_many', 'orders'])).toBe("found more than 15 things; showing 15; couldn't read orders")
     expect(gapsOfSummary("found 3 things; couldn't read refunds, returns")).toEqual({ areas: ['refunds', 'returns'], tooMany: false })
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })
@@ -253,7 +254,7 @@ describe('the Problem mapping', () => {
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
       band: 'now', rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.', due: 'Waiting 2 days',
-      question: 'Which of these orders should ship first, and what do I tell those customers?',
+      question: 'Which of these orders should ship first, and what do I tell those customers?', actionKind: 'chat',
       found: [['Late orders', '4']], facts: [{ label: 'Late orders', value: '4', note: '' }], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
@@ -292,8 +293,8 @@ describe('the Problem mapping', () => {
       titles.push(p.title)
     }
     expect(titles).toEqual([
-      "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 10 things; showing 10',
-      "The 6:00 AM check couldn't read everything: orders. It also found more than 10 things; showing 10", "The 6:00 AM check didn't finish",
+      "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 15 things; showing 15',
+      "The 6:00 AM check couldn't read everything: orders. It also found more than 15 things; showing 15", "The 6:00 AM check didn't finish",
       "The store check hasn't run today", "Shopify isn't connected yet", 'The store check is off', "The 1:00 PM check hasn't run",
     ])
     expect(cardProblem(cards[5], 'p_x', 'USD').sub).toBe("The store check can't read your store.")
@@ -343,6 +344,25 @@ describe('three checks a day (Today build 2)', () => {
     expect(view('2026-06-01T22:11:00Z', [at6], changed).cards).toMatchObject([{ cause: 'not_run', clock: '6:00 PM' }])
     // The day's first time is owed as before, whenever the row changed.
     expect(causes(view('2026-06-01T10:11:00Z', [], { ...STORE, updatedAtMs: at('2026-06-01T10:30:00Z') }))).toEqual(['not_run'])
+  })
+  it("a first time moved later after the day's check ran isn't owed that day: no card beside the 06:00 run's, on a weekday or a weekend", () => {
+    // 06:00 ran, then at 10:00 in New York the schedule moved to 07:30, 11:30, 14:00 and 18:00.
+    const moved = { ...STORE, hour: 7, minute: 30, more_times: '11:30,14:00,18:00', updatedAtMs: at('2026-06-01T14:00:00Z') }
+    const v = view('2026-06-01T14:05:00Z', [at6], moved)
+    expect(v.shown?.slot_key).toBe('k6')
+    expect(v.cards).toEqual([])
+    // The next time after the change is owed as usual, by its own name.
+    expect(view('2026-06-01T15:41:00Z', [at6], moved).cards).toMatchObject([{ cause: 'not_run', clock: '11:30 AM' }])
+    // A weekend has no later time, so nothing is owed for the rest of the day.
+    const saturday = slot({ slot_key: 's6', local_date: '2026-06-06', claimed_at_ms: at('2026-06-06T10:00:00Z'), ended_at_ms: at('2026-06-06T10:03:00Z') })
+    expect(view('2026-06-06T23:00:00Z', [saturday], { ...moved, updatedAtMs: at('2026-06-06T14:00:00Z') }).cards).toEqual([])
+    // The 06:00 run failed: its own card says so, not "hasn't run".
+    expect(causes(view('2026-06-01T14:05:00Z', [slot({ slot_key: 'f6', failure: 'run_failed' })], moved))).toEqual(['failed'])
+    // Still owed: no slot that day, only a Run now from before 07:30, or the next day's 07:30.
+    const early = slot({ slot_key: 'm', local_time: null })
+    const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31', claimed_at_ms: at('2026-05-31T10:00:00Z') })
+    for (const slots of [[], [early], [yesterday]]) expect(causes(view('2026-06-01T14:05:00Z', slots, moved))).toEqual(['not_run'])
+    expect(causes(view('2026-06-02T11:41:00Z', [at6], moved))).toEqual(['not_run'])
   })
   it('firstOfDay is the valid run that ended first when a Run now overlaps a scheduled check', () => {
     // The 13:00 check is claimed at 13:00 and ends 13:09; a Run now claimed at 13:01 ends 13:04, first.
@@ -439,10 +459,107 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
       'late-orders': 'found', 'unpaid-orders': 'clear', 'open-returns': 'clear', 'returns-not-restocked': 'clear', 'refund-spike': 'notRead',
       'low-stock': 'clear', 'out-of-stock': 'clear', oversold: 'clear',
     })
-    expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null })
+    expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null, thresholdNote: 'Over 3 days' })
     // A found kind stays found even when one of its areas went unread.
     expect(receiptOf(slot({ slot_key: 'o', failure: 'incomplete', result_text: "found 1 thing; couldn't read orders" }), new Set(['late-orders']))!.filter(r => r.state === 'notRead').map(r => r.key))
       .toEqual(['unpaid-orders', 'open-returns', 'low-stock', 'out-of-stock'])
     expect(receiptOf(null, new Set())).toBeNull()
+  })
+})
+
+// More tools than the store. Ways it can fail, written down first:
+//  8. a Shopify-only run's summary, receipt, skipped tool or card words change; another tool's gap reads as a code;
+//  9. a summary's gaps or tools don't read back as written, whatever the mix (a run's receipt then lists the wrong kinds);
+// 10. the receipt lists a tool the run never checked, or calls a kind clear whose unit went unread;
+// 11. a card wears a logo or a fix the kinds table didn't give its kind.
+describe('more tools than the store (failures 8 to 11)', () => {
+  const STRIPE_GAPS = ['stripe:disputes', 'stripe:payouts', 'stripe:charges', 'stripe:fraud']
+  it("names no tools for Shopify alone, and another tool's gap in words", () => {
+    expect(checkedWords(['shopify'])).toBe('')
+    expect(checkedWords(['stripe', 'shopify'])).toBe('; checked Shopify, Stripe')
+    expect(incompleteSummary(1, ['refunds', 'stripe:disputes', 'triplewhale:metrics'])).toBe("found 1 thing; couldn't read refunds, Stripe disputes, Triple Whale metrics")
+    expect(toolsOfSummary('found 2 things')).toEqual(['shopify'])
+    expect(toolsOfSummary(null)).toEqual(['shopify'])
+  })
+  it('reads back every gap and tool a summary was written with, fixed counts and all', () => {
+    const gaps = ['orders', 'stripe:disputes', 'loopreturns:returns', 'triplewhale:metrics']
+    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loopreturns', 'triplewhale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
+    expect(text).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale (fixed: 1 cut, 2 unread)")
+    expect(gapsOfSummary(text)).toEqual({ areas: gaps, tooMany: false })
+    expect(toolsOfSummary(text)).toEqual(['shopify', 'stripe', 'loopreturns', 'triplewhale'])
+    expect(stripFixed(text)).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale")
+  })
+  it("the receipt lists the kinds of the tools the run checked, another tool's unread unit as not read", () => {
+    const run = slot({ slot_key: 'm', failure: 'incomplete', result_text: "found 1 thing; couldn't read Stripe payouts; checked Shopify, Stripe, Klaviyo" })
+    const rows = receiptOf(run, new Set(['dispute-deadline']))!
+    expect(rows.map(r => r.key)).toEqual([...PROBLEM_KEYS, 'dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning', 'flow-stopped', 'deliverability-drop', 'klaviyo-flow-break'])
+    expect(rows.filter(r => r.state !== 'clear').map(r => [r.key, r.state])).toEqual([['dispute-deadline', 'found'], ['payout-failed', 'notRead']])
+    expect(rows.find(r => r.key === 'payout-failed')).toEqual({ key: 'payout-failed', label: 'Failed payouts', state: 'notRead', note: null, thresholdNote: 'Any in 7 days' })
+  })
+  it('names each tool the run read none of, the store first, and the older field the first of them', () => {
+    const base = { localDate: DAY, hashed: 'x', clock: '6:00 AM', atMs: at('2026-06-01T10:03:00Z'), tooMany: false }
+    const all = { ...base, cause: 'incomplete' as const, areas: ['orders', 'products', 'inventory', 'refunds', 'returns', ...STRIPE_GAPS] }
+    expect(skippedToolsOf([all])).toEqual([
+      { tool: 'shopify', name: 'Shopify', reason: 'not_read', areaNote: "Couldn't read orders, products, inventory, refunds, returns", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
+      { tool: 'stripe', name: 'Stripe', reason: 'not_read', areaNote: "Couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
+    ])
+    expect(skippedToolOf([all])).toBe('shopify')
+    const stripeOnly = { ...all, areas: [...STRIPE_GAPS, 'orders'] }
+    expect(skippedToolsOf([stripeOnly]).map(t => t.tool)).toEqual(['stripe'])
+    expect(skippedToolOf([stripeOnly])).toBe('stripe')
+    expect(skippedToolsOf([{ ...all, cause: 'failed' as const }])).toEqual([])
+    // Another tool's gap: the status card names it in words and sends the admin to Tools, not to the store alone.
+    const card = cardProblem({ ...base, cause: 'incomplete', areas: ['stripe:payouts'] }, 'p_x', 'USD')
+    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connections in Tools' })
+    // Only a tool it read none of is reconnected; some areas of a tool, or the cap alone, have nothing to reconnect.
+    expect(card).not.toHaveProperty('actionKind')
+    expect(cardProblem({ ...base, cause: 'incomplete', areas: [], tooMany: true }, 'p_x', 'USD')).not.toHaveProperty('actionKind')
+    expect(cardProblem(stripeOnly, 'p_x', 'USD').actionKind).toBe('reconnect')
+    expect(cardProblem({ ...base, cause: 'not_connected', areas: [] }, 'p_x', 'USD').actionKind).toBe('reconnect')
+  })
+  it("a card wears its kind's tools as logos and its kind's fixed words; a cross-tool card's sources name its tools", () => {
+    const foundAt = { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') }
+    const base = {
+      id: 'p_BBBBBBBBBBBBBBBBBBBBBB', sev: '#b97a14' as const, area: 'Money' as const, title: '2 disputes due', sub: 'The first in 4 days', cost: null, costNote: '',
+      next: 'Answer the disputes', found: [], sources: [{ n: 'dp_1', text: 'Due Jun 5' }], since: null, foundAt, routineRun: 'r_run2',
+    }
+    const p = toProblem({ ...base, key: 'dispute-deadline' }, 'USD', foundAt.ms, foundAt.ms)
+    expect(p).toMatchObject({ logos: ['stripe'], fix: 'Send the evidence in Stripe before the deadline.', actionKind: 'chat', sources: [{ n: 'dp_1', logo: 'stripe', name: 'Stripe', text: 'Due Jun 5' }], band: 'today' })
+    expect(ProblemSchema.safeParse(p).success).toBe(true)
+    const cross = toProblem({ ...base, key: 'fulfillment-wismo-risk', area: 'Orders' }, 'USD', foundAt.ms, foundAt.ms)
+    expect(cross.logos).toEqual(['shipbob', 'shopify', 'gorgias'])
+    expect(cross.sources).toEqual([{ n: 'dp_1', name: 'ShipBob, Shopify, Gorgias', text: 'Due Jun 5' }])
+    expect(cross).not.toHaveProperty('fix')
+  })
+  it('takes the shown run from its claim to its end', () => {
+    expect(durationOf(slot({ slot_key: 'd' }))).toBe(180_000)
+    expect(durationOf(null)).toBeNull()
+  })
+  it('takes a started run from its start, not its claim, as the routine counts it', () => {
+    const s = slot({ slot_key: 'd' })
+    expect(durationOf({ ...s, started_at_ms: s.claimed_at_ms + 30_000 })).toBe(150_000)
+  })
+})
+
+describe("a run's stored account (failure 8)", () => {
+  it('reads the skipped tools a run stored, leaving out a tool or reason a newer build wrote; NULL is none recorded', () => {
+    const json = JSON.stringify([{ tool: 'stripe', reason: 'paused' }, { tool: 'amazon', reason: 'not_read' }, { tool: 'klaviyo', reason: 'rate_limited' }])
+    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Tools', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
+    expect(storedSkippedTools(null, 0)).toBeNull()
+    expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
+  })
+  it('reads a stopped run\'s step and areas; a list that is not one of strings throws', () => {
+    expect(storedStoppedMeta({ failed_step: 'stripe:disputes', read_areas_json: '["orders"]' })).toEqual({ failedStep: 'stripe:disputes', readAreas: ['orders'] })
+    expect(storedStoppedMeta({ failed_step: null, read_areas_json: null })).toBeNull()
+    expect(() => storedStoppedMeta({ failed_step: null, read_areas_json: '[1]' })).toThrow('not a list of strings')
+  })
+  it('a stopped run names the source of its last read and the ones before it, once each, in first-read order', () => {
+    const calls: CallFacts[] = [
+      { n: 0, hook: 'PreToolUse', tool: 'mcp__apps__orders_search', decision: 'allow' }, { n: 1, hook: 'PreToolUse', tool: 'mcp__apps__refunds_search', decision: 'allow' },
+      { n: 2, hook: 'PreToolUse', tool: 'mcp__apps__order_get', decision: 'allow' }, { n: 3, hook: 'PreToolUse', tool: 'mcp__apps__returns_search', decision: 'deny' },
+    ]
+    expect(stoppedStepsOf(calls, undefined, false)).toEqual({ failedStep: 'orders', readAreas: ['refunds'] })
+    expect(stoppedStepsOf(calls, undefined, true)).toEqual({ failedStep: null, readAreas: ['orders', 'refunds'] })
+    expect(stoppedStepsOf([], undefined, false)).toEqual({ failedStep: null, readAreas: [] })
   })
 })

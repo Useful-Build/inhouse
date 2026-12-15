@@ -10,12 +10,15 @@ import { GORGIAS_MANIFEST } from './gorgias'
 import { INTERCOM_MANIFEST } from './intercom'
 import { KLAVIYO_MANIFEST } from './klaviyo'
 import { LINEAR_MANIFEST } from './linear'
+import { LOOPRETURNS_MANIFEST } from './loopreturns'
 import { MAILCHIMP_MANIFEST } from './mailchimp'
 import { NOTION_MANIFEST } from './notion'
 import { PAYPAL_MANIFEST } from './paypal'
+import { SHIPBOB_MANIFEST } from './shipbob'
 import { SLACK_MANIFEST } from './slack'
 import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
+import { TRIPLEWHALE_MANIFEST } from './triplewhale'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
@@ -24,6 +27,7 @@ export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,
   KLAVIYO_MANIFEST, NOTION_MANIFEST, LINEAR_MANIFEST, AIRTABLE_MANIFEST, XERO_MANIFEST, CANVA_MANIFEST, MAILCHIMP_MANIFEST,
   GORGIAS_MANIFEST, STRIPE_MANIFEST, PAYPAL_MANIFEST, INTERCOM_MANIFEST, CUSTOMERIO_MANIFEST, SQUARE_MANIFEST,
+  SHIPBOB_MANIFEST, LOOPRETURNS_MANIFEST, TRIPLEWHALE_MANIFEST,
 ]
 
 /**

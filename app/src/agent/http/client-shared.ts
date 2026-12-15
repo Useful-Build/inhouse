@@ -9,7 +9,7 @@ import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine,
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { TodayAside, TodayScene, TodaySummary } from '../../../shared/contract/today'
-import { NO_TODAY_SCENE } from '../../../shared/today-cards'
+import { NO_TODAY_CHECK, NO_TODAY_SCENE } from '../../../shared/today-cards'
 import type { ServedModels } from './models'
 import type { SocketLike } from './stream/socket'
 import type { TransportOptions } from './transport'
@@ -77,6 +77,7 @@ export const EMPTY_DATA: AgentData = {
   // Route 57's `summary` once read: until then, and when the server has none, Today shows no figures, never zeros.
   todaySummary: null,
   todayScene: NO_TODAY_SCENE,
+  todayCheck: NO_TODAY_CHECK,
   tools: { connected: [], channels: [], beingConnected: [], lastRead: { default: instantOf(0) }, catalog: [], details: {}, connection: {}, setup: {}, readDone: 0 },
   routines: [],
   skills: [],
@@ -203,6 +204,8 @@ export interface Slices {
   todaySummary: TodaySummary | null
   /** Route 57's scene fields (handled, previous, progress, receipt, the skipped tool and the picks). */
   todayScene: TodayScene
+  /** Route 57's `check`, `newAt` and `escalatedIds`: the header's times and the cards' NEW and MOVED UP marks. */
+  todayCheck: AgentData['todayCheck']
   asideStash: Record<string, { problem: Problem; index: number }>
   /** The record revision last read for each setting key (a key never set is absent: rev 0). */
   revs: Record<string, number>

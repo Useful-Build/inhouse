@@ -601,11 +601,13 @@ Chat: empty chat tool status
 
 Chat: New Task's ideas (the card fan)
   Path:     New Task with no messages, on a computer -> under the composer
-  Selector: the label row `[data-pick-label]` (sparkle, bold label, muted note, Shuffle "Shuffle, show other ideas" with
-            more than one set; the row is 30px either way), the fan `[data-pick-fan]` (each card `[data-pick-card=<kind>]` in a `[data-pick-slot]`), the hint
+  Selector: the label row `[data-pick-label]` (sparkle, bold label, muted note, then with more than one set the quiet
+            counter `[data-pick-count]` ("1 of 3", `aria-live="polite"`) and Shuffle "Shuffle, show other ideas"; the
+            row is 30px either way), the fan `[data-pick-fan]` (each card `[data-pick-card=<kind>]` in a `[data-pick-slot]`), the hint
             `[data-pick-hint]` (`aria-live="polite"`); src/screens/chat/PickFan.tsx, the set from
             src/state/new-task-ideas.ts (`newTaskIdeas`), the cards from src/state/new-task-sets.ts, the texts from
-            shared/picks.ts; the fan and its cards load on demand (src/screens/chat/fan-chunk.ts, read ahead at idle),
+            shared/picks.ts, the hint and counter words from src/screens/chat/fan-words.ts; every mark (sparkle,
+            Shuffle, grip, arrows, topic tiles, the routine's clock) is an `<Icon>` from `DRAWN_ICONS` (`pick_*`); the fan and its cards load on demand (src/screens/chat/fan-chunk.ts, read ahead at idle),
             not with Today
   Expected: the state from its real trigger (HANDOFF-newtask §6): picks (readable tools and route 57's `picks`: "For you ·
             Picked from your tools this week", the day's 4 questions and a routine, Shuffle walks the sets; a set with
@@ -626,29 +628,41 @@ Chat: New Task's ideas (the card fan)
             and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
             face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
-            the fact (12.5px), a divider, the time and a round arrow. Hover lifts a card 14px and straightens it, the
+            the fact (12.5px), a divider, the time and a round arrow. A lead that joins two tools (`also` on the card)
+            shows both logos, the second tucked 7px under the first on a card-coloured ring, and shows only while both
+            tools read. The sales change says its direction and a whole percent from the fact's two figures ("Why did
+            sales drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420."), never "100.0% change"; a
+            fact without two figures keeps its words and the question's percent is rounded. A tool connected by address
+            gets its own card from the name and "What it's for" line an Admin saved, from the check's picks and, before
+            the first check, from its description (the same line). The routine stays last. Hover lifts a card 14px and straightens it, the
             arrow turns primary. Click, Enter or Space puts the question in the composer, focused, the caret at the end
             ("In the composer. Edit it, then send."; the routine: "... Send it and we set up the routine together.");
+            clearing the composer puts the first hint back, and words typed after it keep it;
             a drag (pointer capture, 6px threshold) above -110px lights the composer (brand border and ring) and a drop
             there shrinks the card into the box, fills it and deals the card back; elsewhere it springs back. Typing
             your own words fades the label row and fan to 38%; clearing brings them back. Shuffle gathers and deals the
-            next set 60ms apart. Connect and Fix open Tools (Fix at the tool's page) and never drag. A card never sends
+            next set 60ms apart, and its counter follows ("2 of 3"), back to "1 of 3" after the last. Connect and Fix open Tools (Fix at the tool's page) and never drag. A card never sends
             by itself. Each card is one button named "<tag>: <question>"; a card
             reached by the keyboard sits over its neighbours. Reduced motion: no deal, lift, drag tilt or
             absorb. The empty list of chats offers the same set's 3 strongest questions as chips
   Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
-            set fits the fan, picks that outlive their tools, strongest-first and an empty set),
+            set fits the fan, picks that outlive their tools, strongest-first and an empty set, the sales change said
+            plainly, a two-tool lead, a custom tool's card),
             src/state/vendor-tools.test.ts (the product's `mcp:` connections: readable vendors, starters, picks and the
-            fix), src/screens/chat/pick-tool.test.ts (the fix card's mark and Resume or Reconnect), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
+            fix), src/screens/chat/pick-tool.test.ts (the fix card's mark and Resume or Reconnect, one or two logos),
+            src/screens/chat/fan-words.test.ts (the counter wraps, the hint resets), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
             shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
-            Shuffle, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
+            Shuffle, its counter, the hint reset, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
             `-shopify`, `-none`, `-unreadable`, `-paused`)
   Gaps:     Send turns the blank page into the chat (the first send opens it), so the board's "Asked. The answer opens
             in a new chat." line has no page to show on; the hint copy for a lost connection and for other notices is
             this build's ("The ideas come back when the connection does.", "... when the agent can answer again."); no
             spec drives the spending-limit or connection-lost fade (no demo scenario shows those notices on a blank
-            New Task); Today's no-card scenes read the same picks in their own build
+            New Task); Today's no-card scenes read the same picks in their own build. No lead kind joins two tools yet
+            (the server's leads each read one), so no card carries `also` and no spec shows two logos; the demo's
+            picks leave out its tools connected by address (the server's include them), so no demo scenario shows a
+            custom tool's card
 
 Chat: New Task's composer
   Path:     New Task with no messages -> composer
@@ -659,6 +673,26 @@ Chat: New Task's composer
             same 110px box. Its first send turns it into the chat's box (the same element,
             focus kept). An open chat keeps the chat's box; the phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts, e2e/new-chat-reload-layout.spec.ts
+
+Chat: the tools menu's tools that need attention
+  Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
+  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "NEEDS ATTENTION" and
+            one `[data-attention-row=<key>]` per tool; src/components/tools-attention.ts (which tools and why),
+            src/components/ToolsAttention.tsx (the rows)
+  Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
+            data's order, greyed (its tile in grey, its name in `text-foreground-3`) with a plain reason in the warning
+            text colour: "Sign-in expired Dec 12" (the day when the data has it), "Paused by an admin", "Its key stopped
+            working" or "Not answering right now"; a lost login wins over a pause. A tool still being connected isn't
+            listed. An Admin's row is the fix ("Reconnect" opens the tool's page, where its sign-in or key is renewed;
+            "Resume" resumes it in place, the row saying "Resuming", then the toast "Your Inhouse agent can read <tool>
+            again."); a Member's row is text only, "Ask an admin to reconnect it." or "... to resume it.", with nothing
+            to press. A tool that isn't answering has no action for anyone. While any tool needs attention the trigger's
+            label (and its name) reads "1 needs attention" or "N need attention" instead of "5 of 6 tools connected"
+  Covered:  src/components/tools-attention.test.ts (which tools and why, both roles' rows, Resume and Reconnect),
+            e2e/new-task-fan.spec.ts (an Admin reconnects Gorgias, a Member is told who can), e2e/data-states.spec.ts
+            (a paused and a disconnected tool's trigger)
+  Gaps:     the reason can't name who paused a tool or when ("Paused by Sam on Dec 14"): the tool data holds neither;
+            Reconnect opens the tool's page rather than its sign-in at once
 
 Chat: composer files
   Path:     composer -> paste or drop files

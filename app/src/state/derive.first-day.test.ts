@@ -263,8 +263,9 @@ describe('the demo shows what the scenario name used to decide', () => {
     expect(f.isFirst).toBe(isFirstDayScenario(scenario))
     expect(f.isLoading).toBe(scenario === 'Loading')
     expect(f.noData).toBe(isFirstDayScenario(scenario) || scenario === 'Loading')
-    // Every connected tool's login expired in Tools unreadable, so a tool is disconnected there too.
-    expect(f.disc).toBe(scenario === 'Tool disconnected' || scenario === 'Tools unreadable')
+    // Every connected tool's login expired in Tools unreadable, the store's in Store disconnected and one tool's in
+    // Checking now, so a tool is disconnected there too.
+    expect(f.disc).toBe(['Tool disconnected', 'Tools unreadable', 'Store disconnected', 'Checking now'].includes(scenario))
     expect(f.cap).toBe(scenario === 'Cap reached')
   })
 

@@ -2,8 +2,9 @@
 // agent reads now and the day's picks the morning check left on route 57. One answer for the card fan, the empty list of
 // chats and anything else that offers the day's questions, so they never disagree. The cards themselves are built in
 // new-task-sets.ts, which loads with the fan, not with Today: this file holds only what the page around them needs, and
-// imports nothing from shared/picks.ts, whose question tables would come into Today's first load with it.
+// imports nothing from shared/picks.ts but its types, as its question tables would come into Today's first load with it.
 import type { PickCard, Picks } from '../../shared/contract/picks'
+import type { CustomTool } from '../../shared/picks'
 import { fmtDay } from '../lib/format'
 import { routineReadable } from '../../shared/routine-tools'
 import { chatTools, emptyToolsNote, listState, vendorTools, workInLine, type Ctx, type StoppedTool } from './derive'
@@ -18,8 +19,11 @@ export type Deal =
   | { from: 'no-tools' }
   | { from: 'unreadable'; fix: IdeasInput['fix'] }
   | { from: 'picks'; sets: readonly (readonly PickCard[])[] }
-  /** The starter questions of these tools; null for every tool that has them (nothing is known about the tools). */
-  | { from: 'starter'; tools: readonly string[] | null }
+  /**
+   * The starter questions of these tools; null for every tool that has them (nothing is known about the tools). `custom`:
+   * the readable tools connected by address, each asked about from its saved name and about line.
+   */
+  | { from: 'starter'; tools: readonly string[] | null; custom: readonly CustomTool[] }
 
 export interface Ideas {
   kind: IdeasKind
@@ -41,6 +45,8 @@ export interface IdeasInput {
    * Stripe connected by address is `stripe`), with their names, the store first.
    */
   readable: readonly { key: string; name: string }[]
+  /** The readable tools connected by address, by the same key, with the about line an Admin saved for each. */
+  custom: readonly CustomTool[]
   /** The no-readable-tools note (derive.ts `emptyToolsNote`): none connected, or connected and none readable. */
   empty: 'none' | 'unreadable' | null
   /** The first connected tool that can't be read, to fix first: its name, whether it is paused, and why. */
@@ -62,7 +68,8 @@ const NOTE_STARTER = 'Your own picks come after the first check'
  */
 function fitting(picks: Picks | null, readable: readonly string[], storeOnly: boolean): readonly (readonly PickCard[])[] {
   return (picks?.sets ?? []).filter(set => set.length > 0
-    && set.every(c => c.kind !== 'connect' && c.kind !== 'fix' && (c.tool === null || readable.includes(c.tool)) && (c.kind !== 'routine' || routineReadable(c.id, readable)))
+    && set.every(c => c.kind !== 'connect' && c.kind !== 'fix' && (c.tool === null || readable.includes(c.tool)) && (c.also === undefined || readable.includes(c.also))
+      && (c.kind !== 'routine' || routineReadable(c.id, readable)))
     && (!storeOnly || set.filter(c => c.kind === 'lead').length < 2))
 }
 
@@ -83,7 +90,7 @@ export function ideasOf(input: IdeasInput): Ideas {
   // starter questions with no line under the title, rather than a claim about the tools.
   if (input.list === 'error' || keys.length === 0) {
     const held = (input.picks?.sets ?? []).filter(set => set.length > 0)
-    const deal: Deal = held.length > 0 ? { from: 'picks', sets: held } : { from: 'starter', tools: null }
+    const deal: Deal = held.length > 0 ? { from: 'picks', sets: held } : { from: 'starter', tools: null, custom: [] }
     return { kind: 'starter', deal, label: FOR_YOU, note: held.length > 0 ? NOTE_PICKS : NOTE_STARTER, sub: null, tools: 'all' }
   }
   const w = workInLine(input.readable.map(t => t.name))
@@ -93,7 +100,7 @@ export function ideasOf(input: IdeasInput): Ideas {
   // The store's note claims its picks only when the check found them: a set the starter questions mostly fill says so.
   const note = storeOnly ? (fromLeads(sets[0]) ? NOTE_STORE : NOTE_STORE_STARTER) : NOTE_PICKS
   if (sets.length > 0) return { kind: storeOnly ? 'shopify' : 'picks', deal: { from: 'picks', sets }, label: FOR_YOU, note, sub, tools: storeOnly ? 'shopify' : 'all' }
-  return { kind: storeOnly ? 'shopify' : 'starter', deal: { from: 'starter', tools: keys }, label: FOR_YOU, note: NOTE_STARTER, sub, tools: storeOnly ? 'shopify' : 'all' }
+  return { kind: storeOnly ? 'shopify' : 'starter', deal: { from: 'starter', tools: keys, custom: input.custom }, label: FOR_YOU, note: NOTE_STARTER, sub, tools: storeOnly ? 'shopify' : 'all' }
 }
 
 /** Why a stopped tool can't be read, for its fix card. */
@@ -105,15 +112,23 @@ function fixFact(ctx: Ctx, t: StoppedTool): string {
 }
 
 /** The facts `ideasOf` needs, read from the app's state. */
+const NAMED_STARTERS = new Set(['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'])
+
 export function ideasInput(ctx: Ctx): IdeasInput {
   const tools = vendorTools(ctx)
   const readable = tools.readable.map(t => ({ key: t.vendor, name: t.name }))
+  // A tool connected by address keeps its about line as its description (the server's picks read the same line), so its
+  // starter question is there before the first check too. Tools with their own starter tables stay out of `custom`.
+  const custom = tools.readable.flatMap(t => {
+    const d = ctx.data.tools.details[t.key]
+    return d?.connection === undefined || NAMED_STARTERS.has(t.vendor) ? [] : [{ tool: t.vendor, name: t.name, about: d.desc }]
+  })
   const list = listState(ctx.data, 'tools')
   const note = readable.length === 0 ? emptyToolsNote(ctx.data, chatTools(ctx).connected) : null
   // The fix opens the tool's own page, so it keeps the tool's key (a connection's `mcp:<slug>`).
   const first = note?.kind === 'unreadable' ? tools.stopped[0] : undefined
   const fix: IdeasInput['fix'] = first ? { tool: first.key, name: first.name, paused: first.paused, fact: fixFact(ctx, first) } : null
-  return { list: list === 'loading' ? 'loading' : list === 'error' ? 'error' : 'ready', readable, empty: note?.kind ?? null, fix, picks: ctx.data.todayScene.picks }
+  return { list: list === 'loading' ? 'loading' : list === 'error' ? 'error' : 'ready', readable, custom, empty: note?.kind ?? null, fix, picks: ctx.data.todayScene.picks }
 }
 
 export const newTaskIdeas = (ctx: Ctx): Ideas => ideasOf(ideasInput(ctx))

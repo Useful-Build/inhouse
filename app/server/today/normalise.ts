@@ -1,8 +1,10 @@
 // The morning check's result, normalised then checked (p4-w3.md section 3, step 2). The SDK checks only the reduced wire
 // schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`. Leads
-// are never fatal: a bad one is dropped and counted, and a result with no list of them has none.
-import { GAP_AREAS, ITEMS_MAX, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
-import type { MorningCheckLead, MorningCheckResult, ProblemKey } from '../../shared/contract/today.ts'
+// are never fatal: a bad one is dropped and counted, and a result with no list of them has none. Gaps come out in their
+// stored form (shared/contract/today-kinds.ts `gapOf`), each once.
+import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
+import type { MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
+import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
 
@@ -21,11 +23,11 @@ export interface Normalised {
   rekeyed: number
   /** Items whose area or severity wasn't their kind's, set to it. */
   corrected: number
-  /** Leads that didn't parse, repeated an earlier lead's kind, or came past the eighth. */
+  /** Leads that didn't parse, named a tool that isn't their kind's, repeated an earlier lead's kind, or came past the eighth. */
   leadsDropped: number
 }
 
-const isKind = (key: string): key is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(key)
+const isKind = (key: string): key is ProblemKey => (KIND_KEYS as readonly string[]).includes(key)
 /**
  * The kind a key names: itself, or (when it starts with a kind and `-`) the longest kind in it as whole words that
  * starts inside that leading kind. Null when it names none.
@@ -36,22 +38,21 @@ export function kindOf(key: string): ProblemKey | null {
   // starts inside the leading kind: `open-returns-not-restocked` is `returns-not-restocked` (it starts inside
   // `open-returns`), while `oversold-low-stock` stays `oversold` (`low-stock` starts after it, so it's a suffix).
   // `mc-low-stock` names none.
-  const leading = PROBLEM_KEYS.filter(k => key.startsWith(`${k}-`))
+  const leading = KIND_KEYS.filter(k => key.startsWith(`${k}-`))
   if (leading.length === 0) return null
   const lead = leading.reduce((a, b) => (b.length > a.length ? b : a))
   const words = `-${key}-`
-  const starts = PROBLEM_KEYS.filter(k => {
+  const starts = KIND_KEYS.filter(k => {
     const at = words.indexOf(`-${k}-`)
     return at !== -1 && at < lead.length
   })
   return starts.reduce((a, b) => (b.length > a.length ? b : a), lead)
 }
 
-/** The gaps a stored result may name: the five areas and the server's `too_many`. */
-export type StoredGap = (typeof GAP_AREAS)[number] | typeof TOO_MANY
+export type { StoredGap }
 
 export type Checked =
-  | { ok: { result: Omit<MorningCheckResult, 'gaps'> & { gaps: StoredGap[] }; counts: Normalised } }
+  | { ok: { result: Omit<MorningCheckResult, 'gaps'> & { gaps: (StoredGap | typeof TOO_MANY)[] }; counts: Normalised } }
   | { invalid: true }
 
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
@@ -90,7 +91,7 @@ function normaliseLeads(raw: unknown, counts: Normalised): MorningCheckLead[] {
     // A value of the wrong type still fails the lead (a broken shape); a string that isn't the kind's value is none.
     const value = kind !== null && (l.value === null || typeof l.value === 'string') ? leadValueOf(kind, l.value) : l.value
     const parsed = MorningCheckLeadSchema.safeParse({ ...l, fact: long ? cut(fact as string, LEAD_FACT_MAX) : fact, value })
-    if (!parsed.success || kept.length === LEADS_MAX || kept.some(k => k.kind === parsed.data.kind)) {
+    if (!parsed.success || LEADS[parsed.data.kind].tool !== parsed.data.tool || kept.length === LEADS_MAX || kept.some(k => k.kind === parsed.data.kind)) {
       counts.leadsDropped++
       continue
     }
@@ -101,9 +102,9 @@ function normaliseLeads(raw: unknown, counts: Normalised): MorningCheckLead[] {
 }
 
 /**
- * `itemsMax` is the cap past which a result is cut and marked `too_many`. Since build 2 a valid result holds at most one
- * item per kind (8), so the cap no longer fires at ITEMS_MAX; it stays as the guard, and words and the eval grader still
- * read `too_many` on results stored before. Tests pass a smaller cap to reach it.
+ * `itemsMax` is the cap past which a result is cut and marked `too_many`. A valid result holds at most one item per
+ * kind, so the cap fires only when a run finds more kinds than ITEMS_MAX; words and the eval grader read `too_many`.
+ * Tests pass a smaller cap to reach it.
  */
 export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
@@ -172,7 +173,8 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
   }
   const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts) })
   if (!parsed.success) return { invalid: true }
-  const result = parsed.data
+  // A Shopify unit named either way is one gap, stored by its bare area.
+  const result = { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))] }
   if (counts.overflow === 0) return { ok: { result, counts } }
   return { ok: { result: { ...result, coverage: 'incomplete', gaps: [...result.gaps, TOO_MANY] }, counts } }
 }

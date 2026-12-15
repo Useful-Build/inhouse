@@ -14,6 +14,8 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import { LEAD_KINDS } from '../../shared/contract/picks.ts'
+import type { LeadKind } from '../../shared/contract/picks.ts'
+import { LEADS } from '../../shared/picks.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 import { cut, kindOf, normaliseResult } from './normalise.ts'
 
@@ -22,7 +24,7 @@ const item = (key: string, over: Record<string, unknown> = {}) => ({
   costNote: 'in orders at risk', next: 'Email the 4 customers', found: [['Late orders', '4']], sources: [{ n: '#1042', text: 'Placed 9 days ago' }],
   since: '2026-11-20T09:00:00-05:00', ...over,
 })
-const lead = (kind: string, over: Record<string, unknown> = {}) => ({ kind, tool: 'shopify', fact: '$18,420 this week against $16,390 last week.', value: '12.4%', ...over })
+const lead = (kind: string, over: Record<string, unknown> = {}) => ({ kind, tool: Object.hasOwn(LEADS, kind) ? LEADS[kind as LeadKind].tool : 'shopify', fact: '$18,420 this week against $16,390 last week.', value: '12.4%', ...over })
 const result = (over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: [item('late-orders')], leads: [lead('sales-change')], ...over })
 const bad = (raw: unknown) => 'invalid' in normaliseResult(raw, 'USD')
 const ok = (raw: unknown) => {
@@ -221,9 +223,9 @@ describe('leads are never fatal (failure 6)', () => {
   it('keeps the first lead of a kind and the first eight, in order, and counts the rest', () => {
     const many = [...LEAD_KINDS, 'sales-change'].map(k => lead(k, { value: null }))
     const r = ok(result({ leads: [lead('order-value', { value: null }), ...many] }))
-    expect(r.result.leads.map(l => l.kind)).toEqual(['order-value', ...LEAD_KINDS.filter(k => k !== 'order-value')])
+    expect(r.result.leads.map(l => l.kind)).toEqual(['order-value', ...LEAD_KINDS.filter(k => k !== 'order-value').slice(0, LEADS_MAX - 1)])
     expect(r.result.leads).toHaveLength(LEADS_MAX)
-    expect(r.counts.leadsDropped).toBe(2)
+    expect(r.counts.leadsDropped).toBe(many.length + 1 - LEADS_MAX)
   })
 
   it('trims each lead and cuts a long fact (counted); a value is kept only as the sales change\'s unsigned percent, never cut', () => {
@@ -270,5 +272,27 @@ describe('leads are never fatal (failure 6)', () => {
     expect(MorningCheckResultSchema.safeParse(r.result).success).toBe(true)
     // A second pass keeps them as they are.
     expect(ok(r.result).result.leads).toEqual(r.result.leads)
+  })
+})
+
+// More tools than the store. Ways it can fail, written first:
+//  7. a Shopify gap named as a unit is stored differently from its bare area (two gaps for one, or words that change);
+//  8. another tool's kind is refused, or keeps a model's area or severity its kind doesn't take;
+//  9. a lead naming a tool that isn't its kind's is kept (its question would ask one tool about another's figure).
+describe('more tools than the store (failures 7 to 9)', () => {
+  it("stores a Shopify unit by its bare area, once, and another tool's unit as it was named", () => {
+    const r = ok(result({ coverage: 'incomplete', gaps: ['shopify:orders', 'orders', 'stripe:disputes', 'refunds'] }))
+    expect(r.result.gaps).toEqual(['orders', 'stripe:disputes', 'refunds'])
+    expect(bad(result({ gaps: ['stripe:everything'] }))).toBe(true)
+  })
+  it("takes another tool's kind, with its kind's area and a severity it takes", () => {
+    const r = ok(result({ items: [item('dispute-deadline', { area: 'Orders', sev: '#b23c22' }), item('mer-drop', { area: 'Money', sev: '#b23c22' })] }))
+    expect(r.result.items.map(i => [i.key, i.area, i.sev])).toEqual([['dispute-deadline', 'Money', '#b23c22'], ['mer-drop', 'Marketing', '#b97a14']])
+    expect(r.counts.corrected).toBe(3)
+  })
+  it("drops a lead whose tool isn't its kind's, and counts it", () => {
+    const r = ok(result({ leads: [lead('payout-next', { tool: 'shopify', value: null }), lead('payout-next', { value: null }), lead('sales-change', { tool: 'stripe' })] }))
+    expect(r.result.leads.map(l => [l.kind, l.tool])).toEqual([['payout-next', 'stripe']])
+    expect(r.counts.leadsDropped).toBe(2)
   })
 })

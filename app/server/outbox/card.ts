@@ -18,6 +18,8 @@ import { batchSummaries, storedDetail } from './batch/rows.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { batchMovedText, batchTitle, FAILED_TEXT, LAPSE_TEXT, needsCheckText, SENT_TEXT, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
+import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
+import type { RunOfChat } from '../routines/run-access.ts'
 
 /**
  * What the request stored for the card (`card_json`): the operation's own words, the tool's label and the nudge, and
@@ -122,7 +124,7 @@ function saysOf(row: OutboxActionRow, label: string): string | null {
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
  * are the row's (the items on the card now).
  */
-export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>): ActionCard {
+export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard
   if (row.kind === 'batch' && batch === undefined) throw new Error(`outbox: batch ${row.id}'s card was asked for without its lines`)
   const entry = operationEntry(row.operation)
@@ -196,6 +198,15 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     nudgeAlways: own && waiting && kind === 'ask' && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),
     ...(alwaysForRoutine ? { alwaysForRoutine: true } : {}),
+    // The run a routine's card came from: its routine for anyone who sees the card, its chat only for one who may read it.
+    ...(row.origin === 'routine' && run !== undefined
+      ? {
+        routineRun: {
+          routineId: run.routine_id, routineName: run.routine_name, runAt: { iso: new Date(run.run_at_ms).toISOString(), ms: run.run_at_ms },
+          ...(mayReadRunChat(run, viewer.memberId) ? { runChatId: run.chat_id } : {}),
+        },
+      }
+      : {}),
     ...(batch !== undefined
       ? {
         batch: {
@@ -216,8 +227,18 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
 }
 
 /**
+ * A routine run's actions (its chat's `routine` rows: a routine's card sits in its run's chat), newest first, only those
+ * this person may see (`mayView` in store.ts: an Admin, or the asker or approver). Route 175 lists them beside the run.
+ */
+export const runActionRows = (db: D1Database, viewer: Viewer, chatId: string): Promise<OutboxActionRow[]> => all<OutboxActionRow>(db, stmt(
+  `SELECT * FROM outbox_actions WHERE chat_id = ? AND origin = 'routine' AND (? = 'admin' OR asked_by = ? OR approver = ?)
+    ORDER BY created_at_ms DESC, id DESC LIMIT 200`,
+  chatId, viewer.role, viewer.memberId, viewer.memberId,
+))
+
+/**
  * Cards for a list of rows, each batch's first lines read in one go, and (Stage 2 A4) the ceiling's daily maximum per
- * operation for "Always allow"'s words.
+ * operation for "Always allow"'s words, and the run each routine's card came from.
  */
 export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], viewer: Viewer, nowMs: number): Promise<ActionCard[]> {
   const lines = await batchSummaries(db, rows.filter(r => r.kind === 'batch'))
@@ -225,7 +246,9 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
     ? new Map((await all<{ operation: string; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, per_day_max, units_max FROM permission_ceiling')))
       .map(c => [c.operation, { perDayMax: c.per_day_max, unitsMax: c.units_max }]))
     : undefined
-  return rows.map(r => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings))
+  // A routine's card sits in its run's chat: the run, found by that chat.
+  const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
+  return rows.map(r => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id)))
 }
 
 /**

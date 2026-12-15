@@ -143,6 +143,7 @@
       "lines": ["Tag: Hold"],
       "always": "removing the tag “Hold” from orders, up to 50 a day, 5 orders at a time. Other tags still ask.",
       "where": "northline-outdoor, tag “Hold”",
+      "routineRun": { "routine": "Held orders check", "run": 0 },
       "askedAt": "0d 07:36"
     },
     {

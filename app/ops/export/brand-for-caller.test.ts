@@ -13,7 +13,7 @@
 //     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own;
 //  9. (one door) an Admin's export holds a routine run's ids (a slot's chat, run and turn, an Activity line's trace, a
 //     Today item's run) that route 33 wouldn't show them: another person's routine's; or misses their own or a system
-//     routine's.
+//     routine's; or holds such a run's summary or quiet mark.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memberRecord } from '../../server/db/members.ts'
@@ -319,5 +319,28 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
     expect(x.rows('activity_lines').find(r => r.source_key === `${theirs.slotKey}|lost`)).toMatchObject({ template: 'routine_lost', trace: null })
     // The computed column never goes out.
     for (const store of ['activity_lines', 'today_items']) expect(x.rows(store).some(r => 'trace_creator' in r), store).toBe(false)
+  })
+
+  it('cuts the summary and quiet mark of a teammate\'s personal-connection run; keeps them on the caller\'s own and the system routine\'s', async () => {
+    const me = seeded.members.admin
+    const teammate = seeded.members.dana
+    const tag = token()
+    await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES (?, ?, 'Mail', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, ?, 'q', ?, 1)`).bind(`mcp:mail${tag}`, `mail${tag}`, BASE, teammate).run()
+    const runOf = async (who: string, creator: string, quiet: 0 | 1) => {
+      const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: BASE }))
+      const summary = `SUMMARY_${who}${tag}`
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-02', claimed_at_ms: BASE, creator_id: creator, run_id: `r_${who}s${tag}`, turn_id: `t_${who}s${tag}`, summary_text: summary, quiet })
+      return { key: slot.slot_key, summary, quiet }
+    }
+    const theirs = await runOf('THEIRS', teammate, 1)
+    const readable = [await runOf('MINE', me, 1), await runOf('SYSTEM', 'm_system', 0)]
+
+    const x = await exportFor({ kind: 'person', memberId: me })
+    const slot = (k: string) => x.rows('routine_slots').find(r => r.slot_key === k)
+    expect(x.text.includes(theirs.summary)).toBe(false)
+    expect(slot(theirs.key)).toMatchObject({ creator_id: teammate, state: 'ended', outcome: 'done' })
+    for (const col of ['chat_id', 'summary_text', 'quiet']) expect(slot(theirs.key)).not.toHaveProperty(col)
+    for (const r of readable) expect(slot(r.key)).toMatchObject({ summary_text: r.summary, quiet: r.quiet })
   })
 })

@@ -5,7 +5,10 @@
 //  3. day one shows the sample's earlier runs (the demo has no stages, so no stage hides them);
 //  4. an unknown or deleted routine answers runs instead of rejecting;
 //  5. (route 175) a run's chat the server's schema would refuse, a sample run with no report to open, a Member refused a
-//     team routine's run (the team reads every run), or another routine's run answering.
+//     team routine's run (the team reads every run), or another routine's run answering;
+//  6. a run only its maker reads (it may use their own sign-ins) tells more than that it ran;
+//  7. a card's report link opens nothing, or a report about another day's cards than the scenario shows;
+//  8. a run that saved files or drafted an approval opens without them, or its approval's status isn't Approvals' own.
 import { describe, expect, test, vi } from 'vitest'
 import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines'
 import { SCENARIOS } from './types'
@@ -15,6 +18,7 @@ vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, se
 const { MockAgent } = await import('./mock')
 await (await import('./testing/warm-engine')).warmMockEngine()
 const { routineIdOf } = await import('./data')
+const { runRows, scheduleChip } = await import('../screens/routine-lines')
 
 const MORNING = routineIdOf('Morning check')
 const PAYOUT = routineIdOf('Amazon payout check')
@@ -97,6 +101,8 @@ describe('the demo: a routine\'s runs', () => {
       agent.setDemo({ scenario: 'Normal', viewAs })
       for (const r of agent.read().routines) {
         for (const run of (await agent.routineRunHistory(r.id)).runs) {
+          // A run only its maker reads has no report to open, and says nothing more than that it ran.
+          if (run.privateTo !== undefined) { expect(Object.keys(run).filter(k => !['at', 'outcome', 'result', 'manual', 'privateTo', 'openQuestion'].includes(k)), r.name).toEqual([]); continue }
           expect(run.chatId, `${r.name} ${run.result}`).toBeDefined()
           const { messages } = RoutineRunChatSchema.parse(await agent.routineRunChat(r.id, run.chatId!))
           expect(messages.map(m => (m.role === 'agent' && m.part.type === 'text' ? m.part.text.length > 0 : false))).toEqual([true])
@@ -107,5 +113,80 @@ describe('the demo: a routine\'s runs', () => {
     await expect(agent.routineRunChat(MORNING, payout)).rejects.toMatchObject({ code: 'not_found' })
     await agent.deleteRoutine(PAYOUT)
     await expect(agent.routineRunChat(PAYOUT, payout)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test("Today's cards open the report of the check that found them, in every scenario that shows one", async () => {
+    const agent = fresh()
+    await agent.preload()
+    let opened = 0
+    for (const scenario of SCENARIOS) {
+      agent.setDemo({ scenario })
+      const { problems, todayScene } = agent.read()
+      const cards = [...problems, ...todayScene.handled.map(h => h.item)].filter(p => p.runChatId !== undefined)
+      for (const p of cards) {
+        const { messages } = RoutineRunChatSchema.parse(await agent.routineRunChat(MORNING, p.runChatId!))
+        const part = messages[0]!.role === 'agent' ? messages[0]!.part : undefined
+        // The report is about that card: it names its order, product or supplier order, or the count it is about.
+        const said = part?.type === 'text' ? part.text : ''
+        const named = ({ oversell: 'Trail Shell Jacket', stock: 'Ridge 30L', po: 'PO-1187', dispute: 'chargeback on #1042', unshipped: '8 paid orders', negative: 'Trail Rain Jacket', runout: 'Canvas Day Pack', openreturns: '11 returns', refunds: 'Summit Fleece' } as Record<string, string>)[p.id]
+        expect(named, p.id).toBeDefined()
+        expect(said, `${scenario} ${p.id}`).toContain(named)
+        opened++
+      }
+    }
+    expect(opened).toBeGreaterThan(15)
+  })
+
+  test('the built-in check runs four times a day on weekdays; a scenario with its own check lists that day\'s runs', async () => {
+    const agent = fresh()
+    await agent.preload()
+    const morning = (scenario: (typeof SCENARIOS)[number]) => { agent.setDemo({ scenario }); return agent.read().routines.find(r => r.id === MORNING)! }
+    const plain = (s: string) => s.replaceAll('\u00a0', ' ')
+    const normal = morning('Normal')
+    expect(normal).toMatchObject({ builtIn: true, by: 'Inhouse', drafts: false })
+    expect(plain(scheduleChip(normal))).toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
+    expect(plain(scheduleChip(morning('Quiet day')))).toBe('Every weekday at 6:00 AM')
+    // The newest run listed is the one the routine's row says ran last.
+    for (const scenario of ['Normal', 'Busy morning', 'Partly checked', 'Quiet day', 'Check failed', 'All handled', 'Store disconnected'] as const) {
+      const r = morning(scenario)
+      expect((await agent.routineRunHistory(MORNING)).runs[0]!.at.ms, scenario).toBe(r.last!.at.ms)
+    }
+    agent.setDemo({ scenario: 'Checking now' })
+    expect((await agent.routineRunHistory(MORNING)).runs[0]!.outcome).toBe('running')
+  })
+
+  test('the team routines show each kind of run: a summary, folded quiet runs, a private one and an open question', async () => {
+    const agent = fresh()
+    agent.setDemo({ scenario: 'Normal' })
+    const lines = async (name: string) => runRows((await agent.routineRunHistory(routineIdOf(name))).runs, agent.read().routines.find(r => r.id === MORNING)!.last!.at.ms + 1_800_000).map(l => [l.kind, l.text])
+    expect(await lines('Held orders check')).toEqual([['plain', 'Drafted 1 approval'], ['quiet', '3 quiet runs · Nothing to report'], ['plain', 'Sent 1 notice to #ops-alerts']])
+    expect(await lines('Refund ticket watch')).toEqual([['waiting', 'Waiting on Dana to answer a question'], ['private', 'Finished · Private to Dana']])
+    expect(await lines('Weekly numbers report')).toEqual([['plain', 'Saved 3 files']])
+  })
+
+  test('a run opens with the files it saved: a picture, and ones the preview shows', async () => {
+    const agent = fresh()
+    agent.setDemo({ scenario: 'Normal' })
+    const { files } = RoutineRunChatSchema.parse(await agent.routineRunChat(WEEKLY, (await agent.routineRunHistory(WEEKLY)).runs[0]!.chatId!))
+    expect(files.map(f => [f.name, f.contentType])).toEqual([
+      ['refunds-by-product.svg', 'image/svg+xml'], ['weekly-numbers-dashboard.html', 'text/html'],
+      ['weekly-numbers.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ])
+    for (const f of files) expect(agent.fileDownloadUrl(f.fileId)).not.toBeNull()
+  })
+
+  test('a run opens with the approval it drafted, and the card on Approvals links back to that run', async () => {
+    const agent = fresh()
+    agent.setDemo({ scenario: 'Normal' })
+    const held = routineIdOf('Held orders check')
+    const run = (await agent.routineRunHistory(held)).runs[0]!
+    const { approvals } = RoutineRunChatSchema.parse(await agent.routineRunChat(held, run.chatId!))
+    expect(approvals!.map(c => [c.title, c.state, c.routineRun])).toEqual([
+      ['Remove a tag from order 4470', 'waiting', { routineId: held, routineName: 'Held orders check', runChatId: run.chatId, runAt: run.at }],
+    ])
+    expect((await agent.actions({ states: ['waiting'] })).find(c => c.id === approvals![0]!.id)!.routineRun).toEqual(approvals![0]!.routineRun)
+    // A member sees only their own cards, so the run opens without a teammate's.
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect((await agent.routineRunChat(held, run.chatId!)).approvals).toEqual([])
   })
 })

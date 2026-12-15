@@ -5,7 +5,7 @@
 // On a computer, Today and a blank New Task use the box that opens (`flex`): a slim pill at rest that grows, in one
 // bottom-anchored morph, into the full box with the tools stack on focus, words in the field or an attached card. It's
 // the same elements restyled, so New Task's first send turns it into the chat's box without losing focus.
-import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
@@ -30,6 +30,8 @@ import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
 import { composerHeight, composerOpen, flexRoom } from './composer-open'
+import { attentionLabel, toolsNeedingAttention } from './tools-attention'
+import { ToolsAttention } from './ToolsAttention'
 
 // A question waiting in the chat turns the composer into it (ComposerQuestion.tsx). It loads when a chat's composer
 // first shows, outside Today's first load.
@@ -153,6 +155,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // switch for this chat.
   const tools = chatTools(ctx)
   const TOOL_KEYS = tools.keys
+  // Under them, the connected tools that can't be read now, each with why; an Admin (who may pause and connect) fixes one there.
+  const attention = toolsNeedingAttention(ctx)
+  const me = useSyncExternalStore(agent.subscribe, agent.me)
   const draft = useUi(s => (variant === 'today' ? s.todayDraft : s.chatDraft))
   // The agent is answering in this chat: Send becomes Stop. Today always sends (it starts a chat of its own).
   // From the view (U-01): Stop and Enter-queues end with the turn, not with the run's release after it.
@@ -397,12 +402,13 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data, tools.connected) : null
   const claimNone = emptyTools?.kind === 'none'
   const toolsLabel = tools.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
+    : attention.length > 0 ? attentionLabel(attention.length)
     : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this task`
       : tools.reading < tools.connected ? `${tools.reading} of ${tools.connected} tools connected` : `${tools.reading} tools connected`
   // The logos and their +N already say how many tools are read, so the plain "6 tools connected" isn't shown; the label
-  // shows only when it says what the logos can't: none connected, some turned off in this chat, or some not read yet.
-  // The button's name always carries it.
-  const toolsNote = claimNone || offHere > 0 || (tools.connected > 0 && tools.reading < tools.connected)
+  // shows only when it says what the logos can't: none connected, some needing attention, some turned off in this chat,
+  // or some not read yet. The button's name always carries it.
+  const toolsNote = claimNone || attention.length > 0 || offHere > 0 || (tools.connected > 0 && tools.reading < tools.connected)
   const toolsName = `${logosOn.length ? `${logosOn.map(k => toolDetail(data, k).name).join(', ')}${moreCount > 0 ? ` +${moreCount} ` : ', '}` : ''}${toolsLabel}`
 
   // The tools switches for this chat and Manage tools: the tools menu, or "+" on a phone.
@@ -426,6 +432,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         )
       })}
       </DropdownMenuGroup>
+      <ToolsAttention rows={attention} admin={me?.can.editTechnical === true} detail={k => toolDetail(data, k)} />
       <DropdownMenuSeparator className="mx-1.5 my-1" />
       <DropdownMenuItem className="px-2.5 py-2 text-sm font-strong" onSelect={() => go('apps')}>Manage tools →</DropdownMenuItem>
     </>
@@ -634,7 +641,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
                   )}
                 </span>
                 {/* The label gives way first when the row is tight (768px), so Send stays inside the box (M13). */}
-                {showToolsLabel && toolsNote && <>{' '}<span className="ellipsis ml-1 min-w-0 text-xs text-muted-foreground">{toolsLabel}</span></>}
+                {showToolsLabel && toolsNote && <>{' '}<span className={cn('ellipsis ml-1 min-w-0 text-xs', attention.length > 0 ? 'font-medium text-warning-text' : 'text-muted-foreground')}>{toolsLabel}</span></>}
               </button>
             </DropdownMenuTrigger>
           </Tip>

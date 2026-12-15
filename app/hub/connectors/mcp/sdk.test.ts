@@ -10,7 +10,7 @@ import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
-import { clientOptions, EraCache, ERA_TTL_MS, failureOf, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
+import { clientOptions, EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
 
 let fx: McpFixtures
 let clock: number
@@ -789,9 +789,9 @@ describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshak
     expect(list).toContain(MCP_TIMEOUT_MS)
     expect(list).not.toContain(MCP_CALL_TIMEOUT_MS)
     const read = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' }))
-    // One tools/call request at 60 s; the handshake before it keeps 20 s.
+    // One tools/call at 60 s; its handshake the first attempt's share, not 20 s (sdk.handshake.test.ts has the retry).
     expect(read.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
-    expect(read).toContain(MCP_TIMEOUT_MS)
+    expect(read).toContain(Math.round(MCP_TIMEOUT_MS * FIRST_HANDSHAKE_SHARE))
     const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
     expect(write).toContain(MCP_TIMEOUT_MS)
     expect(write.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)

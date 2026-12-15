@@ -17,8 +17,10 @@ import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { PROBLEM_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
+import { RoutineDefSchema } from '../../../shared/contract/routine'
+import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
+import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
@@ -49,7 +51,7 @@ import {
 /** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
-const isProblemKey = (k: string) => (PROBLEM_KEYS as readonly string[]).includes(k)
+const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
 
 const SCENE = TodaySceneSchema.shape
 /**
@@ -62,8 +64,11 @@ const TodaySceneRead = {
   previous: SCENE.previous.default([]),
   progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)) }).nullable().default(null),
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
-    .transform(rows => rows.filter((r): r is TodayReceiptRow => isProblemKey(r.key))).nullable().default(null),
+    .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
   skippedTool: SCENE.skippedTool.default(null),
+  // A reason a newer server adds reads as the plain one: the tool wasn't read.
+  skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
+  stoppedMeta: z.object(SCENE.stoppedMeta.unwrap().unwrap().shape).nullable().optional(),
   picks: PicksReadSchema.nullable().default(null),
 }
 
@@ -74,6 +79,17 @@ export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   summary: TodaySummaryReadSchema.nullable(),
   ...TodaySceneRead,
 })
+
+/**
+ * The routine routes as the client reads them: the server's strict schemas with unknown keys dropped, not refused, at
+ * each level that can grow (a routine, a run), as Today's read does: a tab open across a deploy that adds a key keeps
+ * its Routines page.
+ */
+const RoutineDefRead = z.object(RoutineDefSchema.shape)
+const RoutinesListReadSchema = z.object({ ...RoutinesListSchema.shape, routines: z.array(RoutineDefRead), deleted: z.array(RoutineDefRead) })
+const RoutineStateReadSchema = z.object({ ...RoutineStateSchema.shape, routine: RoutineDefRead })
+const RoutineRunHistoryReadSchema = z.object({ runs: z.array(z.object(RoutineHistoryRunSchema.shape)).max(ROUTINE_RUNS_MAX) })
+const RoutineRunChatReadSchema = z.object(RoutineRunChatSchema.shape)
 
 /** What each route answers with. */
 export const ANSWERS = {
@@ -97,7 +113,7 @@ export const ANSWERS = {
   // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
-  routines: RoutinesListSchema, routineState: RoutineStateSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistorySchema, routineRunChat: RoutineRunChatSchema,
+  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
   // Today (routes 57 and 58).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
   // The Slack notice channels, routes 73 to 75.

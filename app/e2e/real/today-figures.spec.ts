@@ -74,7 +74,7 @@ test.describe('Today shows the figures the server stored', () => {
     const value = (key: string) => figures.locator(`[data-figure="${key}"] [data-figure-value]`)
     await expect(figures.locator('[data-figure="sales"]')).toContainText('Sales')
     await expect(value('sales')).toHaveText('$1,234.56')
-    await expect(figures.locator('[data-figure="sales"]')).toContainText(/23\.5%\s*on last week/)
+    await expect(figures.locator('[data-figure="sales"]')).toContainText('Up 23% on last week')
     await expect(figures.locator('[data-figure="waiting"]')).toContainText('Waiting to ship')
     await expect(value('waiting')).toHaveText('7 orders')
     await expect(figures.locator('[data-figure="refunds"]')).toContainText('Refunds')

@@ -307,7 +307,9 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 905: added the late purchase orders trace (9), the demo's answer with a table between its notes.
     // 915: added the demo's Library answer trace (10) to the 905.
     // 913: the demo's audit log lost the support sign-in entry (its time and its duration).
-    expect(Object.keys(out).length).toBe(913)
+    // 922: added the two team routines (8) and the Activity line of the one that drafted (1). The morning check now runs
+    // four times a day from 7:30 AM, so its schedule, its Activity line and its three findings moved to that check's time.
+    expect(Object.keys(out).length).toBe(922)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

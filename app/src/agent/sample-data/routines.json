@@ -2,28 +2,35 @@
   "fieldGuide": {
     "need": "lowest stage index (0 Watch, 1 Act, 2 Run)",
     "money": "drafts always wait, even in Run",
-    "runs": "recent runs, newest first, as the routine panel lists them (outcome: running, done, failed or skipped; trace: recorded steps; report: what the run wrote, shown when its line is opened)"
+    "builtIn": "set up by Inhouse: listed under Built-in checks",
+    "drafts": "a run of it has drafted an approval (Drafts for your approval, else Read only)",
+    "runs": "recent runs, newest first, as the routine panel lists them (outcome: running, done, failed or skipped; trace: recorded steps; summary: what it did in the server's fixed words; quiet: it found nothing to do; privateTo: only that person reads it, so it has no report). What each other run wrote is in routine-reports.json"
   },
   "routines": [
     {
       "name": "Morning check",
       "by": "Inhouse",
+      "builtIn": true,
       "what": "Reads every tool and updates Today.",
       "freq": "Daily",
-      "day": "Weekdays",
-      "time": "06:00",
-      "next": "+1d 06:00",
+      "day": "Every day",
+      "time": "07:30",
+      "times": ["07:30", "11:30", "14:00", "18:00"],
+      "moreDaysMask": 31,
+      "next": "0d 11:30",
       "need": 0,
-      "last": { "at": "0d 06:00", "result": "found 6 things" },
+      "drafts": false,
+      "last": { "at": "0d 07:30", "result": "found 6 things" },
       "runs": [
-        { "at": "0d 06:00", "outcome": "done", "result": "found 6 things", "trace": "morning", "report": "I read Shopify, ShipBob, Amazon, Xero and Gorgias and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both." },
-        { "at": "-3d 06:00", "outcome": "done", "result": "found 3 things", "trace": "morning", "report": "I read every tool and found 3 things for Today.\n\n- **Ridge 30L Pack** runs out in 12 days.\n- **PO-1187** from Kestrel is 3 days late.\n- **6 returns** are back at ShipBob but not restocked.\n\nNothing is urgent yet. The pack is the one to watch." },
-        { "at": "-4d 06:00", "outcome": "done", "result": "found 4 things", "trace": "morning", "report": "I read every tool and found 4 things for Today.\n\n- **Ridge 30L Pack** runs out in 13 days.\n- **PO-1187** from Kestrel is 2 days late.\n- **4 returns** are back at ShipBob but not restocked.\n- **Order #4790** has no tracking after 2 days." }
+        { "at": "0d 07:30", "outcome": "done", "result": "found 6 things", "durationMs": 184000, "trace": "morning" },
+        { "at": "-3d 06:00", "outcome": "done", "result": "found 3 things", "trace": "morning" },
+        { "at": "-4d 06:00", "outcome": "done", "result": "found 4 things", "trace": "morning" }
       ]
     },
     {
       "name": "Monday reorder list",
-      "by": "Inhouse",
+      "by": "Sam Mercer",
+      "drafts": true,
       "what": "Flags anything with under 21 days of stock and suggests a reorder.",
       "freq": "Weekly",
       "day": "Monday",
@@ -33,7 +40,7 @@
       "money": true,
       "last": { "at": "0d 07:00", "result": "nothing beyond Ridge 30L" },
       "runs": [
-        { "at": "0d 07:00", "outcome": "done", "result": "Nothing beyond Ridge 30L", "report": "Only one product is under 21 days of stock this week.\n\n| Product | In stock | Sells a day | Days left |\n|---|---|---|---|\n| Ridge 30L Pack | 180 | 20 | 9 |\n\nI'd reorder 600 from Kestrel, about 30 days of cover. Everything else has more than 21 days left." }
+        { "at": "0d 07:00", "outcome": "done", "result": "Nothing beyond Ridge 30L", "durationMs": 95000 }
       ]
     },
     {
@@ -47,8 +54,8 @@
       "need": 1,
       "last": { "at": "0d 06:00", "result": "found a $1,240 gap" },
       "runs": [
-        { "at": "0d 06:00", "outcome": "done", "result": "Found a $1,240 gap", "report": "The settlement for Oct 30 to Nov 12 paid $18,420. Xero expected $19,660, so the payout is $1,240 short.\n\n18 orders were charged the large-item fee, though they ship as standard size. That's an Amazon error, so it can be claimed back. It's on Today for Dana to open the reimbursement case." },
-        { "at": "-1d 06:00", "outcome": "done", "result": "Every payout matched what Xero expected", "report": "Every Amazon payout since the last check matched what Xero expected, to the cent. Nothing to do." }
+        { "at": "0d 06:00", "outcome": "done", "result": "Found a $1,240 gap", "durationMs": 132000 },
+        { "at": "-1d 06:00", "outcome": "done", "result": "Every payout matched what Xero expected" }
       ]
     },
     {
@@ -60,9 +67,44 @@
       "time": "16:00",
       "next": "+4d 16:00",
       "need": 1,
-      "last": { "at": "-3d 16:00", "result": "saved to Library" },
+      "last": { "at": "-3d 16:00", "result": "saved to Library", "summary": "Saved 3 files" },
       "runs": [
-        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "trace": "weekly-report", "report": "Here's the week of Nov 7 to 13. It's saved to Library.\n\n| Measure | This week | Last week | Change |\n|---|---|---|---|\n| Revenue | $61,840 | $58,210 | +6% |\n| Orders | 1,284 | 1,196 | +7% |\n| Refund requests | 31 | 14 | +17 |\n| Ad spend | $9,260 | $9,010 | +3% |\n\nGross margin held at 52%. Refund requests more than doubled, mostly for the Trail Shell Jacket in size M, which runs small." }
+        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "summary": "Saved 3 files", "durationMs": 246000, "trace": "weekly-report" }
+      ]
+    },
+    {
+      "name": "Held orders check",
+      "by": "Priya Shah",
+      "drafts": true,
+      "what": "Finds orders tagged Hold that are clear to ship and asks to remove the tag.",
+      "freq": "Daily",
+      "day": "Every day",
+      "time": "07:35",
+      "next": "+1d 07:35",
+      "need": 1,
+      "last": { "at": "0d 07:35", "result": "found 1 order clear to ship", "summary": "Drafted 1 approval" },
+      "runs": [
+        { "at": "0d 07:35", "outcome": "done", "result": "Found 1 order clear to ship", "summary": "Drafted 1 approval", "durationMs": 68000 },
+        { "at": "-1d 07:35", "outcome": "done", "result": "Nothing clear to ship", "quiet": true, "durationMs": 41000 },
+        { "at": "-2d 07:35", "outcome": "done", "result": "Nothing clear to ship", "quiet": true, "durationMs": 39000 },
+        { "at": "-3d 07:35", "outcome": "done", "result": "Nothing clear to ship", "quiet": true, "durationMs": 44000 },
+        { "at": "-4d 07:35", "outcome": "done", "result": "Told the team about 2 held orders", "summary": "Sent 1 notice to #ops-alerts", "durationMs": 72000 }
+      ]
+    },
+    {
+      "name": "Refund ticket watch",
+      "by": "Dana Kim",
+      "personal": { "by": "Dana Kim", "tools": [] },
+      "what": "Lists refund tickets that have waited over 2 days for a first answer.",
+      "freq": "Daily",
+      "day": "Weekdays",
+      "time": "07:15",
+      "next": "+1d 07:15",
+      "need": 0,
+      "last": { "at": "0d 07:15", "result": "It finished", "privateTo": "Dana Kim" },
+      "runs": [
+        { "at": "0d 07:15", "outcome": "done", "result": "It finished", "privateTo": "Dana Kim", "openQuestion": { "isSelf": false, "waitingOn": "Dana Kim" } },
+        { "at": "-3d 07:15", "outcome": "done", "result": "It finished", "privateTo": "Dana Kim" }
       ]
     }
   ],

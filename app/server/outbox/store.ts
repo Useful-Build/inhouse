@@ -16,7 +16,7 @@ import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { collectScope, itemsPage } from './batch/rows.ts'
-import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
+import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
@@ -85,7 +85,6 @@ const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal[
 /** A row a person may see: their own (asked or to approve), or any for an admin (N15; an admins card is every admin's). */
 export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: Viewer): boolean =>
   v.role === 'admin' || row.asked_by === v.memberId || row.approver === v.memberId
-
 
 /**
  * Stage 1 M3-L (N23): the row's units are within the ceiling's largest single call now. An approval past it is refused
@@ -764,6 +763,7 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
   return {
     list: (viewer: Viewer, filter: ActionFilter): Promise<OutboxActionRow[]> => reads.list(viewer, filter),
     get: (viewer: Viewer, id: string): Promise<OutboxActionRow | null> => reads.get(viewer, id),
+    ofRun: (viewer: Viewer, chatId: string): Promise<OutboxActionRow[]> => runActionRows(db, viewer, chatId),
     /** The rows' cards for this viewer, each batch's first lines read with them (Stage 1 M3-B, N33). */
     cards: (viewer: Viewer, rows: readonly OutboxActionRow[], nowMs: number): Promise<ActionCard[]> => cardsOf(db, rows, viewer, nowMs),
     /** Stage 1 M3-B (N22, N33): a batch's full list, a page after `after`, for a person who may see its card. */

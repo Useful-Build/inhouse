@@ -1,33 +1,62 @@
 // The fixed words of a morning-check slot's summary (`routine_slots.result_text`), and how Today reads them back. Today
 // has no column for the run's gaps, and a result with no items has no row to hold them, so the summary carries them in
 // words from a closed list; the reader parses only those words (never a model's text: no model word reaches the summary).
-import { GAP_AREAS, ITEMS_MAX } from '../../shared/contract/today.ts'
+// A Shopify gap reads as its bare area and a Shopify-only run names no tools, so those summaries read as they always did.
+import { ITEMS_MAX } from '../../shared/contract/today.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, GAPS, gapOf, gapWords, unitOf } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
 
 export const thingsWords = (n: number): string => `found ${n === 0 ? '0 things' : n === 1 ? '1 thing' : `${n} things`}`
 
-/** `found 3 things; couldn't read refunds, returns`, or `found more than 10 things; showing 10` for an overflow. */
+/** Every stored gap in table order, then its words: the closed list a summary's gaps are written from and read back with. */
+const STORED_GAPS: readonly StoredGap[] = [...new Set(GAPS.map(g => gapOf(unitOf(g)!)))]
+
+/**
+ * The tools a run checked, in words for its summary: nothing for Shopify alone (every summary before other tools were
+ * read), else `checked Shopify, Stripe`.
+ */
+export function checkedWords(tools: readonly CheckTool[]): string {
+  const named = CHECK_TOOLS.filter(t => tools.includes(t))
+  return named.length === 0 || (named.length === 1 && named[0] === 'shopify') ? '' : `; checked ${named.map(t => CHECK_TOOL_NAMES[t]).join(', ')}`
+}
+
+/** The tools a summary says its run checked: Shopify alone when it names none. */
+export function toolsOfSummary(text: string | null): CheckTool[] {
+  const named = /(?:^|; )checked ([A-Za-z ,]+)/.exec(text ?? '')?.[1]?.trim().split(', ')
+  if (named === undefined) return ['shopify']
+  return CHECK_TOOLS.filter(t => named.includes(CHECK_TOOL_NAMES[t]))
+}
+
+/**
+ * `found 3 things; couldn't read refunds, returns` (another tool's gap as `Stripe disputes`), or `found more than 15
+ * things; showing 15` for an overflow.
+ */
 export function incompleteSummary(items: number, gaps: readonly string[]): string {
   const tooMany = gaps.includes('too_many')
-  const areas = GAP_AREAS.filter(a => gaps.includes(a))
+  const areas = STORED_GAPS.filter(a => gaps.includes(a))
   return [
     tooMany ? `found more than ${ITEMS_MAX} things; showing ${ITEMS_MAX}` : thingsWords(items),
-    ...(areas.length > 0 ? [`couldn't read ${areas.join(', ')}`] : []),
+    ...(areas.length > 0 ? [`couldn't read ${areas.map(gapWords).join(', ')}`] : []),
   ].join('; ')
 }
 
-/** The areas and the overflow an `incompleteSummary` names. */
-export function gapsOfSummary(text: string | null): { areas: (typeof GAP_AREAS)[number][]; tooMany: boolean } {
+/** The gaps (in their stored form) and the overflow an `incompleteSummary` names, whatever cap it was written under. */
+export function gapsOfSummary(text: string | null): { areas: StoredGap[]; tooMany: boolean } {
   const t = text ?? ''
-  const read = /couldn't read ([a-z, ]+)/.exec(t)?.[1] ?? ''
+  const read = /couldn't read ([A-Za-z, ]+)/.exec(t)?.[1] ?? ''
   const named = read.trim().split(', ')
-  return { areas: GAP_AREAS.filter(a => named.includes(a)), tooMany: t.includes(`more than ${ITEMS_MAX} things`) }
+  return { areas: STORED_GAPS.filter(a => named.includes(gapWords(a))), tooMany: /more than \d+ things/.test(t) }
 }
 
 /** A summary without its tail of fixed counts: the product's own words (the counts stay in the stored text for the runner). */
 export const stripFixed = (text: string): string => text.replace(/ \(fixed: [^)]*\)$/, '')
 
-/** What the normaliser fixed, in fixed words, for the summary's tail (empty when it fixed nothing): ` (fixed: 1 cut, 2 dropped, 1 cost removed, 1 lead dropped)`. */
-export function fixedWords(c: { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number }): string {
-  const parts = [[c.truncated, 'cut'], [c.dropped, 'dropped'], [c.deduped, 'repeated'], [c.overflow, 'over the cap'], [c.costsRemoved, c.costsRemoved === 1 ? 'cost removed' : 'costs removed'], [c.rekeyed, 'rekeyed'], [c.corrected, 'corrected'], [c.leadsDropped, c.leadsDropped === 1 ? 'lead dropped' : 'leads dropped']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`)
+/**
+ * What the normaliser fixed, in fixed words, for the summary's tail (empty when it fixed nothing): ` (fixed: 1 cut, 2
+ * dropped, 1 cost removed, 1 lead dropped)`. `unread` counts the items and leads dropped because the run made no call
+ * to a tool their kind needs.
+ */
+export function fixedWords(c: { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number; unread?: number }): string {
+  const parts = [[c.truncated, 'cut'], [c.dropped, 'dropped'], [c.deduped, 'repeated'], [c.overflow, 'over the cap'], [c.costsRemoved, c.costsRemoved === 1 ? 'cost removed' : 'costs removed'], [c.rekeyed, 'rekeyed'], [c.corrected, 'corrected'], [c.leadsDropped, c.leadsDropped === 1 ? 'lead dropped' : 'leads dropped'], [c.unread ?? 0, 'unread']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`)
   return parts.length > 0 ? ` (fixed: ${parts.join(', ')})` : ''
 }

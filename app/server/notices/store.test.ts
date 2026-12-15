@@ -25,6 +25,17 @@ describe('notices', () => {
     expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, link: { to: 'chat', id: 'mcp:kestreldesk' } }), 'only a tool link may carry it').toThrow(/link id/)
   })
 
+  it('a run rides only on the Routines page link, with app ids; stored and read back as it was', async () => {
+    const run = { routineId: 'rt_1', chatId: 'rc_2' }
+    const link = (l: unknown) => () => checkNotice(NOTICE_TEMPLATES, { ...base, link: l as NoticeInput['link'] })
+    expect(link({ to: 'page', page: 'routines', run })()).toMatchObject({ link: { to: 'page', page: 'routines', run } })
+    for (const bad of [{ to: 'page', page: 'today', run }, { to: 'page', page: 'routines', run: { ...run, chatId: '../x' } }, { to: 'page', page: 'routines', run: { routineId: 'rt_1' } }]) {
+      expect(link(bad), JSON.stringify(bad)).toThrow()
+    }
+    await addNotice(db, { ...base, id: 'n-run', link: { to: 'page', page: 'routines', run } }).run()
+    expect(JSON.parse((await db.prepare("SELECT link_json FROM notices WHERE id = 'n-run'").first<string>('link_json'))!)).toEqual({ to: 'page', page: 'routines', run })
+  })
+
   it('a repeated id is one row; a CHECK failure aborts the batch instead of vanishing (failure 1)', async () => {
     await seed()
     await db.batch([addNotice(db, { ...base, id: 'n-once' }), addNotice(db, { ...base, id: 'n-once' })])
