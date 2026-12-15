@@ -72,7 +72,7 @@ export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tool
   const leads: MorningCheckLead[] = raw.leads.map((l, i) => {
     // As the server keeps it (server/today/normalise.ts): a known kind, a fact, and a value only as the sales change's percent.
     if (!Object.hasOwn(LEADS, l.kind) || !l.fact.trim() || leadValueOf(l.kind as LeadKind, l.value) !== l.value) throw new Error(`Sample data: ${what}'s lead ${i + 1} isn't one the check keeps.`)
-    return { kind: l.kind as LeadKind, tool: 'shopify', fact: l.fact, value: l.value }
+    return { kind: l.kind as LeadKind, tool: LEADS[l.kind as LeadKind].tool, fact: l.fact, value: l.value }
   })
   const skipAreas = AREAS.filter(a => data.problems.some(p => p.area === a))
   const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), fromRun: 'sample' })

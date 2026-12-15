@@ -18,7 +18,7 @@ import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
-import { byNewest, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
+import { byNewest, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolsOf, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
@@ -56,7 +56,9 @@ interface Shown {
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
-  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool'>
+  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'durationMs'>
+  /** The shown run's items a later check of today found red after an earlier one found them amber. */
+  escalated: Set<string>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
@@ -111,14 +113,18 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     const newestToday = [...slots].filter(sl => sl.local_date === today).sort(byNewest)[0]
     const runningTurn = newestToday && (newestToday.state === 'claimed' || newestToday.state === 'started') ? newestToday.turn_id ?? null : null
     const calls = runningTurn === null ? [] : await all<CallFacts>(db, stmt('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n', runningTurn))
+    const skipped = skippedToolsOf(view.cards)
     const scene = {
       progress: progressOf(slots, today, calls),
       receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key))),
-      skippedTool: skippedToolOf(view.cards),
+      skippedTool: skipped[0]?.tool ?? null,
+      skippedTools: skipped,
+      durationMs: durationOf(view.shown),
     }
+    const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
-    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -165,6 +171,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,
         summary: await summary(nowMs),
+        escalatedIds: items.filter(p => s.escalated.has(p.id)).map(p => p.id),
         handled,
         previous,
         ...s.scene,

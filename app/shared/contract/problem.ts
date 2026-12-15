@@ -78,6 +78,12 @@ export const ProblemSchema = z.object({
    * never model text. Missing: a question for the card's area.
    */
   question: z.string().optional(),
+  /** A fixed next step for the card's back (`PROBLEM_KINDS[k].fix`), never model text. */
+  fix: z.string().optional(),
+  /** What the card's action opens: a task in the chat, or the tool's page to reconnect it. Missing: a task. */
+  actionKind: z.enum(['chat', 'reconnect']).optional(),
+  /** The chat of the routine run that found it, for a viewer who may open that run. */
+  runChatId: z.string().optional(),
   /** The card's clock note, a short time phrase ("Waiting 5 days"), or null when the check gave no start time. */
   due: z.string().nullable().optional(),
   next: z.string(),

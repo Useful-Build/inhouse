@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { LEAD_KINDS, PickCardSchema, PicksSchema } from './contract/picks.ts'
 import { LEAD_VALUE } from './contract/today-kinds.ts'
 import type { PickCard } from './contract/picks.ts'
-import { LEADS, ROUTINES, STARTER_TOOLS, STARTERS, TOPICS, arrange, leadCard, leadQuestion, leadValueOf, noToolsSet, routineCard, starterCard, starterSet, topicOf, unreadableSet, withTopics } from './picks.ts'
+import { LEADS, ROUTINES, STARTER_TOOLS, STARTERS, TOPICS, arrange, customCard, customCards, leadCard, leadQuestion, leadValueOf, noToolsSet, routineCard, starterCard, starterSet, topicOf, unreadableSet, withTopics } from './picks.ts'
 
 const parses = (set: readonly PickCard[]) => expect(PicksSchema.safeParse({ sets: [set], fromRun: 'run' }).success).toBe(true)
 const questionOf = (c: PickCard) => c.question
@@ -142,5 +142,45 @@ describe('the sets with no readable tool (failure 4)', () => {
     expect(set[1]).toMatchObject({ question: 'Shopify stopped connecting. Reconnect it to ask about your store.', fact: 'The login expired on Dec 12.', tag: 'Shopify' })
     expect(unreadableSet({ tool: 'klaviyo', name: 'Klaviyo', paused: true, fact: 'Paused in Tools.' })[1]).toMatchObject({ id: 'fix:klaviyo', question: 'Klaviyo is paused. Resume it to ask about your store.' })
     parses(set)
+  })
+})
+
+// More tools than the store. Ways it could fail, written first:
+//  6. a lead names a tool its kind isn't read from, or a tool's starter or routine has no card the client can name;
+//  7. a tool no table names gets a card built from anything but its saved name and about line (control characters, a
+//     line too long, an empty name), a card under a key New Task can't read, or two cards for one vendor;
+//  8. a card of a tool with a hyphen in its key has no topic.
+describe('more tools than the store (failures 6 to 8)', () => {
+  it("gives every lead kind one tool with starters, and every tool's routine only tools with starters", () => {
+    for (const k of LEAD_KINDS) expect(STARTER_TOOLS, k).toContain(LEADS[k].tool)
+    for (const r of ROUTINES) for (const t of r.tools) expect(STARTER_TOOLS, r.id).toContain(t)
+    for (const t of STARTER_TOOLS) expect(STARTERS[t].length, t).toBeGreaterThanOrEqual(3)
+    expect(leadCard({ kind: 'payout-next', tool: 'stripe', fact: 'A fact.', value: null })).toMatchObject({ tag: 'Stripe', thresholdNote: 'Next payout' })
+  })
+  it("builds one plain question from a saved name and about line, as one line each, cut, and never for a named tool's key", () => {
+    expect(customCard({ tool: 'mcp:helpdesk', name: ' Kestrel\u0007 Desk\n', about: `A\tdesk ${'x'.repeat(200)}` })).toMatchObject({
+      id: 'starter:mcp:helpdesk', kind: 'lead', tool: 'mcp:helpdesk', tag: 'Kestrel Desk', question: "What's new in Kestrel Desk this week that I should know about?",
+    })
+    const fact = customCard({ tool: 'mcp:helpdesk', name: 'Desk', about: `A\tdesk ${'x'.repeat(200)}` })!.fact
+    expect([...fact]).toHaveLength(100)
+    expect(fact.startsWith('A desk x')).toBe(true)
+    expect(fact.endsWith('…')).toBe(true)
+    expect(customCard({ tool: 'mcp:helpdesk', name: 'Desk', about: '' })!.fact).toBe('Reads Desk.')
+    expect(customCard({ tool: 'notion', name: 'Docs', about: '' })!.id).toBe('starter:notion')
+    for (const bad of [{ tool: 'stripe', name: 'Pay', about: '' }, { tool: 'mcp:Help', name: 'Desk', about: '' }, { tool: 'https://x', name: 'Desk', about: '' }, { tool: 'mcp:helpdesk', name: ' \n', about: '' }]) {
+      expect(customCard(bad), JSON.stringify(bad)).toBeNull()
+    }
+    expect(customCards([{ tool: 'notion', name: 'A', about: '' }, { tool: 'notion', name: 'B', about: '' }]).map(c => c.tag)).toEqual(['A'])
+  })
+  it('a set of custom tools alone, or beside the store, holds their cards; each has a topic', () => {
+    const only = starterSet([], [{ tool: 'mcp:helpdesk', name: 'Desk', about: '' }])!
+    expect(only.map(c => c.id)).toEqual(['starter:mcp:helpdesk'])
+    parses(only)
+    const beside = starterSet(['shopify'], [{ tool: 'mcp:helpdesk', name: 'Desk', about: '' }])!
+    expect(beside.filter(c => c.kind !== 'routine')).toHaveLength(4)
+    expect(beside.map(c => c.id)).toContain('starter:mcp:helpdesk')
+    expect(topicOf(only[0]!)).toEqual({ topic: 'Desk', icon: 'spark' })
+    expect(topicOf(starterCard('triple-whale', 1))).toEqual({ topic: 'Ads', icon: 'trend' })
+    expect(starterSet([], [])).toBeNull()
   })
 })

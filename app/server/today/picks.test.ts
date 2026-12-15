@@ -315,3 +315,29 @@ function middle(p: Picks | null): string {
   const q = p!.sets[0]!.filter(c => c.kind !== 'routine')
   return q[Math.floor(q.length / 2)]!.id
 }
+
+describe('a tool no table names (failure 6)', () => {
+  const saved = (slug: string, name: string, about: string, over: { removed?: string; leftOut?: number } = {}) => db.prepare(
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, tools_left_out, removed, removed_at_ms)
+     VALUES (?, ?, ?, ?, 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_picks', ?, ?, ?)`,
+  ).bind(`mcp:${slug}`, slug, name, about, over.leftOut ?? 0, over.removed ?? null, over.removed === undefined ? null : 1)
+
+  it('asks one plain question in its saved name and about line, keyed as New Task reads it; one with no saved row, removed or left out gets none', async () => {
+    await db.batch([
+      saved('custom', 'Kestrel  Desk\n', '  Our support desk,\tby region. '), saved('docs', 'Team docs', ''),
+      saved('gone', 'Gone desk', 'x', { removed: 'removed' }), saved('hidden', 'Hidden desk', 'x', { leftOut: 1 }),
+    ])
+    try {
+      const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+      const listed = [connection('custom', 'https://mcp.example.com/mcp'), connection('docs', 'https://mcp.notion.com/mcp'), connection('gone', null), connection('hidden', null), connection('nosaved', null)]
+      await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, listing(listed))
+      const cards = (await served())!.sets.flat()
+      expect(cards.filter(c => c.tool !== 'shopify' && c.tool !== null).map(c => [c.id, c.tool, c.tag, c.question, c.fact]).sort()).toEqual([
+        ['starter:mcp:custom', 'mcp:custom', 'Kestrel Desk', "What's new in Kestrel Desk this week that I should know about?", 'Our support desk, by region.'],
+        ['starter:notion', 'notion', 'Team docs', "What's new in Team docs this week that I should know about?", 'Reads Team docs.'],
+      ])
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE req_id = 'req_picks'").run()
+    }
+  })
+})

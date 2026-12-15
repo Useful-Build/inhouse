@@ -5,6 +5,7 @@ import { PicksSchema } from '../../shared/contract/picks.ts'
 import type { Picks } from '../../shared/contract/picks.ts'
 import type { MorningCheckLead } from '../../shared/contract/today.ts'
 import { STARTER_TOOLS } from '../../shared/picks.ts'
+import type { CustomTool } from '../../shared/picks.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
@@ -21,13 +22,16 @@ export async function storedPicks(db: D1Database, slotKey: string): Promise<Pick
   return row === null ? null : PicksSchema.parse(JSON.parse(row.picks_json))
 }
 
+/** A connection the server can read now: its hub account id and the vendor logo its exact address earns, if any. */
+export interface ReadableConnection { accountId: string; logo: string | null }
+
 /**
- * The tools with starter questions that the brand's connections let the server read now, by vendor: the logo the
- * connection's exact address earns (the same one Tools shows), on a connection that is everyone's (one person's never
- * feeds the brand's picks), live, not paused and with at least one read tool the agent is offered. An entry the hub couldn't read counts as not readable. A failed list
- * throws, so the end is retried, as a failed tool list does.
+ * The brand's connections the server can read now: everyone's (one person's never feeds the brand's check or picks),
+ * live, not paused and with at least one read tool the agent is offered, each with the logo its exact address earns
+ * (the same one Tools shows). An entry the hub couldn't read counts as not readable. A failed list throws, so the end
+ * is retried, as a failed tool list does.
  */
-export async function readableConnectionTools(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<string[]> {
+export async function readableConnections(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<ReadableConnection[]> {
   // Copied and released at once (shared/rpc-answer.ts): this runs inside BrandAgent (routine-end).
   const answer = plainAnswer(await hub.listConnections({ kind: 'server', job: 'morning-check', requestId }))
   if (!answer.ok) throw new Error(`morning check: the hub's connection list failed (${answer.error.code})`)
@@ -35,7 +39,34 @@ export async function readableConnectionTools(hub: Pick<ConnectGateway, 'listCon
     const c = HubConnectionSchema.safeParse(entry)
     // A read tool the agent is offered (approved for reading, not hidden), as the hub's own read list asks.
     const reads = c.success && c.data.tools.some(t => t.mode === 'read' && t.hidden === null)
-    const logo = c.success && reads && c.data.owner === null && c.data.state === 'live' && !c.data.paused ? c.data.logo : undefined
-    return logo !== undefined && (STARTER_TOOLS as readonly string[]).includes(logo) ? [logo] : []
+    return c.success && reads && c.data.owner === null && c.data.state === 'live' && !c.data.paused ? [{ accountId: c.data.accountId, logo: c.data.logo ?? null }] : []
   })
 }
+
+/** The tools with starter questions among readable connections, by vendor. */
+export const starterToolsOf = (connections: readonly ReadableConnection[]): string[] =>
+  connections.flatMap(c => (c.logo !== null && (STARTER_TOOLS as readonly string[]).includes(c.logo) ? [c.logo] : []))
+
+/** The tools with starter questions that the brand's connections let the server read now, by vendor. */
+export async function readableConnectionTools(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<string[]> {
+  return starterToolsOf(await readableConnections(hub, requestId))
+}
+
+/** D1 binds at most 100 parameters a statement: the custom tools a run's picks ask about are this many at most. */
+const CUSTOM_MAX = 90
+
+/**
+ * The readable connections no starter table names, as custom tools: each with the name and about line an admin saved
+ * for it (the product's copy, never the tool's own descriptions), keyed as New Task reads it (its logo, else its
+ * account id). A connection the copy holds no live row for (removed, or its tools left out of the agent's list) has none.
+ */
+export async function customTools(db: D1Database, connections: readonly ReadableConnection[]): Promise<CustomTool[]> {
+  const custom = connections.filter(c => c.logo === null || !(STARTER_TOOLS as readonly string[]).includes(c.logo)).slice(0, CUSTOM_MAX)
+  if (custom.length === 0) return []
+  const rows = await db.prepare(
+    `SELECT account_id, name, about FROM tool_connections WHERE removed IS NULL AND tools_left_out = 0 AND account_id IN (${custom.map(() => '?').join(', ')})`,
+  ).bind(...custom.map(c => c.accountId)).all<{ account_id: string; name: string; about: string }>()
+  const text = new Map(rows.results.map(r => [r.account_id, r]))
+  return custom.flatMap(c => { const t = text.get(c.accountId); return t === undefined ? [] : [{ tool: c.logo ?? c.accountId, name: t.name, about: t.about }] })
+}
+

@@ -15,9 +15,9 @@ import { intlZone } from '../routines/slots.ts'
 import { cardId, itemId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
-import { fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords } from './words.ts'
+import { checkedWords, fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -207,8 +207,8 @@ describe('the words', () => {
     expect(thingsWords(1)).toBe('found 1 thing')
     expect(thingsWords(4)).toBe('found 4 things')
     expect(incompleteSummary(3, ['returns', 'refunds'])).toBe("found 3 things; couldn't read refunds, returns")
-    expect(incompleteSummary(10, ['too_many'])).toBe('found more than 10 things; showing 10')
-    expect(incompleteSummary(10, ['too_many', 'orders'])).toBe("found more than 10 things; showing 10; couldn't read orders")
+    expect(incompleteSummary(15, ['too_many'])).toBe('found more than 15 things; showing 15')
+    expect(incompleteSummary(15, ['too_many', 'orders'])).toBe("found more than 15 things; showing 15; couldn't read orders")
     expect(gapsOfSummary("found 3 things; couldn't read refunds, returns")).toEqual({ areas: ['refunds', 'returns'], tooMany: false })
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })
@@ -253,7 +253,7 @@ describe('the Problem mapping', () => {
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
       band: 'now', rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.', due: 'Waiting 2 days',
-      question: 'Which of these orders should ship first, and what do I tell those customers?',
+      question: 'Which of these orders should ship first, and what do I tell those customers?', actionKind: 'chat',
       found: [['Late orders', '4']], facts: [{ label: 'Late orders', value: '4', note: '' }], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
@@ -292,8 +292,8 @@ describe('the Problem mapping', () => {
       titles.push(p.title)
     }
     expect(titles).toEqual([
-      "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 10 things; showing 10',
-      "The 6:00 AM check couldn't read everything: orders. It also found more than 10 things; showing 10", "The 6:00 AM check didn't finish",
+      "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 15 things; showing 15',
+      "The 6:00 AM check couldn't read everything: orders. It also found more than 15 things; showing 15", "The 6:00 AM check didn't finish",
       "The store check hasn't run today", "Shopify isn't connected yet", 'The store check is off', "The 1:00 PM check hasn't run",
     ])
     expect(cardProblem(cards[5], 'p_x', 'USD').sub).toBe("The store check can't read your store.")
@@ -439,10 +439,75 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
       'late-orders': 'found', 'unpaid-orders': 'clear', 'open-returns': 'clear', 'returns-not-restocked': 'clear', 'refund-spike': 'notRead',
       'low-stock': 'clear', 'out-of-stock': 'clear', oversold: 'clear',
     })
-    expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null })
+    expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null, thresholdNote: 'Over 3 days' })
     // A found kind stays found even when one of its areas went unread.
     expect(receiptOf(slot({ slot_key: 'o', failure: 'incomplete', result_text: "found 1 thing; couldn't read orders" }), new Set(['late-orders']))!.filter(r => r.state === 'notRead').map(r => r.key))
       .toEqual(['unpaid-orders', 'open-returns', 'low-stock', 'out-of-stock'])
     expect(receiptOf(null, new Set())).toBeNull()
+  })
+})
+
+// More tools than the store. Ways it can fail, written down first:
+//  8. a Shopify-only run's summary, receipt, skipped tool or card words change; another tool's gap reads as a code;
+//  9. a summary's gaps or tools don't read back as written, whatever the mix (a run's receipt then lists the wrong kinds);
+// 10. the receipt lists a tool the run never checked, or calls a kind clear whose unit went unread;
+// 11. a card wears a logo or a fix the kinds table didn't give its kind.
+describe('more tools than the store (failures 8 to 11)', () => {
+  const STRIPE_GAPS = ['stripe:disputes', 'stripe:payouts', 'stripe:charges', 'stripe:fraud']
+  it("names no tools for Shopify alone, and another tool's gap in words", () => {
+    expect(checkedWords(['shopify'])).toBe('')
+    expect(checkedWords(['stripe', 'shopify'])).toBe('; checked Shopify, Stripe')
+    expect(incompleteSummary(1, ['refunds', 'stripe:disputes', 'triple-whale:metrics'])).toBe("found 1 thing; couldn't read refunds, Stripe disputes, Triple Whale metrics")
+    expect(toolsOfSummary('found 2 things')).toEqual(['shopify'])
+    expect(toolsOfSummary(null)).toEqual(['shopify'])
+  })
+  it('reads back every gap and tool a summary was written with, fixed counts and all', () => {
+    const gaps = ['orders', 'stripe:disputes', 'loop:returns', 'triple-whale:metrics']
+    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loop', 'triple-whale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
+    expect(text).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale (fixed: 1 cut, 2 unread)")
+    expect(gapsOfSummary(text)).toEqual({ areas: gaps, tooMany: false })
+    expect(toolsOfSummary(text)).toEqual(['shopify', 'stripe', 'loop', 'triple-whale'])
+    expect(stripFixed(text)).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale")
+  })
+  it("the receipt lists the kinds of the tools the run checked, another tool's unread unit as not read", () => {
+    const run = slot({ slot_key: 'm', failure: 'incomplete', result_text: "found 1 thing; couldn't read Stripe payouts; checked Shopify, Stripe, Klaviyo" })
+    const rows = receiptOf(run, new Set(['dispute-deadline']))!
+    expect(rows.map(r => r.key)).toEqual([...PROBLEM_KEYS, 'dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning', 'flow-stopped', 'deliverability-drop', 'klaviyo-flow-break'])
+    expect(rows.filter(r => r.state !== 'clear').map(r => [r.key, r.state])).toEqual([['dispute-deadline', 'found'], ['payout-failed', 'notRead']])
+    expect(rows.find(r => r.key === 'payout-failed')).toEqual({ key: 'payout-failed', label: 'Failed payouts', state: 'notRead', note: null, thresholdNote: 'Any in 7 days' })
+  })
+  it('names each tool the run read none of, the store first, and the older field the first of them', () => {
+    const base = { localDate: DAY, hashed: 'x', clock: '6:00 AM', atMs: at('2026-06-01T10:03:00Z'), tooMany: false }
+    const all = { ...base, cause: 'incomplete' as const, areas: ['orders', 'products', 'inventory', 'refunds', 'returns', ...STRIPE_GAPS] }
+    expect(skippedToolsOf([all])).toEqual([
+      { tool: 'shopify', name: 'Shopify', reason: 'not_read', areaNote: "Couldn't read orders, products, inventory, refunds, returns", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
+      { tool: 'stripe', name: 'Stripe', reason: 'not_read', areaNote: "Couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
+    ])
+    expect(skippedToolOf([all])).toBe('shopify')
+    const stripeOnly = { ...all, areas: [...STRIPE_GAPS, 'orders'] }
+    expect(skippedToolsOf([stripeOnly]).map(t => t.tool)).toEqual(['stripe'])
+    expect(skippedToolOf([stripeOnly])).toBe('stripe')
+    expect(skippedToolsOf([{ ...all, cause: 'failed' as const }])).toEqual([])
+    // Another tool's gap: the status card names it in words and sends the admin to Tools, not to the store alone.
+    const card = cardProblem({ ...base, cause: 'incomplete', areas: ['stripe:payouts'] }, 'p_x', 'USD')
+    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connections in Tools', actionKind: 'reconnect' })
+  })
+  it("a card wears its kind's tools as logos and its kind's fixed words; a cross-tool card's sources name its tools", () => {
+    const foundAt = { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') }
+    const base = {
+      id: 'p_BBBBBBBBBBBBBBBBBBBBBB', sev: '#b97a14' as const, area: 'Money' as const, title: '2 disputes due', sub: 'The first in 4 days', cost: null, costNote: '',
+      next: 'Answer the disputes', found: [], sources: [{ n: 'dp_1', text: 'Due Jun 5' }], since: null, foundAt, routineRun: 'r_run2',
+    }
+    const p = toProblem({ ...base, key: 'dispute-deadline' }, 'USD', foundAt.ms, foundAt.ms)
+    expect(p).toMatchObject({ logos: ['stripe'], fix: 'Send the evidence in Stripe before the deadline.', actionKind: 'chat', sources: [{ n: 'dp_1', logo: 'stripe', name: 'Stripe', text: 'Due Jun 5' }], band: 'today' })
+    expect(ProblemSchema.safeParse(p).success).toBe(true)
+    const cross = toProblem({ ...base, key: 'fulfillment-wismo-risk', area: 'Orders' }, 'USD', foundAt.ms, foundAt.ms)
+    expect(cross.logos).toEqual(['shipbob', 'shopify', 'gorgias'])
+    expect(cross.sources).toEqual([{ n: 'dp_1', name: 'ShipBob, Shopify, Gorgias', text: 'Due Jun 5' }])
+    expect(cross).not.toHaveProperty('fix')
+  })
+  it('takes the shown run from its claim to its end', () => {
+    expect(durationOf(slot({ slot_key: 'd' }))).toBe(180_000)
+    expect(durationOf(null)).toBeNull()
   })
 })

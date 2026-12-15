@@ -1,19 +1,17 @@
 // The fixed texts behind the day's picked questions, one table for the server and the client: each lead kind's
 // question (with the lead's figure, and a plain one without it), the starter questions per tool (what each reads, no
 // number: before the first check, and to fill a set the leads don't), the routines, and the sets for no tools and for
-// tools that can't be read. No text here comes from the model, so every card is one the agent can answer.
+// tools that can't be read. No text here comes from the model, so every card is one the agent can answer; a tool
+// connected by address that none of these name gets one plain question built from its saved name and about line.
 import type { LeadKind, PickCard, PickIcon } from './contract/picks.ts'
-import { LEAD_VALUE } from './contract/today-kinds.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, LEAD_VALUE } from './contract/today-kinds.ts'
+import type { Area, CheckTool, UnitKey } from './contract/today-kinds.ts'
 import { ROUTINE_TOOLS } from './routine-tools.ts'
-import type { GapArea } from './contract/today-kinds.ts'
 
 /** The tools with starter questions, strongest first: the store sits in the middle of a set. */
-export const STARTER_TOOLS = ['shopify', 'stripe', 'klaviyo', 'slack'] as const
-export type StarterTool = (typeof STARTER_TOOLS)[number]
-export const TOOL_NAMES: Readonly<Record<StarterTool, string>> = { shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', slack: 'Slack' }
-
-/** A Today area (shared/contract/today.ts `AREAS`): a lead whose area has a card on Today is left out of the day's set. */
-type Area = 'Orders' | 'Stock' | 'Money'
+export const STARTER_TOOLS = CHECK_TOOLS
+export type StarterTool = CheckTool
+export const TOOL_NAMES: Readonly<Record<StarterTool, string>> = CHECK_TOOL_NAMES
 
 interface Question {
   /** The topic a card shows when one tool's logo would be on every card ("Stock"). */
@@ -24,20 +22,42 @@ interface Question {
   minutes: number
 }
 
+interface LeadDef {
+  tool: StarterTool
+  area: Area | null
+  reads: readonly UnitKey[]
+  topic: string
+  icon: PickIcon
+  minutes: number
+  plain: string
+  withValue: string | null
+  thresholdNote: string
+}
+
 /**
- * Each lead kind: its Today area, the store areas it is read from (a lead whose areas a run couldn't read in full is
- * dropped, as `PROBLEM_KINDS[k].reads` decides for problems), its topic and the fixed question. `withValue` puts the
+ * Each lead kind: the one tool it is read from (a lead naming another is dropped), its Today area, the units it is
+ * read from (a lead whose units a run couldn't read in full is dropped, as `PROBLEM_KINDS[k].reads` decides for
+ * problems), its topic, the fixed question and the fixed words for what makes it worth a look. `withValue` puts the
  * lead's value at `{value}`: only the sales change takes one (`LEAD_VALUE`); null when the plain question says it all.
  */
-export const LEADS: Readonly<Record<LeadKind, { area: Area | null; reads: readonly GapArea[]; topic: string; icon: PickIcon; minutes: number; plain: string; withValue: string | null }>> = {
-  'sales-change': { area: 'Money', reads: ['orders'], topic: 'Sales', icon: 'trend', minutes: 1, plain: 'What changed in sales this week, and what drove it?', withValue: 'What drove the {value} change in sales this week?' },
-  'sell-out-soon': { area: 'Stock', reads: ['orders', 'products', 'inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: 'Which products will sell out in the next 14 days?', withValue: null },
-  'orders-waiting': { area: 'Orders', reads: ['orders'], topic: 'Orders', icon: 'truck', minutes: 0, plain: 'Which paid orders have waited longest to ship?', withValue: null },
-  'refunds-rising': { area: 'Money', reads: ['refunds', 'orders'], topic: 'Refunds', icon: 'return', minutes: 1, plain: 'Which products are being refunded more than usual?', withValue: null },
-  'slow-stock': { area: 'Stock', reads: ['orders', 'products', 'inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: "Which products haven't sold in 30 days?", withValue: null },
-  'late-deliveries': { area: 'Orders', reads: ['orders'], topic: 'Orders', icon: 'truck', minutes: 1, plain: 'Which orders took more than 3 days to ship in the last two weeks?', withValue: null },
-  'order-value': { area: 'Money', reads: ['orders'], topic: 'Sales', icon: 'trend', minutes: 2, plain: 'How has average order value moved over six months?', withValue: null },
-  'repeat-customers': { area: null, reads: ['orders'], topic: 'Customers', icon: 'people', minutes: 2, plain: 'Who are my best repeat customers this quarter?', withValue: null },
+export const LEADS: Readonly<Record<LeadKind, LeadDef>> = {
+  'sales-change': { tool: 'shopify', area: 'Money', reads: ['shopify:orders'], topic: 'Sales', icon: 'trend', minutes: 1, plain: 'What changed in sales this week, and what drove it?', withValue: 'What drove the {value} change in sales this week?', thresholdNote: 'A clear move from last week' },
+  'sell-out-soon': { tool: 'shopify', area: 'Stock', reads: ['shopify:orders', 'shopify:products', 'shopify:inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: 'Which products will sell out in the next 14 days?', withValue: null, thresholdNote: 'Out within 14 days' },
+  'orders-waiting': { tool: 'shopify', area: 'Orders', reads: ['shopify:orders'], topic: 'Orders', icon: 'truck', minutes: 0, plain: 'Which paid orders have waited longest to ship?', withValue: null, thresholdNote: 'Not yet 3 days' },
+  'refunds-rising': { tool: 'shopify', area: 'Money', reads: ['shopify:refunds', 'shopify:orders'], topic: 'Refunds', icon: 'return', minutes: 1, plain: 'Which products are being refunded more than usual?', withValue: null, thresholdNote: 'Up, not yet a spike' },
+  'slow-stock': { tool: 'shopify', area: 'Stock', reads: ['shopify:orders', 'shopify:products', 'shopify:inventory'], topic: 'Stock', icon: 'box', minutes: 1, plain: "Which products haven't sold in 30 days?", withValue: null, thresholdNote: 'No sales in 30 days' },
+  'late-deliveries': { tool: 'shopify', area: 'Orders', reads: ['shopify:orders'], topic: 'Orders', icon: 'truck', minutes: 1, plain: 'Which orders took more than 3 days to ship in the last two weeks?', withValue: null, thresholdNote: 'Shipped after 3 days' },
+  'order-value': { tool: 'shopify', area: 'Money', reads: ['shopify:orders'], topic: 'Sales', icon: 'trend', minutes: 2, plain: 'How has average order value moved over six months?', withValue: null, thresholdNote: 'A clear move in six months' },
+  'repeat-customers': { tool: 'shopify', area: null, reads: ['shopify:orders'], topic: 'Customers', icon: 'people', minutes: 2, plain: 'Who are my best repeat customers this quarter?', withValue: null, thresholdNote: 'Ordered before' },
+  'disputes-open': { tool: 'stripe', area: 'Money', reads: ['stripe:disputes'], topic: 'Disputes', icon: 'return', minutes: 0, plain: 'Which disputes need a reply this week?', withValue: null, thresholdNote: 'Due in over 7 days' },
+  'payout-next': { tool: 'stripe', area: 'Money', reads: ['stripe:payouts'], topic: 'Payouts', icon: 'trend', minutes: 0, plain: "When is the next Stripe payout, and what's in it?", withValue: null, thresholdNote: 'Next payout' },
+  'flow-revenue': { tool: 'klaviyo', area: 'Marketing', reads: ['klaviyo:flows'], topic: 'Email', icon: 'trend', minutes: 1, plain: 'Which Klaviyo flows bring in the most revenue?', withValue: null, thresholdNote: 'Top flows last month' },
+  'campaign-results': { tool: 'klaviyo', area: 'Marketing', reads: ['klaviyo:campaigns'], topic: 'Email', icon: 'trend', minutes: 1, plain: "How did last week's campaign sends perform?", withValue: null, thresholdNote: "Last week's sends" },
+  'ticket-themes': { tool: 'gorgias', area: 'Support', reads: ['gorgias:tickets'], topic: 'Support', icon: 'people', minutes: 1, plain: 'What are customers writing in about most this week?', withValue: null, thresholdNote: 'Most asked this week' },
+  'ship-times': { tool: 'shipbob', area: 'Orders', reads: ['shipbob:shipments'], topic: 'Shipping', icon: 'truck', minutes: 1, plain: 'How long is the warehouse taking to ship orders this week?', withValue: null, thresholdNote: 'Under 2 days late' },
+  'return-reasons': { tool: 'loop', area: 'Orders', reads: ['loop:returns'], topic: 'Returns', icon: 'return', minutes: 1, plain: 'What are the top return reasons this month, and for which products?', withValue: null, thresholdNote: 'Rising, not yet a spike' },
+  'channel-roas': { tool: 'triple-whale', area: 'Marketing', reads: ['triple-whale:metrics'], topic: 'Ads', icon: 'trend', minutes: 1, plain: 'Which ad channel returned the most per dollar this week?', withValue: null, thresholdNote: 'This week by channel' },
+  'team-unanswered': { tool: 'slack', area: null, reads: ['slack:messages'], topic: 'Team', icon: 'people', minutes: 0, plain: 'What did the team ask in Slack that nobody answered?', withValue: null, thresholdNote: 'Unanswered this week' },
 }
 
 /** The model's value as a lead keeps it: the sales change's percent without its sign; null for anything else. */
@@ -58,7 +78,7 @@ export function leadCard(lead: { kind: LeadKind; tool: StarterTool; fact: string
   const l = LEADS[lead.kind]
   return {
     id: `lead:${lead.kind}`, kind: 'lead', tool: lead.tool, tag: TOOL_NAMES[lead.tool], question: leadQuestion(lead.kind, lead.value), fact: lead.fact,
-    minutes: l.minutes, icon: null, schedule: null,
+    minutes: l.minutes, icon: null, schedule: null, thresholdNote: l.thresholdNote,
   }
 }
 
@@ -80,6 +100,26 @@ export const STARTERS: Readonly<Record<StarterTool, readonly Question[]>> = {
     { topic: 'Email', icon: 'trend', question: "How did last week's campaign sends perform?", fact: "Reads last week's sends and opens.", minutes: 1 },
     { topic: 'Email', icon: 'trend', question: 'Which email drove the most orders this month?', fact: "Reads this month's sends and the orders they led to.", minutes: 0 },
   ],
+  gorgias: [
+    { topic: 'Support', icon: 'people', question: 'What are customers writing in about most this week?', fact: "Reads this week's tickets.", minutes: 1 },
+    { topic: 'Support', icon: 'people', question: 'Which tickets have waited longest for a reply?', fact: 'Reads your open tickets.', minutes: 0 },
+    { topic: 'Support', icon: 'people', question: 'Which products do customers complain about most this month?', fact: "Reads this month's tickets.", minutes: 1 },
+  ],
+  shipbob: [
+    { topic: 'Shipping', icon: 'truck', question: 'How long is the warehouse taking to ship orders this week?', fact: "Reads this week's shipments.", minutes: 1 },
+    { topic: 'Shipping', icon: 'truck', question: 'Which shipments are on hold or stuck right now?', fact: 'Reads your open shipments.', minutes: 0 },
+    { topic: 'Stock', icon: 'box', question: 'Which products are running low at the warehouse?', fact: 'Reads warehouse stock.', minutes: 1 },
+  ],
+  loop: [
+    { topic: 'Returns', icon: 'return', question: 'What are the top return reasons this month, and for which products?', fact: "Reads this month's returns.", minutes: 1 },
+    { topic: 'Returns', icon: 'return', question: 'How many returns became exchanges instead of refunds this month?', fact: "Reads this month's returns.", minutes: 1 },
+    { topic: 'Returns', icon: 'return', question: 'Which returns are still waiting to be processed?', fact: 'Reads your open returns.', minutes: 0 },
+  ],
+  'triple-whale': [
+    { topic: 'Ads', icon: 'trend', question: 'Which ad channel returned the most per dollar this week?', fact: "Reads this week's spend and revenue by channel.", minutes: 1 },
+    { topic: 'Ads', icon: 'trend', question: 'How did blended ROAS move over the last 30 days?', fact: 'Reads the last 30 days of spend and revenue.', minutes: 1 },
+    { topic: 'Ads', icon: 'trend', question: 'What did each new customer cost me this month?', fact: "Reads this month's spend and new customers.", minutes: 1 },
+  ],
   slack: [
     { topic: 'Team', icon: 'people', question: 'What shipping problems did the team raise in Slack?', fact: "Searches this week's channels.", minutes: 1 },
     { topic: 'Team', icon: 'people', question: 'What did the team ask in Slack that nobody answered?', fact: "Reads this week's threads.", minutes: 0 },
@@ -94,11 +134,56 @@ export function starterCard(tool: StarterTool, n: number): PickCard {
   return { id: `starter:${tool}:${n}`, kind: 'lead', tool, tag: TOOL_NAMES[tool], question: q.question, fact: q.fact, minutes: q.minutes, icon: null, schedule: null }
 }
 
+/**
+ * A tool connected by address that no table here names: its key as New Task reads it (the vendor logo its address
+ * earns, else `mcp:<slug>`), its saved name and its about line.
+ */
+export interface CustomTool { tool: string; name: string; about: string }
+const CUSTOM_KEY = /^(mcp:[a-z][a-z0-9]{1,23}|[a-z][a-z0-9-]{1,23})$/
+const isCustom = (tool: string): boolean => CUSTOM_KEY.test(tool) && !(STARTER_TOOLS as readonly string[]).includes(tool)
+const NAME_MAX = 40
+const ABOUT_MAX = 100
+
+/** Saved text as one line of a card: control characters and runs of space as one space, cut to `max` ending `…`. */
+function oneLine(s: string, max: number): string {
+  const chars = [...s.replace(/[\p{Cc}\s]+/gu, ' ').trim()]
+  return chars.length <= max ? chars.join('') : `${chars.slice(0, max - 1).join('').trimEnd()}…`
+}
+
+/**
+ * A tool connected by address as one plain question: its saved name in a fixed question and its about line as the
+ * fact (both typed by an admin, never the tool's own descriptions). Null for a key that isn't one, a tool the tables
+ * name, or a name with nothing in it.
+ */
+export function customCard(c: CustomTool): PickCard | null {
+  const name = oneLine(c.name, NAME_MAX)
+  if (!isCustom(c.tool) || name === '') return null
+  const about = oneLine(c.about, ABOUT_MAX)
+  return {
+    id: `starter:${c.tool}`, kind: 'lead', tool: c.tool, tag: name, question: `What's new in ${name} this week that I should know about?`,
+    fact: about === '' ? `Reads ${name}.` : about, minutes: 1, icon: null, schedule: null,
+  }
+}
+
+/** The custom tools' cards, one per key (two connections of one vendor ask one question). */
+export function customCards(custom: readonly CustomTool[]): PickCard[] {
+  const cards: PickCard[] = []
+  for (const c of custom) {
+    const card = customCard(c)
+    if (card !== null && !cards.some(k => k.tool === card.tool)) cards.push(card)
+  }
+  return cards
+}
+
 /** The routines a set offers: the first whose tools are all readable takes a set's last place. It opens as a draft. */
 export const ROUTINES: readonly { id: string; tools: readonly StarterTool[]; question: string; schedule: string }[] = [
   { id: 'monday-review', tools: ROUTINE_TOOLS['monday-review'], question: "Every Monday at 8, send me last week's sales and refunds.", schedule: 'Every Monday, 8:00 AM' },
   { id: 'sell-out-daily', tools: ROUTINE_TOOLS['sell-out-daily'], question: 'Every morning at 9, tell me what will sell out soon.', schedule: 'Every day, 9:00 AM' },
   { id: 'friday-refunds', tools: ROUTINE_TOOLS['friday-refunds'], question: "Every Friday at 5, sum up the week's refunds and disputes.", schedule: 'Every Friday, 5:00 PM' },
+  { id: 'support-morning', tools: ROUTINE_TOOLS['support-morning'], question: 'Every morning at 9, tell me which tickets have waited longest.', schedule: 'Every day, 9:00 AM' },
+  { id: 'warehouse-daily', tools: ROUTINE_TOOLS['warehouse-daily'], question: 'Every afternoon at 2, list the shipments on hold or late.', schedule: 'Every day, 2:00 PM' },
+  { id: 'returns-weekly', tools: ROUTINE_TOOLS['returns-weekly'], question: "Every Friday at 4, sum up the week's returns and their reasons.", schedule: 'Every Friday, 4:00 PM' },
+  { id: 'ads-monday', tools: ROUTINE_TOOLS['ads-monday'], question: "Every Monday at 9, send me last week's ad spend and return by channel.", schedule: 'Every Monday, 9:00 AM' },
 ]
 /** What a routine card says under its question. */
 export const ROUTINE_FACT = 'Runs on its own. Pause it any time.'
@@ -162,9 +247,10 @@ export function withTopics(set: readonly PickCard[], topicOf: (c: PickCard) => {
 
 /** A starter or lead card's topic and icon, from the tables above. */
 export function topicOf(c: PickCard): { topic: string; icon: PickIcon } {
+  if (c.tool !== null && isCustom(c.tool) && c.id === `starter:${c.tool}`) return { topic: c.tag, icon: 'spark' }
   const lead = /^lead:(.+)$/.exec(c.id)
   if (lead && Object.hasOwn(LEADS, lead[1]!)) { const l = LEADS[lead[1] as LeadKind]; return { topic: l.topic, icon: l.icon } }
-  const starter = /^starter:([a-z]+):(\d+)$/.exec(c.id)
+  const starter = /^starter:([a-z-]+):(\d+)$/.exec(c.id)
   const q = starter && Object.hasOwn(STARTERS, starter[1]!) ? STARTERS[starter[1] as StarterTool][Number(starter[2])] : undefined
   if (q === undefined) throw new Error(`topicOf: ${c.id} is not a lead or starter card`)
   return { topic: q.topic, icon: q.icon }
@@ -172,15 +258,20 @@ export function topicOf(c: PickCard): { topic: string; icon: PickIcon } {
 
 /**
  * Before the first check (no picks yet): the starter questions of the readable tools, taking one per tool in turn
- * until there are 4, laid out with the store in the middle, and the first routine they can all run. Null when no tool
- * with starter questions can be read (the no-tools and unreadable sets cover those).
+ * until there are 4 (a tool connected by address that no table names has its one plain question, after the named
+ * tools'), laid out with the store in the middle, and the first routine they can all run. Null when no tool with
+ * questions can be read (the no-tools and unreadable sets cover those).
  */
-export function starterSet(readable: readonly string[]): PickCard[] | null {
+export function starterSet(readable: readonly string[], custom: readonly CustomTool[] = []): PickCard[] | null {
   const tools = STARTER_TOOLS.filter(t => readable.includes(t))
-  if (tools.length === 0) return null
+  const queues: PickCard[][] = [
+    ...tools.map(t => STARTERS[t].map((_, n) => starterCard(t, n))),
+    ...customCards(custom).map(card => [card]),
+  ]
+  if (queues.length === 0) return null
   const questions: PickCard[] = []
-  for (let n = 0; questions.length < 4 && tools.some(t => n < STARTERS[t].length); n++) {
-    for (const t of tools) if (questions.length < 4 && n < STARTERS[t].length) questions.push(starterCard(t, n))
+  while (questions.length < 4 && queues.some(q => q.length > 0)) {
+    for (const q of queues) if (questions.length < 4 && q.length > 0) questions.push(q.shift()!)
   }
   const routine = ROUTINES.find(r => r.tools.every(t => tools.includes(t)))
   return withTopics(arrange(questions, routine ? routineCard(routine) : null), topicOf)

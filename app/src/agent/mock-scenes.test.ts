@@ -17,22 +17,27 @@ const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only') => {
 
 describe("the demo's picks (as the server builds them)", () => {
   it("Normal: the sample store reads Shopify only (its other tools have no questions yet) and Today has Orders, Stock and Money cards, so the repeat customers lead stands among Shopify's starters, by topic", async () => {
+    // The title predates the other tools' questions: the sample store now reads ShipBob and Gorgias with questions too,
+    // so the repeat customers lead stands in the middle beside each tool's open starter.
     const p = await picks('Normal')
     expect(p.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
-      ['starter:shopify:1', 'topic', 'Orders'], ['starter:shopify:0', 'topic', 'Sales'], ['lead:repeat-customers', 'topic', 'Customers'], ['starter:shopify:2', 'topic', 'Stock'], ['routine:monday-review', 'routine', 'Routine'],
+      ['starter:shipbob:1', 'lead', 'ShipBob'], ['starter:gorgias:0', 'lead', 'Gorgias'], ['lead:repeat-customers', 'lead', 'Shopify'], ['starter:shopify:0', 'lead', 'Shopify'], ['routine:monday-review', 'routine', 'Routine'],
     ])
     expect(p.sets[0]![2]).toMatchObject({ question: 'Who are my best repeat customers this quarter?', fact: '38 of 120 orders came from returning customers.' })
     // No lead of an area with a card on Today, in any set, and no tool the sample store doesn't read.
     expect(p.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:repeat-customers'])
-    expect(p.sets.flat().every(c => c.tool === null || c.tool === 'shopify')).toBe(true)
+    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', null]))
   })
 
   it('Quiet day: no cards on Today, so the four store leads show by topic, the sales change in the middle', async () => {
+    // The title predates the other tools' questions: the store's two strongest leads stand in the middle, a ShipBob and a
+    // Gorgias starter beside them, and the other two leads lead the next set.
     const p = await picks('Quiet day')
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
-      ['lead:sell-out-soon', 'Stock'], ['lead:orders-waiting', 'Orders'], ['lead:sales-change', 'Sales'], ['lead:refunds-rising', 'Refunds'], ['routine:monday-review', 'Routine'],
+      ['starter:gorgias:0', 'Gorgias'], ['lead:orders-waiting', 'Shopify'], ['lead:sales-change', 'Shopify'], ['starter:shipbob:0', 'ShipBob'], ['routine:monday-review', 'Routine'],
     ])
-    expect(p.sets[0]!.map(c => c.question).slice(2, 4)).toEqual(['What drove the 12.4% change in sales this week?', 'Which products are being refunded more than usual?'])
+    expect(p.sets[0]!.map(c => c.question).slice(1, 3)).toEqual(['Which paid orders have waited longest to ship?', 'What drove the 12.4% change in sales this week?'])
+    expect(p.sets[1]!.filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:refunds-rising', 'lead:sell-out-soon'])
   })
 
   it("Shopify only: its Today's cards leave the repeat customers lead in the middle, then Shopify's starters by topic", async () => {

@@ -26,7 +26,7 @@ const HINT = {
   paused: 'The ideas come back when an Admin resumes the agent.',
 }
 /** The tags a tool's question card may carry beside its logo (shared/picks.ts `TOOL_NAMES`). */
-const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Slack)$/
+const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Gorgias|ShipBob|Loop|Triple Whale|Slack)$/
 /** Shopify's topics, when it is the only tool (shared/picks.ts `LEADS` and `STARTERS`). */
 const STORE_TOPIC = /^(Stock|Orders|Sales|Refunds|Customers)$/
 /** Card `i` of `n` at rest: `d` steps from the middle, 206px apart, dropping 12px and turning 1.8deg per step. */
@@ -105,8 +105,8 @@ test.describe('the six states, each from its trigger', () => {
       await picksIn(page)
       await expect(label(page)).toContainText('For you')
       await expect(label(page).getByRole('button', { name: 'Shuffle, show other ideas' })).toBeVisible()
-      // Four questions, each named "<tag>: <question>" by its own words, then the routine. The sample brand reads one
-      // tool with questions (Shopify), so the day's leads show their topics, as one logo on every card would say nothing.
+      // Four questions, each named "<tag>: <question>" by its own words, then the routine. The sample brand reads three
+      // tools with questions (Shopify, ShipBob and Gorgias), so each card carries its tool's name.
       for (let i = 0; i < 5; i++) {
         const c = cards(page).nth(i)
         const { tag, question } = await wordsOf(c)

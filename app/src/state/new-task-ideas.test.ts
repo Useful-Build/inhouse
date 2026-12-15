@@ -85,7 +85,7 @@ describe('the mismatches the redesign fixes (failure 2)', () => {
   })
 
   it('a readable tool with no starter questions gets what works without tools, not the no-tools set', () => {
-    const set = dealt({ ...base, readable: named('gorgias') }).sets[0]!
+    const set = dealt({ ...base, readable: named('xero') }).sets[0]!
     expect(set.some(c => c.kind === 'connect')).toBe(false)
     expect(set).toContainEqual(TOPICS.brand)
   })
