@@ -109,6 +109,15 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
     expect(await count('today_items')).toBe(0)
   })
 
+  it('with no store and only Slack or a custom connection (no check kinds), it is not connected', async () => {
+    const slack = connection('chat', 'https://mcp.slack.com/mcp')
+    const custom = connection('notes', 'https://mcp.notion.com/mcp')
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['notes_list_things'])
+    await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([hubTool('notes_list_things', 'mcp:notes')]), listing([slack, custom]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'not_connected', result_text: "Shopify isn't connected", skipped_tools_json: null })
+    expect(await count('today_items')).toBe(0)
+  })
+
   it('a turn that called nothing is held to every unit of the tools it could have read, not the store', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
     await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([DISPUTES]), listing([STRIPE]))

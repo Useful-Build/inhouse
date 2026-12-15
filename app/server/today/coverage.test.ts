@@ -12,6 +12,7 @@ import type { LeadKind } from '../../shared/contract/picks.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { checkedTools, everyGap, keepRead, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection } from './coverage.ts'
+import { checkedWords } from './words.ts'
 
 const TOOLS = [
   { name: 'orders_search', connector: 'shopify' },
@@ -89,5 +90,6 @@ describe('skippedTools (failure 5)', () => {
   it("a turn with no call is held to the store's five bare areas first, then each readable tool's units", () => {
     expect(everyGap(true, [])).toEqual(['orders', 'products', 'inventory', 'refunds', 'returns'])
     expect(everyGap(false, [conn('klaviyo', true), conn('stripe', false, 'paused')])).toEqual(['klaviyo:flows', 'klaviyo:campaigns'])
+    expect(checkedWords([])).toBe('')
   })
 })

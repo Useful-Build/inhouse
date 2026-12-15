@@ -75,7 +75,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
   // the connections; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
-  if (!shopify && readableOf(connections!).length === 0) return notConnected(ctx.db)
+  if (!shopify && !readableOf(connections!).some(c => isKindTool(c.logo))) return notConnected(ctx.db)
   // The store's figures go when the store does, whatever this turn did; the check itself still runs on the other tools.
   const storeOff: Pick<ResultOutput, 'noFigures'> & { statements: D1PreparedStatement[] } = shopify ? { statements: [] } : { statements: storeGone(ctx.db), noFigures: true }
   const calls = (await ctx.db.prepare('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n').bind(ctx.turnId).all<CallFacts>()).results
