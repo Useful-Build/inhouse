@@ -77,6 +77,7 @@ describe('To do and Handled today', () => {
     await press(/^Handled today/)
     expect(front()).toBe(UNSHIPPED)
     expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('BACK TOMORROW')
+    expect(q('[data-dock-note]')?.textContent).toMatch(/^Snoozed at \d{1,2}:\d\d\s[AP]M$/)
     // The stamp stands alone: NEW and MOVED UP are for cards still to do.
     expect(all('[data-fresh]')).toHaveLength(0)
     await press('Bring back to To do')

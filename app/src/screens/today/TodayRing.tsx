@@ -145,7 +145,7 @@ export function HandledDock({ card, onBack }: { card: HandledCard; onBack: () =>
   const { chatId } = card
   return (
     <>
-      <span data-dock-note className="pr-2.5 pl-3 text-sm whitespace-nowrap text-muted-foreground">{STATE_WORD[card.state]} at {fmtTime(card.at, display())}</span>
+      <span data-dock-note className="pr-2.5 pl-3 text-sm whitespace-nowrap text-muted-foreground">{card.state === 'snoozed' ? 'Snoozed' : STATE_WORD[card.state]} at {fmtTime(card.at, display())}</span>
       {chatId !== null && <DockButton onClick={() => useUi.getState().openChat(chatId)}>Open task</DockButton>}
       <button type="button" data-ring-back-to-do onClick={onBack} className="flex h-10.5 items-center gap-1.75 rounded-full bg-primary px-4.5 font-semibold whitespace-nowrap text-primary-foreground transition hover:opacity-86">
         <Icon name="undo" size={15} />Bring back to To do
