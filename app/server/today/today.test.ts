@@ -164,7 +164,6 @@ describe('order, not delivery', () => {
     await deliver(manual, result(['a', 'b']), at('2026-06-01T14:02:00Z'))
     expect(await titles()).toEqual(['Title of a', 'Title of b'])
   })
-
   it('saves the item with its fixed fields: id from key and date, the run as its trace, since parsed, a bad since null', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, { coverage: 'complete', gaps: [], items: [item('a'), item('b', { since: 'last Tuesday' })] }, at('2026-06-01T10:03:00Z'))
@@ -175,7 +174,6 @@ describe('order, not delivery', () => {
     expect(b.since).toBeNull()
     expect(await slotRow(s.key)).toEqual({ state: 'ended', failure: null, result_text: 'found 2 things' })
   })
-
   it('writes its Activity line (the slot\'s, once) and one bell notice for the team (once, whatever the deliveries)', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, result(['a', 'b']), at('2026-06-01T10:03:00Z'))
@@ -185,7 +183,6 @@ describe('order, not delivery', () => {
     const notices = (await db.prepare("SELECT audience, template, fields_json, link_json FROM notices WHERE template = 'morning_check_found' AND id LIKE 'mc_%'").all<{ audience: string; fields_json: string; link_json: string }>()).results
     expect(notices.filter(x => x.fields_json === '{"items":2}')).toEqual([{ audience: 'team', template: 'morning_check_found', fields_json: '{"items":2}', link_json: '{"to":"page","page":"today"}' }])
   })
-
   it('zero items: complete, no notice, an empty list', async () => {
     const before = (await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'morning_check_found'").first<number>('n'))!
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
@@ -227,13 +224,11 @@ describe('what is never saved', () => {
       expect(row?.result_text).toBe("didn't finish")
     }
   })
-
   it('a clean end with no structured output is run_failed', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, null, at('2026-06-01T10:03:00Z'))
     expect((await slotRow(s.key))?.failure).toBe('run_failed')
   })
-
   it('a structurally wrong result saves nothing and says invalid_result; a cosmetic overrun still saves', async () => {
     const wrong = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(wrong, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1.5, currency: 'USD' } })] }, at('2026-06-01T10:03:00Z'))
@@ -243,7 +238,6 @@ describe('what is never saved', () => {
     await deliver(long, result(['a'], { items: [item('a', { title: 'x'.repeat(130) })] }), at('2026-06-01T11:03:00Z'))
     expect(await titles()).toEqual([`${'x'.repeat(119)}…`])
   })
-
   it('a currency that is not the brand\'s saves the item with its cost null (zero in the brand\'s currency, no note)', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1, currency: 'GBP' } })] }, at('2026-06-01T10:03:00Z'))
@@ -538,7 +532,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'durationMs', 'escalatedIds', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'durationMs', 'escalatedIds', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })

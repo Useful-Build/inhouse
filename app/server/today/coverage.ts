@@ -7,8 +7,9 @@
 // so a Shopify-only brand's check reads as it always did.
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
-import { CHECK_TOOLS, PROBLEM_KEYS, PROBLEM_KINDS, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
-import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
+import type { TodaySkippedTool } from '../../shared/contract/today.ts'
+import { CHECK_TOOLS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, gapOf, unitOf, unitParts, unitsOf } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, ProblemKey, StoredGap } from '../../shared/contract/today-kinds.ts'
 import { LEADS } from '../../shared/picks.ts'
 
 const isCheckTool = (t: string | null): t is CheckTool => t !== null && (CHECK_TOOLS as readonly string[]).includes(t)
@@ -42,23 +43,71 @@ export function toolsRead(calls: readonly { tool: string; decision: string }[], 
 }
 
 const LEGACY: ReadonlySet<string> = new Set(PROBLEM_KEYS)
-/** The tools a kind needs read for its card to stand: none for Shopify's eight (they keep the backstop). */
-const needs = (key: ProblemKey): readonly CheckTool[] => (LEGACY.has(key) ? [] : PROBLEM_KINDS[key].tools)
-const leadNeeds = (kind: LeadKind): readonly CheckTool[] => (LEADS[kind].tool === 'shopify' ? [] : [LEADS[kind].tool])
 
-/** The items and leads whose kind's tools were all read, and how many were dropped for a tool that wasn't. */
-export function keepRead<I extends { key: ProblemKey }, L extends { kind: LeadKind }>(items: readonly I[], leads: readonly L[], read: ReadonlySet<CheckTool>): { items: I[]; leads: L[]; unread: number } {
+/**
+ * The items and leads whose kind's tools were all read, and how many were dropped for a tool that wasn't. Shopify's
+ * eight and its leads need no read while the store is connected (they keep the backstop); with no store connected
+ * nothing could have read them, so they need the store like any other tool's.
+ */
+export function keepRead<I extends { key: ProblemKey }, L extends { kind: LeadKind }>(items: readonly I[], leads: readonly L[], read: ReadonlySet<CheckTool>, shopify = true): { items: I[]; leads: L[]; unread: number } {
+  const needs = (key: ProblemKey): readonly CheckTool[] => (shopify && LEGACY.has(key) ? [] : PROBLEM_KINDS[key].tools)
+  const leadNeeds = (kind: LeadKind): readonly CheckTool[] => (shopify && LEADS[kind].tool === 'shopify' ? [] : [LEADS[kind].tool])
   const keptItems = items.filter(i => needs(i.key).every(t => read.has(t)))
   const keptLeads = leads.filter(l => leadNeeds(l.kind).every(t => read.has(t)))
   return { items: keptItems, leads: keptLeads, unread: items.length - keptItems.length + leads.length - keptLeads.length }
 }
 
 /**
- * The tools a run checked, for its receipt: Shopify (the check doesn't run without it), every tool it read, and every
- * tool a gap names (it was there, and couldn't be read). In `CHECK_TOOLS` order.
+ * The tools a run checked, for its receipt: the store while it is connected, every tool it read, and every tool a gap
+ * names (it was there, and couldn't be read). In `CHECK_TOOLS` order.
  */
-export function checkedTools(read: ReadonlySet<CheckTool>, gaps: readonly string[]): CheckTool[] {
-  const named = new Set<CheckTool>(['shopify', ...read])
+export function checkedTools(read: ReadonlySet<CheckTool>, gaps: readonly string[], shopify = true): CheckTool[] {
+  const named = new Set<CheckTool>([...(shopify ? ['shopify' as const] : []), ...read])
   for (const g of gaps) { const u = unitOf(g); if (u !== null) named.add(unitParts(u).tool) }
   return CHECK_TOOLS.filter(t => named.has(t))
+}
+
+/** The tools the check has problem kinds for, in `CHECK_TOOLS` order: what it reads, skips and shows reading (Slack has none). */
+export const KIND_TOOLS: readonly CheckTool[] = CHECK_TOOLS.filter(t => KIND_KEYS.some(k => PROBLEM_KINDS[k].tools.includes(t)))
+export const isKindTool = (t: string | null): t is CheckTool => t !== null && (KIND_TOOLS as readonly string[]).includes(t)
+
+/** Why the server can't read a connection now, from the hub's word on it: null when it can, or when it was never connected. */
+export type Unreadable = Exclude<TodaySkippedTool['reason'], 'not_read'>
+
+/** A brand-wide connection as the hub lists it: its verified logo, whether the server can read it now, and why not. */
+export interface BrandConnection { accountId: string; logo: string | null; readable: boolean; why: Unreadable | null }
+
+/** A tool the run couldn't read at all, and why: from the hub's word and the turn's own calls, never the model's. */
+export interface SkippedTool { tool: CheckTool; reason: TodaySkippedTool['reason'] }
+
+/** Which reason a tool none of whose connections can be read takes, when its connections give more than one. */
+const WHY_ORDER: readonly Unreadable[] = ['login_expired', 'paused', 'unavailable']
+
+/**
+ * The check tools a run couldn't read at all, in `CHECK_TOOLS` order. A tool connected and readable is skipped
+ * (`not_read`) when the turn made no allowed call to it or every unit it reads was a gap. A tool whose every brand-wide
+ * connection is unreadable takes the hub's reason. A tool never connected (or only waiting on a first sign-in) isn't skipped.
+ */
+export function skippedTools(input: { shopify: boolean; connections: readonly BrandConnection[]; read: ReadonlySet<CheckTool>; gaps: readonly string[] }): SkippedTool[] {
+  const gapped = new Set(input.gaps.map(unitOf))
+  const unread = (tool: CheckTool) => !input.read.has(tool) || unitsOf(tool).every(u => gapped.has(u))
+  return KIND_TOOLS.flatMap((tool): SkippedTool[] => {
+    if (tool === 'shopify') return input.shopify && unread(tool) ? [{ tool, reason: 'not_read' }] : []
+    const own = input.connections.filter(c => c.logo === tool)
+    if (own.some(c => c.readable)) return unread(tool) ? [{ tool, reason: 'not_read' }] : []
+    const why = WHY_ORDER.find(w => own.some(c => c.why === w))
+    return why === undefined ? [] : [{ tool, reason: why }]
+  })
+}
+
+/** Every unit of the skipped tools, as stored gaps: what a run keeps the earlier cards of, beside the gaps it named. */
+export const skippedGaps = (skipped: readonly SkippedTool[]): StoredGap[] => skipped.flatMap(s => unitsOf(s.tool).map(gapOf))
+
+/**
+ * The gaps a turn that made no hub call at all is held to: every unit of every tool it could have read (the store's
+ * five by their bare names first, so a Shopify-only brand's are as they always were).
+ */
+export function everyGap(shopify: boolean, connections: readonly BrandConnection[]): StoredGap[] {
+  const tools = KIND_TOOLS.filter(t => (t === 'shopify' ? shopify : connections.some(c => c.readable && c.logo === t)))
+  return skippedGaps(tools.map(tool => ({ tool, reason: 'not_read' })))
 }

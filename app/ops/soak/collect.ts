@@ -41,11 +41,11 @@ async function bell(db: SoakDb, s: number, e: number): Promise<BellFacet> {
     if (str(f.creator_id) !== SYSTEM_MEMBER_ID) expectedIds.push(await hashId('rf_', `${str(f.slot_key)}|${str(f.creator_id)}`))
   }
   const notices = await db("SELECT id FROM notices WHERE template = 'routine_failed' AND at_ms >= ? AND at_ms < ?", [s, e])
-  // A check's notice id is hash(slot_key|items) (server/packs/ecommerce-shopify/routines/result.ts), so it maps to its slot by recomputing it from the
+  // A check's notice id is hash(slot_key|items) (server/today/check.ts), so it maps to its slot by recomputing it from the
   // notice's own item count; one that maps to no ended slot of the day is stray. Since Today build 2 a run rings only for
   // the ids it stored first (`first_slot_key`), under the first-find or the later-find template.
   const morningNotices = await db("SELECT id, json_extract(fields_json, '$.items') AS items FROM notices WHERE template IN ('morning_check_found', 'check_found_later') AND at_ms >= ? AND at_ms < ?", [s, e])
-  // `overtaken`: a valid run of the same date claimed after this one had already ended, so this one rang nothing (result.ts).
+  // `overtaken`: a valid run of the same date claimed after this one had already ended, so this one rang nothing (server/today/check.ts).
   const ended = await db(
     `SELECT s.slot_key, EXISTS (SELECT 1 FROM routine_slots n WHERE n.routine_id = s.routine_id AND n.local_date = s.local_date AND n.state = 'ended'
         AND (n.failure IS NULL OR n.failure = 'incomplete') AND n.claimed_at_ms > s.claimed_at_ms AND n.ended_at_ms <= s.ended_at_ms) AS overtaken
