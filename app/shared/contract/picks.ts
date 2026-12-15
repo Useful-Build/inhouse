@@ -37,6 +37,8 @@ export const PickCardSchema = z.strictObject({
   kind: z.enum(PICK_KINDS),
   /** The tool it reads, connects or fixes (`shopify`); null for a question that needs no tool. */
   tool: z.string().nullable(),
+  /** A lead that joins two tools: the second one it reads (its second logo). The card shows only while both are readable. */
+  also: z.string().min(1).optional(),
   /** The small label beside the tile ("Shopify", "Stock", "Routine", "Connect"). */
   tag: z.string().min(1),
   /** What a click puts in the composer (`connect` and `fix` open Tools instead). */

@@ -5,20 +5,23 @@
 //  - a failed read says nothing, or Try again doesn't read again;
 //  - "Show earlier" drops the page shown, or puts the older one after it;
 //  - Ask about this is offered for a run with no words, or hands over anything but the report;
-//  - a step line offers its steps to someone route 33 would refuse them to.
+//  - a step line offers its steps to someone route 33 would refuse them to;
+//  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a drafted approval shows no status;
+//  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
-const fake = vi.hoisted(() => ({ routineRunChat: vi.fn() }))
+const fake = vi.hoisted(() => ({ routineRunChat: vi.fn(), go: vi.fn() }))
 vi.mock('../agent', () => ({ agent: { routineRunChat: fake.routineRunChat } }))
 // The chat's part renderer is the chat's own (its tests are in chat/): here a part is its words.
 vi.mock('./chat/Parts', () => ({
   AgentPart: ({ part }: { part: { type: string; text?: string } }) => createElement('p', { 'data-part': part.type }, part.text ?? part.type),
 }))
-vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean }) => unknown) => pick({ phone: false }), useCtx: () => ({}) }))
+vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({}) }))
+vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
 vi.mock('@/components/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
@@ -31,7 +34,7 @@ const where = (pos: number) => ({ turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_
 const said = (pos: number, text: string): StoredMessage => ({ id: `a${pos}`, role: 'agent', part: { type: 'text', text }, trace: 'r_x', ...where(pos) })
 const prompt: StoredMessage = { id: 'u0', role: 'user', text: 'Compare each payout with Xero', ...where(0) }
 const page = (messages: StoredMessage[], nextCursor: string | null = null): RoutineRunChat => ({ messages, files: [], nextCursor })
-const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
+const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, kind: 'plain' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -44,7 +47,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerH
 
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 const show = async (line: typeof LINE & { trace?: string } = LINE) => {
-  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', line, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
+  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', chatId: line.chatId, line, heading: { current: null }, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
   await flush()
 }
 /** A button by its words (an icon's ligature name is in its text too, before them). */
@@ -105,5 +108,35 @@ describe('RoutineRun', () => {
     act(() => root.unmount()); root = createRoot(host)
     await show({ ...LINE, trace: 'r_x' })
     expect(report()).toEqual(['Read 6 orders'])
+  })
+})
+
+describe('RoutineRun: files and approvals', () => {
+  const FILE = { turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'Reorder list.csv', bytes: 2048, contentType: 'text/csv' }
+  const CARD = {
+    id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: 'exact', state: 'approved', title: 'Purchase order to Alder Textiles', lines: ['Summit Fleece in M and S'],
+    tool: { accountId: 'shopify:store', label: 'Shopify' }, records: 1, reachesCustomer: false, reversible: true, chatId: null, askedBy: 'm_A', askedAt: at, serverNow: at,
+    can: { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person',
+  }
+
+  test('each saved file has Open and Download, Open asks for its preview; each drafted approval shows its status and opens Approvals', async () => {
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I drafted one order.')]), files: [FILE], approvals: [CARD] })
+    const previews: unknown[] = []
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: { ...LINE, durationMs: 3 * 60_000 }, heading: { current: null },
+      preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished · Took 3 min')
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Saved 1 file'])
+    const file = host.querySelector('[data-run-file]')!
+    expect([...file.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open Reorder list.csv', 'Download Reorder list.csv'])
+    act(() => file.querySelector<HTMLButtonElement>('button')!.click())
+    expect(previews).toEqual([FILE])
+    const approval = host.querySelector('[data-run-approval]')!
+    expect(approval.textContent).toContain('Purchase order to Alder Textiles')
+    expect(approval.textContent).toContain('Approved')
+    act(() => [...approval.querySelectorAll('button')].find(b => b.textContent?.includes('Open in Approvals'))!.click())
+    expect(fake.go).toHaveBeenCalledWith('approvals')
   })
 })

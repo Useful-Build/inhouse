@@ -28,7 +28,7 @@ import { assertMorningCheckDatabase, assertSandboxDatabase, createDoor, D1_NOW_M
 import { EVAL_CAP } from '../targets/product.ts'
 import { defaultModelLabel, refuseSharedEvalDb, runMode } from './args.ts'
 import { createMorningDoor, type MorningDoor } from './door.ts'
-import { AMBER, META, hostOf } from './expected.ts'
+import { AMBER, META, TOOL_META, hostOf } from './expected.ts'
 import { clearOnSignals, ensureDefaultModel, gradedRun, MORNING_CHECK_CAP, remoteEnv, remoteHttp, type ApiCall, type GradedDoor, type SettingsApi } from './remote.ts'
 import { ROUTINE_ID, runAll } from './runner.ts'
 import { GRADED_PROMPT_VERSION } from '../prompt-version.ts'
@@ -313,6 +313,22 @@ describe('the remote runner env', () => {
     const a = env.newKey()
     expect(a).toMatch(/^[0-9a-f]{32}$/)
     expect(env.newKey()).not.toBe(a)
+  })
+
+  it('with a tools door, a multi-tool case sets its named shop, then connects its tools; both go after it, and before the first case', async () => {
+    const log: string[] = []
+    const door: MorningDoor = {
+      setShop: async h => void log.push(`set ${h}`), close: () => {}, clearShop: async () => (log.push('clear'), null),
+      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }),
+      items: async () => [], tools: async () => [], model: async () => null,
+    }
+    const tools = { connect: async (c: { id: string }) => void log.push(`connect ${c.id}`), release: async () => void log.push('remove tools'), sweep: async () => void log.push('sweep tools'), held: () => [] }
+    const base = { door, runNow: async () => void log.push('run now'), alarm: null, pause: async () => {}, nowMs: () => 0, caseTimeoutMs: 60_000, settleMs: 10_000 }
+    const file = await runAll(remoteEnv({ ...base, tools }), [TOOL_META.find(c => c.id === 'tools-quiet')!], { date: '2026-11-22', sha: 'abc1234', model: 'scripted' })
+    expect(file.cases[0]!.verdict.pass).toBe(true)
+    expect(log).toEqual(['clear', 'sweep tools', 'remove tools', `set ${hostOf('clean-steady')}`, 'connect tools-quiet', 'run now', 'clear', 'remove tools'])
+    // Without one (the Shopify set's runs), the env has no tools step at all.
+    expect('useTools' in remoteEnv(base)).toBe(false)
   })
 })
 

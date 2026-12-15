@@ -73,9 +73,9 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await go(page, '#/tools')
   await expect(toolsCount(page)).toContainText('7 of 8')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
-  // The composer: Shopify isn't among the tools read, and the count agrees with Tools' (Larkdesk too).
+  // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()
-  await expect(composerTools(page)).toHaveAccessibleName(/7 of 8 tools connected$/)
+  await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
   await expect(page.locator('main')).not.toContainText('I can work in Shopify')
   await shot(page, 'tool-paused-composer')
@@ -94,7 +94,7 @@ test('Tools: a disconnected tool reads as off on its page, in the count and in t
   await expect(toolsCount(page)).toContainText('5 of 6')
   await expect(toolRow(page, 'Gorgias')).toContainText('Needs reconnecting')
   await go(page, '#/chats/new')
-  await expect(composerTools(page)).toHaveAccessibleName(/5 of 6 tools connected$/)
+  await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Gorgias/)
 })
 

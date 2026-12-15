@@ -38,6 +38,18 @@ Approvals: Slack posts follow the post card (demo)
   Covered:  e2e/brand-data.spec.ts, src/agent/mock.asking.test.ts, src/agent/mock-actions.test.ts,
             src/agent/mock.no-slack.test.ts, src/agent/mock.upgrade.test.ts, server/outbox/demo-parity.test.ts
 
+Approvals: a routine's card names its run (Wave 4)
+  Path:     Approvals -> a card a routine drafted -> "From <routine>, today 7:30 AM"
+  Selector: the card's line `data-card-routine` under its subtitle
+  Expected: a card a routine drafted (`routineRun`) reads "From <routine>, today 7:30 AM" ("From <routine>, Mon, Dec
+            14, 7:30 AM" on another day; the run's start, `runAt`), and the line opens that run's report on Routines
+            (#/routines/<id>/runs/<chatId>, Back walking run, routine, list); for a viewer who may not read the run
+            (its maker holds a personal connection) the server names no run's chat and the line opens the routine; a
+            card from a person's task has no such line; the run's report lists the run's cards with their live status
+            and "Open in Approvals"
+  Covered:  src/screens/approvals/routine-link.test.ts, src/screens/routine-lines.test.ts, server/api/routines.test.ts
+            (the card's `runAt` and run chat by viewer)
+
 Approvals: a draft with no text
   Path:     Approvals -> Edit on a draft with no text
   Selector: note field in the panel

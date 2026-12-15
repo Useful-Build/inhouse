@@ -170,10 +170,11 @@ export const ActionCardSchema = z.object({
    */
   routineChanged: z.literal(true).optional(),
   /**
-   * A routine's card: the routine whose run drafted it ("From Weekly sales report") and, only for a viewer who may read
-   * that run (the routine principal's chat, read through route 175), the run's chat to open it. Absent on every other card.
+   * A routine's card: the routine whose run drafted it ("From Weekly sales report, today 7:30 AM") and when that run
+   * started (else was due), and, only for a viewer who may read that run (the routine principal's chat, read through
+   * route 175), the run's chat to open it. Absent on every other card.
    */
-  routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional() }).optional(),
+  routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional(), runAt: InstantSchema.optional() }).optional(),
   /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /** A single action's detail rows (a batch's are its items'). */

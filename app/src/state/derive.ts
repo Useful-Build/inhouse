@@ -723,6 +723,8 @@ export interface ActivityRow {
   kind: ActivityKind
   /** What `getTrace` takes. Missing when the agent has no run to show. */
   trace?: string
+  /** A routine run's report the line opens, for a viewer who may read it. */
+  run?: { routineId: string; chatId: string }
   /** Background and text color classes for the row's icon tile. */
   iconTone: string
   why: string
@@ -793,7 +795,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     for (const e of today) {
       if (below(e)) continue
       rows.push({ ...base, ...when(e.at), icon: ACTIVITY_ICON[e.kind], kind: e.kind, trace: e.trace, who: e.who, whoBy: e.actorId ? byName(ctx.data, e.actorId) : undefined,
-        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone })
+        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
     }
   }
   if (morning) {
@@ -823,7 +825,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     if (below(e)) continue
     const change = e.kind === 'change'
     rows.push({ day: fmtWeekday(e.at, d0), ...when(e.at), icon: change ? 'check_circle' : e.text.startsWith('Saved the weekly') ? 'summarize' : ACTIVITY_ICON[e.kind], text: e.text, who: e.who,
-      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0) })
+      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
   }
   return rows.map(r => ({ ...r, key: `${r.day}|${r.t}|${r.text}` }))
 }

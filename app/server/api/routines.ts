@@ -22,6 +22,10 @@ import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
 import { mayReadRunChat } from '../routines/run-access.ts'
+import { FORMER } from '../activity/render.ts'
+
+/** A question's `asked_of` for a routine whose creator is no longer an active member: any Admin answers it. */
+const ADMINS = 'admins'
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
@@ -64,6 +68,8 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     time: { hour: r.hour, minute: r.minute },
     // Every time of the day, earliest first, only for a routine that runs more than once a day.
     ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
+    // The later times' own days, only when they differ from the routine's (the store check: daily, later times on weekdays).
+    ...(r.more_times !== null && r.more_days_mask !== null && r.more_days_mask !== r.days_mask && r.month_day === null ? { moreDaysMask: r.more_days_mask } : {}),
     next: instant(next.dueAtMs),
     need: r.need as 0 | 1 | 2,
     ...(ended ? {
@@ -71,11 +77,23 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
         at: instant(r.last_ended_at_ms as number),
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
+        ...(r.last_turn_id !== null && !lastReadable ? { privateTo: r.creator_name ?? FORMER } : {}),
       },
     } : {}),
+    // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
+    ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
+    drafts: r.drafted === 1,
+    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? personalTools(r.personal_tools_json) : [] } } : {}),
     canManage: viewer.manageAll || r.creator_id === viewer.memberId,
     rev: r.rev,
   }
+}
+
+/** The creator's own connections' names, as `EXTRA_COLUMNS` reads them (a JSON array of strings). */
+function personalTools(json: string): string[] {
+  const names: unknown = JSON.parse(json)
+  if (!Array.isArray(names) || !names.every(n => typeof n === 'string')) throw new Error('routineDef: personal_tools_json is not a list of names')
+  return names
 }
 
 /** The brand's zone, or the 503 when its stored value isn't one (the tick stops deciding then too; the signal is red). */
@@ -185,14 +203,29 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
  */
 export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
   const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
+  const chat = mayReadRunChat(s, viewer.memberId)
   return {
     at: instant(s.started_at_ms ?? s.due_at_ms),
     outcome: runOutcome(s),
     result: resultWords(s),
     manual: s.kind === 'manual',
     ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
-    ...(mayReadRunChat(s, viewer.memberId) ? { chatId: s.chat_id, ...(s.summary_text !== null ? { summary: s.summary_text } : {}) } : {}),
+    // What the run did (its summary, how long it took, whether it was quiet) only beside its chat: folding a private run
+    // away as quiet would tell that it was.
+    ...(chat ? {
+      chatId: s.chat_id, ...(s.summary_text !== null ? { summary: s.summary_text } : {}),
+      ...(s.duration_ms !== null ? { durationMs: s.duration_ms } : {}), ...(s.quiet === 1 ? { quiet: true as const } : {}),
+    } : {}),
+    ...(s.turn_id !== null && !chat ? { privateTo: s.creator_name ?? FORMER } : {}),
+    ...(s.ask_of !== null ? { openQuestion: openQuestion(s.ask_of, s.ask_name, viewer) } : {}),
   }
+}
+
+/** Who a run's open question waits on, as the viewer reads it: them, any Admin, or a teammate by name. Never its words. */
+function openQuestion(askOf: string, askName: string | null, viewer: Viewer): NonNullable<RoutineHistoryRun['openQuestion']> {
+  if (askOf === ADMINS) return { isSelf: viewer.manageAll, admins: true }
+  if (askOf === viewer.memberId) return { isSelf: true }
+  return { isSelf: false, waitingOn: askName ?? FORMER }
 }
 
 /**

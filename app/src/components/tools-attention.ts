@@ -1,0 +1,59 @@
+// The composer's tools menu lists the tools read now with their switches; under them, the connected tools that need
+// attention: paused, signed out, a key refused or not answering. Each says why in a plain line, and what the person
+// looking can do: an Admin fixes it from the row, a Member is told who can. Pure, so a test pins every rule.
+import { fmtDay } from '../lib/format'
+import { toolState, type Ctx } from '../state/derive'
+import { display } from '../state/display'
+import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
+
+export interface AttentionTool {
+  key: string
+  name: string
+  /** Why it isn't read: "Sign-in expired Dec 12", "Paused by an admin". */
+  why: string
+  /** What fixes it: an Admin resumes a pause, or signs in again (a new key too) on the tool's page. Null: nothing to do but wait. */
+  fix: 'resume' | 'reconnect' | null
+}
+
+const WHY = { paused: 'Paused by an admin', login: 'Sign-in expired', key: 'Its key stopped working', down: 'Not answering right now' } as const
+
+/**
+ * The connected tools the agent can't read now, in the data's order (the built-in tools, then the tools connected by
+ * address): a built-in tool paused or signed out, and a connection that has worked and is paused or lost. A lost
+ * login wins over a pause, as the ideas' fix card says, since resuming alone wouldn't bring it back. A tool still
+ * being connected isn't here: nothing is wrong with it yet.
+ */
+export function toolsNeedingAttention(ctx: Ctx): AttentionTool[] {
+  const { connected, connection, details } = ctx.data.tools
+  const out: AttentionTool[] = []
+  for (const key of connected) {
+    const state = toolState(ctx, key)
+    const name = details[key]?.name ?? key
+    if (state === 'disconnected') {
+      const since = connection[key]?.since
+      out.push({ key, name, why: since ? `${WHY.login} ${fmtDay(since, display())}` : WHY.login, fix: 'reconnect' })
+    } else if (state === 'paused') out.push({ key, name, why: WHY.paused, fix: 'resume' })
+  }
+  for (const key of Object.keys(details)) {
+    const d = details[key]!
+    const c = d.connection
+    if (connected.includes(key) || c === undefined || !connectionWorked(c.state)) continue
+    const lost = lostOf(c.state)
+    if (lost !== null) out.push({ key, name: d.name, why: WHY[lost], fix: lost === 'down' ? null : 'reconnect' })
+    else if (d.paused === true) out.push({ key, name: d.name, why: WHY.paused, fix: 'resume' })
+  }
+  return out
+}
+
+/** The tools trigger's words when any tool needs attention: "1 needs attention", "2 need attention". */
+export const attentionLabel = (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} attention`
+
+/** The row's action for an Admin. */
+export const FIX_WORDS = { resume: 'Resume', reconnect: 'Reconnect' } as const
+
+/** What a Member reads under the reason, in place of the Admin's action; null when no one can fix it from here. */
+export function askOf(fix: AttentionTool['fix']): string | null {
+  if (fix === 'resume') return 'Ask an admin to resume it.'
+  if (fix === 'reconnect') return 'Ask an admin to reconnect it.'
+  return null
+}

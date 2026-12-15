@@ -19,6 +19,8 @@ export const ActivityLineSchema = z.object({
   by: ProseSchema,
   /** The run's recorded steps. Missing for a routine whose steps weren't recorded. */
   trace: z.string().optional(),
+  /** A routine run's report to open (route 175), only for a viewer who may read it. */
+  run: z.object({ routineId: z.string().min(1), chatId: z.string().min(1) }).optional(),
 })
 export type ActivityLine = z.infer<typeof ActivityLineSchema>
 

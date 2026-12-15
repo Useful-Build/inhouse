@@ -56,7 +56,7 @@ describe('the tools by vendor, in the product shape', () => {
 
   test("New Task deals each readable vendor's starters, and leaves out a set asking about a paused one (failures 1 and 2)", () => {
     const before = ideasOf(ideasInput(BRAND))
-    expect(before.deal).toEqual({ from: 'starter', tools: ['shopify', 'stripe', 'slack'] })
+    expect(before.deal).toEqual({ from: 'starter', tools: ['shopify', 'stripe', 'slack'], custom: [] })
     expect(new Set(setsOf(before.deal)[0]!.flatMap(c => (c.tool ? [c.tool] : [])))).toEqual(new Set(['shopify', 'stripe', 'slack']))
     const picks = { sets: [[starterCard('klaviyo', 0), starterCard('stripe', 0)], [starterCard('stripe', 1), starterCard('slack', 0)]], fromRun: 'run' }
     const after = ideasOf(ideasInput({ ...BRAND, data: { ...BRAND.data, todayScene: { ...NO_TODAY_SCENE, picks } } }))

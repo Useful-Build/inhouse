@@ -19,7 +19,7 @@ const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width:
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
-/** The agent reads no tool: day one, and tools that are connected but can't be read ("0 of 6 tools connected"). */
+/** The agent reads no tool: day one, and tools that are connected but can't be read ("6 need attention"). */
 const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
 /** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
 const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'

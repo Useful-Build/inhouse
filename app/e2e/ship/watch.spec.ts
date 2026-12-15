@@ -384,8 +384,8 @@ test('S7: Routines shows the morning check\'s next run on the brand\'s time zone
   const row = other.locator('li').filter({ has: other.locator(`[data-routine-open="${MORNING_CHECK}"]`) })
   await expect(row).toBeVisible()
   const text = plain(await row.innerText())
-  // Only the time after "Next run" ("Tue, Nov 17 at 7:00 AM"): the row also holds the last run's time.
-  const shown = /Next run\s+[^\n]*?\bat (\d{1,2}:\d{2} [AP]M)/.exec(text)?.[1]
+  // Only the time after "Next" ("Next Tue, Nov 17 at 7:00 AM"): the row also holds the last run's time.
+  const shown = /Next\s+[^\n]*?\bat (\d{1,2}:\d{2} [AP]M)/.exec(text)?.[1]
   expect(shown, `the row's Next run in: ${text}`).toBe(clock(BRAND_TZ))
   await shot(other, 'S7-next-run')
 })

@@ -13,6 +13,7 @@ import type { MorningDoor } from './door.ts'
 import type { RunnerEnv } from './runner.ts'
 import { NO_PROMPT, promptSentOf } from '../prompt-version.ts'
 import { shopifyNotServed } from '../shopify-served.ts'
+import type { ToolsDoor } from './tools-door.ts'
 
 export interface RemoteDeps {
   door: MorningDoor
@@ -49,6 +50,11 @@ export interface RemoteDeps {
   storeTools?: () => Promise<unknown>
   /** The graded run's check before each case (gradedRun's beforeCase): a reason stops the run there. */
   beforeCase?: () => Promise<string | null>
+  /**
+   * run.mjs sets it on a run with the multi-tool set (tools-door.ts): each such case's tools are connected after its shop is
+   * set and removed with the override after it. Absent: a multi-tool case is refused before its Run now.
+   */
+  tools?: ToolsDoor
 }
 
 /**
@@ -67,7 +73,7 @@ export const MORNING_CHECK_CAP = '$150'
 export function remoteHttp(edge: Record<string, string>, doFetch: typeof fetch = fetch) {
   const hidden = Object.values(edge).filter(v => v !== '')
   const scrub = (text: string) => hidden.reduce((t, v) => t.replaceAll(v, '[secret]'), text)
-  const send = async (method: 'GET' | 'PUT' | 'POST', url: URL, auth: Record<string, string>, body?: unknown): Promise<{ status: number; text: string }> => {
+  const send = async (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: URL, auth: Record<string, string>, body?: unknown): Promise<{ status: number; text: string }> => {
     try {
       const r = await doFetch(url, { method, headers: { 'Content-Type': 'application/json', ...auth, Origin: url.origin, ...edge }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
       return { status: r.status, text: scrub(await r.text()) }
@@ -135,6 +141,7 @@ export function remoteEnv(d: RemoteDeps): RunnerEnv {
       },
     } : {}),
     ...(d.beforeCase ? { beforeCase: d.beforeCase } : {}),
+    ...(d.tools ? { useTools: (c: Parameters<ToolsDoor['connect']>[0]) => d.tools!.connect(c), releaseTools: () => d.tools!.release(), sweepTools: () => d.tools!.sweep() } : {}),
     nowMs: d.nowMs,
     useShop: host => d.door.setShop(host),
     // runAll's first clear is the run's start: a row there is a leftover from a run that didn't clear (or one running now:

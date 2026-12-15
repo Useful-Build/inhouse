@@ -21,8 +21,8 @@ export interface RunAccess { turn_id: string | null; creator_id: string; creator
 export const mayReadRunChat = (s: RunAccess, viewerId: string): boolean =>
   s.turn_id !== null && (s.creator_id === viewerId || s.creator_personal === 0)
 
-/** A run found by its chat: its routine, that routine's name now, and what `mayReadRunChat` reads. */
-export type RunOfChat = RunAccess & { chat_id: string; routine_id: string; routine_name: string }
+/** A run found by its chat: its routine, that routine's name now, when it started (else was due), and what `mayReadRunChat` reads. */
+export type RunOfChat = RunAccess & { chat_id: string; routine_id: string; routine_name: string; run_at_ms: number }
 
 /**
  * The runs whose chats are `chatIds`, with their routine's name and what `mayReadRunChat` reads: an approval card names
@@ -31,7 +31,8 @@ export type RunOfChat = RunAccess & { chat_id: string; routine_id: string; routi
 export async function runsOfChats(db: D1Database, chatIds: readonly string[]): Promise<Map<string, RunOfChat>> {
   if (chatIds.length === 0) return new Map()
   const rows = (await db.prepare(
-    `SELECT s.chat_id, s.routine_id, r.name AS routine_name, s.turn_id, s.creator_id, ${CREATOR_PERSONAL} AS creator_personal
+    `SELECT s.chat_id, s.routine_id, r.name AS routine_name, COALESCE(s.started_at_ms, s.due_at_ms) AS run_at_ms, s.turn_id, s.creator_id,
+        ${CREATOR_PERSONAL} AS creator_personal
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id IN (SELECT value FROM json_each(?))`,
   ).bind(JSON.stringify([...new Set(chatIds)])).all<RunOfChat>()).results
   return new Map(rows.map(r => [r.chat_id, r]))
