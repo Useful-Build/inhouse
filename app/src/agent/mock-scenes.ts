@@ -5,9 +5,9 @@ import scenesRaw from '@sample/today-scenes.json'
 import { keepTimesTogether } from './clock'
 import { sampleAt } from './data'
 import { demoDateOf } from './demo-clock'
-import { CHECK_FAILED, DATA, ME_ID, NOTHING_YET, QUIET_DAY, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
+import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { ProblemSeed } from './data'
-import { findingsOf, picksOf, progressOf, receiptOf } from './sample-scenes'
+import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
 
@@ -28,7 +28,22 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   const drafts = DATA.problems.filter(p => hasDraft(p))
   /** The morning check's last run, yesterday at 6:01 AM: what a scenario whose check hasn't finished today shows. */
   const yesterdaysCheck = withMorningLast({ at: sampleAt('the morning check yesterday', '-1d 06:01'), result: 'found 6 things' })
-  const busyMorning: AgentData = { ...normal, chat: WITHOUT_ACTION_CHATS, problems: [...drafts, ...busyFindings] }
+  const busyDay: AgentData = { ...normal, chat: WITHOUT_ACTION_CHATS, problems: [...drafts, ...busyFindings] }
+  /** The busy morning's store check runs four times today: two have, the later of which found one card and moved one to Now. */
+  const checks = scenes['Busy morning'].check
+  const clockOf = (hhmm: string) => {
+    const [hour, minute] = hhmm.split(':').map(Number)
+    if (hour === undefined || minute === undefined || !(hour < 24) || !(minute < 60)) throw new Error(`Sample data: the Busy morning scenario's check runs at "${hhmm}".`)
+    return { hour, minute }
+  }
+  const [lastAt, nextAt] = [checks.lastAt, checks.nextAt].map(v => sampleAt("the Busy morning scenario's check", v))
+  if (!lastAt || !nextAt) throw new Error("Sample data: the Busy morning scenario's check needs its last and next times.")
+  for (const id of [...Object.keys(checks.found), ...checks.movedToNow]) busy(id, "the Busy morning scenario's check")
+  const busyMorning: AgentData = {
+    ...busyDay,
+    routines: withMorningLast({ at: lastAt, result: 'found 6 things' }).map(r => (r.id === MORNING_CHECK ? { ...r, times: checks.times.map(clockOf), next: nextAt } : r)),
+    todayCheck: { lastAt, nextAt, newAt: Object.fromEntries(Object.entries(checks.found).map(([id, v]) => [id, sampleAt("the Busy morning scenario's check", v)])), escalatedIds: [...checks.movedToNow] },
+  }
   /** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */
   const partly = scenes['Partly checked']
   const partlyAt = sampleAt('the Partly checked scenario', '0d 06:03')
@@ -37,8 +52,8 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     cost: { minor: 0, currency: 'USD' }, costNote: '', next: partly.card.next, doneText: 'Nothing done yet', found: [], sources: [],
     draft: { title: partly.card.next, lines: [], cta: 'Approve' }, draftedAt: partlyAt,
   }
-  const partlyChecked: AgentData = { ...busyMorning, problems: [...drafts, ...busyFindings.filter(p => !p.logos.includes(partly.skippedTool)), partlyCard],
-    todayScene: { ...normal.todayScene, skippedTool: partly.skippedTool } }
+  const partlyChecked: AgentData = { ...busyDay, problems: [...drafts, ...busyFindings.filter(p => !p.logos.includes(partly.skippedTool)), partlyCard],
+    todayScene: { ...normal.todayScene, skippedTool: partly.skippedTool, skippedTools: [skippedOf('the Partly checked scenario', partly.skipped)] } }
   const handledReasons = ['done', 'snoozed', 'dismissed'] as const
   const handled = scenes['All handled'].handled.map(([id, reason, when], i) => {
     const item = busy(id, 'the All handled scenario')
@@ -51,26 +66,37 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   // Its tools are connected and readable: none still being set up (no progress, no going-live date), each connected this morning.
   const firstCheckSince = sampleAt('the First check due scenario', scenes['First check due'].connectedAt)
   const ready = ({ progress: _progress, liveBy: _liveBy, ...d }: ToolDetail): ToolDetail => ({ ...d, since: d.since ?? firstCheckSince })
+  // The running check skips a tool whose sign-in ran out.
+  const { lost } = scenes['Checking now']
+  const lostSince = sampleAt('the Checking now scenario', lost.since)
+  const checkingTools = { ...DATA.tools, connection: { ...DATA.tools.connection, [lost.tool]: { status: 'disconnected' as const, since: lostSince } } }
   const firstCheckDetails = { ...tools.details, ...Object.fromEntries(firstCheckTools.map(k => [k, ready(tools.details[k]!)])) }
   if (firstCheckTools.length !== scenes['First check due'].tools.length) throw new Error('Sample data: the First check due scenario names an unknown tool.')
-  const storeTools = DATA.tools.connected.filter(k => k !== 'shopify')
+  const storeLostAt = sampleAt('the Store disconnected scenario', scenes['Store disconnected'].since)
+  const { card: storeWords, at: storeCardWhen } = scenes['Store disconnected']
+  const storeCardAt = sampleAt('the Store disconnected scenario', storeCardWhen)
+  const storeCard: Problem = { ...partlyCard, id: `p_check_${demoDateOf(storeCardAt)}_not_connected_demo0000000000000000000`, title: storeWords.title, sub: storeWords.sub, logos: ['shopify'], next: storeWords.next,
+    draft: { title: storeWords.next, lines: [], cta: 'Approve' }, draftedAt: storeCardAt }
   const unreadableSince = sampleAt('the Tools unreadable scenario', scenes['Tools unreadable'].at)
   const shopifyOnly = { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 }
   const data: Partial<Record<Scenario, AgentData>> = {
     Normal: normal,
     'Quiet day': { ...QUIET_DAY,
-      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, QUIET_DAY) } },
-    // Yesterday's cards still open, beside the status card.
-    'Check failed': { ...CHECK_FAILED, todayScene: { ...normal.todayScene, previous: scenes['Check failed'].previous.map(id => busy(id, "the Check failed scenario's cards from yesterday")) } },
+      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), skippedTools: [skippedOf('the Quiet day scenario', scenes['Quiet day'].skipped)], durationMs: scenes['Quiet day'].tookMinutes * 60_000, picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, QUIET_DAY) } },
+    // The last full check's cards still open, beside the status card, and how far the stopped check got.
+    'Check failed': { ...CHECK_FAILED, todayScene: { ...normal.todayScene, previous: scenes['Check failed'].previous.map(id => busy(id, "the Check failed scenario's open cards")),
+      stoppedMeta: { failedStep: scenes['Check failed'].stopped.failedStep, readAreas: [...scenes['Check failed'].stopped.readAreas] } } },
     'Busy morning': busyMorning,
     'Partly checked': partlyChecked,
-    // The morning check is reading the store now: no cards of today's yet, its progress, and yesterday's picks.
-    'Checking now': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck,
+    // The store check is reading the tools now: no cards of today's yet, its progress, and yesterday's picks.
+    'Checking now': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck, tools: checkingTools,
       todayScene: { ...normal.todayScene, progress: progressOf('the Checking now scenario', scenes['Checking now']) } },
     // Every card of the busy morning set aside today: none left on Today, each in the handled list with its record.
-    'All handled': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, todayScene: { ...normal.todayScene, handled } },
-    // An established store disconnected after its first check: no cards, the checks paused, yesterday's last run.
-    'Store disconnected': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, routines: yesterdaysCheck, tools: { ...DATA.tools, connected: storeTools, readDone: storeTools.length } },
+    'All handled': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: drafts, todayScene: { ...normal.todayScene, handled, skippedTools: [skippedOf('the All handled scenario', scenes['All handled'].skipped)] } },
+    // An established store whose connection ended after its first check: no cards but the server's card for it, the checks
+    // paused, yesterday's last run.
+    'Store disconnected': { ...normal, chat: WITHOUT_ACTION_CHATS, problems: [...drafts, storeCard], routines: yesterdaysCheck, tools: { ...DATA.tools,
+      connection: { ...DATA.tools.connection, shopify: { status: 'disconnected', since: storeLostAt } } } },
     // Today's cards couldn't be read (route 57 failed): no cards and no scene, so Today shows the error with its Retry, never a quiet day.
     "Couldn't load": { ...DATA, chat: WITHOUT_ACTION_CHATS, problems: [], resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
     // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
@@ -83,5 +109,5 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     'Tools unreadable': { ...normal, chat: WITHOUT_ACTION_CHATS,
       tools: { ...withoutAddressTools(DATA.tools), connection: Object.fromEntries(DATA.tools.connected.map(k => [k, { status: 'disconnected' as const, since: unreadableSince }])) } },
   }
-  return { data, problems: [partlyCard, ...busyFindings] }
+  return { data, problems: [partlyCard, storeCard, ...busyFindings] }
 }

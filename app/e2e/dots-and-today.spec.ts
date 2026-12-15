@@ -74,7 +74,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // Under the title: the line to Approvals and when the store was last checked, on one row. No other line.
     const status = page.locator('[data-today-status]')
     await expect(status.locator('[data-approvals-line]')).toBeVisible()
-    await expect(status.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check /)
+    await expect(status.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next /)
     const [line, fresh] = await Promise.all([status.locator('[data-approvals-line]').boundingBox(), status.locator('[data-check-line]').boundingBox()])
     expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)

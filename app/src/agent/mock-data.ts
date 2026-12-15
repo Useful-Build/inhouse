@@ -8,7 +8,7 @@ import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
 import { PRODUCT_STAGE } from '../state/derive'
-import { NO_TODAY_SCENE } from '../../shared/today-cards'
+import { NO_TODAY_CHECK, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
@@ -211,6 +211,7 @@ export const DATA: AgentData = {
   todaySummary: null,
   // The scenes' data (the day's picks among it) arrives with the scenes' chunk (`SCENES` below).
   todayScene: NO_TODAY_SCENE,
+  todayCheck: NO_TODAY_CHECK,
   tools,
   routines: routineDefs(),
   skills,
@@ -238,7 +239,7 @@ const noUsage = (u: UsageData): UsageData => ({
 })
 /** Nothing found or done yet: no problems, picks, chats, Activity lines, audit lines or usage. */
 export const NOTHING_YET = {
-  problems: [], todayScene: NO_TODAY_SCENE, activity: { today: [], earlier: [] }, auditLog: [],
+  problems: [], todayScene: NO_TODAY_SCENE, todayCheck: NO_TODAY_CHECK, activity: { today: [], earlier: [] }, auditLog: [],
   usage: noUsage(usage), usageMonths: [noUsage(usage)],
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>
@@ -295,7 +296,7 @@ const TOOL_DISCONNECTED: AgentData = {
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
 const CAP_REACHED: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
 /** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
-const MORNING_CHECK = routineIdOf('Morning check')
+export const MORNING_CHECK = routineIdOf('Morning check')
 /** The routines with the morning check's last run as a scenario has it. */
 export const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r))
 /**

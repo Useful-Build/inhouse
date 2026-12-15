@@ -3,7 +3,7 @@
 // schema), so the demo and the HTTP client can use them without loading zod.
 import type { Band, ProblemFact } from './contract/problem.ts'
 import type { DueStyle } from './contract/today-kinds.ts'
-import type { TodayScene } from './contract/today.ts'
+import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 
 /** The check's red: what makes a card urgent (shared/contract/today.ts `SEVERITIES`). */
 const RED = '#b23c22'
@@ -29,9 +29,14 @@ export function dueOf(style: DueStyle, sinceMs: number | null, nowMs: number): s
 
 /** Today's scenes with nothing to show: before the first read, and in the demo's scenarios that set none. */
 export const NO_TODAY_SCENE: TodayScene = { handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null }
+/** The check's times and the later finds before the first read, and in the demo's scenarios that set none. */
+export const NO_TODAY_CHECK = { lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] }
 
 /** The card's facts row when the check gave none: its first 3 `found` rows (the check lists the most important first). */
 export function factsOf(found: readonly (readonly [string, string])[]): ProblemFact[] | undefined {
   const facts = found.slice(0, 3).map(([label, value]) => ({ label, value, note: '' }))
   return facts.length > 0 ? facts : undefined
 }
+
+/** Why a check couldn't read a tool, as route 57 says it (shared/contract/today.ts `TodaySkippedToolSchema`), for code that takes no zod. */
+export const SKIP = { notRead: 'not_read', lostLogin: 'login_expired', paused: 'paused', unavailable: 'unavailable' } as const satisfies Record<string, TodaySkippedTool['reason']>

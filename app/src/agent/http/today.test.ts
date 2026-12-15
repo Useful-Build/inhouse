@@ -84,6 +84,24 @@ describe('reading Today', () => {
     await agent.retry('problems')
     expect(agent.read().todayScene).toEqual({ handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null })
   })
+  test("the check's times, new finds, moves to Now, skipped tools, run time and stop point reach the page; an unknown reason or key never fails it", async () => {
+    const skipped = { tool: 'klaviyo', name: 'Klaviyo', reason: 'login_expired', areaNote: 'n', at: iso(4000) }
+    const body = {
+      items: [{ ...card('a'), runChatId: 'rc_1' }], aside: {}, newAt: { [ID('a')]: iso(3000) }, check: { lastAt: iso(4000), nextAt: iso(9000) }, summary: null, escalatedIds: [ID('a')],
+      handled: [], previous: [], progress: null, receipt: null, skippedTool: 'klaviyo', picks: null,
+      skippedTools: [skipped, { ...skipped, tool: 'gorgias', name: 'Gorgias', reason: 'a_newer_reason' }], durationMs: 180_000, stoppedMeta: { failedStep: 'shipbob:shipments', readAreas: ['orders'], later: 1 },
+    }
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => ({ body: ++n === 1 ? body : { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }) })
+    const first = agent.read()
+    expect(first.resources.problems).toEqual({ status: 'ready' })
+    expect(first.todayCheck).toEqual({ lastAt: iso(4000), nextAt: iso(9000), newAt: { [ID('a')]: iso(3000) }, escalatedIds: [ID('a')] })
+    expect(first.todayScene.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['klaviyo', 'login_expired'], ['gorgias', 'not_read']])
+    expect(first.todayScene).toMatchObject({ durationMs: 180_000, stoppedMeta: { failedStep: 'shipbob:shipments', readAreas: ['orders'] } })
+    expect(first.problems[0]?.runChatId).toBe('rc_1')
+    await agent.retry('problems')
+    expect(agent.read().todayCheck).toEqual({ lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] })
+  })
   test("a newer server's kinds, areas, tools and icons degrade instead of failing Today: a tab open across a deploy or a rollback still reads it", async () => {
     const pick = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: 'topic', tool: null, tag: 'Stock', question: 'Q?', fact: 'F.', minutes: 1, icon: 'box', schedule: null, ...over })
     const later = {

@@ -18,7 +18,8 @@ import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { checkStatus, MORNING_CHECK, storeDisconnected, todayKind, type CheckCause, type TodayKind } from './today'
-import { chipText, handledToday, listWords, sceneMeter, sceneOf, stillAsk, tallies, worthALook, type SceneInput } from './today-scene'
+import { chipText, handledToday, listWords, sceneMeter, sceneOf, stillAsk, worthALook, type SceneInput } from './today-scene'
+import { dayCards } from './today-day'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
 const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
@@ -73,6 +74,8 @@ describe('sceneOf', () => {
     ['the check is off', { kind: 'check-failed', cause: 'off', checking: false, handled: 0 }, 'paused'],
     ['the store disconnected with no status card', { kind: 'check-failed', cause: null, checking: false, handled: 0 }, 'paused'],
     ['a quiet day', { kind: 'quiet', cause: null, checking: false, handled: 0 }, 'clear'],
+    ['only whole other tools went unread, and nothing found', { kind: 'check-failed', cause: 'incomplete', checking: false, handled: 0, skippedOnly: true }, 'clear'],
+    ['every card set aside on a day that missed a tool', { kind: 'check-failed', cause: 'incomplete', checking: false, handled: 2 }, 'handled'],
     ['every card set aside today', { kind: 'quiet', cause: null, checking: false, handled: 6 }, 'handled'],
   ])('%s', (_, input, scene) => {
     expect(sceneOf(input)).toBe(scene)
@@ -83,8 +86,8 @@ describe('sceneOf', () => {
     expect(scene === null).toBe(kind === 'cards')
     if (kind === 'error') expect(scene).toBe('error')
     else if (checking && kind !== 'cards') expect(scene).toBe('checking')
-    // Never a clear or handled day while the check couldn't give today's cards.
-    if (kind === 'check-failed' && !checking) expect(['failed', 'paused']).toContain(scene)
+    // Never a clear or handled day while the check couldn't give today's cards; one that only missed part says what was handled.
+    if (kind === 'check-failed' && !checking) expect(cause === 'incomplete' && handled > 0 ? ['handled'] : ['failed', 'paused']).toContain(scene)
   })
 
   test("from the page's own derive functions: a disconnected store with no status card is paused, a status card picks its scene", () => {
@@ -127,8 +130,11 @@ describe('handledToday', () => {
   })
 
   test('the tallies count each reason', () => {
-    expect(tallies(['done', 'done', 'snoozed', 'dismissed', 'done'])).toEqual({ done: 3, snoozed: 1, dismissed: 1 })
-    expect(tallies([])).toEqual({ done: 0, snoozed: 0, dismissed: 0 })
+    const reasons = ['done', 'done', 'snoozed', 'dismissed', 'done'] as const
+    const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, handled: reasons.map((r, i) => server(r, problem(`p_${i}`))) } })
+    const { live, handled } = dayCards(ctx, NOW, D, {}, {})
+    expect(live).toEqual([])
+    expect((['done', 'snoozed', 'dismissed', 'asked'] as const).map(s => handled.filter(h => h.state === s).length)).toEqual([3, 1, 1, 0])
   })
 })
 
@@ -143,6 +149,13 @@ describe('the clear day and checks paused', () => {
     expect(worthALook({ sets: [[starterCard('stripe', 0), lead, topic, asTopic, lead2]] }).map(c => c.id)).toEqual(['lead:sell-out-soon', 'lead:slow-stock'])
     expect(worthALook({ sets: [[starterCard('shopify', 0), topic]] })).toEqual([])
     expect(worthALook(null)).toEqual([])
+  })
+
+  test("the check's other leads follow from the later sets, and the sales change stays out while Sales shows it", () => {
+    const sales = leadCard({ kind: 'sales-change', tool: 'shopify', fact: '$18,420 this week against $16,390 last week.', value: '12.4%' })
+    const sets = [[sales, starterCard('stripe', 0), lead], [lead2]]
+    expect(worthALook({ sets }, 3).map(c => c.id)).toEqual(['lead:sales-change', 'lead:sell-out-soon', 'lead:refunds-rising'])
+    expect(worthALook({ sets }, 3, true).map(c => c.id)).toEqual(['lead:sell-out-soon', 'lead:refunds-rising'])
   })
 
   test("the paused scene's questions: each other readable tool's first, never the store's while it can't be read", () => {
@@ -195,15 +208,18 @@ describe('words', () => {
 
 describe("the header's meter", () => {
   test("each scene's figure, note and ring, as the board draws them", () => {
-    expect(sceneMeter({ scene: 'checking', read: 2, sources: 4 })).toMatchObject({ big: '2 of 4', small: 'sources read', share: 0.5, tone: 'brand', inside: { kind: 'text', text: '50%' } })
+    expect(sceneMeter({ scene: 'checking', read: 2, sources: 4 })).toMatchObject({ big: '2 of 4', small: 'tools read', share: 0.5, tone: 'brand', inside: { kind: 'text', text: '50%' } })
     expect(sceneMeter({ scene: 'clear', checks: 8, next: null })).toMatchObject({ big: 'All clear', small: '8 checks, nothing found', share: 1, tone: 'success', inside: { kind: 'check' } })
     // No run in the window: no count and no all clear, but when the next check runs.
     expect(sceneMeter({ scene: 'clear', checks: null, next: 'Tomorrow at 6:00 AM' })).toMatchObject({ big: 'Tomorrow at 6:00 AM', small: 'next check', share: 0, tone: 'brand' })
     expect(sceneMeter({ scene: 'clear', checks: null, next: null })).toMatchObject({ big: 'Not checked', small: 'no recent check', share: 0 })
     expect(sceneMeter({ scene: 'clear', checks: null, next: null })?.big).not.toMatch(/clear/i)
-    expect(sceneMeter({ scene: 'handled', handled: 6, total: 6 })).toMatchObject({ big: '6 of 6', small: 'handled today', share: 1, inside: { kind: 'text', text: '6/6' } })
+    // The day's handled list keeps the cards' own side.
+    expect(sceneMeter({ scene: 'handled' })).toBeNull()
     expect(sceneMeter({ scene: 'first', done: 1, steps: 3 })).toMatchObject({ big: '1 of 3', small: 'steps done', inside: { kind: 'text', text: '1/3' } })
     expect(sceneMeter({ scene: 'failed', lastFull: 'Yesterday' })).toMatchObject({ big: 'Yesterday', small: 'last full check', tone: 'warning', inside: { kind: 'alert' } })
+    // A check that recorded how far it got says that instead.
+    expect(sceneMeter({ scene: 'failed', lastFull: null, read: 3, tools: 6 })).toMatchObject({ big: '3 of 6', small: 'tools read', share: 0.5, tone: 'warning' })
     expect(sceneMeter({ scene: 'paused', off: false, store: 'Shopify' })).toMatchObject({ big: 'Paused', small: 'checks need Shopify', share: 0 })
     expect(sceneMeter({ scene: 'paused', off: true, store: 'Shopify' })).toMatchObject({ big: 'Off', small: 'the store check' })
     expect(sceneMeter({ scene: 'error' })).toBeNull()

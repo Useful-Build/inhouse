@@ -408,7 +408,7 @@ test('A finding has no approver to ask; the audit CSV has plain spaces', async (
   const card = frontCard(page)
   await expect(card).toHaveAttribute('aria-label', 'Trail Shell Jacket (M, Olive) is oversold by 5')
   await expect(card).toContainText(/pause the Olive M variant on Shopify/i)
-  await card.getByRole('button', { name: 'How I found this', exact: true }).click()
+  await card.getByRole('button', { name: /^How I found this/ }).click()
   await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
   await expect(card).not.toContainText(/Ask Leo|signs off/)
   await card.getByRole('button', { name: 'Back to the card', exact: true }).click()

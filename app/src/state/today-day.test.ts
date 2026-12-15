@@ -1,0 +1,180 @@
+// Today across the day. Ways it could fail, written first:
+//  1. a dot says a check ran that hasn't, or a weekend shows checks that never come;
+//  2. the line names the minute a check ended (2:03 PM) instead of its time, or a Run now borrows another check's;
+//  3. a notice asks a member to reconnect a tool, or names one tool when two were skipped;
+//  4. a card brought back shows in both lists or in neither, or a handled card loses its task;
+//  5. a clear day claims the store was read when it wasn't.
+import { describe, expect, test } from 'vitest'
+import { fc, test as prop } from '@fast-check/vitest'
+import { HttpAgent } from '../agent/http/client'
+import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
+import { NO_TODAY_SCENE } from '../../shared/today-cards'
+import type { Display } from '../lib/format'
+import type { Ctx } from './derive'
+import { MORNING_CHECK } from './today'
+import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, toolNotices, type HandledCard } from './today-day'
+import { checkingTools, leadLine, receiptGroups, salesChange, stoppedAt } from './today-scene'
+
+const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
+/** `~`: the no-break space before AM and PM. */
+const t = (s: string) => s.replaceAll('~', ' ')
+const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
+/** A clock time on Tuesday Dec 15 2026 in New York ("14:03"). */
+const on = (clock: string, day = '15'): Instant => at(new Date(Date.parse(`2026-12-${day}T${clock}:00.000Z`) + 5 * 3_600_000).toISOString())
+const NOW = on('14:20').ms
+const stub = new HttpAgent()
+const EMPTY = stub.read()
+const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
+const tool = (name: string): ToolDetail => ({ name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', since: on('06:00') })
+const problem = (id: string, over: Partial<Problem> = {}): Problem => ({
+  id, sev: 'b97a14', area: 'Orders', logos: ['shopify'], title: `Card ${id}`, sub: '', cost: { minor: 1000, currency: 'USD' }, costNote: '', next: 'Look',
+  draft: { title: 'Look', lines: [], cta: 'Approve' }, draftedAt: on('07:31'), doneText: '', found: [], sources: [], ...over,
+})
+const check = (over: Partial<RoutineDef> = {}): RoutineDef => ({
+  id: MORNING_CHECK, name: 'Store check', what: '', freq: 'Daily', day: '', time: { hour: 7, minute: 30 },
+  times: [{ hour: 7, minute: 30 }, { hour: 11, minute: 30 }, { hour: 14, minute: 0 }, { hour: 18, minute: 0 }], next: on('18:00'), need: 0, rev: 1, ...over,
+})
+const details = { shopify: tool('Shopify'), stripe: tool('Stripe'), klaviyo: tool('Klaviyo'), gorgias: tool('Gorgias') }
+const ctxOf = (over: Partial<AgentData> = {}, setAside: Ctx['agent']['setAside'] = {}): Ctx => ({
+  S: 1, noStages: true, agent: { ...stub.getSnapshot(), setAside },
+  data: {
+    ...EMPTY, status: 'ready', resources: ALL_READ, tools: { ...EMPTY.tools, connected: Object.keys(details), readDone: 4, details },
+    routines: [check()], problems: [], todayScene: NO_TODAY_SCENE, todayCheck: { lastAt: on('14:03'), nextAt: on('18:00'), newAt: {}, escalatedIds: [] }, ...over,
+  },
+})
+const states = (ctx: Ctx, now = NOW) => checkDots(ctx, now, D).map(x => x.state)
+const skip = (key: string, name: string, reason: 'not_read' | 'login_expired' | 'paused' = 'not_read') => ({ tool: key, name, reason, areaNote: '', at: on('14:03') })
+
+describe("the day's checks", () => {
+  test('a dot per check: run up to the last one, outlined after it (failure 1)', () => {
+    expect(states(ctxOf())).toEqual(['run', 'run', 'run', 'next'])
+    expect(checkDots(ctxOf(), NOW, D).map(x => x.time)).toEqual(['7:30~AM', '11:30~AM', '2:00~PM', '6:00~PM'].map(t))
+  })
+  test('before the first check of the day nothing has run, whatever ran yesterday', () => {
+    expect(states(ctxOf({ todayCheck: { lastAt: on('18:02', '14'), nextAt: on('07:30'), newAt: {}, escalatedIds: [] } }), on('07:00').ms)).toEqual(['next', 'next', 'next', 'next'])
+  })
+  test('a day with one check shows no later ones (the next is another day)', () => {
+    expect(states(ctxOf({ todayCheck: { lastAt: on('07:32'), nextAt: on('07:30', '16'), newAt: {}, escalatedIds: [] } }), on('09:00').ms)).toEqual(['run'])
+    expect(states(ctxOf({ todayCheck: { lastAt: on('07:32'), nextAt: on('07:30', '16'), newAt: {}, escalatedIds: [] } }), on('15:00').ms)).toEqual(['run'])
+  })
+  test('the running check and a stopped one are marked as such', () => {
+    const progress = { startedAt: on('14:00'), found: null, sources: [] }
+    const last = { lastAt: on('11:32'), nextAt: on('18:00'), newAt: {}, escalatedIds: [] }
+    expect(states(ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress }, todayCheck: last }), on('14:01').ms)).toEqual(['run', 'run', 'running', 'next'])
+    const failed = problem('p_check_2026-12-15_failed_AbCdEfGhIjKlMnOpQrStUv', { draftedAt: on('14:03') })
+    expect(states(ctxOf({ problems: [failed], todayCheck: last }))).toEqual(['run', 'run', 'stopped', 'next'])
+  })
+  test("the line names the check's own time, not the minute it ended; a Run now keeps its own (failure 2)", () => {
+    expect(checkedLine(ctxOf(), NOW, D)).toBe(t('Checked 2:00~PM. Next at 6:00~PM.'))
+    expect(checkClock(ctxOf(), on('15:12'), D)).toBe(t('3:12~PM'))
+    expect(minutesIn(ctxOf(), on('14:03'), D)).toBe(3)
+    expect(minutesIn(ctxOf(), on('15:12'), D)).toBeNull()
+  })
+  test("without the check's times, the routine's own last and next runs stand in", () => {
+    const old = { lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] }
+    expect(checkedLine(ctxOf({ todayCheck: old, routines: [check({ last: { at: on('14:03'), result: 'found 1 thing' } })] }), NOW, D)).toBe(t('Checked 2:00~PM. Next at 6:00~PM.'))
+    expect(checkedLine(ctxOf({ todayCheck: old }), NOW, D)).toBeNull()
+  })
+  prop.prop([fc.integer({ min: 0, max: 1439 }), fc.integer({ min: 0, max: 1439 })])('never more run dots than checks whose time has come', (last, now) => {
+    const clock = (m: number) => on(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
+    const [l, n] = [Math.min(last, now), Math.max(last, now)]
+    const run = states(ctxOf({ todayCheck: { lastAt: clock(l), nextAt: on('18:00'), newAt: {}, escalatedIds: [] } }), clock(n).ms).filter(s => s === 'run')
+    expect(run.length).toBe([450, 690, 840, 1080].filter(m => m <= l).length)
+  })
+  test("a card's mark: moved to Now, or new, and never both", () => {
+    const ctx = ctxOf({ todayCheck: { lastAt: on('14:03'), nextAt: null, newAt: { p_a: on('11:31'), p_b: on('11:31') }, escalatedIds: ['p_b'] } })
+    expect(freshnessOf(ctx, 'p_a', D)).toEqual({ kind: 'new', time: t('11:30~AM') })
+    expect(freshnessOf(ctx, 'p_b', D)).toEqual({ kind: 'up', time: t('2:00~PM') })
+    expect(freshnessOf(ctx, 'p_c', D)).toBeNull()
+    expect(freshnessOf(ctx, 'toString', D)).toBeNull()
+  })
+})
+
+describe("the tools a check couldn't read", () => {
+  const withSkipped = (...skippedTools: ReturnType<typeof skip>[]) => ctxOf({ todayScene: { ...NO_TODAY_SCENE, skippedTools } })
+  test('a lost sign-in: an admin reconnects it, a member asks an admin (failure 3)', () => {
+    const ctx = withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'))
+    expect(toolNotices(ctx, D, true)).toEqual([{ tools: ['klaviyo'], text: t('Klaviyo needs reconnecting, so email checks were skipped at 2:00~PM.'), fix: { kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' } }])
+    expect(toolNotices(ctx, D, false)).toEqual([{ tools: ['klaviyo'], text: t("Klaviyo wasn't read at 2:00~PM. Ask an admin to reconnect Klaviyo."), fix: null }])
+  })
+  test('a tool whose sign-in is lost now needs reconnecting, whatever the check could say', () => {
+    const ctx = withSkipped(skip('klaviyo', 'Klaviyo'))
+    const lost: Ctx = { ...ctx, data: { ...ctx.data, tools: { ...ctx.data.tools, connection: { klaviyo: { status: 'disconnected', since: on('06:00') } } } } }
+    expect(toolNotices(lost, D, true)[0]?.fix).toEqual({ kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' })
+    expect(toolNotices(ctx, D, true)[0]?.fix).toEqual({ kind: 'run', label: 'Check again' })
+  })
+  test('two tools with one reason share a row; two reasons make two', () => {
+    const both = toolNotices(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias', 'login_expired')), D, true)
+    expect(both).toEqual([{ tools: ['klaviyo', 'gorgias'], text: t('Klaviyo and Gorgias need reconnecting, so email and support checks were skipped at 2:00~PM.'), fix: { kind: 'tools', label: 'Open Tools' } }])
+    expect(toolNotices(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias')), D, true).map(n => n.tools)).toEqual([['klaviyo'], ['gorgias']])
+  })
+  test('clear only with other tools skipped, never the store (failure 5)', () => {
+    const receipt = [{ key: 'late-orders' as const, label: 'Paid orders', state: 'clear' as const, note: null }]
+    const day = (key: string) => clearButSkipped(ctxOf({ todayScene: { ...NO_TODAY_SCENE, receipt, skippedTools: [skip(key, key)] } }))
+    expect(day('klaviyo')).toBe(true)
+    expect(day('shopify')).toBe(false)
+    expect(clearButSkipped(ctxOf({ todayScene: { ...NO_TODAY_SCENE, receipt } }))).toBe(false)
+  })
+})
+
+describe('To do and Handled today', () => {
+  const a = problem('p_a'), b = problem('p_b', { band: 'now' })
+  const served = (item: Problem, clock: string) => ({ item, aside: { reason: 'done' as const, at: on(clock), by: 'm_Sam', loggedAt: on(clock), rev: 1 } })
+  const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, handled: [served(a, '09:00'), served(b, '10:00')] } })
+  const ids = (cards: ReturnType<typeof dayCards>) => [cards.live.map(p => p.id), cards.handled.map(h => h.item.id)]
+
+  test('handled cards come newest first', () => {
+    expect(ids(dayCards(ctx, NOW, D, {}, {}))).toEqual([[], ['p_b', 'p_a']])
+  })
+  test('a card asked about by this person carries its task; set aside by someone else, it is done (failure 4)', () => {
+    const asked = { p_a: { chatId: 'c_1', by: 'm_Sam', atMs: 0 }, p_b: { chatId: 'c_2', by: 'm_Ana', atMs: 0 } }
+    expect(dayCards(ctx, NOW, D, {}, asked).handled.map(h => [h.item.id, h.state, h.chatId])).toEqual([['p_b', 'done', null], ['p_a', 'asked', 'c_1']])
+  })
+  test('a card brought back is to do until it is handled again', () => {
+    const [row] = dayCards(ctx, NOW, D, {}, {}).handled
+    expect(ids(dayCards(ctx, NOW, D, { p_b: row! }, {}))).toEqual([['p_b'], ['p_a']])
+    const again = ctxOf({ todayScene: { ...NO_TODAY_SCENE, handled: [served(a, '09:00'), served(b, '11:00')] } })
+    expect(ids(dayCards(again, NOW, D, { p_b: row! }, {}))).toEqual([[], ['p_b', 'p_a']])
+  })
+  prop.prop([fc.uniqueArray(fc.integer({ min: 0, max: 9 })), fc.uniqueArray(fc.integer({ min: 0, max: 9 }))])('every card is in exactly one of the two, whatever was brought back', (handledIds, backIds) => {
+    const all = Array.from({ length: 10 }, (_, i) => problem(`p_${i}`))
+    const listed = all.filter((_, i) => !handledIds.includes(i))
+    const day = ctxOf({ problems: listed, todayScene: { ...NO_TODAY_SCENE, handled: handledIds.map(i => served(all[i]!, '09:00')) } })
+    const back = Object.fromEntries(backIds.map((i): [string, HandledCard] => [`p_${i}`, { item: all[i]!, reason: 'done', state: 'done', at: on('09:00'), by: 'm_Sam', chatId: null }]))
+    const c = dayCards(day, NOW, D, back, {})
+    expect([...c.live, ...c.handled.map(h => h.item)].map(p => p.id).sort()).toEqual(all.map(p => p.id).sort())
+  })
+})
+
+describe('the scenes across tools', () => {
+  test("a running check's rows are its tools, the unreadable ones skipped in words for who reads them", () => {
+    const src = (key: string, label: string, state: 'done' | 'reading' | 'waiting') => ({ tool: key, label, state, reads: null })
+    const ctx = ctxOf({
+      todayScene: { ...NO_TODAY_SCENE, progress: { startedAt: on('14:00'), found: null, sources: [src('shopify', 'Orders', 'done'), src('shopify', 'Stock', 'waiting'), src('stripe', 'Disputes', 'done'), src('gorgias', 'Open tickets', 'waiting')] } },
+      tools: { ...ctxOf().data.tools, connection: { klaviyo: { status: 'disconnected', since: on('06:00') } } },
+    })
+    expect(checkingTools(ctx, true).map(r => [r.name, r.state, r.note])).toEqual([
+      ['Shopify', 'reading', 'reading orders, stock'], ['Stripe', 'done', 'disputes'], ['Gorgias', 'waiting', 'open tickets'], ['Klaviyo', 'skipped', 'Sign-in expired, skipped'],
+    ])
+    expect(checkingTools(ctx, false).at(-1)?.note).toBe('Skipped, an admin needs to reconnect it')
+  })
+  test('a stopped check says what failed, what was read and what was not; unknown words say nothing', () => {
+    const stopped = (failedStep: string | null, readAreas: string[]) => stoppedAt(ctxOf({ todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep, readAreas } } }))
+    expect(stopped('gorgias:tickets', ['orders', 'refunds', 'stripe:disputes'])).toEqual({ failed: { tool: 'gorgias', text: 'Gorgias, while reading tickets' }, read: ['shopify', 'stripe'], notRead: ['klaviyo', 'gorgias'] })
+    expect(stopped('something new', [])).toBeNull()
+    expect(stoppedAt(ctxOf())).toBeNull()
+  })
+  test('the receipt groups by tool, and a tool none of whose checks were read is left out', () => {
+    const row = (key: 'late-orders' | 'low-stock' | 'dispute-deadline' | 'payout-failed' | 'flow-stopped', state: 'clear' | 'found' | 'notRead') => ({ key, label: key, state, note: null })
+    const groups = receiptGroups([row('late-orders', 'clear'), row('low-stock', 'clear'), row('dispute-deadline', 'found'), row('payout-failed', 'notRead'), row('flow-stopped', 'notRead')])
+    expect(groups.map(g => [g.tool, g.read, g.summary])).toEqual([['shopify', 2, '2 checks passed'], ['stripe', 1, '1 handled, 1 not read']])
+  })
+  test("the sales line says the same change as the figure, and a lead's gauge comes only from its own number", () => {
+    expect(salesChange(18420, 16390)).toMatchObject({ text: 'Up 12% on last week', note: 'Sales are up 12% on last week, worked out from your Shopify orders.' })
+    expect(salesChange(90, 100)?.text).toBe('Down 10% on last week')
+    expect(salesChange(1000, 1001)?.text).toBe('Level with last week')
+    expect(salesChange(5, 0)).toBeNull()
+    expect(leadLine({ id: 'lead:sell-out-soon', fact: 'Canvas Day Pack has 9 days of stock left.', question: 'q' })).toEqual({ line: 'I flag it at 7 days.', gauge: { share: 7 / 9, text: '9 days, at 7' } })
+    expect(leadLine({ id: 'lead:orders-waiting', fact: '3 orders waiting.', question: 'q', thresholdNote: 'Not yet 3 days' })).toEqual({ line: 'Not yet 3 days.', gauge: null })
+  })
+})

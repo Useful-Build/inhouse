@@ -704,6 +704,18 @@
   transition: translate var(--app-today-lift) var(--app-composer-ease), scale var(--app-today-lift) var(--app-composer-ease), margin var(--app-today-lift) var(--app-composer-ease);
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
+/* The Handled today count as a card joins it. */
+@utility today-bump {
+  animation: today-bump .5s cubic-bezier(.2, .8, .2, 1);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+/* A card an Undo just brought back: its edge lights up and fades. */
+@utility today-flash {
+  animation: today-flash 1.6s ease-out;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes today-bump { 40% { transform: scale(1.12); } }
+@keyframes today-flash { from { outline: 3px solid var(--brand); } to { outline: 3px solid transparent; } }
 @utility today-fold {
   transition: height var(--app-today-lift) var(--app-composer-ease), opacity .25s;
   @media (prefers-reduced-motion: reduce) { transition: none; }
@@ -737,8 +749,8 @@
   --grid-template-columns-scene-stop: var(--app-grid-scene-stop);
 }
 /* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it. */
-@utility scene-ghost-left { transform: translateX(-372px) translateZ(-150px) rotateY(40deg); }
-@utility scene-ghost-right { transform: translateX(372px) translateZ(-150px) rotateY(-40deg); }
+@utility scene-ghost-left { transform: translateX(-380px) translateZ(-150px) rotateY(40deg); }
+@utility scene-ghost-right { transform: translateX(380px) translateZ(-150px) rotateY(-40deg); }
 /* Day one's example ring: two small cards turned toward the front one. */
 @utility scene-example { perspective: 1200px; }
 @utility scene-example-left { transform: translateX(-160px) translateZ(-90px) rotateY(34deg); }

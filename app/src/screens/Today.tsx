@@ -2,25 +2,27 @@
 // none, and the composer. Never a draft and never an Approve button: what waits for a yes waits in Approvals.
 //
 // On a computer (the approved board, Final): the header (date, greeting, status row, and on the right what the state
-// puts there), the middle (the ring of finding cards and its dock, or a scene), and the composer docked at the foot in
-// every state. The composer is the same element whatever the middle shows, so a card set aside or a list arriving never
+// puts there), the middle (the switch between To do and Handled today over the ring of cards and its dock, the list of the
+// day's handled cards once none is left, or a scene), and the composer docked at the foot in every state. The composer is the same element whatever the middle shows, so a card set aside or a list arriving never
 // remounts it or drops its focus. While it's open the middle makes room (it lifts and shrinks a little).
 //
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { agent, demo, type Problem } from '../agent'
+import { agent, demo, type Instant, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
 import { fmtLongDay, fmtMoney, hasAmount, partOfDay } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
-import { logFailure } from '../state/store-helpers'
 import { useCtx, useUi } from '../state/store'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
 import {
-  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, HANDLED_WORD, handledToday, MORNING_CHECK, sceneOf, setupOpen, setupSteps, skippedNotice, stepsLeft,
-  todayCards, todayFindings, todayHead, todayKind, type CheckLine, type HandledReason, type TodayKind,
+  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
+  todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
+import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
+import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
@@ -38,8 +40,11 @@ import { stakeNote, stakeOf } from './today/ring'
 import { useRing } from './today/ring-state'
 import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
-import { TodayRing, type DockAction } from './today/TodayRing'
-import { TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
+import { HandledDock, TodayRing, TodoDock, type DockAction } from './today/TodayRing'
+import { TodaySwitch } from './today/TodaySwitch'
+import { tabId, VIEW_PANEL, type TodayView } from './today/view'
+import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
+import { runFix } from './today/fix'
 import { sceneHead } from './today/scene-head'
 
 export function Today() {
@@ -58,8 +63,10 @@ function useTodayView() {
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
   // Whoever may connect a tool on Tools (the same answer Tools reads) gets Connect on the store step.
   const connects = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editTechnical === true)
+  const back = useTodayVisit(s => s.back)
+  const asked = useTodayVisit(s => s.asked)
   const waiting = useWaiting(ctx)
-  const cards = todayCards(ctx)
+  const cards = dayCards(ctx, now, d, back, asked)
   const findings = cards.live
   const steps = setupSteps(ctx, { now, d, admin })
   // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
@@ -77,21 +84,7 @@ function useTodayView() {
   const line = checkLine(ctx, now, d, summary?.asOf ?? null)
   const approvals = approvalsLine(waiting.count, waiting.forYou)
   const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
-  return { ctx, d, now, me, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }
-}
-
-/** A status card's fix: run the check again, open the routine, or open Tools. */
-function runFix(fix: NonNullable<CheckLine['fix']>) {
-  const { go, showToast } = useUi.getState()
-  // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now).
-  // Today reads again at once, so the running check shows.
-  if (fix.kind === 'run') {
-    agent.runRoutine(MORNING_CHECK).then(() => {
-      void agent.refresh('problems')
-      showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 })
-    }, () => {})
-  }
-  else go(fix.kind === 'tools' ? 'apps' : 'routines')
+  return { ctx, d, now, me, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }
 }
 
 // ---------- on a computer ----------
@@ -113,18 +106,62 @@ function usePollWhileChecking(checking: boolean) {
   }, [checking])
 }
 
+/** How soon after a check is due Today looks for it, how often, and how many times. */
+const DUE_WAIT_MS = 15_000
+const DUE_POLL_MS = 30_000
+const DUE_TRIES = 20
+
+/**
+ * A page left open past the next check's time reads again until that check shows (as running, or as the new last one),
+ * so the cards never stay those of the check before. It gives up after a while: a check that never starts has its own
+ * status card, which the next ordinary read brings.
+ */
+function useReadWhenDue(next: Instant | null) {
+  const due = next?.ms ?? null
+  useEffect(() => {
+    if (due === null || demo) return
+    let tries = 0
+    let id = window.setTimeout(function look() {
+      if (document.visibilityState === 'visible') void agent.refresh('problems')
+      tries += 1
+      if (tries < DUE_TRIES) id = window.setTimeout(look, DUE_POLL_MS)
+    }, Math.max(0, due - Date.now()) + DUE_WAIT_MS)
+    return () => window.clearTimeout(id)
+  }, [due])
+}
+
+/** A key pressed while typing, or in a dialog, isn't the page's. */
+const busyKey = (e: globalThis.KeyboardEvent) => e.defaultPrevented
+  || (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select') !== null))
+  || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+
+/** "done", "back tomorrow", "asked Inhouse": a card's state inside a sentence. */
+const stateInLine = (h: HandledCard) => STATE_WORD[h.state].charAt(0).toLowerCase() + STATE_WORD[h.state].slice(1)
+
 function DeskToday() {
   const v = useTodayView()
   const { ctx, d, now, kind, cards } = v
-  usePollWhileChecking(ctx.data.todayScene.progress !== null)
-  const ring = useRing(cards.live.map(p => p.id))
+  const { live, handled } = cards
+  const progress = ctx.data.todayScene.progress
+  const times = checkTimes(ctx)
+  usePollWhileChecking(progress !== null)
+  useReadWhenDue(progress === null ? times.next : null)
+  const acts = useTodayVisit(s => s.acts)
+  const back = useTodayVisit(s => s.back)
+  const staying = useTodayVisit(s => s.stay)
+  const todoRing = useRing(live.map(p => p.id))
+  const handledRing = useRing(handled.map(h => h.item.id))
+  const [picked, setView] = useState<TodayView>('todo')
+  // With nothing handled there is only To do.
+  if (picked === 'handled' && handled.length === 0) setView('todo')
+  const view: TodayView = handled.length === 0 ? 'todo' : picked
+  // The card an Undo just brought back.
+  const [flash, setFlash] = useState<string | null>(null)
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
   // The card attached to the composer by its Ask Inhouse: its short question fills the field for the person to edit and
-  // send, and its facts go with it as the question's quote.
-  const [about, setAbout] = useState<{ id: string; title: string; quote: string } | null>(null)
-  // The last card set aside from the dock, for its Undo.
-  const [last, setLast] = useState<{ id: string; kind: HandledReason; title: string } | null>(null)
+  // send, and its facts go with it as the question's quote. `task`: the task open in the app when it was attached.
+  const [about, setAbout] = useState<{ id: string; title: string; quote: string; task: string | null } | null>(null)
   const { setComposerText } = useUi.getState()
   // Hide setup and Finish setup: focus goes to the way back (Finish setup), or to Hide setup again.
   // The page redraws at once (flushSync), so the button to focus is already there.
@@ -133,97 +170,158 @@ function DeskToday() {
     document.querySelector<HTMLElement>(hide ? '[data-finish-setup]' : '[data-hide-setup]')?.focus()
   }
 
+  const sceneName = sceneOf({ kind, cause: checkStatus(ctx)?.cause ?? null, checking: progress !== null, handled: handled.length, skippedOnly: clearButSkipped(ctx) })
+  // Undoing from the day's list keeps it until "Show it", unless a card that wasn't brought back is to do (a new find).
+  const list = view === 'todo' && (sceneName === 'handled' || (staying && live.length > 0 && live.every(p => back[p.id] !== undefined)))
+  const shown = view === 'handled' ? 'handled' : list ? 'list' : kind === 'cards' ? 'todo' : 'scene'
+
+  // The button just pressed can leave with its card: focus then stays on the cards, never lost to the top of the page.
+  const panel = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    if (document.activeElement === null || document.activeElement === document.body) panel.current?.focus({ preventScroll: true })
+  }, [shown, live.length, handled.length])
+
+  const show = (next: TodayView) => { setView(next); setFlash(null) }
   const ask = (p: Problem) => {
     if (about?.id === p.id) {
       setAbout(null)
       setComposerText('')
       return
     }
-    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null) })
+    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId })
     setComposerText(findingQuestion(p), { focus: true })
   }
-  const act = (kind: DockAction) => {
-    const p = cards.live[ring.front]
-    if (!p || ring.remove() === null) return
-    // A refused write puts the card back in the ring; its "Done: ... Undo" line goes with it.
-    agent.setAside(p.id, kind).catch(e => {
-      logFailure('could not set the problem aside')(e)
-      setLast(cur => (cur?.id === p.id ? null : cur))
-    })
-    setLast({ id: p.id, kind, title: p.title })
+  // The card left the composer: taken off, or sent. A send has already opened its new task, and that handles the card.
+  const leftComposer = () => {
+    setAbout(null)
+    const { chatId } = useUi.getState()
+    if (about && chatId !== null && chatId !== about.task && live.some(p => p.id === about.id)) setCardAside(about.id, 'asked', { asked: { chatId, by: v.me } })
+  }
+  const act = (how: DockAction) => {
+    const p = live[todoRing.front]
+    if (!p || todoRing.remove() === null) return
+    pressed.current = true
+    setFlash(null)
+    setCardAside(p.id, how)
     if (about?.id === p.id) { setAbout(null); setComposerText('') }
   }
-  // A card that is live again (brought back elsewhere, or a reset) has nothing to undo.
-  const undoable = last && !cards.live.some(c => c.id === last.id) ? last : null
+  const undos = undoable(acts, handled)
   const undo = () => {
-    if (!undoable) return
-    agent.setAside(undoable.id, null).catch(logFailure('could not bring the problem back'))
-    ring.bringBack(undoable.id)
-    setLast(null)
+    const [latest] = undos
+    if (!latest) return
+    pressed.current = true
+    bringCardBack(latest, list)
+    todoRing.bringBack(latest.item.id)
+    setFlash(latest.item.id)
   }
+  const bringBack = () => {
+    const card = handled[handledRing.front]
+    if (!card || handledRing.remove() === null) return
+    pressed.current = true
+    bringCardBack(card, false)
+    todoRing.bringBack(card.item.id)
+    setFlash(null)
+  }
+  // Undo from the keyboard, wherever focus is on the page. The listener reads the newest `undo` through a ref.
+  const undoNow = useRef(undo)
+  useEffect(() => { undoNow.current = undo })
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || busyKey(e)) return
+      e.preventDefault()
+      undoNow.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const composer = (
     // A send opens the task it starts, as New Task's does.
     <Composer variant="today" showToolsLabel docked flex={{
       about: about?.title ?? null,
       quote: about?.quote ?? null,
-      onClearAbout: () => setAbout(null),
+      onClearAbout: leftComposer,
       onOpen: setComposing,
     }} />
   )
 
   // With cards: the money, the progress and the band dots; a scene puts its own there.
-  const scene: SceneProps | null = kind === 'cards' ? null : {
-    kind, failing: v.failing, steps: v.steps, connects: v.connects, setupHidden: v.setupHidden, summary: v.summary, now, d,
+  const scene: SceneProps | null = kind === 'cards' || sceneName === null ? null : {
+    kind, scene: sceneName, failing: v.failing, steps: v.steps, connects: v.connects, admin: v.admin, setupHidden: v.setupHidden, summary: v.summary, now, d,
     onHideSetup: () => toggleSetup(true), onShowSetup: () => toggleSetup(false),
     onCompose: q => setComposerText(q, { focus: true }),
   }
+  const tools = toolNotices(ctx, d, v.admin)
+  // The clear day says it in its own card, and a stopped or running check in its rows.
+  const notices = shown === 'todo' || shown === 'list' || (shown === 'handled' && (kind === 'cards' || sceneName === 'handled')) ? tools : []
+  const checked = checkedLine(ctx, now, d)
+  const dots = checkDots(ctx, now, d)
   let status: HeaderStatus | null
-  let side: ReactNode
-  let headline = v.head.headline
+  let { headline } = v.head
   if (scene) {
-    const name = sceneOf({ kind: scene.kind, cause: checkStatus(ctx)?.cause ?? null, checking: ctx.data.todayScene.progress !== null, handled: handledToday(ctx, now, d).length })
-    const head = name && sceneHead(ctx, { scene: name, head: v.head, line: v.line, now, d })
-    status = head ? head.status : null
-    if (head) headline = head.headline
-    side = <TodaySceneSide {...scene} />
+    const head = sceneHead(ctx, { scene: scene.scene, head: v.head, now, d })
+    ;({ status, headline } = head)
   } else {
-    const skipped = skippedNotice(ctx, d)
-    const notice = skipped ?? (v.line?.amber ? { text: v.line.text, fix: v.line.fix } : null)
-    status = notice
-      ? { kind: 'notice', text: notice.text, fix: notice.fix ? { label: notice.fix.label, onClick: () => runFix(notice.fix!) } : null }
-      : v.line ? { kind: 'line', text: v.line.text, tone: 'brand' } : null
-    const stake = stakeOf(cards.live.map(p => p.cost))
-    const frontId = ring.frontId
-    const handled = new Map(cards.handled.map(h => [h.item.id, h.reason]))
-    const all = [...cards.live, ...cards.handled.map(h => h.item)]
+    status = v.line?.amber && notices.length === 0
+      ? { kind: 'notice', text: v.line.text, fix: v.line.fix ? { label: v.line.fix.label, onClick: () => runFix(v.line!.fix!) } : null }
+      : checked ? { kind: 'line', text: checked, tone: 'brand', checks: dots } : null
+  }
+  let side: ReactNode
+  if (scene && shown === 'scene') side = <TodaySceneSide {...scene} />
+  else {
+    const stake = stakeOf(live.map(p => p.cost))
+    const how = new Map(handled.map(h => [h.item.id, h]))
+    const all = [...live, ...handled.map(h => h.item)]
     const bands: BandDotsRow[] = BAND_ORDER.flatMap(b => {
       const inBand = all.filter(p => bandOfCard(p) === b)
       if (!inBand.length) return []
       return [{
         label: BAND_LOOK[b].label, text: BAND_LOOK[b].text,
         dots: inBand.map(p => {
-          const why = handled.get(p.id)
-          return { id: p.id, label: why ? `${p.title}, ${HANDLED_WORD[why].toLowerCase()}` : p.title, state: why ? 'handled' : p.id === frontId ? 'front' : 'live', onPick: () => ring.goTo(p.id) } as const
+          const h = how.get(p.id)
+          return h
+            ? { id: p.id, label: `${p.title}, ${stateInLine(h)}. Open Handled today`, state: 'handled', onPick: () => { show('handled'); handledRing.goTo(p.id) } } as const
+            : { id: p.id, label: p.title, state: shown === 'todo' && p.id === todoRing.frontId ? 'front' : 'live', onPick: () => { show('todo'); leaveList(); todoRing.goTo(p.id) } } as const
         }),
       }]
     })
-    side = <CardsSide stake={stake.total ? fmtMoney(stake.total, d, { cents: 'always' }) : 'Not priced'} note={stakeNote(stake)} done={cards.handled.length} total={all.length} bands={bands} />
+    const none = { minor: 0, currency: handled[0]?.item.cost.currency ?? 'USD' }
+    side = live.length > 0
+      ? <CardsSide stake={stake.total ? fmtMoney(stake.total, d, { cents: 'always' }) : 'Not priced'} note={stakeNote(stake)} done={handled.length} total={all.length} bands={bands} />
+      : <CardsSide stake={fmtMoney(none, d, { cents: 'always' })} note="nothing left at stake" done={handled.length} total={all.length} bands={bands} />
   }
 
+  const front = live[todoRing.front]
+  const frontHandled = handled[handledRing.front]
+  const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
   return (
     // The middle scrolls on its own when a state is taller than the room it has, so the composer never leaves the foot.
     <div data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
-      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} />
+      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pb-1">
         <div className="my-auto w-full">
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
-          {scene ? (
-            <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}><TodayScene {...scene} /></div>
-          ) : (
-            <TodayRing ring={ring} cards={cards.live} composing={composing} picked={about?.id ?? null} onAsk={ask} onAct={act}
-              last={undoable && `${HANDLED_WORD[undoable.kind]}: ${undoable.title}.`} onUndo={undo} />
-          )}
+          {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
+          <div ref={panel} tabIndex={-1} data-today-view={shown} className="outline-none" {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+            {shown === 'handled' ? (
+              <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
+                dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
+                hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
+            ) : shown === 'todo' ? (
+              <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
+                dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
+                hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
+            ) : (
+              <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}>
+                {shown === 'list'
+                  ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
+                  : scene && <TodayScene {...scene} />}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {/* Toasts stack above the composer (data-bottom-dock). */}
@@ -231,6 +329,17 @@ function DeskToday() {
         <div className={COLUMN}>{composer}</div>
       </div>
     </div>
+  )
+}
+
+/** The last card handled on this visit, with Undo; with more than one, how many Undo can walk back through and its key. */
+function UndoLine({ last, count, onUndo }: { last: HandledCard; count: number; onUndo: () => void }) {
+  return (
+    <>
+      <span key={last.item.id} className="ellipsis min-w-0 animate-step-in motion-reduce:animate-none">{`${STATE_WORD[last.state]}: ${last.item.title.replace(/\.$/, '')}.`}</span>
+      <button type="button" data-ring-undo onClick={onUndo} className="flex-none p-1 font-semibold text-foreground-2 transition-colors hover:text-foreground">Undo</button>
+      {count > 1 && <span data-undo-count className="flex-none">{`· ${count} to undo, or press ${mac ? '⌘Z' : 'Ctrl+Z'}`}</span>}
+    </>
   )
 }
 

@@ -3,16 +3,17 @@
 // (the store isn't connected, or the check is off): why, the way back, beside the questions that still work.
 import type { ReactNode } from 'react'
 import type { Problem } from '../../../agent/types'
-import { fmtMoney, hasAmount, type Display } from '../../../lib/format'
 import { bandOfCard } from '../../../state/today-scene'
 import { LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
+import { ToolLogos } from '../ToolLogos'
 import { AskRow, BandTag, Eyebrow, Lead, SceneButton, SceneTitle, Slab, Tag, type TagTone } from './parts'
 
-export interface StopRow { k: string; v: string; tone: 'warning' | 'success' | 'plain' }
+/** `tools`: the logos under the words; `dim`: tools it never got to. */
+export interface StopRow { k: string; v: string; tone: 'warning' | 'success' | 'plain' | 'quiet'; tools?: readonly string[]; dim?: boolean }
 export interface StopAction { label: string; go: () => void; busy?: boolean }
 
-const ROW_TONE = { warning: 'text-warning-text', success: 'text-success', plain: 'text-foreground' } as const
+const ROW_TONE = { warning: 'text-warning-text', success: 'text-success', plain: 'text-foreground', quiet: 'text-muted-foreground' } as const
 const BAND: Record<'now' | 'today' | 'week', { word: string; tone: TagTone }> = {
   now: { word: 'NOW', tone: 'destructive' }, today: { word: 'TODAY', tone: 'warning' }, week: { word: 'WEEK', tone: 'neutral' },
 }
@@ -31,9 +32,12 @@ export function StopCard({ scene, tag, area, title, sub, rows, main, second }: {
       <Lead className="mt-1.5">{sub}</Lead>
       <dl className="m-0 mt-4 border-t border-border">
         {rows.map(r => (
-          <div key={r.k} data-stop-row={r.k} className="flex min-h-11 items-center gap-3 border-b border-border text-scene-row">
-            <dt className="flex-1 text-foreground-3">{r.k}</dt>
-            <dd className={cn('m-0 font-medium tabular-nums', ROW_TONE[r.tone])}>{r.v}</dd>
+          <div key={r.k} data-stop-row={r.k} className="flex min-h-12 items-start gap-3 border-b border-border py-3 text-scene-row">
+            <dt className="w-33 flex-none text-foreground-3">{r.k}</dt>
+            <dd className="m-0 min-w-0 flex-1">
+              <span className={cn('block font-medium tabular-nums', ROW_TONE[r.tone])}>{r.v}</span>
+              {r.tools && r.tools.length > 0 && <span aria-hidden="true" data-stop-logos className={cn('mt-1.75 flex gap-1.25', r.dim && 'opacity-50')}>{r.tools.map(t => <LogoTile key={t} k={t} size="sm" />)}</span>}
+            </dd>
           </div>
         ))}
       </dl>
@@ -47,13 +51,13 @@ export function StopCard({ scene, tag, area, title, sub, rows, main, second }: {
   )
 }
 
-/** The right column: a caps title, an optional amber note, the rows, and a line under them. */
+/** The right column: a caps title, an optional note beside it (how many, or how old), the rows, and a line under them. */
 export function KeepList({ title, when, note, children }: { title: string; when: string | null; note: string; children: ReactNode }) {
   return (
     <Slab label={title.charAt(0) + title.slice(1).toLowerCase()} data-keep className="px-4.5 pt-4.5 pb-3.5">
       <div className="flex items-center gap-3 px-1">
         <Eyebrow>{title}</Eyebrow>
-        {when && <span className="text-note text-warning-text">{when}</span>}
+        {when && <span className="text-note text-muted-foreground">{when}</span>}
       </div>
       <div className="mt-2.5 flex flex-col gap-1.5">{children}</div>
       <p className="m-0 mx-1 mt-2.5 text-note text-muted-foreground">{note}</p>
@@ -61,14 +65,14 @@ export function KeepList({ title, when, note, children }: { title: string; when:
   )
 }
 
-/** A card still open from the last full check: its band, title and amount; a click asks where it stands now. */
-export function OpenCardRow({ p, question, onAsk, d }: { p: Problem; question: string; onAsk: (question: string) => void; d: Display }) {
+/** A card still open from the last full check: its band, title and tools; a click asks where it stands now. */
+export function OpenCardRow({ p, question, onAsk }: { p: Problem; question: string; onAsk: (question: string) => void }) {
   const band = BAND[bandOfCard(p)]
   return (
     <AskRow question={question} onAsk={onAsk}>
       <BandTag tone={band.tone}>{band.word}</BandTag>
       <span className="ellipsis min-w-0 flex-1 font-medium">{p.title}</span>
-      <span className="flex-none text-sm text-muted-foreground tabular-nums">{hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : 'Not priced'}</span>
+      <ToolLogos tools={p.logos} />
     </AskRow>
   )
 }
