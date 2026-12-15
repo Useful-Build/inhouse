@@ -23,7 +23,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -444,7 +444,8 @@ export class MockAgentRecords extends MockAgentCore {
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
    * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
    */
-  routineRunHistory(id: string): Promise<RoutineRunHistory> {
+  async routineRunHistory(id: string): Promise<RoutineRunHistory> {
+    if (id === MORNING_CHECK) await scenesReady
     const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
     if (!r || this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
     const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
@@ -456,7 +457,7 @@ export class MockAgentRecords extends MockAgentCore {
     const steps = this.mayReadSteps('by' in r ? r.by : undefined)
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
       .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
-    return Promise.resolve({ runs })
+    return { runs }
   }
   /**
    * Route 175's answer from the sample data: the report the run wrote as its chat's one message, the files it saved and
