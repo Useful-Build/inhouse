@@ -113,7 +113,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
     // The last run sits on its own line under the chips, and the row fits the screen.
     const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Morning check', exact: true }) })
-    await expect(row).toContainText('Last run today at 6:00 AM · found 6 things')
+    await expect(row).toContainText('Last run today at 7:30 AM · found 6 things')
     await expect.poll(() => noSideways(page)).toBe(true)
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await shot(page, `pages-polish-${size}-routines`)

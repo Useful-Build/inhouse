@@ -88,7 +88,9 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(line).toContainText('Open Approvals')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
   const fresh = page.locator('[data-check-line]')
-  await expect(fresh).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
+  await expect(fresh).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
+  // The day's four checks: one done, three to come.
+  expect(await page.locator('[data-check-dots] [data-check]').evaluateAll(els => els.map(e => e.getAttribute('data-check')))).toEqual(['run', 'next', 'next', 'next'])
   const a = (await line.boundingBox())!, f = (await fresh.boundingBox())!
   expect(Math.abs(a.y + a.height / 2 - (f.y + f.height / 2)), 'one row').toBeLessThan(6)
   // No approving from Today.

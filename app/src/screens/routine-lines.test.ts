@@ -4,6 +4,7 @@
 //  - a built-in check reads "Drafts for your approval", or a routine that drafted reads "Read only";
 //  - a run line shows an open question's words, names no one, or says "Waiting for your answer" to a teammate;
 //  - a private run folds into the quiet runs (which tells that it was quiet), or a single quiet run folds alone;
+//  - a former member's name is cut to "A";
 //  - a run's timing, chips or the Approvals "From" line read wrong (an Oxford comma, a plural for one).
 import { beforeAll, describe, expect, test } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
@@ -11,7 +12,7 @@ import { runs as propRuns } from '../../shared/testing/prop-runs'
 import type { RoutineHistoryRun } from '../agent/types'
 import { setBrandZone } from '../state/display'
 import {
-  doesWord, fromRoutineWords, listWords, onlyMakerLine, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+  doesWord, fromRoutineWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
 } from './routine-lines'
 
 beforeAll(() => setBrandZone(() => 'UTC'))
@@ -49,6 +50,13 @@ describe('the row', () => {
     expect(personalSheetLine({ personal: { by: 'Sam Mercer', tools: ['Gorgias'] } }, 'Dana Kim')).toBe("It uses Sam's own Gorgias sign-in, so only Sam can open its runs.")
     expect(personalSheetLine({ personal: { by: 'Dana Kim', tools: ['Gorgias'] } }, 'Dana Kim')).toBe('It uses your own Gorgias sign-in, so only you can open its runs. Your team sees when it ran.')
     expect(onlyMakerLine('Sam Mercer')).toBe('Only Sam or an admin can change it.')
+  })
+
+  test('a person reads by first name; a former member is never cut to "A"', () => {
+    expect(personLabel('Sam Patel')).toBe('Sam')
+    expect(personLabel('A former member')).toBe('a former member')
+    expect(personalNote({ personal: { by: 'A former member', tools: [] } }, 'Dana Kim')).toBe("Uses a former member's own sign-in")
+    expect(onlyMakerLine('A former member')).toBe('Only a former member or an admin can change it.')
   })
 
   test('lists read with no Oxford comma', () => {

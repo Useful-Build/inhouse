@@ -32,6 +32,15 @@ How the browser layers work, for every screen below:
 | Usage | "Breakdown" | act-usage*, act-usage-cap | none |
 | Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |
 
+What the demo's routines and checks show, and the unit test that proves each (`src/agent/mock.routine-runs.test.ts`
+unless named):
+
+- The built-in morning check: four times a day in Normal, its runs per scenario, each with a report.
+- Team routines: a run that drafted an approval (Held orders check), a run that saved files with a picture (Weekly
+  numbers report), quiet runs that fold, and a run private to its maker that waits on a question (Refund ticket watch).
+- Today's findings open the report of the run that found them; Busy morning's tools and picks agree with its Tools page
+  (`src/agent/mock-scenes.test.ts`).
+
 The mock-only demo specs, and what covers each behaviour that is no longer a browser check. Each covering test is
 matched to the deleted assertions by its title and body. A row marked Kept names what stayed in a browser because
 nothing else proves it.

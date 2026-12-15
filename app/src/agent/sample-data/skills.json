@@ -11,7 +11,7 @@
   "skills": [
     {
       "n": "Morning check",
-      "d": "Reads every tool at 6:00 AM and ranks what needs you.",
+      "d": "Reads every tool at each check and ranks what needs you.",
       "icon": "wb_twilight",
       "need": 0,
       "by": "Inhouse",

@@ -15,8 +15,9 @@ Routines: the list (Wave 4)
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
             for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a
-            routine whose maker holds a personal connection reads "Uses Sam's own Gorgias sign-in" ("your own" for the
-            maker; `personal`: the maker's name and their own live tools' names only); the last run line is its summary
+            routine whose maker holds a personal connection reads "Uses your own Gorgias sign-in" to the maker and
+            "Uses Sam's own sign-in" to a teammate (`personal`: the maker's name, and their own live tools' names only
+            for the maker; a maker who left reads "a former member"); the last run line is its summary
             for a viewer who may read the run ("Sent 1 notice to #support") and "Private to Sam" for anyone else
             (`last.privateTo`); the next run shows only while it's on; the client reads routes 52, 53 and 86 with
             unknown keys dropped, so a tab open across a deploy keeps the page
