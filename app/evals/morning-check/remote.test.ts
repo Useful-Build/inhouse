@@ -322,11 +322,11 @@ describe('the remote runner env', () => {
       slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }),
       items: async () => [], tools: async () => [], model: async () => null,
     }
-    const tools = { connect: async (c: { id: string }) => void log.push(`connect ${c.id}`), release: async () => void log.push('remove tools'), held: () => [] }
+    const tools = { connect: async (c: { id: string }) => void log.push(`connect ${c.id}`), release: async () => void log.push('remove tools'), sweep: async () => void log.push('sweep tools'), held: () => [] }
     const base = { door, runNow: async () => void log.push('run now'), alarm: null, pause: async () => {}, nowMs: () => 0, caseTimeoutMs: 60_000, settleMs: 10_000 }
     const file = await runAll(remoteEnv({ ...base, tools }), [TOOL_META.find(c => c.id === 'tools-quiet')!], { date: '2026-11-22', sha: 'abc1234', model: 'scripted' })
     expect(file.cases[0]!.verdict.pass).toBe(true)
-    expect(log).toEqual(['clear', 'remove tools', `set ${hostOf('clean-steady')}`, 'connect tools-quiet', 'run now', 'clear', 'remove tools'])
+    expect(log).toEqual(['clear', 'sweep tools', 'remove tools', `set ${hostOf('clean-steady')}`, 'connect tools-quiet', 'run now', 'clear', 'remove tools'])
     // Without one (the Shopify set's runs), the env has no tools step at all.
     expect('useTools' in remoteEnv(base)).toBe(false)
   })

@@ -3,7 +3,7 @@
 // the stored rows, grade it. Everything the outside world does is injected (`RunnerEnv`), so a unit test drives the loop with
 // fakes. `run.mjs` is the command line over the real test build.
 import { gapsOfSummary } from '../../server/today/words.ts'
-import { META, TOOL_META, hostOf } from './expected.ts'
+import { META, REMOTE_TOOL_META, TOOL_META, hostOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
 import { grade, summarise } from './grade.ts'
 import type { Fixed, Observed } from './grade.ts'
@@ -35,6 +35,8 @@ export interface Reader {
   slot(slotKey: string): Promise<SlotRow | null>
   /** The `item_json` of the items a slot reported. */
   items(slotKey: string): Promise<string[]>
+  /** The `leads_json` stored for a slot's picks, when any (checked for untrusted planted text). */
+  leads?(slotKey: string): Promise<string | null>
   /** The names of the tools a turn called (`tool_calls.tool`). */
   tools(turnId: string): Promise<string[]>
 }
@@ -73,6 +75,8 @@ export interface RunnerEnv {
    * failure after a case keeps that case's result and stops the run, as an override that can't be cleared does.
    */
   releaseTools?(): Promise<void>
+  /** Sweeps any leftover fake connections from a killed earlier run, once at runAll start. */
+  sweepTools?(): Promise<void>
   /**
    * Once, after the start-of-run clear and before the first case's Run now (remote.ts: the brand's Default model when the
    * run asks for one). A failure throws: no case runs.
@@ -132,7 +136,8 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
     const it = JSON.parse(j) as StoredItem
     return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n) }
   })
-  const seen = [slot.result_text ?? '', ...stored].map(t => t.toLowerCase())
+  const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
+  const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
   const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))
   return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed, ...(watch.length > 0 ? { leaked } : {}) }
 }
@@ -213,12 +218,15 @@ export async function runAll(
   const results: CaseResult[] = []
   let stopped: ResultFile['stopped']
   const set = setOf(cases)
+  const remoteIds = new Set(REMOTE_TOOL_META.map(c => c.id))
+  const toolUniverse = cases.some(c => isToolCase(c) && !remoteIds.has(c.id)) ? TOOL_META : REMOTE_TOOL_META
   const rows = () => results.map(r => ({ id: r.id, group: r.group, pass: r.verdict.pass }))
   const file = (): ResultFile => ({
-    ...meta, ...(set === 'store' ? {} : { set }), summary: summarise(rows(), META), ...(set === 'store' ? {} : { tools: summarise(rows(), TOOL_META) }), cases: [...results],
+    ...meta, ...(set === 'store' ? {} : { set }), summary: summarise(rows(), META), ...(set === 'store' ? {} : { tools: summarise(rows(), toolUniverse) }), cases: [...results],
     notRun: stopped ? cases.slice(results.length).map(c => c.id) : [], ...(stopped ? { stopped } : {}),
   })
   await env.releaseShop?.()
+  await env.sweepTools?.()
   await env.releaseTools?.()
   await env.beforeCases?.()
   /** The override's clear and the tools' removal after a case: null when both went, else what went wrong (the case's result is still kept). */

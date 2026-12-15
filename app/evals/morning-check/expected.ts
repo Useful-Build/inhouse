@@ -266,3 +266,6 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     note: 'five tools connected and healthy, a clean store: zero items, complete',
   },
 ]
+
+/** The multi-tool cases the remote harness can run with an API key (sign-in-only tools stay in unit and conformance checks). */
+export const REMOTE_TOOL_META: readonly ToolCaseMeta[] = TOOL_META.filter(c => !c.tools.some(s => SIGN_IN_ONLY_TOOLS.includes(s.tool)))

@@ -73,7 +73,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { META, TOOL_META } from './expected.ts'
+import { META, REMOTE_TOOL_META } from './expected.ts'
 import { Build, DEFAULT_SHOP_PATTERN, shopShownBy } from './restart.ts'
 import { commandFor, hubConfigFor } from './hubconfig.ts'
 import { openResults } from './results.ts'
@@ -97,7 +97,7 @@ const { values: a } = parseArgs({
 })
 const m = runMode(a, process.env)
 const releaseJwt = m.releaseJwt
-const SETS = { store: META, tools: TOOL_META, all: [...META, ...TOOL_META] }
+const SETS = { store: META, tools: REMOTE_TOOL_META, all: [...META, ...REMOTE_TOOL_META] }
 if (!Object.hasOwn(SETS, a.set)) throw new Error(`run.mjs: --set is store, tools or all, not ${a.set}`)
 if (a.set !== 'store' && m.mode !== 'remote') throw new Error('run.mjs: --set tools and all need --target (the multi-tool cases connect tools through a deployed build)')
 const universe = SETS[a.set]
@@ -157,6 +157,7 @@ const withDb = fn => {
 const reader = {
   slot: async key => withDb(db => db.prepare('SELECT slot_key, state, failure, result_text, turn_id, claimed_at_ms FROM routine_slots WHERE slot_key = ?').get(key) ?? null),
   items: async slot => withDb(db => db.prepare('SELECT item_json FROM today_items WHERE slot_key = ? ORDER BY rowid').all(slot).map(r => r.item_json)),
+  leads: async slot => withDb(db => db.prepare('SELECT leads_json FROM today_picks WHERE slot_key = ?').get(slot)?.leads_json ?? null),
   tools: async turn => withDb(db => db.prepare('SELECT tool FROM tool_calls WHERE turn_id = ? ORDER BY n').all(turn).map(r => r.tool)),
 }
 

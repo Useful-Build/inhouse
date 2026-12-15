@@ -141,7 +141,7 @@ export function remoteEnv(d: RemoteDeps): RunnerEnv {
       },
     } : {}),
     ...(d.beforeCase ? { beforeCase: d.beforeCase } : {}),
-    ...(d.tools ? { useTools: (c: Parameters<ToolsDoor['connect']>[0]) => d.tools!.connect(c), releaseTools: () => d.tools!.release() } : {}),
+    ...(d.tools ? { useTools: (c: Parameters<ToolsDoor['connect']>[0]) => d.tools!.connect(c), releaseTools: () => d.tools!.release(), sweepTools: () => d.tools!.sweep() } : {}),
     nowMs: d.nowMs,
     useShop: host => d.door.setShop(host),
     // runAll's first clear is the run's start: a row there is a leftover from a run that didn't clear (or one running now:

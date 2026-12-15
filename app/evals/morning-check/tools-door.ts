@@ -17,6 +17,9 @@ export const TOOL_NAMES: Readonly<Record<ToolKey, string>> = {
   stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loopreturns: 'Loop Returns', triplewhale: 'Triple Whale',
 }
 
+/** The `about` tag the tools door stamps on every fake connection so a fresh run can sweep leftovers from a killed run. */
+export const FAKE_ABOUT = 'Morning-check eval fake'
+
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 const base = (id: string) => `/api/tools/connections/${encodeURIComponent(id)}`
 const need = (r: { status: number }, ok: number[], step: string): void => {
@@ -30,6 +33,8 @@ export interface ToolsDoor {
   connect(c: ToolCaseMeta): Promise<void>
   /** Removes every connection still held (one already gone is fine). Every remove is tried; the failures throw together. */
   release(): Promise<void>
+  /** Sweeps any leftover fake connections from a killed earlier run (`desc === FAKE_ABOUT` on GET /api/tools). */
+  sweep(): Promise<void>
   /** The connection ids held now (for a test, and for the stop handlers' line). */
   held(): readonly string[]
 }
@@ -64,7 +69,7 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
           const slug = slugOf(spec.tool)
           const id = `mcp:${slug}`
           const binding = { transport: 'https', path: 'key', destinations: { mcp: TOOL_ENDPOINTS[spec.tool], ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
-          need(await api('POST', '/api/tools/connections', { slug, name: TOOL_NAMES[spec.tool], about: 'Morning-check eval fake', binding }), [201], `${spec.tool} prepare (161)`)
+          need(await api('POST', '/api/tools/connections', { slug, name: TOOL_NAMES[spec.tool], about: FAKE_ABOUT, binding }), [201], `${spec.tool} prepare (161)`)
           mine.push(id)
           made.push(id)
           need(await api('PUT', `${base(id)}/credential`, { kind: 'key', key: toolKeyOf(c.id, spec.tool) }), [204], `${spec.tool} key (166)`)
@@ -90,5 +95,15 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
       }
     },
     release: () => remove([...made]),
+    async sweep() {
+      const res = await api('GET', '/api/tools')
+      need(res, [200], 'list tools (70)')
+      const details = (res.json as { details?: Record<string, { desc?: unknown; connection?: { id?: unknown } }> } | null)?.details
+      if (!details || typeof details !== 'object') return
+      const stale = Object.values(details)
+        .filter(t => t?.desc === FAKE_ABOUT && typeof t.connection?.id === 'string')
+        .map(t => t.connection!.id as string)
+      if (stale.length > 0) await remove(stale)
+    },
   }
 }
