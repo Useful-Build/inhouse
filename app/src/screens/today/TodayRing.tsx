@@ -273,10 +273,10 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
             <span className="text-muted-foreground">The rule:</span> {p.rule}
           </div>
         )}
-        {/* Show structured [label, value] rows for any finding; skip legacy prose footnote tuples (empty trailing value). */}
-        {p.found.length > 0 && !p.found.some(([, v]) => v === '') && (
+        {/* Single-tool cards show structured [label, value] rows even across multiple records; multi-tool cards already fill the back with source rows. */}
+        {p.logos.length <= 1 && p.found.some(([, v]) => v !== '') && (
           <dl className="m-0 mt-1.5">
-            {p.found.map(([k, v]) => (
+            {p.found.filter(([, v]) => v !== '').map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
                 <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
               </div>
