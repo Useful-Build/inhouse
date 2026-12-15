@@ -164,20 +164,29 @@ export class PromptCopy {
   }
 
   /**
-   * What a person's turn's tool servers list, hashed (`RunStart.toolStamp`): the copy's accounts and the member's lists,
+   * What a turn's tool servers list, hashed (`RunStart.toolStamp`): the copy's accounts and the acting member's lists,
    * the brand's operations, the turn's switched-off connections and this Worker's version (its own servers' words). Every
-   * change to any of them changes it. Undefined, so the runner reads the lists as before: a run that isn't a person's (a
-   * routine's acting member isn't its owner), a copy without them yet, a change whose refresh hasn't answered, or a read
-   * that failed (logged). A change the hub made with no notice reaches the stamp one turn late; the hub still checks every call.
+   * change to any of them changes it. A person's turn acts as its owner; a routine's turn (owned by the routine principal)
+   * acts as the member `acting` resolves, as the egress does (routines/acting.ts `actingMemberFor`), or as no one (the
+   * brand's own lists). Undefined, so the runner reads the lists as before: a routine's turn with no `acting`, a copy
+   * without them yet, a change whose refresh hasn't answered, or a read that failed (logged). A change the hub made with
+   * no notice reaches the stamp one turn late; the hub still checks every call.
    */
-  async toolStamp(run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, operations: () => Promise<readonly string[]>): Promise<string | undefined> {
+  async toolStamp(
+    run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, operations: () => Promise<readonly string[]>,
+    acting?: () => Promise<string | null>,
+  ): Promise<string | undefined> {
     try {
-      if (run.ownerId === SYSTEM_MEMBER_ID) return undefined
+      let member = run.ownerId
+      if (run.ownerId === SYSTEM_MEMBER_ID) {
+        if (acting === undefined) return undefined
+        member = (await acting()) ?? BRAND
+      }
       // The start's refresh reads this member again, so a change the hub made with no notice (a deploy) is in the next stamp.
-      this.#members.add(run.ownerId)
+      this.#members.add(member)
       if (!(await this.#afterChange())) return undefined
       const accounts = this.#get('accounts', BRAND)
-      const lists = this.#get('lists', run.ownerId)
+      const lists = this.#get('lists', member)
       if (accounts === undefined || lists === undefined) return undefined
       return await sha256Hex(canonicalJson({ version, accounts, lists, operations: await operations(), off: [...(run.connectionsOff ?? [])].sort() }))
     } catch (err) {

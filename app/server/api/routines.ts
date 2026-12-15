@@ -21,6 +21,7 @@ import type { ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts
 import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
+import { mayReadRunChat } from '../routines/run-access.ts'
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
@@ -52,6 +53,8 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const next = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
   if (!next) throw new Error('routineDef: a schedule with no run in the next 32 days')
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
+  const lastReadable = r.last_creator_id !== null && r.last_creator_personal !== null
+    && mayReadRunChat({ turn_id: r.last_turn_id, creator_id: r.last_creator_id, creator_personal: r.last_creator_personal }, viewer.memberId)
   return {
     id: r.id,
     name: r.name,
@@ -67,6 +70,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
       last: {
         at: instant(r.last_ended_at_ms as number),
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
+        ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
       },
     } : {}),
     canManage: viewer.manageAll || r.creator_id === viewer.memberId,
@@ -176,7 +180,8 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
 /**
  * One slot as the panel's run line: when it ran (else was due), how it went, one plain line, and its steps' id, only for
  * a viewer route 33 would show those steps to (`mayReadRoutineTrace`), so nobody else is offered Steps. Its report's chat
- * only for a viewer route 175 lets read it, so the line opens nothing for anyone else.
+ * and a team routine's summary only for a viewer route 175 lets read it (`mayReadRunChat`), so the line opens and tells
+ * nothing more for anyone else.
  */
 export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
   const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
@@ -186,7 +191,7 @@ export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
     result: resultWords(s),
     manual: s.kind === 'manual',
     ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
-    ...(s.turn_id !== null && (s.creator_id === viewer.memberId || s.creator_personal === 0) ? { chatId: s.chat_id } : {}),
+    ...(mayReadRunChat(s, viewer.memberId) ? { chatId: s.chat_id, ...(s.summary_text !== null ? { summary: s.summary_text } : {}) } : {}),
   }
 }
 
@@ -210,7 +215,8 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
  * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's), except a run whose creator holds a
  * personal connection, which only the creator reads (`isRunChat`). Only a chat a run of this routine started, and only
  * one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
- * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it.
+ * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it. Beside it, the
+ * approval cards the run asked for that the reader may see on Approvals.
  */
 export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const viewer = viewerOf(c)
@@ -225,5 +231,8 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   // A routine run's chat is the routine principal's: any other chat reads as none.
   const page = await historyPage(stores, chatId.data, SYSTEM_MEMBER_ID, before)
   if (!page) return apiError('not_found')
-  return apiJson(RoutineRunChatSchema.parse({ messages: page.messages, files: page.files, nextCursor: page.nextCursor }))
+  // The cards the run asked for, as Approvals shows them to this reader: only those they may see there.
+  const cardViewer = { memberId: viewer.memberId, role: viewer.manageAll ? 'admin' as const : 'member' as const }
+  const approvals = await stores.outbox.cards(cardViewer, await stores.outbox.ofRun(cardViewer, chatId.data), c.nowMs)
+  return apiJson(RoutineRunChatSchema.parse({ messages: page.messages, files: page.files, nextCursor: page.nextCursor, approvals }))
 }

@@ -270,6 +270,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
           if (!scriptSets.has(key)) scriptSets.set(key, structuredClone(run))
           return scriptSets.get(key)!
         },
+        markScriptPlain: async () => true,
         askNoted: (turnId, actionId) => stub.askNoted(turnId, actionId),
         beginAskWait: (turnId, actionId) => stub.beginAskWait(turnId, actionId),
         endAskWait: (actionId, delivered) => stub.endAskWait(actionId, delivered),

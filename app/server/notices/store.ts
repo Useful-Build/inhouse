@@ -41,6 +41,9 @@ function parseLink(link: unknown): NoticeLink {
   const v = parsed.data
   const id = v.to === 'tool' ? v.key : v.to === 'chat' ? v.id : null
   if (id !== null && !ID.test(id) && !(v.to === 'tool' && CONNECTION_KEY.test(id))) throw new TemplateError('a link id is 1 to 64 letters, digits, _ or -')
+  if (v.to === 'page' && v.run !== undefined && (v.page !== 'routines' || !ID.test(v.run.routineId) || !ID.test(v.run.chatId))) {
+    throw new TemplateError('a run link is a routine and a chat id on the Routines page link')
+  }
   return v
 }
 

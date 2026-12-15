@@ -112,7 +112,7 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
   // does every "is off" card: one dismissal holds for the day. A time a spring-forward gap moved onto an earlier time's
   // instant is that slot.
   const r = input.routine
-  const late = r === null || !runsOn(r, today) ? undefined : latestPastDeadline(r, today, input.nowMs, zone)
+  const late = r === null || !runsOn(r, today) ? undefined : latestPastDeadline(r, today, input.nowMs, zone, slots)
   if (r !== null && late !== undefined && !slots.some(s => s.local_date === today && (s.local_time === late.time || s.claimed_at_ms >= late.due))) {
     const off = !r.enabled || r.deleted
     const own = late.time !== firstTime(r) && !off
@@ -146,16 +146,19 @@ function endOf(s: SlotFacts): number {
 
 /**
  * The latest of a date's times whose deadline (due plus `ON_TIME_MS`) has passed, skipping a time due at an earlier time's
- * instant, and a later time due before the routine last changed (`updatedAtMs`: the tick made no slot for it).
+ * instant, and a time due before the routine last changed (`updatedAtMs`: the tick made no slot for it). The day's first
+ * time is skipped so only when the date already had a scheduled slot before the change: the first time moved later (06:00
+ * to 07:30) after the day's check had its turn, and that slot speaks for it. With none, the first time is still owed.
  */
-function latestPastDeadline(r: RoutineFacts, date: string, nowMs: number, zone: ReturnType<typeof intlZone>): { time: string; due: number } | undefined {
+function latestPastDeadline(r: RoutineFacts, date: string, nowMs: number, zone: ReturnType<typeof intlZone>, slots: readonly SlotFacts[]): { time: string; due: number } | undefined {
+  const hadItsTurn = slots.some(s => s.local_date === date && s.local_time !== null && s.claimed_at_ms < r.updatedAtMs)
   const seen = new Set<number>()
   let latest: { time: string; due: number } | undefined
   for (const time of timesOn(r, date)) {
     const due = instantOf(zone, date, time)
     if (seen.has(due)) continue
     seen.add(due)
-    if (time !== firstTime(r) && due < r.updatedAtMs) continue
+    if (due < r.updatedAtMs && (time !== firstTime(r) || hadItsTurn)) continue
     if (nowMs > due + ON_TIME_MS) latest = { time, due }
   }
   return latest

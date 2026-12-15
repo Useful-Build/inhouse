@@ -15,6 +15,13 @@ export type AgentNotice = z.infer<typeof AgentNoticeSchema>
 export const NoticePageSchema = z.enum(['today', 'approvals', 'activity', 'routines', 'library'])
 export type NoticePage = z.infer<typeof NoticePageSchema>
 
+/**
+ * A routine run a notice opens (shared/notify/links.ts `RunLinkInput`): its routine and its run's chat. It rides on the
+ * Routines page link, so a client that doesn't know it drops it and opens Routines.
+ */
+export const NoticeRunSchema = z.object({ routineId: z.string().min(1), chatId: z.string().min(1) })
+export type NoticeRun = z.infer<typeof NoticeRunSchema>
+
 /** A bell notification, as the agent sends it. Stable until state changes, like `listFiles()`. */
 export const AgentNotificationSchema = z.object({
   /** Changes when what it says changes, so a new count arrives unread. */
@@ -30,7 +37,7 @@ export const AgentNotificationSchema = z.object({
   waiting: z.boolean().optional(),
   link: z.discriminatedUnion('to', [
     z.object({ to: z.literal('tool'), key: z.string() }),
-    z.object({ to: z.literal('page'), page: NoticePageSchema }),
+    z.object({ to: z.literal('page'), page: NoticePageSchema, run: NoticeRunSchema.optional() }),
     z.object({ to: z.literal('chat'), id: z.string() }),
   ]),
 })

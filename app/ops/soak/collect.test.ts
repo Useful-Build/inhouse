@@ -276,9 +276,9 @@ describe('days still in flight (dayPending)', () => {
     expect(await dayPending(db, DAY, EOD + HOUR)).toBeNull()
   })
   it('an open catch-up window defers the day: the longest catch_up_within_min of an enabled catch-up routine after the day ends', async () => {
-    // the seeded store check catches up within 240 minutes (0900; it was 360)
-    expect(await dayPending(db, DAY, EOD + 239 * 60_000)).toMatch(/catch-up/)
-    expect(await dayPending(db, DAY, EOD + 240 * 60_000)).toBeNull()
+    // the seeded store check catches up within 120 minutes (0913; it was 240 after 0900, 360 before)
+    expect(await dayPending(db, DAY, EOD + 119 * 60_000)).toMatch(/catch-up/)
+    expect(await dayPending(db, DAY, EOD + 120 * 60_000)).toBeNull()
   })
   it('a disabled routine does not hold a day', async () => {
     sqlite.exec('UPDATE routines SET enabled = 0')

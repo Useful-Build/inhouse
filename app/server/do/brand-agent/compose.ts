@@ -18,7 +18,7 @@ import type { AsksDeps } from './asks.ts'
 import { outboxNotifier } from '../../outbox/notify.ts'
 import { JOB_TEXTS } from '../../prompt/job.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
-import { submitSettings } from '../../routines/brand.ts'
+import { routineOriginOfChat, submitSettings } from '../../routines/brand.ts'
 import { questionOnDeferred } from '../../questions/ask.ts'
 
 /** The ports the BrandAgent runs on, built once per object from its env. */
@@ -124,7 +124,8 @@ export function asksDeps(env: Env): AsksDeps {
   return {
     texts: ACTION_TEXTS,
     settings: jobDeps(env).settings,
-    // A resume whose asking turn is gone or whose model is off runs on the brand's default model.
-    defaultSettings: () => submitSettings(env.DB),
+    // A resume whose asking turn is gone or whose model is off runs on the brand's default model; in a routine's run chat,
+    // on the model its routine runs on (a system routine's floor).
+    defaultSettings: async chatId => submitSettings(env.DB, await routineOriginOfChat(env.DB, chatId)),
   }
 }

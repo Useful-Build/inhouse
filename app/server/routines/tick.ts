@@ -18,6 +18,7 @@ import { BACKSTOP_MS, ON_TIME_MS } from './limits.ts'
 import type { Slot } from './slots.ts'
 import { afterTickBatch } from '@test-controls'
 import { safeError } from '../safe-error.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
 
 export const TICK_KIND = 'routine-tick'
 export const TICK_ID = 'routine-tick'
@@ -50,7 +51,7 @@ const ROUTINES_READ_MAX = 500
 /** Refusals that leave the row claimed until its deadline. */
 const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 
-export type TickContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler' | 'runs' | 'chats'>
+export type TickContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler' | 'runs' | 'chats'> & { agent: Pick<TaskContext['agent'], 'changed'> }
 
 interface PassResult {
   /** Rows whose state this pass moved (made, started, refused, missed, skipped or lost). */
@@ -320,6 +321,8 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     const res = await db.prepare(
       "UPDATE routine_slots SET state = 'started', run_id = ?, turn_id = ?, started_at_ms = ? WHERE slot_key = ? AND state = 'claimed'",
     ).bind(answer.runId, answer.turnId, now, s.slot_key).run()
+    // The Store check started: an open Today switches to its Checking scene now, not at its next read.
+    if (res.meta.changes > 0 && s.routine_id === MORNING_CHECK_ROUTINE) ctx.agent.changed(['problems'], null)
     return res.meta.changes
   }
   const { code, reason } = answer.refused

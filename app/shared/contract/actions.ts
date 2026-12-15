@@ -169,6 +169,11 @@ export const ActionCardSchema = z.object({
    * routine's instruction changed since the card was made: the answer stood as Allow once, and the routine asks again.
    */
   routineChanged: z.literal(true).optional(),
+  /**
+   * A routine's card: the routine whose run drafted it ("From Weekly sales report") and, only for a viewer who may read
+   * that run (the routine principal's chat, read through route 175), the run's chat to open it. Absent on every other card.
+   */
+  routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional() }).optional(),
   /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /** A single action's detail rows (a batch's are its items'). */

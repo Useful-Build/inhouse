@@ -344,6 +344,25 @@ describe('three checks a day (Today build 2)', () => {
     // The day's first time is owed as before, whenever the row changed.
     expect(causes(view('2026-06-01T10:11:00Z', [], { ...STORE, updatedAtMs: at('2026-06-01T10:30:00Z') }))).toEqual(['not_run'])
   })
+  it("a first time moved later after the day's check ran isn't owed that day: no card beside the 06:00 run's, on a weekday or a weekend", () => {
+    // 06:00 ran, then at 10:00 in New York the schedule moved to 07:30, 11:30, 14:00 and 18:00.
+    const moved = { ...STORE, hour: 7, minute: 30, more_times: '11:30,14:00,18:00', updatedAtMs: at('2026-06-01T14:00:00Z') }
+    const v = view('2026-06-01T14:05:00Z', [at6], moved)
+    expect(v.shown?.slot_key).toBe('k6')
+    expect(v.cards).toEqual([])
+    // The next time after the change is owed as usual, by its own name.
+    expect(view('2026-06-01T15:41:00Z', [at6], moved).cards).toMatchObject([{ cause: 'not_run', clock: '11:30 AM' }])
+    // A weekend has no later time, so nothing is owed for the rest of the day.
+    const saturday = slot({ slot_key: 's6', local_date: '2026-06-06', claimed_at_ms: at('2026-06-06T10:00:00Z'), ended_at_ms: at('2026-06-06T10:03:00Z') })
+    expect(view('2026-06-06T23:00:00Z', [saturday], { ...moved, updatedAtMs: at('2026-06-06T14:00:00Z') }).cards).toEqual([])
+    // The 06:00 run failed: its own card says so, not "hasn't run".
+    expect(causes(view('2026-06-01T14:05:00Z', [slot({ slot_key: 'f6', failure: 'run_failed' })], moved))).toEqual(['failed'])
+    // Still owed: no slot that day, only a Run now from before 07:30, or the next day's 07:30.
+    const early = slot({ slot_key: 'm', local_time: null })
+    const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31', claimed_at_ms: at('2026-05-31T10:00:00Z') })
+    for (const slots of [[], [early], [yesterday]]) expect(causes(view('2026-06-01T14:05:00Z', slots, moved))).toEqual(['not_run'])
+    expect(causes(view('2026-06-02T11:41:00Z', [at6], moved))).toEqual(['not_run'])
+  })
   it('firstOfDay is the valid run that ended first when a Run now overlaps a scheduled check', () => {
     // The 13:00 check is claimed at 13:00 and ends 13:09; a Run now claimed at 13:01 ends 13:04, first.
     const scheduled = slot({ slot_key: 'k13', local_time: '13:00', claimed_at_ms: at('2026-06-01T17:00:00Z'), ended_at_ms: at('2026-06-01T17:09:00Z') })

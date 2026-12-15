@@ -77,6 +77,7 @@ class BrandAgentFace extends RpcTarget {
   admitAction(...a: Parameters<ScriptRpc['admitAction']>) { return this.#fake.admitAction(...a) }
   scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
   keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
+  markScriptPlain(...a: Parameters<ScriptRpc['markScriptPlain']>) { return this.#fake.markScriptPlain(...a) }
   beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
   endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
   askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
@@ -347,7 +348,20 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     const s = setup([{ data: 1, proposals: [tagOne(1)] }])
     await s.run()
     expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(s.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([{ method: 'markScriptPlain', args: [s.turnId, await auditInputSha256(CODE)] }])
     expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+  })
+
+  it('a plain read whose mark throws still runs, without `propose`, and the failure is logged', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    s.rpc.markScriptPlain = async () => { throw new TypeError('the object was reset') }
+    const out = await s.run()
+    expect(out.isError).toBe(false)
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(logged).toContainEqual({ event: 'script_plain_unmarked', turnId: s.turnId, error: expect.stringContaining('Error') })
     expect(await rows()).toEqual([])
   })
 
@@ -364,6 +378,7 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(trusted.rpc.calls.filter(c => c.method === 'admitAction')).toHaveLength(1)
+    expect(trusted.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([])
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 

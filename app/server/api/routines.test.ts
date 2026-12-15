@@ -19,7 +19,10 @@
 //     id answers anything but 404;
 //  8. route 175: a team member can't read a routine run's chat, or anyone reads through it a chat that isn't a started
 //     run of that routine (a person's chat named by a slot, a chat with no slot, another routine's run, a run of a
-//     deleted routine, a run that never started); reading it opens a door to sending in it (route 29 stays 404).
+//     deleted routine, a run that never started); reading it opens a door to sending in it (route 29 stays 404);
+//  9. a team routine's run summary shows on route 52 or 86 to a viewer who may not read that run's chat (its creator
+//     holds a personal connection); route 175 lists a card the reader may not see on Approvals, or none of the run's;
+//     an approval card names its run's chat to a viewer who may not read it.
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accessMatrix } from '../access-matrix.ts'
@@ -432,7 +435,20 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     const chatId = `rc_${r.id.slice(3)}`
     await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
     await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
-    const lineChat = async (who: Principal) => ((await send(who, 'GET', `/api/routines/${r.id}/runs`)).body.runs as { chatId?: string }[])[0].chatId
+    // The run's summary rides with its chat: on its line (route 86) and as the routine's last run (route 52).
+    await db.batch([
+      db.prepare("UPDATE routine_slots SET summary_text = 'Sent 1 notice' WHERE chat_id = ?").bind(chatId),
+      db.prepare('UPDATE routines SET last_slot_key = (SELECT slot_key FROM routine_slots WHERE chat_id = ?) WHERE id = ?').bind(chatId, r.id),
+    ])
+    const lineChat = async (who: Principal) => {
+      const line = ((await send(who, 'GET', `/api/routines/${r.id}/runs`)).body.runs as { chatId?: string; summary?: string }[])[0]
+      const last = (await list(who)).routines.find(x => x.id === r.id)!.last as { result: string; summary?: string }
+      // Never in the shared words: the result line reads as any finished run's.
+      expect(last.result).toBe('It finished')
+      expect(line.summary).toBe(line.chatId === undefined ? undefined : 'Sent 1 notice')
+      expect(last.summary).toBe(line.chatId === undefined ? undefined : 'Sent 1 notice')
+      return line.chatId
+    }
     const others = [{ name: 'member', p: person(SAM) }, { name: 'admin', p: person(ADMIN, 'admin') }]
     try {
       // Everyone's connection and another member's personal one leave the report the team's.
@@ -491,5 +507,42 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       expect(await send(who, 'POST', `/api/chats/${run}/turns`, { clientTurnKey: 'send-key-0001', text: 'hi', model: 'sonnet' })).toEqual(NOT_FOUND)
     }
     expect(await send(person(ALEX), 'GET', `/api/routines/${r.id}/runs/${run}?cursor=nope`)).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
+  })
+
+  it("lists the cards the run asked for that the reader sees on Approvals; a card names its run's chat only to one who may read it", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: run, turn_id: `t_${run.slice(3)}`, run_id: `r_${run.slice(3)}` })
+    const card = (id: string, o: { chatId: string; origin: 'routine' | 'chat'; asker: string }) => db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES (?, 1, 'waiting', 'exact', ?, 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1,
+         '{"title":"Tag 1 order","lines":[],"label":"Shopify","nudge":false}', ?, ?, ?)`,
+    ).bind(id, o.origin, o.asker, o.asker, o.chatId, `h_${id}`, NOW + 600 * MIN, NOW, NOW)
+    const mine = `c_${r.id.slice(3)}`
+    await db.batch([chat(run, 'm_system'), chat(mine, ALEX), card('ac_RoutineRunCardAAAAAAAA', { chatId: run, origin: 'routine', asker: ALEX }), card('ac_PersonChatCardAAAAAAAA', { chatId: mine, origin: 'chat', asker: ALEX })])
+    const approvals = async (who: Principal) => ((await read(who, r.id, run)).body.approvals as { id: string; routineRun?: unknown }[])
+    const fromRun = { routineId: r.id, routineName: r.name, runChatId: run }
+    try {
+      // The asker (the routine's maker) and an Admin see it, with its run; a Member who neither asked nor approves doesn't.
+      expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
+      expect(await approvals(person(ADMIN, 'admin'))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
+      expect(await approvals(person(SAM))).toEqual([])
+      // On Approvals: the routine's card names its run, a person's chat card names none.
+      const listed = (await send(person(ALEX), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
+      expect(listed.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual(fromRun)
+      expect(listed.find(c => c.id === 'ac_PersonChatCardAAAAAAAA')!.routineRun).toBeUndefined()
+      // The maker holds a personal connection: an Admin still sees the card and its routine, never the run's chat.
+      await db.prepare(
+        `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+         VALUES ('mcp:rtcalex', 'rtcalex', 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtc', ?, 1)`,
+      ).bind(ALEX).run()
+      const asAdmin = (await send(person(ADMIN, 'admin'), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
+      expect(asAdmin.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual({ routineId: r.id, routineName: r.name })
+      expect(await read(person(ADMIN, 'admin'), r.id, run)).toEqual(NOT_FOUND)
+      expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
+    } finally {
+      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtcalex'"), db.prepare("DELETE FROM outbox_actions WHERE id IN ('ac_RoutineRunCardAAAAAAAA', 'ac_PersonChatCardAAAAAAAA')")])
+    }
   })
 })

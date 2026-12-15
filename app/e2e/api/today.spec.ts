@@ -69,7 +69,7 @@ test.describe('routes 57 and 58 without a run', () => {
   test('Today build 2: 0900 moved the seeded check to the Store check, daily 06:00 and weekdays also 13:00 and 18:00', () => {
     needsLocalD1()
     expect(readSql("SELECT name, hour, minute, more_times, more_days_mask, catch_up_within_min, rev FROM routines WHERE id = 'routine-morning-check'")).toEqual([
-      { name: 'Store check', hour: 6, minute: 0, more_times: '13:00,18:00', more_days_mask: 31, catch_up_within_min: 240, rev: 1 },
+      { name: 'Store check', hour: 7, minute: 30, more_times: '11:30,14:00,18:00', more_days_mask: 31, catch_up_within_min: 120, rev: 1 },
     ])
   })
 
