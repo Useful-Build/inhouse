@@ -7,29 +7,31 @@ import type { ConfigExtension } from 'tailwind-merge'
 export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
-      text: ['hero', 'parent', 'window-title'],
-      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift'],
-      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps'],
-      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading'],
-      radius: ['bar'],
+      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice'],
+      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front'],
+      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick'],
+      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick'],
+      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile'],
       animate: ['ih-wind', 'mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
       container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'page-narrow', 'page-default', 'page-wide', 'page-detail', 'detail-rail', 'reading-measure',
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'activity-panel',
-        'window-sm', 'window-md', 'window-lg', 'window-xl', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
-      spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'today-rest', 'chat-empty-top',
+        'window-sm', 'window-md', 'window-lg', 'window-xl', 'today-header', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
+      spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'chat-empty-top',
         'viewer-image', 'card-name', 'card-meta', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'window-steps', 'list-cap',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
-      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule'],
+      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall'],
     },
     // Groups whose names aren't theme scales in tailwind-merge. Without these, bg-dot-grid reads as a color and
     // border-hairline as a border color, and cn() drops one of two classes that don't conflict.
     classGroups: {
-      'bg-image': [{ bg: ['topbar-fade', 'hatch-wait', 'hatch-approval', 'dot-grid', 'dot-grid-live', 'dot-grid-tool', 'sheet-fade'] }],
+      'bg-image': [{ bg: ['topbar-fade', 'hatch-wait', 'hatch-approval', 'dot-grid', 'dot-grid-live', 'dot-grid-tool', 'sheet-fade', 'slab', 'pick-floor', 'pick-brand', 'pick-warning'] }],
+      // The opening composer's morphs (index.css): each sets `transition`, so it replaces a component's own transition-*.
+      transition: ['composer-morph', 'composer-morph-box'],
       'border-w': [{ border: ['hairline'] }],
-      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace'] }],
+      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace', 'scene-clear', 'scene-stop'] }],
       // The stacking layers (--app-z-*): z has no theme scale in tailwind-merge.
       z: [{ z: ['raised', 'sidebar', 'composer', 'panel', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
     },

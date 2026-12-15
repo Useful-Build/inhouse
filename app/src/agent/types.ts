@@ -147,9 +147,14 @@ export interface ConnectionsClient {
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
-export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
+export const SCENARIOS: Scenario[] = [
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+]
 /** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
 export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
+/** The scenarios where the agent has read nothing yet: day one, a store whose first check hasn't run, and loading. */
+export const isNoData = (sc: Scenario): boolean => isFirstDayScenario(sc) || sc === 'First check due' || sc === 'Loading'
 export type LinkState = 'live' | 'held' | 'reload'
 
 /** One message into a chat. `clientTurnKey` (8 to 64 of A-Z a-z 0-9 _ -) is kept by the caller for retries of this send. */

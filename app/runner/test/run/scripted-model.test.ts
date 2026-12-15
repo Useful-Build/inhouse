@@ -430,8 +430,8 @@ describe('morning-check: the answer follows whether the read failed', () => {
     expect(JSON.stringify(await res.json())).not.toContain('"coverage":"incomplete"')
     expect(model.misses).toHaveLength(1)
   })
-  it('the outage result names every gap area and no item (the graded set\'s outage-all expectation)', () => {
-    expect(MORNING_CHECK_OUTAGE_ANSWER).toEqual({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [] })
+  it('the outage result names every gap area, no item and no lead (the graded set\'s outage-all expectation)', () => {
+    expect(MORNING_CHECK_OUTAGE_ANSWER).toEqual({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] })
   })
 })
 

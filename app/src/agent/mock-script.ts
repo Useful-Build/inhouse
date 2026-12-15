@@ -10,7 +10,7 @@ import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
 import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
-import { isFirstDayScenario } from './types'
+import { isFirstDayScenario, isNoData } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
@@ -680,8 +680,7 @@ const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|ca
  */
 export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
   if (!isLibraryAsk(q)) return null
-  const noData = isFirstDayScenario(h.demo.scenario) || h.demo.scenario === 'Loading'
-  if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
+  if (!isNoData(h.demo.scenario) && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
     thinking: ['mcp__inhouse__library_search'],
     delayMs: 900,
@@ -702,7 +701,8 @@ function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
   return { thinking, delayMs: chatScript.fallback.delayMs, trace: 'generic', parts: [{ type: 'text', text: a }] }
 }
 
-export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
+/** `quote`: what the question was sent with (Today's Ask Inhouse sends the card's facts as its quote). */
+export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: string): Script {
   const sc = chatScript.scripted
   const pick = (match: string) => {
     const e = sc.find(x => x.match === match)
@@ -751,8 +751,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       },
     }
   }
-  // Today's Ask Inhouse quotes the finding (src/state/today.ts `askAboutFinding`): the answer starts from its facts.
-  const p = q.trim().startsWith(ASK_FINDING_PREFIX) ? problems.find(x => q.trim().startsWith(`${ASK_FINDING_PREFIX}${x.title}.`)) : undefined
+  // Ask Inhouse about a finding: the phone and the panel quote it in the question (src/state/today.ts `askAboutFinding`),
+  // Today's composer sends its facts as the quote (`findingFacts`). Either way the answer starts from its facts.
+  const p = q.trim().startsWith(ASK_FINDING_PREFIX) ? problems.find(x => q.trim().startsWith(`${ASK_FINDING_PREFIX}${x.title}.`))
+    : quote !== undefined ? h.read().problems.find(x => quote.startsWith(`${x.title.replace(/\.$/, '')}.`)) : undefined
   if (p) {
     const s = pick('Ask about a finding: {problem title}') as { thinking: string[]; delayMs: number }
     const found = p.found.map(([t]) => t).join('')

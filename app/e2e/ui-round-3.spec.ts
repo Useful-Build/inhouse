@@ -14,12 +14,13 @@ async function start(page: Page, fx: Fx, hash: string) {
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
-test('Review window: Previous and Next step through the cards that need you, in the order Today shows them', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
-  const cards = page.getByRole('main').getByRole('article')
-  const titles = await cards.evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? ''))
-  expect(titles.length, 'Act has several cards waiting').toBeGreaterThan(2)
-  await cards.first().getByRole('button', { name: titles[0], exact: true }).click()
+test('Review window: Previous and Next step through the drafts that need you, in the order Approvals shows them', async ({ fx, page }) => {
+  // Today's cards turn over in place on a computer; the review window opens from a draft's About row.
+  await start(page, fx, '#/approvals')
+  const rows = page.locator('main [data-about]')
+  const titles = await rows.evaluateAll(els => els.map(e => e.querySelector('span.font-medium')?.textContent ?? ''))
+  expect(titles.length, 'Act has several drafts waiting').toBeGreaterThan(2)
+  await rows.first().click()
   const win = page.getByRole('dialog')
   const title = win.getByRole('heading', { level: 2 })
   await expect(title).toHaveText(titles[0])

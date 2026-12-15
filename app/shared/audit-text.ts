@@ -19,7 +19,7 @@ const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their da
 const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
 const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
 const NEED = ['Watch', 'Act', 'Run'] as const
-const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today' } as const
+const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today', done: 'marked an item on Today done' } as const
 /** A Library file type, in words (the stored type is the sniffer's). */
 const FILE_TYPE: Record<string, string> = {
   'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image', 'image/gif': 'GIF image',

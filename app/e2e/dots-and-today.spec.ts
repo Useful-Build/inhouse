@@ -10,6 +10,7 @@ async function start(page: Page, hash: string, scenario = 'Normal') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
 }
+const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 
 /** Screenshots go to POLISH_SHOTS when set (a verify folder), else to the test's output folder. */
 async function shot(page: Page, name: string) {
@@ -48,7 +49,7 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
 
   await page.goto('/?demo#/today')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
-  await skyspaceBehind(page, 'hero', ['#sidebar', '.today-card', '[data-composer]'])
+  await skyspaceBehind(page, 'hero', ['#sidebar', 'main article[data-front]', '[data-composer]'])
 
   // A chat with messages keeps a softly quieted Skyspace background behind messages.
   await page.goto('/?demo#/chats')
@@ -73,7 +74,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // Under the title: the line to Approvals and when the store was last checked, on one row. No other line.
     const status = page.locator('[data-today-status]')
     await expect(status.locator('[data-approvals-line]')).toBeVisible()
-    await expect(status.locator('[data-check-line]')).toHaveText(/^Last checked \d{1,2}:\d\d\s[AP]M · next /)
+    await expect(status.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check /)
     const [line, fresh] = await Promise.all([status.locator('[data-approvals-line]').boundingBox(), status.locator('[data-check-line]').boundingBox()])
     expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
@@ -84,7 +85,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // The cards sit under the lines; the composer docks at the foot of the window, in the bottom dock.
     const place = await page.evaluate(() => {
       const c = document.querySelector('[data-composer]')!.getBoundingClientRect()
-      const card = document.querySelector('.today-card')!.getBoundingClientRect()
+      const card = document.querySelector('main article[data-front]')!.getBoundingClientRect()
       return { footGap: window.innerHeight - c.bottom, docked: !!document.querySelector('[data-bottom-dock] [data-composer]'), cardAboveComposer: card.top < c.top }
     })
     expect(place.docked, 'the composer is in the bottom dock').toBe(true)
@@ -101,6 +102,8 @@ test('Today with findings: the title, the lines under it and the cards, with the
 
 test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', async ({ page }) => {
   await start(page, '#/today')
+  // Today's composer shows its tools once it opens.
+  await todayField(page).click()
   const chip = page.getByRole('button', { name: /Tools read in this task/ })
   const logos = chip.locator('img')
   const more = chip.getByTestId('tools-more')
@@ -149,6 +152,7 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
 
 test('Composer tools menu: the list scrolls under a fixed label and Manage tools', async ({ page }) => {
   await start(page, '#/today')
+  await todayField(page).click()
   await page.getByRole('button', { name: /Tools read in this task/ }).click()
   const menu = page.getByRole('menu')
   const label = menu.getByText('Tools read in this task', { exact: true })
@@ -196,6 +200,7 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   })
   await start(page, '#/today')
   expect(applied, 'fixture applied to the bundle').toBe(true)
+  await todayField(page).click()
   // Klaviyo is still being connected (its tool details say so), so the agent reads eight of the nine (Larkdesk and Tidewell,
   // connected by address, are two of them): the row, the count and the menu all say eight.
   const chip = page.getByRole('button', { name: /Tools read in this task/ })

@@ -9,6 +9,7 @@ import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
+import type { TodayAsideReason } from '../../../shared/contract/today'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
@@ -449,25 +450,33 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   restoreFiles = this.needs((k, ids: string[]) => this.libraryWrite(k, ids, 'restore'))
 
   /**
-   * Route 58: a snooze or a dismissal (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
+   * Route 58: a snooze, a dismissal or a done (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
   setAside = this.needs((k, id: string, reason: SetAsideReason | null): Promise<void> => {
     if (reason === 'declined') return this.refuse()
-    if (reason !== null && !this.s.problems.some(p => p.id === id)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    // A card on Today, or one of today's handled cards (read after a reload: All handled's rows) whose reason changes.
+    const handledItem = (s: Slices) => s.todayScene.handled.find(h => h.item.id === id)?.item
+    if (reason !== null && !this.s.problems.some(p => p.id === id) && !handledItem(this.s)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const me = this.s.me?.memberId ?? ''
-    const hide = (s: Slices, why: 'snoozed' | 'dismissed'): Slices => {
+    const hide = (s: Slices, why: TodayAsideReason): Slices => {
       const index = s.problems.findIndex(p => p.id === id)
-      if (index < 0) return s
       const at = instantOf(this.now())
       const have = s.aside[id]
       const aside = { ...s.aside, [id]: { reason: why, at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
+      // Already handled: only its record changes (the handled list carries it).
+      if (index < 0) return handledItem(s) ? this.withToday(s, s.problems, aside) : s
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
-      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } } }
+      // A status card (`p_check_…`, TodayItemIdSchema) is never handled: the server's handled list holds the run's own items only.
+      const handled = id.startsWith('p_check_') ? next.todayScene.handled : [...next.todayScene.handled, { item: s.problems[index], aside: aside[id] }]
+      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } }, todayScene: { ...next.todayScene, handled } }
     }
     const show = (s: Slices): Slices => {
-      const held = s.asideStash[id]
+      // Set aside in this visit: back where it was. Set aside before a reload: today's handled list holds the card, so it
+      // comes back at once (the read after confirms it), never leaving a gap where the page shows neither.
+      const fromHandled = handledItem(s)
+      const held = s.asideStash[id] ?? (fromHandled && !s.problems.some(p => p.id === id) ? { problem: fromHandled, index: s.problems.length } : undefined)
       const have = s.aside[id]
       const problems = held ? [...s.problems.slice(0, held.index), held.problem, ...s.problems.slice(held.index)] : s.problems
       return this.withToday(s, problems, have ? { ...s.aside, [id]: { ...have, reason: null } } : s.aside)
@@ -480,7 +489,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
-      undo: (s, before, others) => (others ? s : this.withToday(s, before.problems, before.aside)),
+      undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene }),
       onConflict: (s, current) => {
         const record = k.ANSWERS.todayAside.safeParse(current)
         void this.loadProblems()

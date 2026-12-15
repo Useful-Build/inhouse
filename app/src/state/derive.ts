@@ -3,7 +3,7 @@
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
-import { isConnected as connectionWorked } from '../screens/tools/page/states'
+import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -163,6 +163,38 @@ export const chatTools = (ctx: Ctx): { keys: string[]; connected: number; readin
   const live = worked.filter(k => details[k]!.connection!.state === 'live' && details[k]!.paused !== true)
   const counts = toolCounts(ctx)
   return { keys: [...readingTools(ctx), ...live], connected: counts.connected + worked.length, reading: counts.reading + live.length }
+}
+/** A tool by the vendor its questions are about (the picks' and starter questions' key), and where it lives in `tools.details` (for Tools and its logo). */
+export interface VendorTool { vendor: string; key: string; name: string }
+/** A connected vendor none of whose tools can be read now: paused, or every connection with its logo paused or lost. */
+export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login' | 'key' | 'down' | null }
+/**
+ * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `readableConnectionTools`): a
+ * built-in tool by its own key, and a tool connected by address by the logo its address earns (`mcp:<slug>` with logo
+ * `stripe` is Stripe). Readable: a built-in tool connected and read now, or a connection that has worked, is live and
+ * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One
+ * entry per vendor, the first in the data's order (the store first).
+ */
+export function vendorTools(ctx: Ctx): { readable: VendorTool[]; stopped: StoppedTool[] } {
+  const { connected, details } = ctx.data.tools
+  const readable: VendorTool[] = []
+  const stopped: StoppedTool[] = []
+  const add = <T extends VendorTool>(list: T[], t: T) => { if (!list.some(x => x.vendor === t.vendor)) list.push(t) }
+  for (const key of connected) {
+    const state = toolState(ctx, key)
+    const t = { vendor: key, key, name: toolDetail(ctx.data, key).name }
+    if (state === 'connected') add(readable, t)
+    else if (state === 'paused' || state === 'disconnected') add(stopped, { ...t, paused: state === 'paused', lost: state === 'disconnected' ? 'login' : null })
+  }
+  for (const key of Object.keys(details)) {
+    const d = details[key]!
+    const c = d.connection
+    if (connected.includes(key) || c === undefined || !connectionWorked(c.state)) continue
+    const t = { vendor: c.logo ?? key, key, name: d.name }
+    if (c.state === 'live' && d.paused !== true) add(readable, t)
+    else add(stopped, { ...t, paused: d.paused === true, lost: lostOf(c.state) })
+  }
+  return { readable, stopped: stopped.filter(t => !readable.some(r => r.vendor === t.vendor)) }
 }
 /**
  * The tools in the composer's list switched off for this chat, by hub account id: what a send tells the server to leave
@@ -745,6 +777,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       snoozed: { icon: 'snooze', text: `Snoozed: ${p.title}`, result: 'Off Today and Approvals until tomorrow. Nothing has gone out.' },
       dismissed: { icon: 'do_not_disturb_on', text: `Dismissed: ${p.title}`, result: "Marked as not a problem, so it won't come back today. Nothing has gone out." },
       declined: { icon: 'cancel_schedule_send', text: `Not sent: ${lower1(dv.draftTitle)}`, result: 'The draft left Approvals and nothing went out.' },
+      done: { icon: 'check_circle', text: `Done: ${p.title}`, result: "Marked as done, so it won't come back. Nothing has gone out." },
     }[rec.reason]
     rows.push({ ...base, ...when(rec.at), loggedAt: rec.loggedAt, icon: line.icon, text: line.text, who: firstName(byName(ctx.data, rec.by)), whoBy: byName(ctx.data, rec.by), kind: 'change', trace: p.trace, iconTone: 'bg-background text-foreground-3',
       undo: { type: 'setAside', id: p.id }, why: `${p.title}.`, result: line.result, by: `${byName(ctx.data, rec.by)}, at ${fmtTime(rec.at, d0)}. Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}.` })

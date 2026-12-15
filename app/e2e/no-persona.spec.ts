@@ -10,12 +10,19 @@ import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
 import { phoneOn } from './support/frozen-390.js'
 
-const SCENARIOS = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'] as const
+const SCENARIOS = [
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+] as const
 // The 390 size is the frozen phone check (decision 0031): it runs with PHONE=1.
 const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }].filter(s => phoneOn || s.width >= 600)
 type Scenario = typeof SCENARIOS[number]
 /** Day one, with its checklist shown or hidden: the same data. */
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
+/** The agent reads no tool: day one, and tools that are connected but can't be read ("0 of 6 tools connected"). */
+const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
+/** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
+const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'
 
 const SETTINGS: [string, string][] = [
   ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
@@ -131,8 +138,8 @@ for (const size of SIZES) {
         test.setTimeout(240_000)
         await start(page, fx, size, scenario)
         const main = page.getByRole('main')
-        // On day one and while loading the agent has no notifications and no Library files yet.
-        const noData = dayOne(scenario) || scenario === 'Loading'
+        // On day one, before the first check and while loading the agent has no notifications and no Library files yet.
+        const noData = nothingYet(scenario)
 
         // Bell.
         await page.getByRole('button', { name: 'Notifications' }).click()
@@ -175,20 +182,36 @@ for (const size of SIZES) {
         }
         await page.keyboard.press('Escape')
         await expect(help).toHaveCount(0)
+        // Closing Help hands focus back to the account button a tick later. Wait for it, or on a day with no cards it
+        // lands after the composer below takes focus and closes the box again.
+        if (!phone) await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i })).toBeFocused()
 
-        // Needs you panels, every card, and the composer menus on Today.
+        // Every card and the composer menus on Today. A phone card opens its panel; on a computer each card comes to the
+        // front in turn and turns over (only the front card has a back).
         await go(page, '#/today')
         await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: /Good morning|Welcome/ })).toBeVisible()
-        const cards = page.getByRole('article')
-        const nCards = await cards.count()
-        for (let i = 0; i < nCards; i++) {
-          await cards.nth(i).click()
-          await expect(page.getByRole('dialog').first()).toBeVisible()
-          await check(page, `${label} Needs you panel ${i}`)
-          await page.keyboard.press('Escape')
-          await expect(page.getByRole('dialog')).toHaveCount(0)
+        if (phone) {
+          const cards = page.getByRole('article')
+          const nCards = await cards.count()
+          for (let i = 0; i < nCards; i++) {
+            await cards.nth(i).click()
+            await expect(page.getByRole('dialog').first()).toBeVisible()
+            await check(page, `${label} Needs you panel ${i}`)
+            await page.keyboard.press('Escape')
+            await expect(page.getByRole('dialog')).toHaveCount(0)
+          }
+        } else {
+          const nCards = await page.locator('main [data-finding]').count()
+          const front = page.locator('main article[data-front]')
+          for (let i = 0; i < nCards; i++) {
+            await front.getByRole('button', { name: 'How I found this', exact: true }).click()
+            await expect(front.getByRole('button', { name: 'Back to the card', exact: true })).toBeVisible()
+            await check(page, `${label} Today card ${i}, both faces`)
+            await front.getByRole('button', { name: 'Back to the card', exact: true }).click()
+            if (nCards > 1) await page.getByRole('button', { name: 'Turn on', exact: true }).click()
+          }
         }
-        await composerMenus(page, `${label} today`, phone)
+        await composerMenus(page, `${label} today`, phone, noTools(scenario))
 
         // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
         await go(page, '#/approvals')
@@ -207,7 +230,7 @@ for (const size of SIZES) {
         await go(page, '#/activity')
         await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
         const rows = main.locator('button[data-activity-row]')
-        expect(await rows.count() > 0 || dayOne(scenario) || scenario === 'Loading', 'Activity lists rows').toBe(true)
+        expect(await rows.count() > 0 || noData, 'Activity lists rows').toBe(true)
         const nRows = await rows.count()
         // How many sheets showed their steps: a sheet whose steps never render would pass the loop alone.
         let stepsShown = 0
@@ -306,7 +329,8 @@ for (const size of SIZES) {
           await go(page, '#/chats/new')
           await expect(main.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
           await check(page, `${label} new chat`)
-          await composerMenus(page, `${label} new chat`, phone)
+          // A blank New Task names no tool while the tool list is still being read, so Loading shows no stack there.
+          await composerMenus(page, `${label} new chat`, phone, noTools(scenario) || scenario === 'Loading')
         }
 
         // The routine trace is reached by asking for a routine. On the first day the agent answers with the setup note instead.
@@ -336,11 +360,17 @@ for (const size of SIZES) {
 }
 
 /** Open the three composer menus (+, tools, model) and check each. A phone's box, Today's and a chat's, has only "+":
- *  the tools and the model are in it, and their buttons aren't in the row. */
-async function composerMenus(page: Page, where: string, phone: boolean) {
+ *  the tools and the model are in it, and their buttons aren't in the row. `noStack`: the box that opens (Today, a blank
+ *  New Task) when the agent reads no tool yet, which shows no tools stack at all. */
+async function composerMenus(page: Page, where: string, phone: boolean, noStack = false) {
   const box = page.locator('[data-composer]')
-  for (const name of [/^Tools read/, /^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)
-  for (const name of phone ? [/^Attach/] : [/^Attach/, /^Tools read/, /^Model/]) {
+  // Today's composer opens (and shows its tools) once its field has focus; a chat's is always open.
+  const into = () => phone ? Promise.resolve() : box.getByRole('textbox').focus()
+  await into()
+  await expect(box.getByRole('button', { name: /^Tools read/ })).toHaveCount(phone || noStack ? 0 : 1)
+  for (const name of [/^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)
+  for (const name of phone ? [/^Attach/] : noStack ? [/^Attach/, /^Model/] : [/^Attach/, /^Tools read/, /^Model/]) {
+    await into()
     await box.getByRole('button', { name }).click()
     const menu = page.getByRole('menu')
     await expect(menu).toHaveCount(1)

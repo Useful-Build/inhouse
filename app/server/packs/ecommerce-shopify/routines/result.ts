@@ -1,17 +1,21 @@
 // The morning check's result handler (p4-w3.md section 3, kind `morning_check`). W2's end handler calls `run` before its
 // batch and commits the returned statements in the same D1 batch as the slot's `ended` mark, its Activity line and its
-// notices, so a retry re-runs the same batch. Pure apart from its reads (the hub's tool list, the turn's tool calls, the
-// brand's currency); every statement is idempotent for the slot. Today never parses prose: a result that isn't a valid
-// structured result saves nothing, and a failed turn's output is never saved, even when present.
-import { morningCheckWireSchema } from '../../../../shared/contract/today.ts'
+// notices, so a retry re-runs the same batch. Pure apart from its reads (the hub's tool and connection lists, the turn's
+// tool calls, the brand's currency); every statement is idempotent for the slot. Today never parses prose: a result
+// that isn't a valid structured result saves nothing, and a failed turn's output is never saved, even when present. A
+// valid run also stores the day's picked questions built from its leads.
+import { PROBLEM_KINDS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import type { TodayItem } from '../../../../shared/contract/today.ts'
+import { dayPicks } from '../../../../shared/day-picks.ts'
+import { LEADS } from '../../../../shared/picks.ts'
 import { addNotice } from '../../../notices/store.ts'
 import { hashId } from '../../../routines/keys.ts'
 import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../../../routines/results.ts'
 import { itemId } from '../../../today/ids.ts'
 import { normaliseResult } from '../../../today/normalise.ts'
 import type { Normalised } from '../../../today/normalise.ts'
-import { brandCurrency, carryForward, earlierFinds, itemUpsert } from '../../../today/result.ts'
+import { picksInsert, readableConnectionTools } from '../../../today/picks.ts'
+import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom } from '../../../today/result.ts'
 import { fixedWords, incompleteSummary, thingsWords } from '../../../today/words.ts'
 import { plainAnswer } from '../../../../shared/rpc-answer.ts'
 
@@ -28,11 +32,12 @@ const instantOrNull = (s: string | null) => {
 
 const none = (summary: string, failure: string): ResultOutput => ({ statements: [], summary, failure })
 /**
- * No store: Today's figures go too (Today build 2, PR 3: "No Shopify: summary null"), and so do the stored days, which
- * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again.
+ * No store: Today's figures go too ("No Shopify: summary null"), and so do the stored days and the day's picks, which
+ * belong to the shop they were read from: a store connected later (another shop) reads its 14 days again, and its picks
+ * come from its own first check.
  */
 const notConnected = (db: D1Database): ResultOutput => ({
-  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days')], summary: "Shopify isn't connected", failure: 'not_connected',
+  statements: [db.prepare('DELETE FROM today_summaries'), db.prepare('DELETE FROM today_figure_days'), db.prepare('DELETE FROM today_picks')], summary: "Shopify isn't connected", failure: 'not_connected',
 })
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {
@@ -55,16 +60,22 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
   if ('invalid' in checked) return none("didn't give a valid result", 'invalid_result')
   const { result, counts } = checked.ok
-  // 2b. `complete` from a turn that made no store call is a claim without a read: incomplete, every area a gap.
+  // 2b. A turn that made no store call read nothing: a `complete` claim becomes incomplete with every area a gap, and
+  // its leads go whatever it claimed (a figure from no read is no figure).
   let coverage = result.coverage
   let gaps = result.gaps
-  if (coverage === 'complete') {
+  let leads = result.leads
+  if (coverage === 'complete' || leads.length > 0) {
     const calls = await ctx.db.prepare("SELECT COUNT(*) AS n FROM tool_calls WHERE turn_id = ? AND decision = 'allow' AND tool LIKE 'mcp\\_\\_apps\\_\\_%' ESCAPE '\\'").bind(ctx.turnId).first<{ n: number }>()
     if ((calls?.n ?? 0) === 0) {
+      if (coverage === 'complete') gaps = ['orders', 'products', 'inventory', 'refunds', 'returns']
       coverage = 'incomplete'
-      gaps = ['orders', 'products', 'inventory', 'refunds', 'returns']
+      leads = []
     }
   }
+  // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
+  // the stored leads.
+  if (coverage === 'incomplete') leads = leads.filter(l => !LEADS[l.kind].reads.some(a => gaps.includes(a)))
   // 2c. The items, with their ids for the date.
   const foundAt = { iso: new Date(ctx.nowMs).toISOString(), ms: ctx.nowMs }
   const items: TodayItem[] = await Promise.all(result.items.map(async i => {
@@ -80,6 +91,15 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 3b. Incomplete: the earlier run's cards of the kinds this run couldn't read stay on Today (dedupe rule 4).
   const carry = coverage === 'incomplete' && !overtaken ? carryForward(ctx.db, slot, gaps) : null
   if (carry !== null) statements.push(carry)
+  // 3c. The day's picks, stored with the run (an overtaken run stores none: Today serves the newer run's). Today's
+  // areas are this run's cards and, when incomplete, the areas of the kinds it couldn't read (their cards may be carried).
+  const skipAreas = [...new Set([...items.map(i => i.area), ...(coverage === 'incomplete' ? kindsReadFrom(gaps).map(k => PROBLEM_KINDS[k].area) : [])])]
+  // The readable tools: the built-in ones the tool list names (Shopify), and those connected by address, by vendor.
+  if (!overtaken) {
+    const connected = await readableConnectionTools(ctx.connections, await hashId('mcc_', slot.slot_key))
+    const picks = dayPicks({ leads, skipAreas, readable: [...tools.value.map(t => t.connector), ...connected], fromRun: slot.slot_key })
+    if (picks !== null) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
+  }
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
   // first find says what it found, a later check names only its new ones. An overtaken run rings nothing. A hashed id:
   // the notice id may not hold the slot key's `|`.

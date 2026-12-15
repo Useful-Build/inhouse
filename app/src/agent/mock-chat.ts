@@ -412,7 +412,7 @@ export class ChatEngine {
           trace: this.h.k.traceKey(seededFollowUp.trace), parts: seededFollowUp.parts,
           ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
-      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId)
+      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote)
     let info: RunInfo = { trace: s.trace }
     this.h.saveRunInfo(turn.turnId, info)
     let stepN = 0

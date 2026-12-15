@@ -4,6 +4,8 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { openTraceFrom } from './support/steps.js'
+import { frontCard, turnTo } from './support/today-ring.js'
+import { askFromToday } from './support/today-ask.js'
 
 async function start(page: Page, scenario = 'Normal', hash = '#/today') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always', animateMark: true } })
@@ -33,15 +35,15 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
   await expect(card(page, 'Amazon paid out $1,240 less than expected')).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
 
-  // A finding: what Inhouse noticed and its suggestion, with no Approve on the card or in its window.
-  const kestrel = card(page, 'Ridge 30L Pack runs out in 9 days')
-  await expect(kestrel).toContainText('Suggested: reorder 600 from Kestrel Supply today')
-  await kestrel.click({ position: { x: 12, y: 12 } })
-  const panel = page.getByRole('dialog')
-  await expect(panel).toContainText('Your Inhouse agent suggests')
-  await expect(panel.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
-  await page.screenshot({ path: test.info().outputPath('today-finding-panel.png') })
-  await page.keyboard.press('Escape')
+  // A finding: what Inhouse noticed and its suggestion, with no Approve on either side of its card.
+  await turnTo(page, 'Ridge 30L Pack runs out in 9 days')
+  const kestrel = frontCard(page)
+  await expect(kestrel).toContainText('reorder 600 from Kestrel Supply today')
+  await kestrel.getByRole('button', { name: 'How I found this', exact: true }).click()
+  await expect(kestrel.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
+  await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('today-finding-back.png') })
+  await kestrel.getByRole('button', { name: 'Back to the card', exact: true }).click()
 
   // The payout post, in Approvals: one tap, and it goes out at once, with no Undo.
   await page.locator('[data-approvals-line]').click()
@@ -77,8 +79,7 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
 
 test('Chat: the stuck-orders question always gives the same table and a 6-step, 9.4 s trace', async ({ page }) => {
   await start(page)
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Which orders are stuck over 3 days?')
-  await page.keyboard.press('Enter')
+  await askFromToday(page, 'Which orders are stuck over 3 days?')
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop' })).toBeVisible()
   const chat = page.locator('main')
   // A question from Today starts a chat of its own, so the table shows once. Its answer is the same table the
@@ -145,8 +146,7 @@ test('Pause stops routines', async ({ page }) => {
 test('Tool disconnected: banner, Gorgias question fails with Try again', async ({ page }) => {
   await start(page, 'Tool disconnected')
   await expect(page.getByRole('alert')).toContainText('Gorgias is disconnected.')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('What are customers saying in Gorgias tickets?')
-  await page.keyboard.press('Enter')
+  await askFromToday(page, 'What are customers saying in Gorgias tickets?')
   await expect(page.getByText(/I couldn't read Gorgias/)).toBeVisible({ timeout: 5_000 })
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('disconnected-error.png') })

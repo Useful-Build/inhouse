@@ -2,7 +2,7 @@
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
-import { AgentError } from './types'
+import { AgentError, isNoData } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
@@ -15,7 +15,7 @@ import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
 import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, backgroundLoad } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
 import type { Made } from './mock-connections'
@@ -33,19 +33,6 @@ const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
   }
   return m
 })()
-
-/**
- * The engine loads a constructor starts and nothing awaits, kept where a test run can await them before a test file
- * ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest tore the file's
- * environment down fails the run though every test passed. The demo app never reads it.
- */
-const BACKGROUND_LOADS = Symbol.for('inhouse.mock.backgroundLoads')
-function backgroundLoad(load: Promise<unknown>): void {
-  const g = globalThis as { [BACKGROUND_LOADS]?: Set<Promise<unknown>> }
-  const loads = (g[BACKGROUND_LOADS] ??= new Set())
-  const tracked = load.finally(() => loads.delete(tracked))
-  loads.add(tracked)
-}
 
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
@@ -132,6 +119,9 @@ export class MockAgentCore {
     // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
     if (!started) this.commit({})
+    // The scenes' chunk lands after the first load: tell the listeners, so a scenario of its own reads its data.
+    // A failed load is reported once, by its background-load entry (mock-data.ts); here it only means no one is told.
+    scenesReady.then(() => this.listeners.forEach(l => l()), () => undefined)
     this.sendApproved()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     backgroundLoad(this.loadEngine())
@@ -235,7 +225,7 @@ export class MockAgentCore {
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
-    const base = DATA_FOR[this.demo.scenario]
+    const base = dataFor(this.demo.scenario)
     const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
@@ -342,7 +332,7 @@ export class MockAgentCore {
   private meSnap: { key: unknown[]; me: Me } | null = null
   /** The signed-in person: the sample Admin. `can` follows the role (the demo's Admin may do everything, call 10). */
   me = (): Me | null => {
-    if (DATA_FOR[this.demo.scenario].status === 'loading') return null
+    if (dataFor(this.demo.scenario).status === 'loading') return null
     const key = [this.server, this.state.settings['g:name'], this.demo.viewAs]
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!

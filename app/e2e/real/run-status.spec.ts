@@ -11,6 +11,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
+import { SOCKET_PING } from '../../shared/contract/keys.ts'
 
 const RUN = 'r_Statusaaaaaaaaaaaaaaaa'
 const TURN = 't_Statusaaaaaaaaaaaaaaaa'
@@ -27,6 +28,8 @@ test('the line comes only from events and goes with the answer; the composer is 
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
     })
@@ -124,6 +127,8 @@ test('an image the agent saved shows inline under its answer, from the Library f
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN2) { ws.send(JSON.stringify({ type: 'attached', runId: RUN2, lastSeq: 0 })); attachedRun?.() }
     })

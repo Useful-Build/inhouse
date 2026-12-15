@@ -4,6 +4,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
+import { sendFromToday } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -281,7 +282,7 @@ test('Composer: each chat keeps its own draft and files, Today keeps its own, se
   await side(page).getByRole('button', { name: 'Today', exact: true }).click()
   await expect(todayField(page)).toHaveValue('Draft on Today')
   await expect(composer(page).getByRole('button', { name: 'Remove today-note.txt' })).toBeVisible()
-  await todayField(page).press('Enter')
+  await sendFromToday(page, () => todayField(page).press('Enter'))
   const sent = page.locator('main [data-chat-msg]').filter({ hasText: 'Draft on Today' })
   await expect(sent).toContainText('today-note.txt')
   await expect(chatField(page)).toHaveValue('')

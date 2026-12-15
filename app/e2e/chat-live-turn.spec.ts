@@ -95,8 +95,8 @@ function countsUp(frames: Frame[]) {
 test('the clock counts the task on every frame of the line, and the answer is in its card from its first word', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await page.goto('/?demo#/chats/new')
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
   await startProbe(page, REPLY)
   await field.fill(QUESTION)
@@ -125,8 +125,8 @@ test('the clock counts the task on every frame of the line, and the answer is in
 test('a question waits with a line under it; the answer moves the line on its own frame, through to the reply, with one clock', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fxFor(page, undefined).seed({ scenario: 'Normal' })
-  await page.goto('/?demo#/today')
-  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await page.goto('/?demo#/chats/new')
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
   await startProbe(page, REPLY)
   await field.fill(ASK)

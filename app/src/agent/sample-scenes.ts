@@ -1,0 +1,109 @@
+// Today's scenes and New Task's picks as scenarios.json writes them, made into what the product serves on route 57
+// (`TodayScene`): findings, the picks the server would build, receipt rows and check progress, checked as they load
+// (bad sample data stops the app).
+// Plain values only, so the demo's first load takes no zod.
+import type { LeadKind, Picks } from '../../shared/contract/picks'
+import type { MorningCheckLead, TodayProgress, TodayReceiptRow } from '../../shared/contract/today'
+import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
+import { dayPicks } from '../../shared/day-picks'
+import { LEADS, TOOL_NAMES, leadValueOf, type StarterTool } from '../../shared/picks'
+import type { AgentData, Problem, ToolsData } from './types'
+import { bandOf } from '../../shared/today-cards'
+import { moneyOf } from '../lib/format'
+import { sampleAt } from './data'
+
+/** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. */
+type RawFinding = {
+  id: string; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
+  facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string
+}
+const pair = (what: string, r: readonly string[]): [string, string] => {
+  if (r.length !== 2) throw new Error(`Sample data: ${what} has a row that isn't a label and a value.`)
+  return [r[0]!, r[1]!]
+}
+
+const toolOf = (what: string, t: string | undefined): StarterTool => {
+  if (t === undefined || !Object.hasOwn(TOOL_NAMES, t)) throw new Error(`Sample data: ${what} names the tool "${String(t)}", which has no questions.`)
+  return t as StarterTool
+}
+
+/** A scenario's own findings, as the server maps a check's items (server/today/problem.ts): a look card with no draft. */
+export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] {
+  return raw.map(f => {
+    const w = `${what}'s finding "${f.id}"`
+    if (f.facts.length < 1 || f.facts.length > 3) throw new Error(`Sample data: ${w} needs 1 to 3 facts.`)
+    if (f.amount !== null && !(f.amount > 0)) throw new Error(`Sample data: ${w} has an amount that isn't one.`)
+    if (!f.question?.trim()) throw new Error(`Sample data: ${w} has no question for Ask Inhouse.`)
+    const [source, text] = f.read.split(': ')
+    if (!source || !text) throw new Error(`Sample data: ${w} reads "${f.read}", not "<what>: <what was read>".`)
+    return {
+      id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: [f.tool],
+      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
+      found: f.found.map(r => pair(w, r)), facts: f.facts.map(r => { const [label, value] = pair(w, r); return { label, value, note: '' } }),
+      sources: [{ n: '1', logo: f.tool, name: `${TOOL_NAMES[toolOf(w, f.tool)]} · ${source}`, text }],
+      draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),
+    }
+  })
+}
+
+/** A scenario's sample run as today-scenes.json writes it: the check's leads, strongest first. */
+type RawPicks = { leads: readonly { kind: string; fact: string; value: string | null }[] }
+
+/**
+ * The tools a scenario's own tool data lets the agent read, by the server's rule (the morning check's result handler):
+ * a built-in tool that is connected and not disconnected or paused, and a tool connected by address that is everyone's,
+ * live and not paused, by the vendor its address earns. So the cards, the subtitle and the composer name the same tools.
+ */
+export function readableOf(tools: ToolsData): string[] {
+  const builtIn = tools.connected.filter(k => tools.connection[k]?.status !== 'disconnected' && tools.details[k]?.paused !== true)
+  const byAddress = Object.values(tools.details).flatMap(d => {
+    const c = d.connection
+    return c !== undefined && c.state === 'live' && c.personal !== true && d.paused !== true && c.logo !== undefined ? [c.logo] : []
+  })
+  return [...builtIn, ...byAddress]
+}
+
+/**
+ * A scenario's picks: exactly what the server builds from its sample run (shared/day-picks.ts), for the tools its own
+ * data reads and against the areas of its own Today cards. A lead the check couldn't return (an unknown kind, no fact)
+ * stops the app.
+ */
+export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tools' | 'problems'>): Picks {
+  const leads: MorningCheckLead[] = raw.leads.map((l, i) => {
+    // As the server keeps it (server/today/normalise.ts): a known kind, a fact, and a value only as the sales change's percent.
+    if (!Object.hasOwn(LEADS, l.kind) || !l.fact.trim() || leadValueOf(l.kind as LeadKind, l.value) !== l.value) throw new Error(`Sample data: ${what}'s lead ${i + 1} isn't one the check keeps.`)
+    return { kind: l.kind as LeadKind, tool: 'shopify', fact: l.fact, value: l.value }
+  })
+  const skipAreas = AREAS.filter(a => data.problems.some(p => p.area === a))
+  const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), fromRun: 'sample' })
+  if (picks === null) throw new Error(`Sample data: ${what} reads no tool with questions.`)
+  return picks
+}
+
+/** The clear day's receipt: every problem kind, in the kinds' order, with its label and where it stands. */
+export function receiptOf(what: string, raw: Readonly<Record<string, readonly (string | null)[]>>): TodayReceiptRow[] {
+  const states: readonly TodayReceiptRow['state'][] = ['clear', 'found', 'notRead']
+  if (Object.keys(raw).length !== PROBLEM_KEYS.length) throw new Error(`Sample data: ${what}'s receipt needs a row for each of the ${PROBLEM_KEYS.length} checks.`)
+  return PROBLEM_KEYS.map(key => {
+    const { label } = PROBLEM_KINDS[key]
+    const row = raw[key]
+    const state = states.find(s => s === row?.[0])
+    if (!row || !state) throw new Error(`Sample data: ${what}'s receipt has no clear, found or notRead row for "${key}".`)
+    return { key, label, state, note: row[1] ?? null }
+  })
+}
+
+/** The running check: its sources as `[tool, label, state, what was read]`, and what it found so far. */
+export function progressOf(what: string, raw: { startedAt: string; found: number; sources: readonly (readonly (string | null)[])[] }): TodayProgress {
+  const states: readonly TodayProgress['sources'][number]['state'][] = ['done', 'reading', 'waiting']
+  if (!Number.isInteger(raw.found) || raw.found < 0) throw new Error(`Sample data: ${what} found a count that isn't one.`)
+  return {
+    startedAt: sampleAt(`${what}'s start`, raw.startedAt),
+    found: raw.found,
+    sources: raw.sources.map(([tool, label, state, reads], i) => {
+      const s = states.find(x => x === state)
+      if (!tool || !label || !s || (reads === null) === (s === 'done')) throw new Error(`Sample data: ${what}'s source ${i + 1} needs a tool, a label, a state and, once done, what it read.`)
+      return { tool, label, state: s, reads: reads ?? null }
+    }),
+  }
+}

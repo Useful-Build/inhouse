@@ -4,7 +4,10 @@
 //  2. a run that couldn't read everything (or didn't run, or isn't connected) looks like an all clear;
 //  3. one card's id covers a later, different card, so dismissing one hides the other;
 //  4. a snooze comes back too early (before local midnight) or too late, a dismissal comes back;
-//  5. the mapped `Problem` doesn't parse, or the status card shows model words.
+//  5. the mapped `Problem` doesn't parse, or the status card shows model words;
+//  6. yesterday's cards pass for today's beside a failed check, or today's earlier cards are taken for yesterday's;
+//  7. the running check's progress shows a source read that wasn't (a denied call, another tool, a later slot), misses
+//     the one being read, or shows progress when no check runs; the receipt calls a kind clear that wasn't read.
 import { describe, expect, it } from 'vitest'
 import { ProblemSchema } from '../../shared/contract/problem.ts'
 import { MorningCheckItemSchema } from '../../shared/contract/today.ts'
@@ -14,8 +17,9 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { clockWords, nextCheckMs, todayView } from './view.ts'
-import type { RoutineFacts, SlotFacts } from './view.ts'
+import { CHECK_SOURCES, clockWords, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, todayView } from './view.ts'
+import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
+import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
 const TZ = 'America/New_York'
 const at = (iso: string) => Date.parse(iso)
@@ -209,11 +213,13 @@ describe('the words', () => {
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })
     expect(gapsOfSummary("found 2 things; couldn't read refunds (fixed: 3 cut)")).toEqual({ areas: ['refunds'], tooMany: false })
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })).toBe('')
-    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 1 cost removed)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2, rekeyed: 0, corrected: 0 })).toBe(' (fixed: 2 costs removed)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0, rekeyed: 2, corrected: 3 })).toBe(' (fixed: 1 repeated, 2 rekeyed, 3 corrected)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe('')
+    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 1 cost removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 costs removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0, rekeyed: 2, corrected: 3, leadsDropped: 0 })).toBe(' (fixed: 1 repeated, 2 rekeyed, 3 corrected)')
+    expect(fixedWords({ truncated: 0, dropped: 1, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })).toBe(' (fixed: 1 dropped, 1 lead dropped)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 3 })).toBe(' (fixed: 3 leads dropped)')
     expect(gapsOfSummary(null)).toEqual({ areas: [], tooMany: false })
   })
   it('the tail of fixed counts never reaches the product text: resultWords drops it, the stored text keeps it', () => {
@@ -223,7 +229,7 @@ describe('the words', () => {
     expect(stripFixed('found 1 thing (fixed: 1 cut) and more')).toBe('found 1 thing (fixed: 1 cut) and more')
     const slot = { state: 'ended' as const, failure: 'incomplete', outcome: 'done', reason: null }
     expect(resultWords({ ...slot, result_text: stored })).toBe("found 3 things; couldn't read refunds")
-    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0, rekeyed: 0, corrected: 0 })}` })).toBe('found 4 things')
+    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })}` })).toBe('found 4 things')
     expect(resultWords({ ...slot, result_text: 'found 4 things' })).toBe('found 4 things')
     expect(gapsOfSummary(stored).areas).toEqual(['refunds'])
   })
@@ -240,20 +246,30 @@ describe('the Problem mapping', () => {
     since: { iso: '2026-05-30T13:00:00.000Z', ms: at('2026-05-30T13:00:00Z') }, foundAt, routineRun: 'r_run1',
   }
   it('maps a literal item to a literal Problem that ProblemSchema parses', () => {
-    // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2).
-    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'))
+    // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2). The band, the rule, the
+    // clock note and the facts come from the fixed tables: red is now, and the item started 2 days and 21 hours ago.
+    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'), at('2026-06-02T10:00:00Z'))
     expect(p).toEqual({
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
-      found: [['Late orders', '4']], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
+      band: 'now', rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.', due: 'Waiting 2 days',
+      question: 'Which of these orders should ship first, and what do I tell those customers?',
+      found: [['Late orders', '4']], facts: [{ label: 'Late orders', value: '4', note: '' }], sources: [{ n: '#1042', logo: 'shopify', name: 'Shopify', text: 'Placed 9 days ago' }],
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('a null cost is zero in the brand currency with an empty note', () => {
-    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms)
+    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms, foundAt.ms)
     expect(p.cost).toEqual({ minor: 0, currency: 'GBP' })
     expect(p.costNote).toBe('')
+    expect(ProblemSchema.safeParse(p).success).toBe(true)
+  })
+  it('an item with no start has no clock note; a key from before the kinds has no rule, and no found rows means no facts', () => {
+    const p = toProblem({ ...item, key: 'old-slug', sev: '#b97a14', area: 'Stock', since: null, found: [] }, 'USD', foundAt.ms, foundAt.ms)
+    expect(p).toMatchObject({ band: 'week', due: null })
+    expect(p).not.toHaveProperty('rule')
+    expect(p).not.toHaveProperty('facts')
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('the item still parses as the model returned it, without since (the server sets it)', () => {
@@ -355,5 +371,78 @@ describe('three checks a day (Today build 2)', () => {
   })
   it('nextCheckMs fails loud, naming why, for a check that is on with no time in 32 days', () => {
     expect(() => nextCheckMs({ ...STORE, days_mask: 0 }, TZ, at('2026-06-01T17:05:00Z'))).toThrow('routine-morning-check is on but has no scheduled time in the next 32 days')
+  })
+})
+
+describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
+  it("yesterday's run beside today's failed check is previous; beside a missed one too; beside a paused one withheld; today's earlier run never is", () => {
+    const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31' })
+    const failedToday = slot({ slot_key: 'f', failure: 'run_failed' })
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, failedToday]), DAY)).toBe('previous')
+    // 11:00 in New York, no slot today past the 06:10 deadline: the check hasn't run.
+    expect(causes(view('2026-06-01T15:00:00Z', [yesterday]))).toEqual(['not_run'])
+    expect(shownStanding(view('2026-06-01T15:00:00Z', [yesterday]), DAY)).toBe('previous')
+    // Before today's deadline yesterday's list simply stands.
+    expect(shownStanding(view('2026-06-01T09:00:00Z', [yesterday]), DAY)).toBe('today')
+    // Today's 6:00 run held, a later Run now failed: today's cards stay today's.
+    const good = slot({ slot_key: 'g' })
+    const laterFailed = slot({ slot_key: 'f2', failure: 'run_failed', local_time: null, claimed_at_ms: at('2026-06-01T12:14:00Z'), ended_at_ms: at('2026-06-01T12:16:00Z') })
+    expect(shownStanding(view('2026-06-01T13:00:00Z', [good, laterFailed]), DAY)).toBe('today')
+    // Store not connected or check off: the paused scene, neither yesterday's cards as today's nor as previous.
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, slot({ slot_key: 'n', failure: 'not_connected' })]), DAY)).toBe('paused')
+    const offToday = slot({ slot_key: 'o', state: 'skipped', failure: null, reason: 'disabled', ended_at_ms: null, result_text: null })
+    expect(causes(view('2026-06-01T12:00:00Z', [yesterday, offToday]))).toEqual(['off'])
+    expect(shownStanding(view('2026-06-01T12:00:00Z', [yesterday, offToday]), DAY)).toBe('paused')
+  })
+
+  it('names Shopify as skipped only when none of it was read: never for a partial read, nor for the cap alone', () => {
+    const whole = slot({ slot_key: 'w', failure: 'incomplete', result_text: "found 0 things; couldn't read orders, products, inventory, refunds, returns" })
+    const gaps = slot({ slot_key: 'i', failure: 'incomplete', result_text: "found 3 things; couldn't read refunds, returns" })
+    const cap = slot({ slot_key: 'c', failure: 'incomplete', result_text: 'found more than 10 things; showing 10' })
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [whole]).cards)).toBe('shopify')
+    // A partial read: its card names the areas it missed, and the store's cards it did read still show.
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [gaps]).cards)).toBeNull()
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [cap]).cards)).toBeNull()
+    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'ok' })]).cards)).toBeNull()
+  })
+
+  const call = (n: number, read: string, over: Partial<CallFacts> = {}): CallFacts => ({ n, hook: 'PreToolUse', tool: `mcp__apps__${read}`, decision: 'allow', ...over })
+  const running = slot({ slot_key: 'r', state: 'started', ended_at_ms: null, result_text: null, claimed_at_ms: at('2026-06-01T10:00:05Z') })
+  const states = (p: ReturnType<typeof progressOf>) => p?.sources.map(s => `${s.label}:${s.state}`)
+  it("a running check's sources: done, the one being read, the ones waiting; a denied call, a post hook, another hub call and another tool don't count", () => {
+    const p = progressOf([running], DAY, [
+      call(0, 'orders_search'), call(1, 'order_get'), call(2, 'orders_search', { hook: 'PostToolUse' }), call(3, 'products_search'), call(4, 'inventory_levels_get'),
+      call(5, 'refunds_search', { decision: 'deny' }), { n: 6, hook: 'PreToolUse', tool: 'mcp__inhouse__memory_search', decision: 'allow' },
+      // Another hub call after a read (the code tools, a figures page) is no source: the one being read stays so.
+      call(7, 'code_describe'), call(8, 'code_run'), call(9, 'figures_sales_page'),
+    ])
+    expect(states(p)).toEqual(['Orders:done', 'Stock:reading', 'Returns:waiting', 'Refunds:waiting'])
+    expect(p).toMatchObject({ startedAt: { ms: at('2026-06-01T10:00:05Z') }, found: null })
+    expect(p!.sources.every(s => s.tool === 'shopify' && s.reads === null)).toBe(true)
+    // In call order, not row order; a source read again after another is the one being read.
+    expect(states(progressOf([running], DAY, [call(2, 'returns_search'), call(0, 'orders_search'), call(1, 'refunds_search'), call(3, 'orders_search')])))
+      .toEqual(['Orders:reading', 'Stock:waiting', 'Returns:done', 'Refunds:done'])
+    expect(states(progressOf([{ ...running, state: 'claimed', turn_id: null }], DAY, []))).toEqual(CHECK_SOURCES.map(s => `${s.label}:waiting`))
+  })
+  it('no progress when the newest slot of today has ended, or the running one is from yesterday', () => {
+    expect(progressOf([slot({ slot_key: 'done' })], DAY, [call(0, 'orders_search')])).toBeNull()
+    expect(progressOf([{ ...running, local_date: '2026-05-31' }], DAY, [])).toBeNull()
+    expect(progressOf([running, slot({ slot_key: 'later', claimed_at_ms: at('2026-06-01T12:00:00Z') })], DAY, [])).toBeNull()
+    expect(progressOf([], DAY, [])).toBeNull()
+  })
+
+  it('the receipt: every kind in order, found where the run has its item, not read where a gap covers it, else clear', () => {
+    const run = slot({ slot_key: 'i', failure: 'incomplete', result_text: "found 1 thing; couldn't read refunds" })
+    const rows = receiptOf(run, new Set(['late-orders']))!
+    expect(rows.map(r => r.key)).toEqual([...PROBLEM_KEYS])
+    expect(Object.fromEntries(rows.map(r => [r.key, r.state]))).toEqual({
+      'late-orders': 'found', 'unpaid-orders': 'clear', 'open-returns': 'clear', 'returns-not-restocked': 'clear', 'refund-spike': 'notRead',
+      'low-stock': 'clear', 'out-of-stock': 'clear', oversold: 'clear',
+    })
+    expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null })
+    // A found kind stays found even when one of its areas went unread.
+    expect(receiptOf(slot({ slot_key: 'o', failure: 'incomplete', result_text: "found 1 thing; couldn't read orders" }), new Set(['late-orders']))!.filter(r => r.state === 'notRead').map(r => r.key))
+      .toEqual(['unpaid-orders', 'open-returns', 'low-stock', 'out-of-stock'])
+    expect(receiptOf(null, new Set())).toBeNull()
   })
 })

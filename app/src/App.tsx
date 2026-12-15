@@ -32,6 +32,7 @@ import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
+import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
@@ -73,6 +74,8 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
+  // New Task's card fan and its cards (screens/chat/PickFan.tsx), so a first blank task deals at once, not after its slots.
+  fanChunk.load, setsChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
 const settingsChunk = chunk(() => import('./screens/Settings'))
@@ -540,10 +543,13 @@ function Shell({ frame = false }: { frame?: boolean }) {
       <AppSplit panel={panelShown} slot={setPanelSlot} column={
       // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
       <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
-        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. */}
-        <div className="flex-none"><TopBar /></div>
+        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today on a
+            computer it floats over the page with no title (Today's own header starts at the top, as the approved board
+            draws it); only its buttons take the pointer. */}
+        <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
-          <div className="flex-none"><Banner /></div>
+          {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
+          <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
           {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>

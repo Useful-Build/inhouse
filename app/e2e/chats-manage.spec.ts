@@ -38,11 +38,14 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await start(page)
 
-  // A question from Today starts a chat; its row is marked as running while the answer streams.
+  // A question from Today starts a chat in the background (Today stays); its row is marked as running while the answer
+  // streams, and opens it.
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Where is order 4821?')
   await page.keyboard.press('Enter')
   const startedRow = side(page).getByRole('button', { name: 'Where is order 4821?', exact: true })
   await expect(startedRow).toHaveAccessibleDescription('Working now')
+  await expect(page).toHaveURL(/#\/today$/)
+  await startedRow.click()
   await expect(header(page)).toContainText('Where is order 4821?')
   await expect(startedRow).not.toHaveAttribute('aria-describedby', /.+/, { timeout: 15_000 })
 

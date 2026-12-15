@@ -25,7 +25,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { routes } from '../routes.ts'
-import { intlZone } from '../routines/slots.ts'
+import { intlZone, prevDate } from '../routines/slots.ts'
 import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
 import { todayStore } from './store.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
@@ -79,7 +79,7 @@ const scheduler = new FakeScheduler()
 const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env, scheduler, agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler, agent: { changed: () => {} } })
 }
 
 const titles = async (nowMs = NOW) => (await todayStore({ db }).read(nowMs)).items.map(i => i.title)
@@ -333,7 +333,7 @@ describe('the coverage backstop and incomplete runs', () => {
 
 describe('set aside', () => {
   const store = () => todayStore({ db })
-  const w = (id: string, reason: 'snoozed' | 'dismissed' | null, ifRev: number, nowMs = NOW) => store().setAside({ id, reason, ifRev }, { actorId: MEMBER, requestId: `req-${Math.random()}`, nowMs })
+  const w = (id: string, reason: 'snoozed' | 'dismissed' | 'done' | null, ifRev: number, nowMs = NOW) => store().setAside({ id, reason, ifRev }, { actorId: MEMBER, requestId: `req-${Math.random()}`, nowMs })
   const seed = async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, result(['a', 'b']), at('2026-06-01T10:03:00Z'))
@@ -397,6 +397,36 @@ describe('set aside', () => {
     expect(activity).toEqual([{ template: 'today_set_aside', actor_id: MEMBER, source_key: `${a.id}|1` }])
   })
 
+  it('a done hides its card for good, past the next local midnight, with its own Activity line; Undo brings it back', async () => {
+    const [a] = await seed()
+    const activityBefore = (await db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM activity_lines').first<number>('n'))!
+    const before = await lastLineId(db)
+    expect(await w(a.id, 'done', 0)).toMatchObject({ ok: { reason: 'done', rev: 1, by: MEMBER } })
+    expect(await titles()).toEqual(['Title of b'])
+    // 00:30 June 2 in New York, before the next check: yesterday's list stands, and the done card stays gone.
+    expect(await titles(at('2026-06-02T04:30:00Z'))).toEqual(['Title of b'])
+    expect((await linesSince(db, before)).map(l => JSON.parse(l.args_json))).toEqual([{ itemId: a.id, reason: 'done' }])
+    const activity = (await db.prepare("SELECT template, source_key FROM activity_lines WHERE source = 'today-aside' AND n > ?").bind(activityBefore).all<{ template: string; source_key: string }>()).results
+    expect(activity).toEqual([{ template: 'today_done', source_key: `${a.id}|1` }])
+    expect(await w(a.id, null, 1)).toMatchObject({ ok: { reason: null, rev: 2 } })
+    expect(await titles()).toEqual(['Title of a', 'Title of b'])
+  })
+
+  it("the handled list holds the shown run's items set aside on the local today, with their records; an Undo leaves it", async () => {
+    const [a, b] = await seed()
+    expect((await store().read(NOW)).handled).toEqual([])
+    await w(a.id, 'done', 0)
+    await w(b.id, 'snoozed', 0, NOW + 60_000)
+    const r = await store().read(NOW + 120_000)
+    expect(r.items.map(p => p.id).filter(id => id === a.id || id === b.id)).toEqual([])
+    expect(r.handled.map(h => [h.item.title, h.aside.reason, h.aside.rev, h.aside.by])).toEqual([['Title of a', 'done', 1, MEMBER], ['Title of b', 'snoozed', 1, MEMBER]])
+    expect(r.handled[0]!.aside).toEqual(r.aside[a.id])
+    await w(b.id, null, 1, NOW + 180_000)
+    expect((await store().read(NOW + 240_000)).handled.map(h => h.item.title)).toEqual(['Title of a'])
+    // After local midnight the done card is still hidden, but it was set aside yesterday: no longer today's handled.
+    expect((await store().read(at('2026-06-02T04:30:00Z'))).handled).toEqual([])
+  })
+
   it('a conflicting write writes no audit line and no Activity line', async () => {
     const [a] = await seed()
     await w(a.id, 'snoozed', 0)
@@ -405,6 +435,78 @@ describe('set aside', () => {
     await w(a.id, 'dismissed', 0)
     expect(await linesSince(db, before)).toEqual([])
     expect((await db.prepare("SELECT COUNT(*) AS n FROM activity_lines WHERE source = 'today-aside'").first<number>('n'))!).toBe(linesBefore)
+  })
+})
+
+describe("the scenes' data on route 57", () => {
+  const store = () => todayStore({ db })
+  const titlesOf = (ps: { title: string }[]) => ps.map(p => p.title)
+
+  it("beside today's failed check, yesterday's open cards are previous and only the status card is listed; one set aside leaves previous", async () => {
+    const y = await addSlot({ claimed: at('2026-05-31T10:00:00Z'), localDate: '2026-05-31' })
+    await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
+    const t = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(t, null, at('2026-06-01T10:02:00Z'), { outcome: 'failed', failure: 'session_crashed' })
+    const r = await store().read(NOW)
+    expect(titlesOf(r.items)).toEqual(["The 6:00 AM check didn't finish"])
+    expect(titlesOf(r.previous)).toEqual(['Title of a', 'Title of b'])
+    const a = r.previous[0]!
+    expect('ok' in await store().setAside({ id: a.id, reason: 'done', ifRev: 0 }, { actorId: MEMBER, requestId: 'r-prev', nowMs: NOW })).toBe(true)
+    const after = await store().read(NOW + 60_000)
+    expect(titlesOf(after.previous)).toEqual(['Title of b'])
+    expect(titlesOf(after.handled.map(h => h.item))).toEqual(['Title of a'])
+  })
+
+  it("beside today's not-connected store or a check switched off, yesterday's open cards are neither today's nor previous", async () => {
+    const y = await addSlot({ claimed: at('2026-05-31T10:00:00Z'), localDate: '2026-05-31' })
+    await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
+    const n = await addSlot({ state: 'ended', failure: 'not_connected', text: "Shopify isn't connected", claimed: at('2026-06-01T10:00:00Z'), ended: at('2026-06-01T10:00:30Z') })
+    const notConnected = await store().read(NOW)
+    expect([titlesOf(notConnected.items), notConnected.previous]).toEqual([["Shopify isn't connected yet"], []])
+    await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(n.key).run()
+    // No slot today and the check off past its 6:00 time: the "is off" card alone.
+    await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(ROUTINE).run()
+    const off = await store().read(NOW)
+    expect([off.items.length, off.items[0]!.id.includes('_off_'), off.previous]).toEqual([1, true, []])
+  })
+
+  it("a day whose check ran keeps its cards as today's: previous is empty", async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a']), at('2026-06-01T10:03:00Z'))
+    const r = await store().read(NOW)
+    expect(titlesOf(r.items)).toEqual(['Title of a'])
+    expect(r.previous).toEqual([])
+  })
+
+  it("the running check's progress comes from its turn's allowed Shopify reads; none once it ended", async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T14:58:00Z'), kind: 'manual' })
+    const read = (n: number, tool: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'c', 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', 1)").bind(s.turnId, n, tool)
+    await db.batch([read(1, 'mcp__apps__orders_search'), read(2, 'mcp__apps__products_search'), read(3, 'mcp__apps__code_describe')])
+    const r = await store().read(NOW)
+    expect(r.progress).toEqual({
+      startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null,
+      sources: [
+        { tool: 'shopify', label: 'Orders', reads: null, state: 'done' }, { tool: 'shopify', label: 'Stock', reads: null, state: 'reading' },
+        { tool: 'shopify', label: 'Returns', reads: null, state: 'waiting' }, { tool: 'shopify', label: 'Refunds', reads: null, state: 'waiting' },
+      ],
+    })
+    await deliver(s, result(['a']), at('2026-06-01T15:00:30Z'))
+    expect((await store().read(NOW + 60_000)).progress).toBeNull()
+  })
+
+  it("an incomplete run: the receipt marks its find, the unread kinds and the rest clear; a partial read names no skipped tool", async () => {
+    await deliver(await addSlot({ claimed: at('2026-06-01T10:00:00Z') }), result(['a'], { coverage: 'incomplete', gaps: ['refunds'] }), at('2026-06-01T10:03:00Z'))
+    const r = await store().read(NOW)
+    // Shopify was read (its find shows): the status card names the area it missed instead.
+    expect(r.skippedTool).toBeNull()
+    expect(r.items.map(p => p.title)).toContain("The 6:00 AM check couldn't read everything: refunds")
+    expect(r.receipt?.map(row => `${row.key}:${row.state}`)).toEqual([
+      'late-orders:found', 'unpaid-orders:clear', 'open-returns:clear', 'returns-not-restocked:clear', 'refund-spike:notRead', 'low-stock:clear', 'out-of-stock:clear', 'oversold:clear',
+    ])
+  })
+
+  it('nothing shown: no receipt, nothing skipped, no progress, nothing handled or previous', async () => {
+    const r = await store().read(NOW)
+    expect([r.receipt, r.skippedTool, r.progress, r.handled, r.previous, r.picks]).toEqual([null, null, null, [], [], null])
   })
 })
 
@@ -430,7 +532,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'handled', 'items', 'newAt', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
@@ -480,6 +582,49 @@ describe('the routes (rows 57 and 58), every role', () => {
       .toEqual([null, s.runId, s.runId])
     await db.prepare('UPDATE routine_slots SET creator_id = ? WHERE slot_key = ?').bind(MEMBER, s.key).run()
     expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin'))]).toEqual([s.runId, null])
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
+  })
+
+  it("a handled item's trace goes through the same check as a card's: the morning check's to an Admin, never a Member", async () => {
+    const claimed = Date.now() - 1000
+    const s = await addSlot({ claimed, kind: 'manual', localDate: intlZone('America/New_York')(claimed).date })
+    await deliver(s, result(['a']), Date.now())
+    const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('chat_id'))!
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
+    const admin = person(ADMIN, 'admin')
+    const [card] = (await send(admin, 'GET', '/api/today')).body.items as { id: string }[]
+    expect((await send(admin, 'PUT', `/api/today/${card!.id}/aside`, { reason: 'done', ifRev: 0 })).status).toBe(200)
+    const handledTrace = async (p: Principal) => {
+      const r = await send(p, 'GET', '/api/today')
+      expect(r.status).toBe(200)
+      expect(r.body.items).toEqual([])
+      const [h] = r.body.handled as { item: { id: string; trace?: string } }[]
+      expect(h!.item.id).toBe(card!.id)
+      return h!.item.trace ?? null
+    }
+    expect([await handledTrace(person(MEMBER, 'member')), await handledTrace(admin)]).toEqual([null, s.runId])
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
+  })
+
+  it("a previous card's trace goes through the same check as a card's: the morning check's to an Admin, never a Member", async () => {
+    const claimed = Date.now() - 1000
+    const today = intlZone('America/New_York')(claimed).date
+    // Yesterday by the calendar (prevDate), not 24 hours back: a 23- or 25-hour local day would land on the wrong date.
+    const yesterday = claimed - 86_400_000
+    const y = await addSlot({ claimed: yesterday, kind: 'manual', localDate: prevDate(today) })
+    await deliver(y, result(['a']), yesterday + 1000)
+    const t = await addSlot({ claimed, localDate: today })
+    await deliver(t, null, Date.now(), { outcome: 'failed', failure: 'session_crashed' })
+    const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(y.key).first<string>('chat_id'))!
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
+    const previousTrace = async (p: Principal) => {
+      const r = await send(p, 'GET', '/api/today')
+      expect(r.status).toBe(200)
+      const [prev] = r.body.previous as { title: string; trace?: string }[]
+      expect(prev!.title).toBe('Title of a')
+      return prev!.trace ?? null
+    }
+    expect([await previousTrace(person(MEMBER, 'member')), await previousTrace(person(ADMIN, 'admin'))]).toEqual([null, y.runId])
     await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
   })
 

@@ -1,8 +1,10 @@
-// The problem panel's two ways out that aren't approvals, at 1440: "Ask Inhouse" (the panel header's Ask, and the card's
-// menu) starts a chat holding the question, which a reload keeps; the window shows no memory line. Approve,
+// The problem panel's two ways out that aren't approvals, at 1440: "Ask Inhouse" (the panel's Ask, and the dock under
+// Today's ring) starts a chat holding the question, which a reload keeps; the window shows no memory line. Approve,
 // Edit, Don't send and Undo are in app.spec.ts, today-approvals.spec.ts and page-actions.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { dock, turnTo } from './support/today-ring.js'
+import { sendFromToday, todayField } from './support/today-ask.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await fx.seed({})
@@ -11,7 +13,6 @@ async function start(page: Page, fx: Fx, hash = '#/today') {
   else await expect(page.locator('main [data-about]').first()).toBeVisible()
 }
 
-const card = (page: Page, title: string) => page.getByRole('article', { name: title })
 /** A draft in Approvals, opened from its About row (drafts wait there since the Today redesign, build 1). */
 const about = (page: Page, title: string) => page.locator('main [data-about]').filter({ hasText: title })
 const panel = (page: Page) => page.getByRole('dialog')
@@ -24,6 +25,8 @@ const STUCK = 'Order #4821 is stuck for 4 days'
 /** The payout's post leans on team memory (its rate card); the oversell is a finding since #726. */
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
+/** The oversell card's one short question (the sample data's), which its Ask Inhouse puts in Today's composer. */
+const OVERSELL_ASK = 'How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?'
 
 test('Problem panel: Ask starts a chat with the question, the panel closes, and a reload keeps the chat', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
@@ -48,19 +51,18 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
   await expect(about(page, STUCK)).toBeVisible()
 })
 
-test("Card: Ask Inhouse starts the chat without opening the panel, and the card's menu holds only Snooze and Not a problem; the review window shows no memory line", async ({ fx, page }) => {
+test('Card: Ask Inhouse puts its question in the composer without opening the panel, and Enter starts the chat; the review window shows no memory line', async ({ fx, page }) => {
   await start(page, fx)
-  await card(page, OVERSELL).getByRole('button', { name: 'More' }).click()
-  const menu = page.getByRole('menu', { name: 'Card actions' })
-  await expect(menu).toBeVisible()
-  // The menu opened on its own: no problem panel behind it.
+  await turnTo(page, OVERSELL)
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await expect(panel(page)).toHaveCount(0)
-  await expect(menu.getByRole('menuitem')).toHaveText([/Snooze until tomorrow$/, /Not a problem$/])
-  await page.keyboard.press('Escape')
-  await card(page, OVERSELL).getByRole('button', { name: `Ask Inhouse about ${OVERSELL}`, exact: true }).click()
-  await expect(panel(page)).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-  await expect(sent(page, asked(OVERSELL))).toHaveCount(1)
+  // The card rides in the composer over its one short question; the person sends it (e2e/composer-flex.spec.ts has the
+  // chip). Its chat starts in the background, with the card's facts as the question's quote.
+  await expect(todayField(page)).toBeFocused()
+  await expect(todayField(page)).toHaveValue(OVERSELL_ASK)
+  await sendFromToday(page, () => page.keyboard.press('Enter'))
+  await expect(sent(page, OVERSELL_ASK)).toHaveCount(1)
+  await expect(sent(page, OVERSELL_ASK)).toContainText(OVERSELL)
 
   // A drafted fix that leans on memory opens without the memory line or its Manage button: the review window leaves
   // mechanics out (UI plan 3, round 4). Team memory stays one click away in Settings.

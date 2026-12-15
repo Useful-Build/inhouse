@@ -6,7 +6,7 @@ import { PACK_ROUTINES } from '../packs/routines.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
-import type { ReadGateway } from '../../hub/index/contract.ts'
+import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 
 /** The slot an end lands on, as the end handler read it. */
 export interface EndSlot {
@@ -46,6 +46,8 @@ export interface ResultContext {
   db: D1Database
   nowMs: number
   hub: Pick<ReadGateway, 'listTools'>
+  /** The brand's connections, for which tools by address the agent can read (the morning check's picks). */
+  connections: Pick<ConnectGateway, 'listConnections'>
   turnId: string
   /** The run's id: what a Today item keeps as its trace. */
   runId: string

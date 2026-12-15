@@ -44,8 +44,8 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await page.goto('/?demo#/chats/new')
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
   // From here the page clock moves only when the test moves it.
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
@@ -126,13 +126,13 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(answer.getByRole('button', { name: /\d+ sources?/ })).toHaveCount(0)
 })
 
-/** The page up to the words of an answer coming: the clock paused, the question sent from Today. */
+/** The page up to the words of an answer coming: the clock paused, the question sent from New Task. */
 async function askAndAdvanceToWords(page: Page, question: string) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install()
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await page.goto('/?demo#/chats/new')
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   await field.fill(question)

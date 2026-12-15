@@ -36,8 +36,9 @@ export function TopBar() {
   const openKey = openChatKey({ fresh, chatId }, ctx.data)
   const openChat = openKey === null ? undefined : chatEntries(ctx.data, started, agentState).find(c => c.id === openKey)
   const openReadFailed = useUi(s => openKey !== null && own(s.history, openKey)?.state === 'error')
-  // Every other page shows its own h1 (All chats too), so the bar names only Today and the open chat, on a phone too.
-  const title = page === 'today' ? 'Today' : page === 'chats' && !chatList ? (fresh ? 'New Task' : openChat?.title ?? '') : ''
+  // Every other page shows its own h1 (All chats too), so the bar names only the open chat, and Today on a phone (Today's
+  // own header names the day on a computer).
+  const title = page === 'today' ? (phone ? 'Today' : '') : page === 'chats' && !chatList ? (fresh ? 'New Task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
   // The open conversation's own menu. Not for a new chat with nothing asked yet.

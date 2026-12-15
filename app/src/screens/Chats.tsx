@@ -9,10 +9,13 @@ import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
-import { Composer, PHONE_QUERY } from '../components/Composer'
+import { Composer, PHONE_QUERY, type ComposerFlex } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, toolDetail, workInLine } from '../state/derive'
+import { newTaskIdeas } from '../state/new-task-ideas'
+import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
+import { useChunk } from '@/lib/lazy-route'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
@@ -21,7 +24,10 @@ import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
-import { NewTaskBelow, NewTaskHead, dockBox, dockColumn, threadColumn } from './chat/new-task'
+import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
+import type { FanHeld } from './chat/PickFan'
+import { fanChunk } from './chat/fan-chunk'
+import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
@@ -119,6 +125,8 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
+/** A blank New Task's composer: the box that opens, held open (its first send turns it into the chat's box). */
+const NEW_TASK_COMPOSER: ComposerFlex = { open: true }
 /** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
@@ -175,6 +183,8 @@ function Thread() {
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
+  // A New Task card dragged over the composer: the box lights up to take it.
+  const [glow, setGlow] = useState(false)
   // Replace puts focus in the composer; closing the question must not take it back to the Edit button.
   const replaced = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -466,25 +476,41 @@ function Thread() {
 
   // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
   const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
+  // On a computer New Task is the approved board's: the card fan under the composer. The phone keeps its stacked cards (decision 0031).
+  const fan = isBlank && !phone
+  const ideas = fan ? newTaskIdeas(ctx) : null
+  // The fan's code isn't in Today's first load: its empty slots hold the room until it is in (the idle prefetch usually wins).
+  const fanCode = useChunk(fanChunk, fan)
+  const composerTools = ideas?.tools
+  const newTaskComposer = useMemo<ComposerFlex | undefined>(() => (composerTools === undefined ? NEW_TASK_COMPOSER : { open: true, glow, ...(composerTools === 'all' ? {} : { tools: composerTools }) }), [composerTools, glow])
+  const openTools = (c: PickCard) => { if (c.kind === 'fix' && c.tool !== null) go('app', { appKey: c.tool }); else go('apps') }
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
+  // Beside the fan, the board's notice: the quiet fill, 9px high padding and 13.5px words.
+  const noteRow = cn('flex items-center gap-2 rounded-xl px-3 text-foreground-3', fan ? 'bg-fill py-2.25 text-notice' : 'bg-accent py-2 text-sm')
   const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
     <div data-chat-notice role="status" className="mb-2 flex flex-col gap-1.5">
       {link !== 'live' && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+        <div className={noteRow}>
           <Icon name={link === 'held' ? 'refresh' : 'info'} size={16} className="flex-none" />
           <span className="min-w-0 flex-1">{CONNECTION_TEXT[link]}</span>
           {link === 'reload' && <Button variant="soft" size="sm" onClick={() => location.reload()}>Reload</Button>}
         </div>
       )}
       {ctx.agent.paused !== null && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="pause" size={16} className="flex-none" /><span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span></div>
+        <div className={noteRow}>
+          {/* Beside the fan, the board's own mark: two filled bars. */}
+          {fan
+            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="flex-none"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            : <Icon name="pause" size={16} className="flex-none" />}
+          <span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span>
+        </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
+        <div className={noteRow}><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
       )}
       {view?.damaged && openId !== null && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+        <div className={noteRow}>
           <Icon name="error" size={16} className="flex-none" />
           <span className="min-w-0 flex-1">{NOTICE_TEXT.session_damaged}</span>
           <Button variant="soft" size="sm" onClick={() => useUi.getState().resetSession(openId)}>Start fresh</Button>
@@ -492,10 +518,22 @@ function Thread() {
       )}
     </div>
   ) : null
+  // What holds the ideas back, faded and out of reach: the notice over the composer says why.
+  const held: FanHeld = ctx.agent.paused !== null ? 'paused' : link !== 'live' ? 'link' : notices !== null ? 'notice' : null
 
   return (
-    <div className={threadColumn(isBlank)}>
-      {isBlank ? (
+    <div className={threadColumn(isBlank, fan)}>
+      {ideas ? (
+        <NewTaskHead fan>
+          {ideas.sub
+            ? <p className="mt-3 text-md text-foreground-3">
+                {ideas.sub.lead}
+                {ideas.sub.link && <button type="button" onClick={() => go('apps')} className="font-medium text-foreground underline underline-offset-3">{ideas.sub.link}</button>}
+                {ideas.sub.tail}
+              </p>
+            : <NoLineYet />}
+        </NewTaskHead>
+      ) : isBlank ? (
         <NewTaskHead>
           {workIn
             ? <p className="mt-2 text-md text-foreground-3">
@@ -707,8 +745,8 @@ function Thread() {
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}
-      <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank)}>
-        <div className={dockColumn(isBlank)}>
+      <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank, fan)}>
+        <div className={dockColumn(isBlank, fan)}>
           {queue.length > 0 && (
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
@@ -724,11 +762,15 @@ function Thread() {
           {notices}
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          <Composer variant="chat" showToolsLabel={isBlank && !phone} />
+          <Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} />
         </div>
       </div>
 
-      {isBlank && (
+      {ideas ? (
+        <NewTaskBelow fan>
+          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : <FanSlots />}
+        </NewTaskBelow>
+      ) : isBlank && (
         <NewTaskBelow>
           <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
         </NewTaskBelow>

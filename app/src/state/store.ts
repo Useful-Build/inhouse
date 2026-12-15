@@ -474,6 +474,15 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (here !== null) dropEdit(here)
       // Only the composer's own Send takes its quote and files and clears it (while editing, that Send is sendEdit).
       const fromComposer = askOpts.fromComposer === true
+      // Today's composer on a computer: the question starts its own chat (in Recent tasks, answering), Today stays and its draft and files clear; Today's tool
+      // switches go with it, a chat's Reply doesn't. The open chat is pinned first, so a new chat the agent lists at once never becomes the open one.
+      if (askOpts.stay === true && fromComposer && s0.page === 'today') {
+        if (!s0.fresh && s0.chatId === null) { const open = openChatKey(s0, agent.read()); set(open === null ? { fresh: true } : { chatId: open }) }
+        const chat = startedChat(q)
+        createChat(chat)
+        set(s => ({ started: [chat, ...s.started], toolOff: s.toolOff[''] ? { ...without(s.toolOff, ''), [chat.id]: s.toolOff[''] } : s.toolOff, atts: [], todayDraft: '', drafts: dropDraft(s.drafts, 'today') }))
+        return runAsk(chat.id, q, { quote: askOpts.quote, atts: s0.atts, model: s0.modelSel })
+      }
       // A question from Today, a tool page or the list of chats starts a chat of its own.
       const before = get()
       if (before.page !== 'chats' || before.chatList) {
@@ -501,7 +510,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
           drafts: dropDraft(s.drafts, composerKey(before)),
         } : {}),
       }))
-      const quote = fromComposer ? replyTo ?? undefined : askOpts.quote
+      const quote = fromComposer ? replyTo ?? askOpts.quote : askOpts.quote
       return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun })
     },
     retryAnswer: (lineId, trace, question) => {
@@ -579,7 +588,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
 
     ...approvals(set, { showToast, dismissToast }),
-
     ...demoSwitches(set, get),
     resetDemo: () => {
       // Every answer stops: the runs go with the state, so their late events find no token.
@@ -615,7 +623,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     setAside: (id, reason) => {
       agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))
-      const text = { snoozed: 'Snoozed until tomorrow', dismissed: "Dismissed. It won't come back today.", declined: 'Not sent. The draft is out of Approvals.' }[reason]
+      const text = { snoozed: 'Snoozed until tomorrow', dismissed: "Dismissed. It won't come back today.", declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]
       showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => { agent.setAside(id, null).catch(logFailure('could not bring the problem back')) } })
     },
     openSettingsMenu: tab => { get().openSettings(tab); set({ setMenu: true }) },

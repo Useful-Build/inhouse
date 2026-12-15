@@ -44,6 +44,18 @@ const openFolded = (title: string) => async (page: Page) => {
   await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
 }
 
+/** New Task's ideas have landed (on a computer: the fan's label row says which set; the phone keeps its stacked cards). */
+async function ideasShown(page: Page, note: string) {
+  if (page.viewportSize()!.width <= 760) return
+  await expect(page.locator('main [data-pick-label]')).toContainText(note)
+  await expect(page.locator('main [data-pick-card]').first()).toBeVisible()
+}
+/** A blank New Task in a scenario, shot once its ideas have landed. */
+const newTask = (name: string, scenario: string, note: string): UiState => ({
+  name, scenario, hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
+  act: async page => { await ideasShown(page, note); await pointerAway(page) },
+})
+
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
@@ -60,11 +72,30 @@ export const STATES: UiState[] = [
   page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
-  page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
-  page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
-  page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
+  page_('act-quiet-day', 'Quiet day', '#/today', 'None need you.', true),
+  page_('act-check-failed', 'Check failed', '#/today', 'Run the check now', true),
+  page_('act-loading', 'Loading', '#/today', 'Good morning'),
+  // Today's scenes with no finding cards (TodayScene.dc.html): a check running, every card set aside, checks paused and
+  // the load error. Day one, the quiet day and the stopped check are the states above.
+  page_('act-today-checking', 'Checking now', '#/today', 'Reading your store', true),
+  page_('act-today-handled', 'All handled', '#/today', 'You worked through all 6 cards', true),
+  page_('act-today-paused', 'Store disconnected', '#/today', 'CHECKS PAUSED', true),
+  page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
+  // The ring of cards as the approved board draws it: six cards, and the morning whose Stripe read failed.
+  page_('act-today-busy', 'Busy morning', '#/today', '6 things need you today.', true),
+  page_('act-today-partly', 'Partly checked', '#/today', "wasn't read at", true),
+  {
+    // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
+    name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => {
+      await page.getByRole('toolbar', { name: 'Card actions' }).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
+      await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
+      await atRest(page)
+    },
+  },
   // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
   page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
   // Nothing waits: one line and the way back to Today.
@@ -129,10 +160,32 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
+    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New Task' }).click()
       await expect(page.getByText('What should we work on today?')).toBeVisible()
+      await ideasShown(page, 'Picked from your tools this week')
+      // Off the sidebar's New Task row, so its hover keys don't show.
+      await pointerAway(page)
+    },
+  },
+  // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
+  newTask('chat-empty-starter', 'First check due', 'Your own picks come after the first check'),
+  newTask('chat-empty-shopify', 'Shopify only', 'Questions for your store'),
+  newTask('chat-empty-none', 'First day', 'No tools needed for these'),
+  newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
+  {
+    // Paused where an Admin pauses it (Spending limits), then a blank New Task.
+    ...newTask('chat-empty-paused', 'Normal', 'Picked from your tools this week'),
+    hash: '#/settings/team-spend', ready: 'Pause Inhouse agent',
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+      await page.getByRole('button', { name: 'Dismiss' }).first().click()
+      await page.evaluate(() => { location.hash = '#/chats/new' })
+      await ideasShown(page, 'Picked from your tools this week')
+      await expect(page.locator('[data-chat-notice]')).toBeVisible()
+      await expect(page.locator('main [data-pick-hint]')).toHaveText('The ideas come back when an Admin resumes the agent.')
+      await pointerAway(page)
     },
   },
   {

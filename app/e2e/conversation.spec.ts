@@ -35,10 +35,10 @@ const REFUNDS_A = 'Refund requests rose from 14 last week to 31 this week'
 
 test('Conversation: markdown, scroll-up while streaming, Jump to latest, the time and model markers, Copy, Edit, Regenerate, thumbs and the mode and time', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await start(page, 'Normal', '#/today')
+  await start(page, 'Normal', '#/chats/new')
 
-  // A question from Today starts a chat; the markdown answer has a code block and a wide table.
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(MD_Q)
+  // A question from New Task starts a chat; the markdown answer has a code block and a wide table.
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(MD_Q)
   await page.keyboard.press('Enter')
   const code = log(page).locator('[data-md-code]')
   await expect(code).toBeVisible({ timeout: 15_000 })
@@ -389,8 +389,8 @@ test('Conversation: the steps line and the sources pill open only once their lis
 })
 
 test('Conversation: a mermaid fence is drawn as a diagram, with its source one click away', async ({ page }) => {
-  await start(page, 'Normal', '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(DIAGRAM_Q)
+  await start(page, 'Normal', '#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(DIAGRAM_Q)
   await page.keyboard.press('Enter')
   // Mermaid loads with the first diagram, so allow for the chunk; the figure is an image with a name, inside a keyboard-scrollable region.
   const diagram = log(page).locator('[data-md-diagram][data-state="ready"]')
@@ -422,8 +422,8 @@ test('Conversation: a diagram that tries links, HTML labels and addresses in its
   // `csp` failure), so a request counts only if the CSP didn't stop it.
   const hostile: Request[] = []
   page.on('request', r => { if (/\/hostile-|help\.example\.test/.test(r.url())) hostile.push(r) })
-  await start(page, 'Normal', '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(HOSTILE_DIAGRAM_Q)
+  await start(page, 'Normal', '#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(HOSTILE_DIAGRAM_Q)
   await page.keyboard.press('Enter')
   const diagrams = log(page).locator('[data-md-diagram]')
   await expect(diagrams).toHaveCount(2, { timeout: 30_000 })

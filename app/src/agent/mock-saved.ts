@@ -53,7 +53,7 @@ export function readSavedConnections(): SavedConnections {
   } catch (e) { console.warn('Inhouse demo: could not read the saved connections.', e); return none }
 }
 
-const SET_ASIDE: SetAsideReason[] = ['snoozed', 'dismissed', 'declined']
+const SET_ASIDE: SetAsideReason[] = ['snoozed', 'dismissed', 'declined', 'done']
 /** The id for the next routine created in a chat: one past the highest so far. Deleted ones stay in `routinesExtra`, so ids never repeat. */
 export const nextChatRoutineId = (extra: RoutineCard[]) =>
   `routine-chat-${extra.reduce((m, r) => Math.max(m, Number(/^routine-chat-(\d+)$/.exec(r.id)?.[1] ?? 0)), 0) + 1}`

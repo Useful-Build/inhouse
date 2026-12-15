@@ -3,6 +3,8 @@
 // never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
+import type { Band } from '../../shared/contract/problem'
+import { bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -38,6 +40,43 @@ export function todayFindings(ctx: Ctx): Problem[] {
   return visibleProblems(ctx)
     .filter(p => !hasDraft(p) && statusOf(p) === null)
     .sort((a, b) => Number(isUrgent(b.sev)) - Number(isUrgent(a.sev)) || b.draftedAt.ms - a.draftedAt.ms)
+}
+
+// ---------- the ring (Today on a computer) ----------
+
+/** The bands in the ring's order: what can't wait first. */
+export const BAND_ORDER: readonly Band[] = ['now', 'today', 'week']
+/** A card's band: the server's, or (on an item from before bands) the same rule worked out here. */
+export const bandOfCard = (p: Pick<Problem, 'band' | 'sev' | 'area'>): Band => p.band ?? bandOf(p)
+
+/** How a card was set aside today, as the ring and its band dots say it. */
+export type HandledReason = 'done' | 'snoozed' | 'dismissed'
+export const HANDLED_WORD: Record<HandledReason, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem' }
+
+export interface TodayCards {
+  /** The cards still to look at, in the ring's order: by band, then as `todayFindings` lists them. */
+  live: Problem[]
+  /** The cards set aside today, each with how. */
+  handled: { item: Problem; reason: HandledReason }[]
+}
+
+/**
+ * The ring's cards and the day's handled ones. The demo keeps a set-aside card in its list (hidden by its record); the
+ * product leaves it out and lists it in `todayScene.handled`, where the client puts a card at once when it's set aside
+ * (src/agent/http/client.ts `setAside`). Both count, once each; a card that is live again (an Undo) is never handled.
+ */
+export function todayCards(ctx: Ctx): TodayCards {
+  const found = todayFindings(ctx)
+  const live = BAND_ORDER.flatMap(b => found.filter(p => bandOfCard(p) === b))
+  const liveIds = new Set(live.map(p => p.id))
+  const handled: TodayCards['handled'] = []
+  const take = (item: Problem, reason: string | null | undefined) => {
+    if (liveIds.has(item.id) || handled.some(h => h.item.id === item.id)) return
+    if (reason === 'done' || reason === 'snoozed' || reason === 'dismissed') handled.push({ item, reason })
+  }
+  for (const p of ctx.data.problems) if (!hasDraft(p) && statusOf(p) === null) take(p, ctx.agent.setAside[p.id]?.reason)
+  for (const h of ctx.data.todayScene.handled) take(h.item, ctx.agent.setAside[h.item.id]?.reason ?? h.aside.reason)
+  return { live, handled }
 }
 
 /** A finding's area, as the sample questions name them (shared/contract/today.ts `AREAS`). */
@@ -85,15 +124,15 @@ export function whenText(at: Instant, now: number, d: Display): string {
   return days === 0 ? fmtTime(at, d) : days === 1 ? `yesterday, ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)}, ${fmtTime(at, d)}`
 }
 /** When the next check runs: "at 6:00 AM" today, "tomorrow at 6:00 AM", "Mon, Nov 23 at 6:00 AM". */
-const nextText = (at: Instant, now: number, d: Display): string => {
+export const nextText = (at: Instant, now: number, d: Display): string => {
   const days = daysBefore(at, now, d)
   return days === 0 ? `at ${fmtTime(at, d)}` : days === -1 ? `tomorrow at ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)} at ${fmtTime(at, d)}`
 }
 
 /**
  * The freshness line. A status card turns it amber with its fix: "Run the check again" when this person may run it, else
- * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Last checked
- * 6:00 AM · next tomorrow at 6:00 AM" from the morning check, or nothing when it has never run.
+ * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Checked
+ * 6:01 AM. Next check tomorrow at 6:00 AM." from the morning check, or nothing when it has never run.
  */
 export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instant | null): CheckLine | null {
   const status = checkStatus(ctx)
@@ -110,8 +149,95 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }
   if (!routine?.last) return null
-  const next = routine.next.ms > now ? ` · next ${nextText(routine.next, now, d)}` : ''
-  return { amber: false, text: `Last checked ${whenText(routine.last.at, now, d)}${next}`, fix: null }
+  const next = routine.next.ms > now ? ` Next check ${nextText(routine.next, now, d)}.` : ''
+  return { amber: false, text: `Checked ${whenText(routine.last.at, now, d)}.${next}`, fix: null }
+}
+
+/** What each tool's checks are about, for the notice that it wasn't read ("so payment checks were skipped"). */
+const CHECKS_OF: Record<string, string> = { stripe: 'payment', shopify: 'store', klaviyo: 'email', gorgias: 'support', slack: 'Slack' }
+
+/**
+ * The amber notice when today's check couldn't read one tool (the `incomplete` status card with the tool it
+ * names): "Stripe wasn't read at 6:01 AM, so payment checks were skipped." and "Check Stripe again" for whoever may run
+ * the check. Null for any other day.
+ */
+export function skippedNotice(ctx: Ctx, d: Display): { text: string; fix: CheckLine['fix'] } | null {
+  const status = checkStatus(ctx)
+  const tool = ctx.data.todayScene.skippedTool
+  if (status?.cause !== 'incomplete' || tool === null) return null
+  const name = ctx.data.tools.details[tool]?.name ?? tool.charAt(0).toUpperCase() + tool.slice(1)
+  const routine = morningCheck(ctx)
+  const at = routine?.last?.at ?? status.problem.draftedAt
+  const what = CHECKS_OF[tool]
+  const canRun = routine !== undefined && routine.canManage !== false
+  return {
+    text: `${name} wasn't read at ${fmtTime(at, d)}, so ${what ? `${what} checks were` : 'its checks were'} skipped.`,
+    fix: canRun ? { kind: 'run', label: `Check ${name} again` } : routine ? { kind: 'routine', label: 'View routine' } : null,
+  }
+}
+
+// ---------- the scenes (Today with no finding cards) ----------
+
+/**
+ * The scenes (TodayScene.dc.html): a check running, a quiet day with its receipt, every card set aside today, day one,
+ * a check that stopped, checks paused (the store isn't connected, or the check is off), today's cards that couldn't be
+ * read, and the lists still being read.
+ */
+export type SceneName = 'checking' | 'clear' | 'handled' | 'first' | 'failed' | 'paused' | 'error' | 'loading'
+
+export interface SceneInput {
+  kind: TodayKind
+  /** The status card that matters most (`checkStatus`), or null. */
+  cause: CheckCause | null
+  /** A check is running now (`todayScene.progress` isn't null). */
+  checking: boolean
+  /** Cards of today's run set aside today (`handledToday`). */
+  handled: number
+}
+
+/**
+ * The scene for a Today with no finding cards; null when it has cards (the ring shows them). A list that failed is the
+ * error whatever else is known. A running check comes before day one and a stopped check, since it is what will change
+ * them. A check that read only part of the store and found nothing is a stopped check, never a clear day.
+ */
+export function sceneOf(i: SceneInput): SceneName | null {
+  if (i.kind === 'cards') return null
+  if (i.kind === 'error') return 'error'
+  if (i.checking) return 'checking'
+  if (i.kind === 'loading') return 'loading'
+  if (i.kind === 'setup') return 'first'
+  if (i.kind === 'check-failed') return i.cause === 'notConnected' || i.cause === 'off' || i.cause === null ? 'paused' : 'failed'
+  return i.handled > 0 ? 'handled' : 'clear'
+}
+
+// ---------- all handled ----------
+
+export interface HandledRow { item: Problem; reason: HandledReason; at: Instant }
+
+const isTodayReason = (r: string | null | undefined): r is HandledReason => r === 'done' || r === 'snoozed' || r === 'dismissed'
+
+/**
+ * Today's run's cards set aside today, in the run's order: what the server lists (`todayScene.handled`), with this
+ * person's own change since when there is one, then the cards set aside in this visit that it doesn't list yet. A card
+ * set aside before today, or turned down as a draft (`declined`, which isn't Today's), isn't one.
+ */
+export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
+  const local = ctx.agent.setAside
+  const rows: HandledRow[] = []
+  const seen = new Set<string>()
+  for (const { item, aside } of ctx.data.todayScene.handled) {
+    seen.add(item.id)
+    const mine = local[item.id]
+    const reason = mine ? mine.reason : aside.reason
+    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at })
+  }
+  for (const p of ctx.data.problems) {
+    const rec = local[p.id]
+    // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
+    if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
+    rows.push({ item: p, reason: rec.reason, at: rec.at })
+  }
+  return rows
 }
 
 // ---------- first day ----------
@@ -234,16 +360,28 @@ export function todaySamples(ctx: Ctx, now: number, d: Display): SampleSet {
   return sampleQuestions({ tools: readingTools(ctx), dayIndex: dayIndexOf(calendarOf(now, d)), findingAreas: todayFindings(ctx).flatMap(p => areaOf(p) ?? []) })
 }
 
+/** A finding's facts as one line: its title, detail and amount ("A chargeback is due in 2 days. Order #1042 ... $189.00."). */
+export function findingFacts(p: Pick<Problem, 'title' | 'sub' | 'costNote'>, amount: string | null): string {
+  return [`${p.title.replace(/\.$/, '')}.`, p.sub.trim(), [amount, p.costNote.trim()].filter(Boolean).join(' ')].filter(Boolean).join(' ').replace(/([^.?!])$/, '$1.')
+}
+
+/** A question for a finding's area, for a card whose kind has no fixed question (an older item, Approvals' drafts). */
+const areaQuestion = (area: string): string => area === 'Stock' ? 'Which products are affected, and what should we do first?'
+  : area === 'Money' ? "What's behind it, and what should we check first?"
+    : 'Which orders are affected, and what should we check first?'
+
 /**
- * The question "Ask Inhouse" sends about a finding: the finding's own facts quoted (title, detail and amount), then a
- * question for its area, so the answer starts from what the check saw rather than from the title alone.
+ * The one short question a card's Ask Inhouse puts in Today's composer: its kind's fixed question, else one for its
+ * area. The card's facts go with it as the question's quote (`findingFacts`), so the field holds only the question.
+ */
+export const findingQuestion = (p: Pick<Problem, 'question' | 'area'>): string => p.question ?? areaQuestion(p.area)
+
+/**
+ * The question "Ask Inhouse" sends at once about a finding (the phone's cards, the problem panel): the finding's own
+ * facts quoted, then a question for its area, so the answer starts from what the check saw rather than from the title alone.
  */
 export function askAboutFinding(p: Pick<Problem, 'title' | 'sub' | 'area' | 'costNote'>, amount: string | null): string {
-  const said = [`${p.title.replace(/\.$/, '')}.`, p.sub.trim(), [amount, p.costNote.trim()].filter(Boolean).join(' ')].filter(Boolean).join(' ').replace(/([^.?!])$/, '$1.')
-  const question = p.area === 'Stock' ? 'Which products are affected, and what should we do first?'
-    : p.area === 'Money' ? "What's behind it, and what should we check first?"
-      : 'Which orders are affected, and what should we check first?'
-  return `${ASK_FINDING_PREFIX}${said}" ${question}`
+  return `${ASK_FINDING_PREFIX}${findingFacts(p, amount)}" ${areaQuestion(p.area)}`
 }
 
 /** How `askAboutFinding` starts: the demo finds the finding a question is about from its quoted title. */

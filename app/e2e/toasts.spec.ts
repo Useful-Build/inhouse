@@ -14,12 +14,9 @@ async function start(page: Page, fx: Fx, hash = '#/approvals') {
 }
 
 const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
-// Drafts are on Approvals (each names its finding on its About row); findings are Today's cards (Today redesign, build 1).
+// Drafts are on Approvals (each names its finding on its About row). Undo toasts come from routine deletes: Today's ring
+// sets cards aside with an inline Undo, not a toast.
 const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
-const finding = (page: Page, title: string) => page.getByRole('article', { name: title })
-const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
-const STOCK = 'Ridge 30L Pack runs out in 9 days'
-const PO = 'PO-1187 from Kestrel is 6 days late'
 const toasts = (page: Page) => page.locator('[data-toast-stack] [data-toast]')
 const toast = (page: Page, text: string | RegExp) => toasts(page).filter({ hasText: text })
 // The payout's post to #ops-alerts in Slack (#726: the PO-1187 chase email these used is a finding now, with no draft).
@@ -110,17 +107,13 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
 })
 
 test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, then to the page', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
+  await start(page, fx, '#/routines')
   await hold(page)
-  for (const title of [OVERSELL, STOCK]) {
-    await finding(page, title).getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-    await expect(page.getByRole('menu')).toHaveCount(0)
-  }
+  for (const name of ['Monday reorder list', 'Amazon payout check']) await deleteRoutine(page, name)
   await expect(toasts(page)).toHaveCount(2)
   // The close button is "Dismiss", described by its toast's text.
   const close = toasts(page).first().getByRole('button', { name: 'Dismiss', exact: true })
-  await expect(close).toHaveAccessibleDescription('Snoozed until tomorrow')
+  await expect(close).toHaveAccessibleDescription(/^Deleted Monday reorder list/)
   await page.keyboard.press('F6')
   await expect(toasts(page).last().getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -136,29 +129,26 @@ test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, th
 })
 
 test('Toasts: hover pauses the countdown, leaving resumes it, and the close button dismisses', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
-  await finding(page, OVERSELL).getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-  const snoozed = toast(page, 'Snoozed until tomorrow')
-  await expect(snoozed).toBeVisible()
-  await snoozed.hover()
+  await start(page, fx, '#/routines')
+  await deleteRoutine(page, 'Monday reorder list')
+  const deleted = toast(page, 'Deleted Monday reorder list')
+  await expect(deleted).toBeVisible()
+  await deleted.hover()
   // Past its 7 s while the pointer is on it: still there, with Undo.
   await page.clock.runFor(9000)
-  await expect(snoozed.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await expect(deleted.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await shot(page, 'toasts-hover-paused')
   await page.mouse.move(5, 5)
   await page.clock.runFor(7500)
-  await expect(snoozed).toHaveCount(0)
+  await expect(deleted).toHaveCount(0)
 
   // Close dismisses at once, and leaves the other toast alone.
-  await finding(page, PO).getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-  await finding(page, STOCK).getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Not a problem' }).click()
+  await deleteRoutine(page, 'Amazon payout check')
+  await deleteRoutine(page, 'Weekly numbers report')
   await expect(toasts(page)).toHaveCount(2)
-  await toast(page, 'Snoozed until tomorrow').getByRole('button', { name: 'Dismiss' }).click()
-  await expect(toast(page, 'Snoozed until tomorrow')).toHaveCount(0)
-  await expect(toast(page, "Dismissed. It won't come back today.").getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await toast(page, 'Deleted Amazon payout check').getByRole('button', { name: 'Dismiss' }).click()
+  await expect(toast(page, 'Deleted Amazon payout check')).toHaveCount(0)
+  await expect(toast(page, 'Deleted Weekly numbers report').getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   await shot(page, 'toasts-dismissed-one')
   // A mouse Dismiss moves no focus into the stack and leaves nothing paused: the other toast still times out.
   expect(await page.evaluate(() => !!document.activeElement?.closest('[data-toast-stack]'))).toBe(false)

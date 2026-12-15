@@ -6,6 +6,7 @@
 // demo); server/questions/questions.test.ts and server/do/brand-agent/asks.test.ts (the server).
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
+import { askFromToday } from './support/today-ask.js'
 
 const bell = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ })
 const popUp = (page: Page) => page.getByRole('dialog', { name: 'Notifications' })
@@ -34,8 +35,7 @@ test('a question the agent asks in a chat rings the bell, and answering it in th
   await page.keyboard.press('Escape')
   await expect(popUp(page)).toHaveCount(0)
 
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Before you post the stock summary, ask me where it goes.')
-  await page.locator('[data-composer] [data-composer-send]').click()
+  await askFromToday(page, 'Before you post the stock summary, ask me where it goes.', 'button')
   const question = page.locator('[data-composer] [data-composer-question]')
   await expect(question).toBeVisible({ timeout: 20_000 })
   await expect(bell(page)).toHaveAccessibleName('Notifications, 1 unread')

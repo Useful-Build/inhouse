@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { AgentMetaSchema } from './meta.ts'
 import { ProblemSchema } from './problem.ts'
-import { TodaySummarySchema } from './today.ts'
+import { TodaySceneSchema, TodaySummarySchema } from './today.ts'
 import { ToolsDataSchema } from './tools.ts'
 import { RoutineDefSchema } from './routine.ts'
 import { SkillDefSchema, SkillSuggestionSchema } from './skill.ts'
@@ -27,6 +27,8 @@ export const AgentDataSchema = z.object({
   problems: z.array(ProblemSchema),
   /** Today's numbers for a quiet day (`TodaySummarySchema`): null when there are none to show (the product, until build 2). */
   todaySummary: TodaySummarySchema.nullable(),
+  /** What Today's scenes and New Task's cards read beside the cards (`TodaySceneSchema`): nothing to show until read. */
+  todayScene: TodaySceneSchema,
   tools: ToolsDataSchema,
   routines: z.array(RoutineDefSchema),
   skills: z.array(SkillDefSchema),
