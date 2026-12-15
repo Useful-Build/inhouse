@@ -53,6 +53,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
+import { budgetText, type ReadBudget } from './read-budget.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -67,6 +68,8 @@ export type HubLogCode = 'ok' | HubErrorCode | 'binding_failed' | 'not_listed' |
   | 'leak_overflow' | 'leak_unchecked'
   // An admitted script's replay with no stored set (never run again).
   | 'script_replay'
+  // A store check's call past its connection's read budget (read-budget.ts), never asked of the hub.
+  | 'read_budget'
 
 /** One line per call, these fields only: never the token, its hash, arguments, results, documents or hub messages. */
 export type HubEgressLog = {
@@ -104,6 +107,8 @@ export interface HubRouteDeps {
   actingMember?: (grant: RunGrant) => Promise<string | null>
   /** The turn cache (`HUB_TURN_CACHE`). Absent: the acting member and the listing are read on every call. */
   turnCache?: HubTurnCache
+  /** The store check's per-connection read budget (read-budget.ts). Absent: no call is budgeted. */
+  readBudget?: ReadBudget
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -628,6 +633,12 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         cache?.set(entryKey, entry, deps.now())
       }
       const trust = trustOf(entry)
+      // A store check's connection past its read budget: refused before the hub is asked, so the other tools keep the turn.
+      const budgeted = trust !== 'own' ? connectionOf(entry) : undefined
+      if (budgeted !== undefined && deps.readBudget) {
+        const verdict = await deps.readBudget(grant, budgeted, deps.now())
+        if (!verdict.ok) return done('read_budget', rpcResult(id, { content: [{ type: 'text', text: budgetText(verdict.why, connectionName(entry)) }], isError: true }))
+      }
       // The leak rule: toward a tool that isn't the brand's own or trusted, another tool's data never leaves. The
       // trust is the hub's listing's, read now or (the turn cache) at most 5 minutes earlier in this turn; the check
       // itself runs on every call. A guard that can't read refuses.

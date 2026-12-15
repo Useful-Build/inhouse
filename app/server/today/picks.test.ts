@@ -55,6 +55,12 @@ const LATE = item('late-orders', 'Orders')
 const lead = (kind: string, value: string | null = null) => ({ kind, tool: 'shopify', fact: `Fact about ${kind}.`, value })
 const LEADS = [lead('orders-waiting'), lead('sales-change', '12.4%'), lead('slow-stock'), lead('repeat-customers'), lead('refunds-rising')]
 const result = (over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: [LATE], leads: LEADS, ...over })
+/** The day's figures as the figures task stores them: sales up 12.4% on the week before, so the code's sales lead is the model's. */
+const storeSales = () => db.prepare('INSERT OR REPLACE INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)').bind(DAY, at('2026-06-01T09:00:00Z'), JSON.stringify({
+  tool: 'shopify', asOf: { iso: '2026-06-01T09:00:00.000Z', ms: at('2026-06-01T09:00:00Z') }, sales: { total: { minor: 11240, currency: 'USD' }, previous: { minor: 10000, currency: 'USD' } }, waiting: null, refunds: null,
+})).run()
+/** The leads as stored: the sales change's figure is the code's, from the day's figures. */
+const STORED_LEADS = LEADS.map(l => (l.kind === 'sales-change' ? { ...l, fact: '$112 in the last 7 days, up from $100 the 7 days before' } : l))
 
 let n = 0
 async function addSlot(over: { claimed: number; kind?: 'scheduled' | 'manual'; storeCall?: boolean }) {
@@ -87,16 +93,18 @@ beforeEach(async () => {
   await db.batch([
     db.prepare('DELETE FROM today_picks'), db.prepare('DELETE FROM today_aside'), db.prepare('DELETE FROM today_items'), db.prepare('DELETE FROM tool_calls'),
     db.prepare('DELETE FROM routine_slots'), db.prepare('DELETE FROM activity_lines'), db.prepare('DELETE FROM notice_reads'), db.prepare('DELETE FROM notices'),
+    db.prepare('DELETE FROM today_summaries'),
   ])
 })
 
 describe('a valid run stores its picks (failure 1)', () => {
   it("stores the run's leads and the sets built from them, leaving out the areas of its cards, and route 57 serves them", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await storeSales()
     await deliver(s, result(), at('2026-06-01T10:03:00Z'))
     const [row] = await rows()
     expect(row).toMatchObject({ slot_key: s.key, run_id: s.runId })
-    expect(JSON.parse(row!.leads_json)).toEqual(LEADS)
+    expect(JSON.parse(row!.leads_json)).toEqual(STORED_LEADS)
     const picks = PicksSchema.parse(JSON.parse(row!.picks_json))
     expect(picks.fromRun).toBe(s.key)
     // Late orders is on Today: the orders lead and the orders starter wait; Shopify alone shows topics.
@@ -114,6 +122,7 @@ describe('a valid run stores its picks (failure 1)', () => {
 describe('the tools the picks ask about (failure 6)', () => {
   it('a tool connected by address that is readable gets its starter cards: Stripe, Klaviyo and Slack beside the store', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await storeSales()
     await deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, listing([SLACK, STRIPE, KLAVIYO]))
     const picks = await served()
     // Late orders is on Today; the strongest open lead stands in the middle, each other tool's first starter beside it.

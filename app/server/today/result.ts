@@ -1,8 +1,9 @@
-// The morning check's shared Today helpers (p4-w3.md section 3). The handler itself is the Shopify pack's
-// (packs/ecommerce-shopify/routines/result.ts); the store reads the brand's currency and the item upsert from here.
-import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
-import { SEVERITIES, unitOf } from '../../shared/contract/today-kinds.ts'
+// The store check's shared Today helpers (p4-w3.md section 3). The handler itself is check.ts; the store reads the
+// brand's currency and the item upsert from here.
+import { KIND_KEYS, PROBLEM_KINDS, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
+import type { MorningCheckLead, ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+import { LEAD_VALUE, SEVERITIES, unitOf } from '../../shared/contract/today-kinds.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { EndSlot } from '../routines/results.ts'
 import { intlZone } from '../routines/slots.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
@@ -89,4 +90,37 @@ export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_
   ).bind(slot.routine_id, slot.local_date, slot.claimed_at_ms).first<{ earlier: number; newer: number }>()
   if (around === null) throw new Error('earlierFinds: the slot read returned no row')
   return { stored, laterCheck: around.earlier === 1, overtaken: around.newer === 1 }
+}
+
+/** The smallest move of the week's sales against the week before that makes a lead (the prompt's "10% or more"). */
+export const SALES_CHANGE_MIN = 10
+
+/** A minor amount in the currency's own major units, whole, with its symbol ("$18,420"). */
+function wholeMoney(minor: number, currency: string): string {
+  const digits = currencyDigits(currency)
+  if (digits === undefined) throw new Error(`salesChangeLead: no minor digits for ${currency}`)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(Math.round(minor / 10 ** digits))
+}
+
+/**
+ * The sales-change lead, worked out in code from the summary the figures task stored for `localDate`: the last 7
+ * closed days against the 7 before, the same days and sums Today's Sales figure shows, so the two always agree. Null
+ * when that date has no summary yet (the day's first check runs before its figures are read), when either week is
+ * unknown or the week before sold nothing, or when sales moved less than `SALES_CHANGE_MIN` percent. The model's own
+ * sales-change lead is never kept: a percent from model arithmetic could disagree with the figure beside it.
+ */
+export async function salesChangeLead(db: D1Database, localDate: string): Promise<MorningCheckLead | null> {
+  const row = await db.prepare('SELECT summary_json FROM today_summaries WHERE local_date = ?').bind(localDate).first<{ summary_json: string }>()
+  if (row === null) return null
+  const sales = TodaySummaryReadSchema.parse(JSON.parse(row.summary_json))?.sales ?? null
+  const before = sales?.previous ?? null
+  if (sales === null || before === null || before.minor <= 0 || before.currency !== sales.total.currency) return null
+  const change = ((sales.total.minor - before.minor) / before.minor) * 100
+  if (Math.abs(change) < SALES_CHANGE_MIN) return null
+  const value = `${Math.abs(change).toFixed(1)}%`
+  // Past 999.9% the question's value can't name it; such a week reads better as the plain question anyway.
+  if (!LEAD_VALUE.test(value)) return null
+  const currency = sales.total.currency
+  const fact = `${wholeMoney(sales.total.minor, currency)} in the last 7 days, ${change > 0 ? 'up' : 'down'} from ${wholeMoney(before.minor, currency)} the 7 days before`
+  return { kind: 'sales-change', tool: 'shopify', fact, value }
 }
