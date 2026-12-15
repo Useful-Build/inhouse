@@ -1,7 +1,9 @@
 # 0039. License: Fair Source (FSL), free to use and self-host, not to resell
 
-- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2 and the agency rule). Not built: the `LICENSE`
-  change waits for Wasim's go, the copyright assignment and a lawyer's read (Lane 4).
+- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2, Karko AI Inc. and the agency rule), with one
+  open choice: how the license treats an agency hosting a single brand ("The agency line", below). Not built: the
+  `LICENSE` change waits for Wasim's go, the copyright assignment and a lawyer's read (Lane 4).
+- Reviewed: Gemini 4 Neon (high), 2026-12-15, approved with fixes; the fixes are applied here.
 - Supersedes, once built: the PolyForm Strict 1.0.0 license. Amends [0024](0024-issues-only-contributions.md) (its
   reason changes; the rule stands until step 6 below).
 
@@ -26,21 +28,23 @@ who uses the code or for what, so MIT, Apache 2.0 and AGPL all let anyone sell i
 ## Decision
 
 1. **License:** the Functional Source License 1.1 with the Apache 2.0 future license (`FSL-1.1-ALv2`), the standard
-   text from <https://fsl.software>, unedited. Only the year and licensor are filled in. The FSL FAQ says a changed FSL
-   must be called something else, so we never edit its terms.
+   template from <https://fsl.software>, unedited. Only the year and licensor are filled in. Any edit to its terms
+   would break the SPDX id `FSL-1.1-ALv2` that tools and compliance teams recognize (and the FSL FAQ says a different
+   change license must be called something other than FSL), so we never edit them.
 2. **Licensor and copyright owner:** Karko AI Inc., the company that sells commercial licenses. Inhouse is built
-   under its brand name, Usefulbuild. Wasim first assigns his copyright in Inhouse to Karko AI Inc. in writing, and is credited as its
-   creator in the README. The reasons are below.
+   under its brand name, Usefulbuild. Karko AI Inc. is a Delaware corporation. Wasim first assigns his copyright in
+   Inhouse to it in writing, and is credited as its creator in the README. The reasons are below.
 3. **Agencies:** a developer or agency that sets Inhouse up, customizes and maintains it inside a brand's own
-   accounts is a permitted professional service. Hosting it on the agency's own infrastructure and selling a brand
-   access to it, for one brand or many, is a Competing Use and needs a commercial license.
+   accounts is a permitted professional service. An agency that offers Inhouse hosting to brands as its service needs
+   a commercial license. Whether hosting a single brand's copy on that brand's behalf also needs one is Wasim's open
+   choice: plain FSL most likely allows it ("The agency line", below).
 4. **What we call it:** "Fair Source" or "source-available", never "open source" (below).
 5. **Contributions:** issues only for now. When we open them, we use a contributor license agreement (CLA), not a
    DCO (step 6).
 
 ## What FSL-1.1-ALv2 says
 
-Quoted from the license text (`fsl.software`, and the same text in Sentry's own `LICENSE.md`):
+Quoted from the license template, `FSL-1.1-ALv2.template.md` at `fsl.software`:
 
 - **Grant:** "use, copy, modify, create derivative works, publicly perform, publicly display and redistribute the
   Software for any Permitted Purpose".
@@ -53,9 +57,12 @@ Quoted from the license text (`fsl.software`, and the same text in Sentry's own 
   Terms and Conditions".
 - **Future license:** each version becomes Apache 2.0 "on the second anniversary of the date we make the Software
   available", irrevocably. The FSL FAQ and its authors (issue #41) say pushing a Git commit counts as making a version
-  available, so every commit converts two years after it's pushed. Commits pushed under PolyForm Strict never convert.
-- **Trademarks:** no right to "our trademarks, trade names, service marks or product names".
-- **Redistribution:** copies must keep the terms and the copyright notices.
+  available, so every commit converts two years after it's pushed. Commits pushed under PolyForm Strict never convert
+  on their own, but any code they hold that is still in the first FSL commit converts with that commit, two years
+  after it.
+- **Trademarks:** "Except for displaying the License Details and identifying us as the origin of the Software", no
+  right to "our trademarks, trade names, service marks or product names".
+- **Redistribution:** copies must include "a copy of or a link to" the terms and keep the copyright notices.
 
 How it maps to Wasim's six points:
 
@@ -65,41 +72,70 @@ How it maps to Wasim's six points:
 | A brand runs it for its own team | Free | "internal use and access" |
 | A brand's developers, or a hired developer, set it up in the brand's own accounts | Free | "professional services ... to a licensee" |
 | An agency maintains it in the brand's own accounts for a fee | Free | Same clause; the brand is the licensee |
-| An agency hosts it on its own infrastructure for one brand or many | Commercial license | Competing Use, prong 2: it substitutes for our managed service |
+| An agency offers Inhouse hosting to brands as its service (for many brands, or advertised) | Commercial license | Competing Use: it substitutes for the Software and for our managed service |
+| An agency hosts a single brand's copy on that brand's behalf | Most likely free under FSL; Wasim's open choice | Contested: see "The agency line" |
 | A company sells it, or a renamed copy, as its product | Commercial license | Competing Use, prongs 1 and 3 |
 | Anyone, two years after a commit | Free, Apache 2.0 | Future license |
 
-## The agency line is our reading, and needs the lawyer
+## The agency line: Wasim's open choice
 
-FSL doesn't name agency hosting. Two of its clauses pull against each other:
+Wasim wants an agency that hosts Inhouse "for a brand or for several brands" to need a commercial license. Plain FSL
+covers the "several brands" half well and the "one brand" half poorly.
 
-- An earlier FSL draft permitted "software development services or managed services that you provide to a licensee",
-  and its lawyer said in issue #14 that this clause was "written exactly with the described scenario in mind": service
-  providers doing "consulting, development or similar services". FSL 1.1 shortened it to "professional services". An
-  agency can argue that hosting one brand's copy is such a service.
-- Prong 2 bars a commercial service that "substitutes for any other product or service we offer using the Software
-  that exists as of the date we make the Software available". Once our managed service for brands is publicly offered,
-  an agency hosting Inhouse for a brand substitutes for it.
+What FSL's authors said when they settled this exact question (issue #24, December 2023 to February 2024, before
+FSL 1.1):
 
-Our reading rests on prong 2, so:
+- Gavin Zee, FSL's co-author and counsel: if a user "wanted a MSP to host the software on the user's behalf, that
+  doesn't fundamentally change the intended permitted use". He set that apart from an MSP "offering it to the market
+  en masse - a competing use".
+- Chad Whitacre, for Sentry: "our design decision for FSL is to allow professional services. We recognize this is a
+  bit of a gray area and may be a deal-breaker for some folks", leaving it "to each adopter to interpret". He added
+  that "the license is with the company hiring the professional services consultant, not with the consultant".
+- One prospective adopter dropped FSL for this reason, because its "main competition is from consultants".
 
-1. Our managed service must be publicly offered (a page that says we host Inhouse for brands) **before** the first FSL
-   commit, because prong 2 covers only offers that exist on each version's date.
-2. The licensing FAQ states our reading in plain words. A licensor's public reading guides users and their lawyers.
-   It binds us where we promise more freedom, so it never says "maybe".
-3. The lawyer confirms the reading holds. If it doesn't, the fallback is BUSL-1.1 with an Additional Use Grant we write
-   ourselves, which can name agency hosting outright, at the cost of custom terms and a change date of up to four
-   years. n8n's Sustainable Use License shows the explicit version of this line: you may charge for setup and
-   maintenance, but not "host n8n as a service".
+So under FSL-1.1-ALv2:
+
+| Agency case | FSL's answer |
+|---|---|
+| Sets up, customizes or maintains it in the brand's own accounts | Free (named professional service) |
+| Markets "Inhouse hosting" to brands, or hosts many brands | Competing Use: needs our commercial license |
+| Hosts one brand's copy on that brand's behalf, as a one-off | Most likely free; a public FAQ can't take that right back, because the license text governs |
+
+The two ways to settle it:
+
+- **A. Keep FSL and accept the one-off case (recommended).** The threat to our business is an agency that sells
+  Inhouse hosting to many brands, and FSL stops that. A one-off for a single brand is close to that brand hosting it
+  itself. We keep a standard license that compliance teams already accept, a two-year conversion, and no custom
+  terms. PowerSync's lesson is that every unclear term costs adoption, and option B adds terms.
+- **B. Use BUSL-1.1 to close the one-off case too.** BUSL allows only non-production use by default; an Additional
+  Use Grant we write adds the production use we allow (a person's use, a business's internal use, and developers
+  working in that business's own accounts) and simply leaves out hosting by anyone else. Its covenants bar the grant
+  from adding restrictions, and the Change License must be GPL-2.0-or-later compatible (Apache 2.0 qualifies). We can
+  set the change date to two years. The cost: a custom grant that every user's lawyer must read, the lawyer drafts
+  it, and BUSL carries the HashiCorp backlash in developers' minds.
+
+Either way:
+
+1. Our managed service is publicly offered (a page that says we host and operate Inhouse for brands) **before** the
+   first FSL or BUSL commit. Under FSL, prong 2 covers only offers that exist on each version's date. The page offers
+   hosting and operations, not paid setup or customization, so a hired developer doing setup is never read as
+   competing with us.
+2. The licensing FAQ states the line in plain words. It can widen what the license allows (it binds us where it
+   promises more), but it can't narrow it.
+3. n8n's Sustainable Use License is the explicit model for option B's line: you may charge for setup and maintenance,
+   but not "host n8n as a service".
 
 ## Can we say "open source under FSL"?
 
 No. Three reasons, all sourced:
 
-1. **It's false advertising risk, not just style.** "Open source" isn't a trademark, but in *Neo4j v. PureThink* the
-   US Ninth Circuit (affirmed, 2022) agreed it was false advertising to call software "open source" when its license
-   added a commercial restriction. The OSI calls it "a term of art for software that has been licensed under a specific
-   type of license".
+1. **It's false advertising risk, not just style.** "Open source" isn't a trademark. In *Neo4j v. PureThink*, a
+   competitor stripped the Commons Clause from Neo4j's license and marketed its fork as a "free and open source"
+   drop-in replacement for the paid edition. The district court held that false advertising under the Lanham Act, and
+   the Ninth Circuit affirmed the preliminary injunction in 2022, in an unpublished memorandum (not binding precedent,
+   and it doesn't enforce the OSI's definition). It still shows a US court treating "open source" on a restricted
+   license as a false claim. The OSI's summary: "open source" is "a term of art for software that has been licensed
+   under a specific type of license".
 2. **FSL's own authors stopped.** Sentry labelled a non-compete license "Open Source" in 2023, was told "just don't
    call it Open Source", and made the term "Fair Source" in response. Sentry's licensing page says FSL "does not fit the
    strict OSI definition of open source". Liquibase's FAQ answers "Is FSL an open source license? No."
@@ -130,8 +166,9 @@ Every source we found (law firm guides on founder IP, 2025 to 2026) says the sam
 Credit is separate from ownership: the README says Inhouse was created by Wasim Jalali, and the git history shows it.
 The chain of title is short. Wasim authored 502 of the 505 commits on `main`; the other 3 are Dependabot's. The
 AI co-authors can't own copyright, and Anthropic's Commercial Terms assign any rights in outputs to the customer
-("Anthropic hereby assigns to Customer its right, title and interest (if any) in and to Outputs"). Google's Gemini
-terms claim no ownership of generated content.
+("Anthropic hereby assigns to Customer its right, title and interest (if any) in and to Outputs"). Where Wasim used a
+personal plan, the Consumer Terms assign those rights to him personally, so the assignment in step 1 carries them on
+to the company. Google's Gemini terms claim no ownership of generated content.
 
 ## A real limit: copyright in AI-written code is thin
 
@@ -162,44 +199,59 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
 |---|---|---|
 | Users unsure what's allowed, so they never ask | PowerSync: every enquiry's answer was "yes", but they suspect many never asked | A "Can I...?" table in the README and a licensing page, and one contact that answers fast |
 | AI agents flag the non-OSI license | PowerSync's prompt evals | Say "Fair Source" plainly; never claim open source |
-| The agency reading fails | FSL drafting history (issue #14) | Publish the managed offer first; lawyer's read; BUSL fallback |
+| An agency hosts one brand's copy free | FSL drafting history (issue #24) | Wasim's choice A or B above; publish the managed offer first; lawyer's read |
 | The name is weak | "Inhouse" is likely merely descriptive under USPTO rules (TMEP 1209) | A trademark lawyer checks; options are a distinctive composite name or logo, the Supplemental Register, or acquired distinctiveness after use |
 | Forks of old commits | Each commit becomes Apache 2.0 after two years | Accepted: that's the deal FSL offers, and it protects brands if we stop |
 
 ## Plan (not started; Wasim says when)
 
-1. **Company paperwork (Wasim, with a lawyer).**
-   - Confirm the state where Karko AI Inc. is incorporated, for the assignment and the commercial license.
-   - Sign a founder IP assignment from Wasim to Karko AI Inc. covering Inhouse from its first commit (2026-11-18),
-     in present-tense "hereby assigns" language, plus future work.
-   - The lawyer reads this record, the agency reading and the commercial license template. This step is money and
-     legal, so it's Lane 4.
-2. **Publish the managed offer.** A public page saying we host and run Inhouse for brands, live before step 3.
-3. **One license PR, Lane 4, with the `wasim-approved` label.**
+1. **Company paperwork (Wasim, with a lawyer).** This step is money and legal, so it's Lane 4.
+   - A founder IP assignment from Wasim to Karko AI Inc. (Delaware), in present-tense "hereby assigns" language. It
+     covers: (a) Inhouse and everything before its first commit (2026-11-18), including designs, specs and drafts;
+     (b) claims for past infringement; (c) the names, logos and domains, and the `Useful-Build` GitHub organization;
+     (d) any rights in AI outputs assigned to Wasim personally (above).
+   - A proprietary information and inventions assignment agreement (PIIA) between Wasim and Karko AI Inc. for future
+     work.
+   - Both signed **before** step 3. FSL's redistribution clause bars removing copyright notices, so the
+     `Copyright 2026 Wasim Jalali` notice changes to the company's only once the company owns the code.
+   - The lawyer reads this record and Wasim's agency choice, and drafts the commercial license template (step 5).
+2. **Publish the managed offer.** A public page saying we host and operate Inhouse for brands (hosting and operations,
+   not paid setup), live before step 3.
+3. **One license PR, Lane 4.** Wasim's yes is recorded as `REVIEW.md` §3 sets out: the `wasim-approved` label, then a
+   comment with the line `wasim-approved: <full 40-character head SHA>`.
    - Replace `LICENSE` with FSL-1.1-ALv2, with the notice `Copyright 2026 Karko AI Inc.`.
-   - Set `"license": "FSL-1.1-ALv2"` in `app/package.json` and `app/hub/package.json`, and add it to
-     `app/runner/package.json`, which has none.
+   - Set `"license": "FSL-1.1-ALv2"` in `app/package.json`, `app/hub/package.json` and
+     `app/connector-kit/package.json` (all three say PolyForm Strict today), and add it to `app/runner/package.json`
+     and `app/runner/harness/package.json`, which have none.
    - Rewrite the README's License section: "Fair Source", what's free, the "Can I...?" table, the agency rule, the
      two-year conversion, "Created by Wasim Jalali", "Built by Usefulbuild, a brand of Karko AI Inc.", and the
      commercial license contact.
    - Add `docs/licensing.md` with the full FAQ and the commercial license path. The repo-root rule refuses a new root
-     file, so it can't be a root `COMMERCIAL.md`.
+     file, so it can't be a root `COMMERCIAL.md`. The FAQ says plainly that a brand's employees, its contractors and
+     its wholly owned affiliates using the brand's own copy are internal use, since FSL doesn't define "internal".
    - Update `CONTRIBUTING.md`: it says the license allows no changes. Forking and changing are now allowed, and the
      issues-only rule stays.
    - Mark this record accepted, and update 0024's context line.
    - Check the repo: no "open source" claims in the README, docs, site copy or GitHub topics.
 4. **Third-party notices,** in `docs/licensing.md`:
-   - The runner's bundled skills (`pdf`, `skill-creator`) stay under Apache 2.0 with their own `LICENSE` and `NOTICE`.
+   - The runner's bundled skills (`pdf`, `skill-creator`) stay under Apache 2.0 with their own `LICENSE.txt` and
+     `NOTICE`.
+   - Vendored and bundled code: `app/runner/image/lib/chart.umd.min.js` (Chart.js, MIT, with its license file beside
+     it), `app/vendor/xlsx-0.20.3.tgz` (SheetJS, Apache 2.0), and LibreOffice in the runner image
+     (`app/runner/Dockerfile`, MPL-2.0).
    - The Claude Agent SDK isn't in this repo. It's an npm dependency under Anthropic's commercial terms: a self-hoster
      installs it, uses their own Anthropic API key and accepts those terms.
-   - The app's other production dependencies are MIT, ISC, BSD, Apache, 0BSD and Unlicense, plus `elkjs` (EPL-2.0 or
-     GPL-3.0, used unmodified). None conflicts with FSL.
-5. **Commercial license.** A short agreement template (the lawyer drafts it) for agencies and resellers: hosting for
-   clients, white-label and resale. Priced per hosted brand, as a first guess for the lawyer and Wasim to set.
+   - The app's other production dependencies are MIT, ISC, BSD, Apache, 0BSD and Unlicense, plus `elkjs`
+     (`EPL-2.0 OR GPL-3.0-or-later`, used unmodified) and `dompurify` (`MPL-2.0 OR Apache-2.0`). None conflicts with
+     FSL.
+5. **Commercial license, drafted in step 1, ready before step 3.** A short agreement for agencies and resellers:
+   hosting for clients, white-label and resale. Priced per hosted brand, as a first guess for the lawyer and Wasim to
+   set.
 6. **Opening contributions, later.**
-   - Use a CLA, through CLA Assistant, as Sentry and Liquibase do for their FSL code. A DCO only certifies the
-     contributor's right to submit; it doesn't give us the right to sell commercial licenses on their code or change
-     the license.
+   - Use a CLA, as Sentry and Liquibase do for their FSL code (Liquibase through CLA Assistant). A DCO only certifies
+     the contributor's right to submit; it doesn't give us the right to sell commercial licenses on their code or
+     change the license.
+   - A corporate CLA too, so a contributor's employer confirms the code is theirs to give.
    - The CLA grants a broad license that includes relicensing and sublicensing (Apache ICLA style plus a relicensing
      clause), not a copyright assignment, which puts more contributors off.
    - Before the first outside PR, two repo checks. Outside PRs never run workflows that hold secrets (see 0011). PR
@@ -220,7 +272,7 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
 | Elastic 2.0 | Yes | Yes | Hosting barred, selling copies allowed | No |
 | PolyForm Shield 1.0.0 | Yes | Unclear: barred if it competes with a service we sell | No | No |
 | BUSL-1.1 | Depends on the grant we write | Depends | No, until a date we set (up to 4 years) | No |
-| **FSL-1.1-ALv2** | **Yes** | **Yes, named in the license** | **No, for 2 years per commit** | No (Fair Source) |
+| **FSL-1.1-ALv2** | **Yes** | **Yes, named in the license** | **No, for 2 years per commit** (a one-off for a single client is likely allowed) | No (Fair Source) |
 
 Why not fully permissive now: the trust that open source buys (read every line, run it in your own Cloudflare account,
 keep your data, no lock-in) comes with FSL. MIT adds only the right for an agency or a SaaS to host Inhouse against our
@@ -233,24 +285,28 @@ isn't.
 - From the first FSL commit, anyone can use, change and self-host Inhouse free, except for a Competing Use.
 - Agencies and resellers become a commercial license customer, not a free rider.
 - Each commit becomes Apache 2.0 two years after it's pushed, so brands keep their copy if we stop.
-- We never call Inhouse "open source" until a release is under Apache 2.0.
+- We never call Inhouse "open source" while its current releases are under FSL. A specific version that has converted
+  to Apache 2.0 may be called open source, and only that version.
 
 ## Sources (checked 2026-12-15)
 
-- FSL text and FAQ: <https://fsl.software>, and Sentry's `LICENSE.md` <https://github.com/getsentry/sentry/blob/master/LICENSE.md>
-- FSL clarifications: issue #13 (internal use), #14 (service providers), #41 (two years per commit),
+- FSL text and FAQ: <https://fsl.software>, the template <https://fsl.software/FSL-1.1-ALv2.template.md>
+- FSL clarifications: issue #13 (internal use), #14 (service providers), #24 (managed services and hosting for a
+  client), #41 (two years per commit),
   <https://github.com/getsentry/fsl.software/issues>
 - Sentry's licensing page: <https://open.sentry.io/licensing/>; "Sentry is now Fair Source", 2024-08-06,
   <https://blog.sentry.io/sentry-is-now-fair-source/>; Fair Source definition: <https://fair.io/about/>
 - Liquibase moves to FSL, with a CLA, 2025-09-30: <https://www.liquibase.com/blog/liquibase-community-for-the-future-fsl>
 - PowerSync moves from FSL to Apache 2.0, 2026-11-03: <https://powersync.com/blog/moving-the-powersync-service-to-apache>
-- OSI on *Neo4j v. PureThink*, 2022-03-17:
+- *Neo4j v. PureThink*, Ninth Circuit memorandum No. 21-16029, 2022-02-18:
+  <https://cdn.ca9.uscourts.gov/datastore/memoranda/2022/02/18/21-16029.pdf>; the OSI's summary, 2022-03-17:
   <https://opensource.org/blog/court-affirms-its-false-advertising-to-claim-software-is-open-source-when-its-not>
 - US Copyright Office, AI report Part 2, 2025-01-29: <https://www.copyright.gov/newsnet/2025/1060.html>
 - *Thaler v. Perlmutter* cert denied, 2026-03-02 (Mayer Brown):
   <https://www.mayerbrown.com/en/insights/publications/2026/03/supreme-court-denies-review-in-ai-authorship-case>
 - n8n license FAQ (agency line): <https://docs.n8n.io/n8n-community-license/community-license/license-faq>
-- SPDX license list (`FSL-1.1-ALv2`, `BUSL-1.1`, `Elastic-2.0`): <https://spdx.org/licenses/>
+- SPDX license list (`FSL-1.1-ALv2`, `BUSL-1.1`, `Elastic-2.0`): <https://spdx.org/licenses/>; BUSL-1.1 text and
+  covenants: <https://spdx.org/licenses/BUSL-1.1.html>
 - USPTO on descriptive marks: <https://www.uspto.gov/trademarks/additional-guidance-and-resources/possible-grounds-refusal-mark>
 - Founder IP assignment guides: WilmerHale Launch, Pillsbury, DLA Piper (2025 to 2026)
 - Anthropic Commercial Terms (outputs assigned to the customer): <https://www.anthropic.com/legal/commercial-terms>
