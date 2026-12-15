@@ -44,7 +44,8 @@ function Bell({ rail, className }: { rail?: boolean; className?: string }) {
  * The `<aside>` fills the split's first pane, whose width eases on a collapse (shell/split.tsx). Inside it one scroller holds the rows at
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
  * instead of covering them. Recent tasks lists every chat the app has read (the chat list's first page), so the rows fill
- * the sidebar and scroll in it, with See all at their end; the account row sits under the scroller, always in view.
+ * the sidebar and scroll under its heading, with See all at their end; everything above them (the name, New Task, the
+ * pages, Pinned) stays put, and the account row sits under the scroller, always in view.
  */
 export function Sidebar() {
   const ctx = useCtx()
@@ -183,8 +184,9 @@ export function Sidebar() {
   const aside = (
       <aside id="sidebar" aria-label="Sidebar" className={cn('group/side relative box-border flex flex-col overflow-hidden',
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
-        {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
-        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
+        {/* The drawer's card has a border, so its column takes the room the card leaves. The column itself scrolls only
+            when what stays put is taller than the window (many pins on a short screen). */}
+        <div className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
         {/* The mark sits on the nav icons' axis with the name on its line, level with the top bar's title; the subtitle
             hangs under the name, on the labels' line. Search and the bell sit on the name's line, at its end. */}
         <div className="mt-0.75 flex-none pl-2.25">
@@ -227,15 +229,20 @@ export function Sidebar() {
           </div>
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
+        {(chats.length > 0 || listLoading) && (
+          <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
+            <span className="mono-label">Recent tasks</span>
+          </div>
+        )}
+        {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
+        <div ref={scroller} data-side-scroll onScroll={measure} className="-mx-3 box-border flex min-h-30 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3 scrollbar-soft">
         {(chats.length > 0 || listLoading) && <>
-        <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
-          <span className="mono-label">Recent tasks</span>
-        </div>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && <ChatRowsLoading />}
         {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
         {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
         </>}
+        </div>
         </div>
 
         {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button. */}
