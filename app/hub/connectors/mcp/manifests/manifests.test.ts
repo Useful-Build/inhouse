@@ -96,7 +96,7 @@ describe('the catalog\'s manifests', () => {
     expect(classes({ read: ['a'], send: ['b'] })).toEqual({ a: 'read', b: 'send' })
   })
 
-  it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s, Triple Whale\'s); a covering one needs none (Airtable\'s)', () => {
+  it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s); a covering one needs none (Airtable\'s)', () => {
     const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
     expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.triplewhale.com/v1/mcp', 'https://mcp.triplewhale.com/sse']])
     // Triple Whale's metadata names its older SSE address, which doesn't cover this endpoint: only the pin lets it in.

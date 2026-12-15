@@ -772,7 +772,7 @@ describe('planted bad answers write nothing to the console and carry no upstream
   })
 })
 
-describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; a write\'s handshake and lists keep 20 s, a read\'s first handshake 8 s', () => {
+describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshake and lists keep 20 s', () => {
   /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
   async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
     const spy = vi.spyOn(globalThis, 'setTimeout')
@@ -783,7 +783,7 @@ describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; a write\'s h
     return delays
   }
 
-  it('a read\'s and a write\'s tools/call get MCP_CALL_TIMEOUT_MS; a write\'s handshake and a list get MCP_TIMEOUT_MS; a read\'s handshake its first share', async () => {
+  it('a read\'s and a write\'s tools/call get MCP_CALL_TIMEOUT_MS; the handshake and a list get MCP_TIMEOUT_MS', async () => {
     const url = `${MODERN}/open/mcp`
     const list = await delaysOf(d => sdkListTools(d, target(url)))
     expect(list).toContain(MCP_TIMEOUT_MS)
