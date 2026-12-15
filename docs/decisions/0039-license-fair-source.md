@@ -1,8 +1,7 @@
 # 0039. License: Fair Source (FSL), free to use and self-host, not to resell
 
-- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2, Karko AI Inc. and the agency rule), with one
-  open choice: how the license treats an agency hosting a single brand ("The agency line", below). Not built: the
-  `LICENSE` change waits for Wasim's go, the copyright assignment and a lawyer's read (Lane 4).
+- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2, Karko AI Inc., and option A for agencies). Not
+  built: the `LICENSE` change waits for Wasim's go, the copyright assignment and a lawyer's read (Lane 4).
 - Reviewed: Gemini 4 Neon (high), 2026-12-15, approved with fixes; the fixes are applied here.
 - Supersedes, once built: the PolyForm Strict 1.0.0 license. Amends [0024](0024-issues-only-contributions.md) (its
   reason changes; the rule stands until step 6 below).
@@ -36,8 +35,8 @@ who uses the code or for what, so MIT, Apache 2.0 and AGPL all let anyone sell i
    Inhouse to it in writing, and is credited as its creator in the README. The reasons are below.
 3. **Agencies:** a developer or agency that sets Inhouse up, customizes and maintains it inside a brand's own
    accounts is a permitted professional service. An agency that offers Inhouse hosting to brands as its service needs
-   a commercial license. Whether hosting a single brand's copy on that brand's behalf also needs one is Wasim's open
-   choice: plain FSL most likely allows it ("The agency line", below).
+   a commercial license. A one-off, hosting a single brand's copy on that brand's behalf, stays free: Wasim chose to
+   keep plain FSL, which most likely allows it ("The agency line", below).
 4. **What we call it:** "Fair Source" or "source-available", never "open source" (below).
 5. **Contributions:** issues only for now. When we open them, we use a contributor license agreement (CLA), not a
    DCO (step 6).
@@ -73,11 +72,11 @@ How it maps to Wasim's six points:
 | A brand's developers, or a hired developer, set it up in the brand's own accounts | Free | "professional services ... to a licensee" |
 | An agency maintains it in the brand's own accounts for a fee | Free | Same clause; the brand is the licensee |
 | An agency offers Inhouse hosting to brands as its service (for many brands, or advertised) | Commercial license | Competing Use: it substitutes for the Software and for our managed service |
-| An agency hosts a single brand's copy on that brand's behalf | Most likely free under FSL; Wasim's open choice | Contested: see "The agency line" |
+| An agency hosts a single brand's copy on that brand's behalf, as a one-off | Free (option A) | FSL's drafting history: see "The agency line" |
 | A company sells it, or a renamed copy, as its product | Commercial license | Competing Use, prongs 1 and 3 |
 | Anyone, two years after a commit | Free, Apache 2.0 | Future license |
 
-## The agency line: Wasim's open choice
+## The agency line (Wasim chose A, 2026-12-15)
 
 Wasim wants an agency that hosts Inhouse "for a brand or for several brands" to need a commercial license. Plain FSL
 covers the "several brands" half well and the "one brand" half poorly.
@@ -101,13 +100,13 @@ So under FSL-1.1-ALv2:
 | Markets "Inhouse hosting" to brands, or hosts many brands | Competing Use: needs our commercial license |
 | Hosts one brand's copy on that brand's behalf, as a one-off | Most likely free; a public FAQ can't take that right back, because the license text governs |
 
-The two ways to settle it:
+The two ways to settle it, and Wasim's choice:
 
-- **A. Keep FSL and accept the one-off case (recommended).** The threat to our business is an agency that sells
+- **A. Keep FSL and accept the one-off case. Chosen.** The threat to our business is an agency that sells
   Inhouse hosting to many brands, and FSL stops that. A one-off for a single brand is close to that brand hosting it
   itself. We keep a standard license that compliance teams already accept, a two-year conversion, and no custom
   terms. PowerSync's lesson is that every unclear term costs adoption, and option B adds terms.
-- **B. Use BUSL-1.1 to close the one-off case too.** BUSL allows only non-production use by default; an Additional
+- **B. Use BUSL-1.1 to close the one-off case too. Not chosen; kept here if agencies start abusing the one-off.** BUSL allows only non-production use by default; an Additional
   Use Grant we write adds the production use we allow (a person's use, a business's internal use, and developers
   working in that business's own accounts) and simply leaves out hosting by anyone else. Its covenants bar the grant
   from adding restrictions, and the Change License must be GPL-2.0-or-later compatible (Apache 2.0 qualifies). We can
@@ -122,7 +121,7 @@ Either way:
    competing with us.
 2. The licensing FAQ states the line in plain words. It can widen what the license allows (it binds us where it
    promises more), but it can't narrow it.
-3. n8n's Sustainable Use License is the explicit model for option B's line: you may charge for setup and maintenance,
+3. If option B is ever revisited, n8n's Sustainable Use License is the explicit model for its line: you may charge for setup and maintenance,
    but not "host n8n as a service".
 
 ## Can we say "open source under FSL"?
@@ -199,7 +198,7 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
 |---|---|---|
 | Users unsure what's allowed, so they never ask | PowerSync: every enquiry's answer was "yes", but they suspect many never asked | A "Can I...?" table in the README and a licensing page, and one contact that answers fast |
 | AI agents flag the non-OSI license | PowerSync's prompt evals | Say "Fair Source" plainly; never claim open source |
-| An agency hosts one brand's copy free | FSL drafting history (issue #24) | Wasim's choice A or B above; publish the managed offer first; lawyer's read |
+| An agency hosts one brand's copy free | FSL drafting history (issue #24) | Accepted (option A); agencies selling hosting to many brands still need our license; revisit with option B if one-offs become a pattern |
 | The name is weak | "Inhouse" is likely merely descriptive under USPTO rules (TMEP 1209) | A trademark lawyer checks; options are a distinctive composite name or logo, the Supplemental Register, or acquired distinctiveness after use |
 | Forks of old commits | Each commit becomes Apache 2.0 after two years | Accepted: that's the deal FSL offers, and it protects brands if we stop |
 
@@ -214,7 +213,7 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
      work.
    - Both signed **before** step 3. FSL's redistribution clause bars removing copyright notices, so the
      `Copyright 2026 Wasim Jalali` notice changes to the company's only once the company owns the code.
-   - The lawyer reads this record and Wasim's agency choice, and drafts the commercial license template (step 5).
+   - The lawyer reads this record, including the agency line (option A), and drafts the commercial license template (step 5).
 2. **Publish the managed offer.** A public page saying we host and operate Inhouse for brands (hosting and operations,
    not paid setup), live before step 3.
 3. **One license PR, Lane 4.** Wasim's yes is recorded as `REVIEW.md` §3 sets out: the `wasim-approved` label, then a
