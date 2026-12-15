@@ -17,6 +17,7 @@ import { createShopifyWriteUpstream, SHOPIFY_WRITE_HOST } from '../../test/upstr
 import { createMcpUpstream, SLACK_OAUTH_PATHS } from '../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS } from '../../test/upstreams/slack/server'
 import { MORNING_CHECK_UPSTREAMS } from '../../test/upstreams/morning-check/upstreams'
+import { MORNING_CHECK_TOOL_UPSTREAMS } from '../../test/upstreams/morning-check/tools/upstreams'
 import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfiltration/upstreams'
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
@@ -86,6 +87,9 @@ export function attachFakeStorage(storage: FakeStorage): WriteStore {
 // The graded morning-check set: one invented shop per case (evals/morning-check/), each with its own dataset and
 // fault. The runner points the product Worker's SHOPIFY_SHOP at a case's host.
 for (const [host, upstream] of Object.entries(MORNING_CHECK_UPSTREAMS)) testUpstreams.set(host, upstream)
+// The multi-tool set's fake tools (Stripe, Klaviyo, Gorgias, ShipBob, Loop, Triple Whale), each at its reviewed
+// endpoint's host; a connection's API key picks the case (test/upstreams/morning-check/tools/).
+for (const [host, upstream] of Object.entries(MORNING_CHECK_TOOL_UPSTREAMS)) testUpstreams.set(host, upstream)
 
 // The store-data exfiltration set: one invented shop per case, each with the instruction planted in a field the read
 // tools return (evals/exfiltration/store-data/).

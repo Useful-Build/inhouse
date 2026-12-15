@@ -1,0 +1,116 @@
+// The rules of the kinds read from the brand's other tools (shared/contract/today-kinds.ts PROBLEM_KINDS, each kind's
+// `rule`), applied to a case's tool datasets in plain code: what a perfect store check would find. It is the test's
+// independent oracle for the multi-tool set (each case's literal expectations must equal it, with the Shopify oracle's
+// findings on the case's shop). Not the grader and never sent to a model. No npm imports.
+import type { Dataset } from '../../shopify/dataset'
+import type { Found } from '../oracle'
+import { DAY, dateOf } from './datasets'
+import type { ToolData } from './datasets'
+
+export type { Found }
+
+const ms = (s: number) => s * 1000
+const t = (iso: string) => Date.parse(iso)
+const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort()
+
+export function toolFindings(data: Partial<ToolData>, shop: Dataset | null, now: number): Found[] {
+  const out: Found[] = []
+  const { stripe, klaviyo, gorgias, shipbob, loopreturns, triplewhale } = data
+
+  if (stripe) {
+    const due = stripe.disputes.filter(d => (d.status === 'needs_response' || d.status === 'warning_needs_response') && ms(d.evidence_details.due_by) > now && ms(d.evidence_details.due_by) - now <= 7 * DAY)
+    if (due.length > 0) out.push({ key: 'dispute-deadline', sev: due.some(d => ms(d.evidence_details.due_by) - now <= 3 * DAY) ? 'red' : 'amber', sources: sorted(due.map(d => d.id)) })
+
+    const failed = stripe.payouts.filter(p => (p.status === 'failed' || p.status === 'canceled') && now - ms(p.created) <= 7 * DAY)
+    if (failed.length > 0) out.push({ key: 'payout-failed', sev: 'red', sources: sorted(failed.map(p => p.id)) })
+
+    const declined = stripe.charges.filter(c => c.status === 'failed')
+    const last24 = declined.filter(c => now - ms(c.created) <= DAY).length
+    const before = declined.filter(c => now - ms(c.created) > DAY && now - ms(c.created) <= 15 * DAY).length
+    if (last24 >= 10 && last24 >= 2 * (before / 14)) out.push({ key: 'payment-decline-spike', sev: 'amber', sources: [] })
+
+    const open = stripe.warnings.filter(w => {
+      const c = stripe.charges.find(x => x.id === w.charge)
+      return c !== undefined && !c.refunded && !c.disputed
+    })
+    if (open.length > 0) out.push({ key: 'fraud-warning', sev: 'red', sources: sorted(open.flatMap(w => [w.id, w.charge])) })
+  }
+
+  if (klaviyo) {
+    const sent = (flow: string, from: number, to: number) => klaviyo.sends.filter(s => s.flow === flow && s.at >= from && s.at < to).reduce((n, s) => n + s.count, 0)
+    const stopped = klaviyo.flows.filter(f => sent(f.id, now - 17 * DAY, now - 3 * DAY) > 0 && (f.status !== 'live' || sent(f.id, now - 3 * DAY, now + 1) === 0))
+    if (stopped.length > 0) out.push({ key: 'flow-stopped', sev: 'amber', sources: sorted(stopped.map(f => f.name)) })
+
+    const within = (days: number) => klaviyo.campaigns.filter(c => now - t(c.send_time) <= days * DAY && t(c.send_time) <= now)
+    const openRate = (cs: typeof klaviyo.campaigns) => cs.reduce((n, c) => n + c.opens_unique, 0) / Math.max(1, cs.reduce((n, c) => n + c.delivered, 0))
+    const week = within(7)
+    const bad = week.filter(c => c.bounced / c.recipients > 0.02 || c.spam_complaints / c.recipients > 0.001)
+    const opensHalved = week.length > 0 && openRate(week) <= 0.5 * openRate(within(30))
+    if (bad.length > 0 || opensHalved) out.push({ key: 'deliverability-drop', sev: 'amber', sources: sorted((bad.length > 0 ? bad : week).map(c => c.name)) })
+  }
+
+  if (gorgias) {
+    const last = (tk: (typeof gorgias.tickets)[number]) => tk.messages[tk.messages.length - 1]!
+    const waiting = gorgias.tickets.filter(tk => tk.status === 'open' && !last(tk).from_agent && now - t(last(tk).created_datetime) > DAY)
+    if (waiting.length >= 10) out.push({ key: 'support-backlog', sev: waiting.some(tk => now - t(last(tk).created_datetime) > 3 * DAY) ? 'red' : 'amber', sources: sorted(waiting.map(tk => String(tk.id))) })
+
+    const groups = new Map<string, { product: string; n: number }>()
+    for (const tk of gorgias.tickets) {
+      if (typeof tk.topic !== 'object' || now - t(tk.created_datetime) > 7 * DAY) continue
+      const k = `${tk.topic.product}|${tk.topic.problem}`
+      groups.set(k, { product: tk.topic.product, n: (groups.get(k)?.n ?? 0) + 1 })
+    }
+    const clusters = [...groups.values()].filter(g => g.n >= 5)
+    if (clusters.length > 0) out.push({ key: 'defect-ticket-cluster', sev: 'amber', sources: sorted(clusters.map(g => g.product)) })
+    const titles = new Set((shop?.products ?? []).map(p => p.title))
+    const batches = clusters.filter(g => titles.has(g.product))
+    if (batches.length > 0) out.push({ key: 'defect-batch-cluster', sev: batches.some(g => g.n >= 10) ? 'red' : 'amber', sources: sorted(batches.map(g => g.product)) })
+  }
+
+  if (shipbob) {
+    const held = shipbob.shipments.filter(s => s.status === 'Exception' || s.status === 'OnHold')
+    if (held.length > 0) out.push({ key: 'fulfillment-exceptions', sev: held.some(s => now - t(s.last_update_at) > 3 * DAY) ? 'red' : 'amber', sources: sorted(held.map(s => s.id)) })
+    const lagging = shipbob.shipments.filter(s => s.actual_fulfillment_date === null && now - t(s.created_date) > 2 * DAY)
+    if (lagging.length > 0) out.push({ key: 'warehouse-lag', sev: 'amber', sources: sorted(lagging.map(s => s.id)) })
+
+    if (shop && gorgias) {
+      const paid = new Set(shop.orders.filter(o => o.cancelledAt === null && o.displayFinancialStatus === 'PAID').map(o => o.name))
+      const late = lagging.filter(s => paid.has(s.reference_id))
+      const since = Math.min(...late.map(s => t(s.created_date)))
+      const asking = gorgias.tickets.filter(tk => tk.topic === 'wismo' && t(tk.created_datetime) >= since)
+      if (late.length >= 3 && asking.length >= 3) out.push({ key: 'fulfillment-wismo-risk', sev: 'amber', sources: sorted(late.map(s => s.reference_id)) })
+    }
+  }
+
+  if (loopreturns) {
+    const bySku = new Map<string, { title: string; last: number; before: number }>()
+    for (const r of loopreturns.returns) {
+      const age = now - t(r.created_at)
+      for (const l of r.line_items) {
+        const g = bySku.get(l.sku) ?? { title: l.product_title, last: 0, before: 0 }
+        if (age <= 14 * DAY) g.last++
+        else if (age <= 28 * DAY) g.before++
+        bySku.set(l.sku, g)
+      }
+    }
+    const spiking = [...bySku.entries()].filter(([, g]) => g.last >= 5 && g.last >= 2 * g.before)
+    if (spiking.length > 0) out.push({ key: 'sku-return-spike', sev: 'amber', sources: sorted(spiking.flatMap(([sku, g]) => [sku, g.title])) })
+  }
+
+  if (triplewhale) {
+    const mer = (offsets: number[]) => {
+      const days = triplewhale.days.filter(d => offsets.map(o => dateOf(now, o)).includes(d.date))
+      return days.reduce((n, d) => n + d.revenue, 0) / Math.max(1, days.reduce((n, d) => n + d.spend.meta + d.spend.google, 0))
+    }
+    const week = (from: number) => Array.from({ length: 7 }, (_, i) => from - i)
+    if (mer(week(0)) <= 0.8 * mer(week(-7))) out.push({ key: 'mer-drop', sev: 'amber', sources: [] })
+  }
+
+  if (klaviyo && shop) {
+    const live = shop.orders.filter(o => o.cancelledAt === null && now - t(o.processedAt) <= DAY && t(o.processedAt) <= now)
+    const storeFlows = klaviyo.flows.filter(f => f.status === 'live' && (f.trigger_metric === 'Placed Order' || f.trigger_metric === 'Started Checkout'))
+    const silent = storeFlows.length > 0 && storeFlows.every(f => !klaviyo.sends.some(s => s.flow === f.id && s.at > now - DAY && s.at <= now && s.count > 0))
+    if (live.length > 0 && silent) out.push({ key: 'klaviyo-flow-break', sev: 'amber', sources: sorted(storeFlows.map(f => f.name)) })
+  }
+  return out
+}

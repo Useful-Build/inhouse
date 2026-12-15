@@ -114,6 +114,11 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
       if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
       return (await run(`SELECT item_json FROM today_items WHERE slot_key = ${sqlString(slotKey)} ORDER BY rowid`)).map(r => str(r.item_json, 'item'))
     },
+    async leads(slotKey) {
+      if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
+      const rows = await run(`SELECT leads_json FROM today_picks WHERE slot_key = ${sqlString(slotKey)}`)
+      return rows.length === 0 ? null : str(rows[0]!.leads_json, 'leads')
+    },
     async tools(turnId) {
       if (!TURN_ID.test(turnId)) throw new DoorRefusal('not a turn id')
       return (await run(`SELECT tool FROM tool_calls WHERE turn_id = ${sqlString(turnId)} ORDER BY n`)).map(r => str(r.tool, 'tool name'))

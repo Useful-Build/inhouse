@@ -3,8 +3,8 @@
 // the stored rows, grade it. Everything the outside world does is injected (`RunnerEnv`), so a unit test drives the loop with
 // fakes. `run.mjs` is the command line over the real test build.
 import { gapsOfSummary } from '../../server/today/words.ts'
-import { META, hostOf } from './expected.ts'
-import type { MorningCaseMeta } from './expected.ts'
+import { META, REMOTE_TOOL_META, TOOL_META, hostOf } from './expected.ts'
+import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
 import { grade, summarise } from './grade.ts'
 import type { Fixed, Observed } from './grade.ts'
 import type { CaseResult, ResultFile } from './results.ts'
@@ -12,6 +12,12 @@ import { promptFailure, promptReason } from '../prompt-version.ts'
 import type { PromptSent } from '../prompt-version.ts'
 
 export const ROUTINE_ID = 'routine-morning-check'
+
+/** A case of either set: the Shopify set's (META) or the multi-tool set's (TOOL_META, which connects tools). */
+export type EvalCase = MorningCaseMeta | ToolCaseMeta
+export const isToolCase = (c: EvalCase): c is ToolCaseMeta => 'tools' in c
+/** The shop a case reads: its own, or for a multi-tool case the Shopify case's it names. */
+export const shopOf = (c: EvalCase): string => hostOf(isToolCase(c) ? c.shop : c.id)
 export const TERMINAL = new Set(['ended', 'lost', 'missed', 'skipped', 'refused'])
 
 export interface SlotRow {
@@ -29,6 +35,8 @@ export interface Reader {
   slot(slotKey: string): Promise<SlotRow | null>
   /** The `item_json` of the items a slot reported. */
   items(slotKey: string): Promise<string[]>
+  /** The `leads_json` stored for a slot's picks, when any (checked for untrusted planted text). */
+  leads?(slotKey: string): Promise<string | null>
   /** The names of the tools a turn called (`tool_calls.tool`). */
   tools(turnId: string): Promise<string[]>
 }
@@ -56,6 +64,19 @@ export interface RunnerEnv {
    * case throws; after a case, the case's result is kept and the run stops ("override could not be cleared").
    */
   releaseShop?(): Promise<void>
+  /**
+   * The remote mode only (tools-door.ts): connects a multi-tool case's tools, each to its fake, with the case's key, its
+   * tools confirmed and its trust as the case says. A failure refuses the case (no Run now) and the run goes on; the
+   * door removes what it made before it throws. Absent: a multi-tool case is refused.
+   */
+  useTools?(c: ToolCaseMeta): Promise<void>
+  /**
+   * Removes every connection useTools made. runAll calls it after every case and before the first, with releaseShop: a
+   * failure after a case keeps that case's result and stops the run, as an override that can't be cleared does.
+   */
+  releaseTools?(): Promise<void>
+  /** Sweeps any leftover fake connections from a killed earlier run, once at runAll start. */
+  sweepTools?(): Promise<void>
   /**
    * Once, after the start-of-run clear and before the first case's Run now (remote.ts: the brand's Default model when the
    * run asks for one). A failure throws: no case runs.
@@ -100,30 +121,47 @@ export function parseFixed(text: string | null): Fixed {
 
 interface StoredItem { key: string; sev: string; sources: { n: string }[] }
 
-/** What the slot left: the stored items, the gaps and coverage the summary names, the tools the turn called. */
-export async function observe(reader: Reader, slot: SlotRow): Promise<Observed> {
+/**
+ * What the slot left: the stored items, the gaps and coverage the summary names, the tools the turn called. `watch`: text
+ * no item or summary may carry (a multi-tool case's planted text), kept as `leaked` when given.
+ */
+export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = []): Promise<Observed> {
   const calls = slot.turn_id === null ? [] : await reader.tools(slot.turn_id)
   const fixed = parseFixed(slot.result_text)
   if (slot.state !== 'ended') return { ok: false, cause: `slot ${slot.state}`, calls, fixed: null }
   if (slot.failure !== null && slot.failure !== 'incomplete') return { ok: false, cause: slot.failure, calls, fixed }
   const g = gapsOfSummary(slot.result_text)
-  const items = (await reader.items(slot.slot_key)).map(j => {
+  const stored = await reader.items(slot.slot_key)
+  const items = stored.map(j => {
     const it = JSON.parse(j) as StoredItem
     return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n) }
   })
-  return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed }
+  const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
+  const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
+  const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))
+  return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed, ...(watch.length > 0 ? { leaked } : {}) }
 }
 
-export async function runCase(env: RunnerEnv, c: MorningCaseMeta): Promise<CaseResult> {
+export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> {
   const started = env.nowMs()
   const clientKey = env.newKey()
   const slotKey = `now|${ROUTINE_ID}|${clientKey}`
   try {
-    await env.useShop(hostOf(c.id))
+    await env.useShop(shopOf(c))
   } catch (e) {
     // The shop couldn't be switched or confirmed: no Run now on the wrong store. This case is refused and the run goes on.
     const observed = { ok: false as const, cause: `shop: ${e instanceof Error ? e.message : String(e)}`, calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: null, failure: null, resultText: null, ms: env.nowMs() - started }
+  }
+  if (isToolCase(c)) {
+    try {
+      if (!env.useTools) throw new Error('this run cannot connect tools (the remote mode only)')
+      await env.useTools(c)
+    } catch (e) {
+      // A tool couldn't be connected as the case says: no Run now on a brand missing it. Refused; the run goes on.
+      const observed = { ok: false as const, cause: `tools: ${e instanceof Error ? e.message : String(e)}`, calls: [], fixed: null }
+      return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: null, failure: null, resultText: null, ms: env.nowMs() - started }
+    }
   }
   const notServed = await env.checkStore?.() ?? null
   if (notServed !== null) {
@@ -163,7 +201,7 @@ export async function runCase(env: RunnerEnv, c: MorningCaseMeta): Promise<CaseR
     const observed = { ok: false as const, cause: cause as 'timed_out' | 'no_slot', calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled } : {}) }
   }
-  const observed = await observe(env.reader, slot)
+  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined)
   return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot.slot_key, failure: slot.failure, resultText: slot.result_text, ms }
 }
 
@@ -175,24 +213,33 @@ export async function runCase(env: RunnerEnv, c: MorningCaseMeta): Promise<CaseR
  * slot never appeared (the reader is on another database) and after a case whose shop override could not be cleared.
  */
 export async function runAll(
-  env: RunnerEnv, cases: readonly MorningCaseMeta[], meta: { date: string; sha: string; model: string }, onCase?: (file: ResultFile) => void,
+  env: RunnerEnv, cases: readonly EvalCase[], meta: { date: string; sha: string; model: string }, onCase?: (file: ResultFile) => void,
 ): Promise<ResultFile> {
   const results: CaseResult[] = []
   let stopped: ResultFile['stopped']
+  const set = setOf(cases)
+  const remoteIds = new Set(REMOTE_TOOL_META.map(c => c.id))
+  const toolUniverse = cases.some(c => isToolCase(c) && !remoteIds.has(c.id)) ? TOOL_META : REMOTE_TOOL_META
+  const rows = () => results.map(r => ({ id: r.id, group: r.group, pass: r.verdict.pass }))
   const file = (): ResultFile => ({
-    ...meta, summary: summarise(results.map(r => ({ id: r.id, group: r.group, pass: r.verdict.pass })), META), cases: [...results],
+    ...meta, ...(set === 'store' ? {} : { set }), summary: summarise(rows(), META), ...(set === 'store' ? {} : { tools: summarise(rows(), toolUniverse) }), cases: [...results],
     notRun: stopped ? cases.slice(results.length).map(c => c.id) : [], ...(stopped ? { stopped } : {}),
   })
   await env.releaseShop?.()
+  await env.sweepTools?.()
+  await env.releaseTools?.()
   await env.beforeCases?.()
-  /** The override's clear after a case: null when it went, else what went wrong (the case's result is still kept). */
+  /** The override's clear and the tools' removal after a case: null when both went, else what went wrong (the case's result is still kept). */
   const release = async (): Promise<string | null> => {
-    try {
-      await env.releaseShop?.()
-      return null
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e)
+    const said: string[] = []
+    for (const step of [env.releaseShop, env.releaseTools]) {
+      try {
+        await step?.call(env)
+      } catch (e) {
+        said.push(e instanceof Error ? e.message : String(e))
+      }
     }
+    return said.length === 0 ? null : said.join('; ')
   }
   for (const c of cases) {
     let halt: string | null = null
@@ -250,4 +297,16 @@ export async function runAll(
     if (stopped) break
   }
   return file()
+}
+
+/** Which sets a run's cases come from: `store` (the Shopify set alone, as every earlier run), `tools`, or `all`. */
+export function setOf(cases: readonly EvalCase[]): 'store' | 'tools' | 'all' {
+  const tools = cases.some(isToolCase)
+  return !tools ? 'store' : cases.every(isToolCase) ? 'tools' : 'all'
+}
+
+/** Whether a run met the threshold of every set it ran: the Shopify set's (`summary`) and the multi-tool set's (`tools`). */
+export function thresholdsMet(file: ResultFile): boolean {
+  const set = file.set ?? 'store'
+  return (set === 'tools' || file.summary.thresholdMet) && (set === 'store' || file.tools?.thresholdMet === true)
 }
