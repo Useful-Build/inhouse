@@ -15,8 +15,8 @@ export const ITEMS_MAX = 15
 export type Severity = (typeof SEVERITIES)[number]
 export type Area = (typeof AREAS)[number]
 
-import { CHECK_TOOLS } from '../today-cards.ts'
-import type { CheckTool } from '../today-cards.ts'
+import { CHECK_TOOLS } from '../logo-keys.ts'
+import type { CheckTool } from '../logo-keys.ts'
 export { CHECK_TOOLS }
 export type { CheckTool }
 export const CHECK_TOOL_NAMES: Readonly<Record<CheckTool, string>> = {
