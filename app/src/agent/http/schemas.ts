@@ -18,7 +18,7 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { PROBLEM_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
@@ -49,7 +49,7 @@ import {
 /** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
-const isProblemKey = (k: string) => (PROBLEM_KEYS as readonly string[]).includes(k)
+const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
 
 const SCENE = TodaySceneSchema.shape
 /**
@@ -62,7 +62,7 @@ const TodaySceneRead = {
   previous: SCENE.previous.default([]),
   progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)) }).nullable().default(null),
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
-    .transform(rows => rows.filter((r): r is TodayReceiptRow => isProblemKey(r.key))).nullable().default(null),
+    .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
   skippedTool: SCENE.skippedTool.default(null),
   picks: PicksReadSchema.nullable().default(null),
 }

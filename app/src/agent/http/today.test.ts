@@ -7,6 +7,7 @@
 //  - the hidden cards' records not in `state.setAside`, or a card whose snooze ended counted as hidden.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
+import { TodayAnswerReadSchema } from './schemas'
 import { iso, reads, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
@@ -107,6 +108,14 @@ describe('reading Today', () => {
     await agent.retry('problems')
     expect(agent.read().resources.problems).toEqual({ status: 'ready' })
     expect(agent.read().todayScene.picks).toBeNull()
+  })
+  test("a receipt keeps every tool's rows this build knows (Stripe, ShipBob, not only Shopify's) and still drops a newer build's key", () => {
+    const row = (key: string) => ({ key, label: key, state: 'clear', note: null })
+    const answer = {
+      items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null,
+      receipt: [row('late-orders'), row('dispute-deadline'), row('fulfillment-exceptions'), row('some-future-kind')],
+    }
+    expect(TodayAnswerReadSchema.parse(answer).receipt?.map(r => r.key)).toEqual(['late-orders', 'dispute-deadline', 'fulfillment-exceptions'])
   })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0

@@ -86,7 +86,7 @@ for (const theme of ['dark', 'light'] as const) {
     const look = page.locator('[data-worth-a-look]')
     await expect(look.getByRole('button')).toHaveCount(2)
     await look.getByRole('button').first().click()
-    await expect(field(page)).toHaveValue('Which products will sell out in the next 14 days?')
+    await expect(field(page)).toHaveValue('Which paid orders have waited longest to ship?')
   })
 
   test(`${theme}: All handled: the tallies, a row per card with Undo, and how many come back tomorrow`, async ({ fx, page }) => {
@@ -171,10 +171,9 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(card.getByRole('heading', { level: 2 })).toHaveText("I can't read your store until Shopify is back")
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
-    // The sample brand reads no other tool with questions (Amazon, ShipBob, Xero, Gorgias, Meta Ads and the two helpdesks
-    // connected by address have none), so there's nothing to ask beside the card, and it stands alone in the middle.
+    // ShipBob and Gorgias still read and have questions, so what still works lists beside the card.
     await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 4 more')
-    await expect(page.locator('[data-keep]')).toHaveCount(0)
+    await expect(page.locator('[data-keep]')).toHaveCount(1)
     await shot(page, `${theme}-scene-paused`)
 
     await card.getByRole('button', { name: 'Open Tools' }).click()

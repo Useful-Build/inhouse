@@ -5,17 +5,17 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
-import { LEAD_KINDS, PicksSchema } from './picks.ts'
-import { AREAS, GAP_AREAS, ITEMS_MAX, LEAD_VALUE, PROBLEM_KEYS, SEVERITIES } from './today-kinds.ts'
+import { LEAD_KINDS, PicksSchema, SHOPIFY_LEAD_KINDS } from './picks.ts'
+import { AREAS, CHECK_TOOLS, GAPS, GAP_AREAS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, PROBLEM_KEYS, SEVERITIES, SHOPIFY_AREAS } from './today-kinds.ts'
 
-export { AREAS, GAP_AREAS, ITEMS_MAX, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
-export type { DueStyle, ProblemKey } from './today-kinds.ts'
+export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
+export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './today-kinds.ts'
 
 /** A stored item's key: a kind, or (on rows saved before the kinds were enforced) any slug the old schema took. */
 const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
 
 export const MorningCheckItemSchema = z.strictObject({
-  key: z.enum(PROBLEM_KEYS),
+  key: z.enum(KIND_KEYS),
   sev: z.enum(SEVERITIES),
   area: z.enum(AREAS),
   title: z.string().min(1).max(120),
@@ -33,21 +33,23 @@ export const LEADS_MAX = 8
 
 /**
  * Something worth a look that needs no person today (New Task's picks, the clear day's "Worth a look"). The model
- * names only the kind, the short figure it read and the sales change's percent (`LEAD_VALUE`); the question itself is
- * fixed in shared/picks.ts. Shopify only, until the check reads other tools.
+ * names only the kind, its tool (which must be the kind's own, shared/picks.ts `LEADS`), the short figure it read and
+ * the sales change's percent (`LEAD_VALUE`); the question itself is fixed in shared/picks.ts.
  */
-export const MorningCheckLeadSchema = z.strictObject({
+const LeadShape = z.strictObject({
   kind: z.enum(LEAD_KINDS),
-  tool: z.enum(['shopify']),
+  tool: z.enum(CHECK_TOOLS),
   fact: z.string().min(1).max(100),
   value: z.string().regex(LEAD_VALUE)
     .describe('sales-change only: the size of the change as a percent with one decimal and no sign, like 12.4%; null for every other kind').nullable(),
-}).refine(l => l.kind === 'sales-change' || l.value === null, 'only sales-change takes a value')
+})
+export const MorningCheckLeadSchema = LeadShape.refine(l => l.kind === 'sales-change' || l.value === null, 'only sales-change takes a value')
 export type MorningCheckLead = z.infer<typeof MorningCheckLeadSchema>
 
 export const MorningCheckResultSchema = z.strictObject({
   coverage: z.enum(['complete', 'incomplete']),
-  gaps: z.array(z.enum(GAP_AREAS)).max(5),
+  /** What the run couldn't read in full: a Shopify area by its bare name (as before other tools), or a `<tool>:<area>` unit. */
+  gaps: z.array(z.enum(GAPS)).max(GAPS.length),
   items: z.array(MorningCheckItemSchema).max(ITEMS_MAX),
   leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX),
 })
@@ -56,6 +58,8 @@ export type MorningCheckResult = z.infer<typeof MorningCheckResultSchema>
 /** What Today stores and serves: instants as { iso, ms } (C1), built by the server, never by the model. */
 export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).extend({
   key: STORED_KEY, id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
+  /** Set by the store when a later run of the same day found the card red after an earlier one found it amber. */
+  escalated: z.literal(true).optional(),
 })
 export type TodayItem = z.infer<typeof TodayItemSchema>
 
@@ -147,12 +151,28 @@ export type TodayProgress = z.infer<typeof TodayProgressSchema>
  * one ("3, none over 3 days").
  */
 export const TodayReceiptRowSchema = z.strictObject({
-  key: z.enum(PROBLEM_KEYS),
+  key: z.enum(KIND_KEYS),
   label: z.string(),
   state: z.enum(['clear', 'found', 'notRead']),
   note: z.string().nullable(),
+  /** The line that makes a card of this kind, in the kinds table's fixed words ("Over 3 days"). */
+  thresholdNote: z.string().optional(),
 })
 export type TodayReceiptRow = z.infer<typeof TodayReceiptRowSchema>
+
+/**
+ * A tool the shown run couldn't read at all, named with its `incomplete` status card: its key and name, why
+ * (`not_read`: every area it reads was a gap; the other reasons come from the hub's word on the connection), which
+ * areas that covers in fixed words, and when the run ended. Derived from the run's gaps and the hub, never the model's claims.
+ */
+export const TodaySkippedToolSchema = z.strictObject({
+  tool: z.string(),
+  name: z.string(),
+  reason: z.enum(['not_read', 'login_expired', 'paused', 'unavailable']),
+  areaNote: z.string(),
+  at: InstantSchema,
+})
+export type TodaySkippedTool = z.infer<typeof TodaySkippedToolSchema>
 
 /** A card of the shown run set aside today, with its record (for the "All handled" scene's list and its Undo). */
 export const TodayHandledSchema = z.strictObject({ item: ProblemSchema, aside: TodayAsideSchema })
@@ -166,10 +186,19 @@ export const TodaySceneSchema = z.strictObject({
   previous: z.array(ProblemSchema),
   /** Null unless a check is running now. */
   progress: TodayProgressSchema.nullable(),
-  /** Null, or one row per problem kind the shown run covers (all of `PROBLEM_KEYS`, in that order). */
+  /**
+   * Null, or one row per problem kind of the tools the shown run checked, in `KIND_KEYS` order (a Shopify-only brand's
+   * are Shopify's eight).
+   */
   receipt: z.array(TodayReceiptRowSchema).nullable(),
-  /** With the `incomplete` status card: the tool the run couldn't read in full (`shopify`). Null otherwise. */
+  /** With the `incomplete` status card: the first tool the run couldn't read at all (`shopify`). Null otherwise. */
   skippedTool: z.string().nullable(),
+  /** Every tool the run couldn't read at all, in `CHECK_TOOLS` order; `skippedTool` is the first, for older tabs. */
+  skippedTools: z.array(TodaySkippedToolSchema).optional(),
+  /** How long the shown run took, from its claim to its end; null with no shown run. */
+  durationMs: z.number().int().nonnegative().nullable().optional(),
+  /** With a `failed` status card: the step that failed and the areas read before it, once the run records them. */
+  stoppedMeta: z.strictObject({ failedStep: z.string().nullable(), readAreas: z.array(z.string()) }).nullable().optional(),
   /** The day's picked questions (New Task, the clear day's "Worth a look"), built after the check; null until built. */
   picks: PicksSchema.nullable(),
 })
@@ -185,6 +214,8 @@ export const TodayAnswerSchema = z.strictObject({
   check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
   /** Today build 2, PR 3: the store's figures from the newest check that read them, up to 7 days old; null when there are none. */
   summary: TodaySummarySchema.nullable(),
+  /** The listed items a later check of today found red after an earlier one found them amber. */
+  escalatedIds: z.array(z.string()).optional(),
   ...TodaySceneSchema.shape,
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
@@ -238,5 +269,20 @@ export function reduceSchema(node: Json): Json {
   return out
 }
 
-/** The wire schema of the morning check's result (`outputFormat.schema`). */
-export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckResultSchema, { target: 'draft-7', io: 'input' }) as Json)
+/** The most items prompt v2 is told a result holds (the server takes up to `ITEMS_MAX`). */
+const V2_ITEMS_MAX = 10
+
+/**
+ * The result as prompt v2 is told it: Shopify's eight kinds, their three areas, the five store gaps by their bare names,
+ * ten items and Shopify's leads. The server parses the wider `MorningCheckResultSchema`, so the model is told of other
+ * tools' kinds only by a prompt that names them, which swaps this for that schema with its golden and evals.
+ */
+const MorningCheckResultV2Schema = z.strictObject({
+  coverage: MorningCheckResultSchema.shape.coverage,
+  gaps: z.array(z.enum(GAP_AREAS)).max(GAP_AREAS.length),
+  items: z.array(MorningCheckItemSchema.extend({ key: z.enum(PROBLEM_KEYS), area: z.enum(SHOPIFY_AREAS) })).max(V2_ITEMS_MAX),
+  leads: z.array(LeadShape.extend({ kind: z.enum(SHOPIFY_LEAD_KINDS), tool: z.enum(['shopify']) })).max(LEADS_MAX),
+})
+
+/** The wire schema of the morning check's result (`outputFormat.schema`): prompt v2's. */
+export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckResultV2Schema, { target: 'draft-7', io: 'input' }) as Json)

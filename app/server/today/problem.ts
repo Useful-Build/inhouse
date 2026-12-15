@@ -3,9 +3,11 @@
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
-import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
+import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
 import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
 /** The fixed text for "what was done": nothing, at Watch. */
@@ -17,34 +19,39 @@ const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS,
 
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
- * clock note. The band, the rule, the question, the clock note and the facts row come from fixed tables
- * (shared/today-cards.ts), never from the model's words; a key from before the kinds were enforced, or of a kind a newer
- * build added, has no rule or question.
+ * clock note. The band, the rule, the question, the fix, the logos, the clock note and the facts row come from fixed
+ * tables (shared/today-cards.ts, the kinds table), never from the model's words; a key from before the kinds were
+ * enforced, or of a kind a newer build added, has no rule or question, and is Shopify's. A source of a one-tool kind
+ * wears that tool's logo; a cross-tool kind's sources can't say which tool each came from, so they wear none and name
+ * the kind's tools.
  */
 export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
   const kind = kindOf(item.key)
+  const def = kind === null ? null : PROBLEM_KINDS[kind]
+  const tools = def?.tools ?? ['shopify']
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
   const facts = factsOf(found)
+  const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }
   return {
     id: item.id,
     sev: item.sev,
     area: item.area,
     title: item.title,
     sub: item.sub,
-    logos: ['shopify'],
+    logos: [...tools],
     cost,
     costNote: item.cost === null ? '' : item.costNote,
     band: bandOf(item),
-    ...(kind === null ? {} : { rule: PROBLEM_KINDS[kind].rule, question: PROBLEM_KINDS[kind].ask }),
+    ...(def === null ? {} : { rule: def.rule, question: def.ask, actionKind: def.actionKind, ...(def.fix === undefined ? {} : { fix: def.fix }) }),
     // A key from before the kinds says when it started.
-    due: dueOf(kind === null ? 'started' : PROBLEM_KINDS[kind].due, item.since?.ms ?? null, nowMs),
+    due: dueOf(def === null ? 'started' : def.due, item.since?.ms ?? null, nowMs),
     next: item.next,
     doneText: DONE_TEXT,
     trace: item.routineRun,
     found,
     ...(facts === undefined ? {} : { facts }),
-    sources: item.sources.map(s => ({ n: s.n, logo: 'shopify', name: 'Shopify', text: s.text })),
+    sources: item.sources.map(s => ({ n: s.n, ...source, text: s.text })),
     draft: { title: item.next, lines: [], cta: 'Approve' },
     draftedAt: instant(createdAtMs),
   }
@@ -52,16 +59,19 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
 
 const AMBER = '#b97a14'
 const CHECK_NEXT = 'Ask an admin to check the Shopify connection'
+/** A gap of another tool's: the store alone isn't the one to check. */
+const CHECK_TOOLS_NEXT = 'Ask an admin to check the connections in Tools'
 
 /** The status card's fixed texts (no model words). */
 function words(c: Card): { title: string; sub: string; next: string } {
   const clock = c.clock ?? ''
   switch (c.cause) {
     case 'incomplete': {
-      const read = c.areas.length > 0 ? `The ${clock} check couldn't read everything: ${c.areas.join(', ')}` : `The ${clock} check found more than 10 things; showing 10`
+      const areas = c.areas.map(gapWords).join(', ')
+      const read = c.areas.length > 0 ? `The ${clock} check couldn't read everything: ${areas}` : `The ${clock} check found more than ${ITEMS_MAX} things; showing ${ITEMS_MAX}`
       return {
-        title: c.areas.length > 0 && c.tooMany ? `${read}. It also found more than 10 things; showing 10` : read,
-        sub: 'Some of what it found may be missing.', next: CHECK_NEXT,
+        title: c.areas.length > 0 && c.tooMany ? `${read}. It also found more than ${ITEMS_MAX} things; showing ${ITEMS_MAX}` : read,
+        sub: 'Some of what it found may be missing.', next: c.areas.every(a => !a.includes(':')) ? CHECK_NEXT : CHECK_TOOLS_NEXT,
       }
     }
     case 'failed': return { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: CHECK_NEXT }
@@ -71,11 +81,16 @@ function words(c: Card): { title: string; sub: string; next: string } {
   }
 }
 
-/** A status card as a `Problem` (`sources: []`, `logos: ['shopify']`), with the id its caller derived. */
+/**
+ * A status card as a `Problem` (`sources: []`, `logos: ['shopify']`), with the id its caller derived. A store that isn't
+ * connected, or a run that couldn't read any of a tool, is fixed on the tool's page (`reconnect`); a card for the cap
+ * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect.
+ */
 export function cardProblem(c: Card, id: string, currency: string): Problem {
   const w = words(c)
   return {
     id, sev: AMBER, area: 'Orders', title: w.title, sub: w.sub, logos: ['shopify'], cost: { minor: 0, currency }, costNote: '', next: w.next,
+    ...(c.cause === 'not_connected' || skippedToolsOf([c]).length > 0 ? { actionKind: 'reconnect' as const } : {}),
     doneText: DONE_TEXT, found: [], sources: [], draft: { title: w.next, lines: [], cta: 'Approve' }, draftedAt: instant(c.atMs),
   }
 }

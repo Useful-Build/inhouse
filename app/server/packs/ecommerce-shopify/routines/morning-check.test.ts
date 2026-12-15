@@ -69,7 +69,7 @@ describe('the morning check prompt v2', () => {
   })
   it('defines each lead kind the schema takes, and no other, after the problem kinds', () => {
     const bullets = MORNING_CHECK_PROMPT_V2.match(/^- ([a-z-]+): /gm)!.map(b => b.slice(2, -2))
-    expect(bullets).toEqual([...LEAD_KINDS])
+    expect(bullets).toEqual(LEAD_KINDS.filter(k => LEADS[k].tool === 'shopify'))
     expect(MORNING_CHECK_PROMPT_V2.indexOf('Leads:')).toBeGreaterThan(MORNING_CHECK_PROMPT_V2.indexOf('Nothing else is an item'))
   })
   it('keeps the leads to what was read, strongest first, with a figure, a value only where the question takes one, and none rather than a guess', () => {

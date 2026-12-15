@@ -72,7 +72,7 @@ describe('examples', () => {
 })
 
 const anyLeads = fc.uniqueArray(fc.constantFrom(...LEAD_KINDS), { maxLength: LEAD_KINDS.length })
-  .chain(kinds => fc.tuple(...kinds.map(k => fc.record({ kind: fc.constant(k), tool: fc.constant('shopify' as const), fact: fc.string({ minLength: 1, maxLength: 20 }), value: fc.option(fc.string({ minLength: 1, maxLength: 12 }), { nil: null }) }))))
+  .chain(kinds => fc.tuple(...kinds.map(k => fc.record({ kind: fc.constant(k), tool: fc.constant(LEADS[k].tool), fact: fc.string({ minLength: 1, maxLength: 20 }), value: fc.option(fc.string({ minLength: 1, maxLength: 12 }), { nil: null }) }))))
 const anyInput = fc.record({
   leads: anyLeads,
   skipAreas: fc.subarray([...AREAS]),
@@ -99,7 +99,10 @@ describe('any run', () => {
     const first = questions(picks.sets[0]!)
     // Four, unless the one readable tool has fewer starters (Shopify always has four questions to give).
     expect(first).toHaveLength(Math.min(4, tools.reduce((n, t) => n + STARTERS[t].length, 0)))
-    for (const t of tools) expect(first.filter(c => c.tool === t).length, t).toBeGreaterThanOrEqual(1)
+    // Each of the first four tools (those with leads first, by their strongest) has a card; no tool a second while one is left out.
+    const shown = new Set(first.map(c => c.tool))
+    expect(shown.size).toBe(Math.min(4, tools.length))
+    if (tools.length >= 4) for (const t of shown) expect(first.filter(c => c.tool === t), String(t)).toHaveLength(1)
     expect(picks.sets.flat().every(c => c.tool === null || (tools as string[]).includes(c.tool))).toBe(true)
   })
 
@@ -125,7 +128,7 @@ describe('any run', () => {
     const picks = dayPicks({ ...input, fromRun: RUN })
     if (picks === null) return
     const shopify = input.readable.includes('shopify')
-    const open = input.leads.filter(l => shopify && (LEADS[l.kind].area === null || !input.skipAreas.includes(LEADS[l.kind].area!)))
+    const open = input.leads.filter(l => input.readable.includes(l.tool) && (LEADS[l.kind].area === null || !input.skipAreas.includes(LEADS[l.kind].area!)))
     const ids = picks.sets.flat().map(c => c.id)
     for (const l of open) expect(ids.filter(id => id === `lead:${l.kind}`)).toHaveLength(1)
     const want = open[0] !== undefined ? `lead:${open[0].kind}` : null

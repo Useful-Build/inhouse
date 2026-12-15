@@ -3,10 +3,11 @@
 // slot key's text; Today shows the shown run's items only, so a late older result can't bring a resolved problem back.
 import { ON_TIME_MS } from '../routines/limits.ts'
 import { NEXT_WITHIN_MS, instantOf, intlZone, nextSlot, prevDate, runsOn, timesOn } from '../routines/slots.ts'
-import { gapsOfSummary } from './words.ts'
+import { gapsOfSummary, toolsOfSummary } from './words.ts'
 import type { CardCause } from './ids.ts'
-import { GAP_AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { TodayProgress, TodayReceiptRow } from '../../shared/contract/today.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
 
 export interface SlotFacts {
   slot_key: string
@@ -17,6 +18,8 @@ export interface SlotFacts {
   failure: string | null
   result_text: string | null
   claimed_at_ms: number
+  /** When the run's turn started, once it has: a run's length counts from here (else from its claim), as Routines counts it. */
+  started_at_ms?: number | null
   ended_at_ms: number | null
   /** The slot's turn, once it has one: whose tool calls show a running check's progress. */
   turn_id?: string | null
@@ -50,7 +53,7 @@ export interface Card {
   clock: string | null
   /** The instant shown as the card's time. */
   atMs: number
-  /** `incomplete` only: the areas the run couldn't read, and whether it found more than the cap. */
+  /** `incomplete` only: the gaps the run couldn't read (stored form: Shopify's bare, `<tool>:<area>` else), and whether it found more than the cap. */
   areas: string[]
   tooMany: boolean
 }
@@ -185,12 +188,21 @@ export function shownStanding(view: View, today: string): 'today' | 'previous' |
 }
 
 /**
- * The tool a run couldn't read at all, named with its `incomplete` card: Shopify, the one tool the check reads, when every
- * one of its areas went unread. Null for a partial read (the card names the areas it missed, and the cards it did read
- * still show) and for a card for the cap alone.
+ * The tools a run couldn't read at all, named with its `incomplete` card, in `CHECK_TOOLS` order: each tool every one of
+ * whose units went unread. None for a partial read (the card names the areas it missed, and the cards it did read still
+ * show) and for a card for the cap alone. `skippedTool` (older tabs) is the first of them.
  */
-export const skippedToolOf = (cards: readonly Card[]): string | null =>
-  (cards.some(c => c.cause === 'incomplete' && GAP_AREAS.every(a => c.areas.includes(a))) ? 'shopify' : null)
+export function skippedToolsOf(cards: readonly Card[]): TodaySkippedTool[] {
+  const card = cards.find(c => c.cause === 'incomplete')
+  if (card === undefined) return []
+  const at = { iso: new Date(card.atMs).toISOString(), ms: card.atMs }
+  return CHECK_TOOLS.flatMap(tool => {
+    const gaps = unitsOf(tool).map(gapOf)
+    if (!gaps.every(g => card.areas.includes(g))) return []
+    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason: 'not_read' as const, areaNote: `Couldn't read ${gaps.map(gapWords).join(', ')}`, at }]
+  })
+}
+export const skippedToolOf = (cards: readonly Card[]): string | null => skippedToolsOf(cards)[0]?.tool ?? null
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
 export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }[] = [
@@ -225,16 +237,21 @@ export function progressOf(slots: readonly SlotFacts[], today: string, calls: re
 }
 
 /**
- * The clear day's receipt for the shown run: one row per problem kind, in the kinds' order. `found` when the run has an
- * item of that kind (set aside or not), `notRead` when it couldn't read an area the kind needs, else `clear`. Null with
- * no shown run. No figures yet (`note` null): the stored summary holds totals, not one per kind.
+ * The clear day's receipt for the shown run: one row per problem kind of the tools it checked (its summary names them;
+ * Shopify alone when it names none, so a Shopify-only brand's receipt is Shopify's eight), in the kinds' order. `found`
+ * when the run has an item of that kind (set aside or not), `notRead` when it couldn't read a unit the kind needs, else
+ * `clear`. Null with no shown run. No figures yet (`note` null): the stored summary holds totals, not one per kind.
  */
 export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>): TodayReceiptRow[] | null {
   if (shown === null) return null
-  const { areas } = gapsOfSummary(shown.result_text)
-  return PROBLEM_KEYS.map(key => {
+  const unread = new Set(gapsOfSummary(shown.result_text).areas.map(unitOf))
+  return kindsOfTools(toolsOfSummary(shown.result_text)).map(key => {
     const kind = PROBLEM_KINDS[key]
-    const state = foundKeys.has(key) ? 'found' : kind.reads.some(a => areas.includes(a)) ? 'notRead' : 'clear'
-    return { key, label: kind.label, state, note: null }
+    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) ? 'notRead' : 'clear'
+    return { key, label: kind.label, state, note: null, ...(kind.thresholdNote === undefined ? {} : { thresholdNote: kind.thresholdNote }) }
   })
 }
+
+/** How long the shown run took, from its start (else its claim) to its end, as Routines counts it; null with no shown run. */
+export const durationOf = (shown: SlotFacts | null): number | null =>
+  (shown === null || shown.ended_at_ms === null ? null : Math.max(0, shown.ended_at_ms - (shown.started_at_ms ?? shown.claimed_at_ms)))

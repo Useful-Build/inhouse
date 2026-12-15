@@ -5,8 +5,8 @@
 //  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
 import { describe, expect, it } from 'vitest'
 import { OutputFormat } from '../protocol/index.ts'
-import { LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
-import { LEAD_KINDS } from './picks.ts'
+import { GAP_AREAS, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { LEAD_KINDS, SHOPIFY_LEAD_KINDS } from './picks.ts'
 
 const REFUSED = ['maxLength', 'minLength', 'maxItems', 'minItems', 'pattern', 'format', 'minimum', 'maximum', '$schema', 'additionalItems']
 const keysOf = (v: unknown, out = new Set<string>()): Set<string> => {
@@ -61,8 +61,21 @@ describe('the wire schema', () => {
     expect(item.since).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
     const lead = (wire.properties as { leads: { items: { properties: Record<string, unknown> } } }).leads.items.properties
     expect(lead.value).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
-    expect(lead.kind).toMatchObject({ type: 'string', enum: [...LEAD_KINDS] })
+    expect(lead.kind).toMatchObject({ type: 'string', enum: [...SHOPIFY_LEAD_KINDS] })
     expect(JSON.stringify(wire)).not.toMatch(/"type":\[/)
+  })
+
+  it("tells the model prompt v2's terms only, while the server parses every tool's kinds, gaps and leads", () => {
+    const props = wire.properties as Record<string, { items: { enum?: string[]; properties: Record<string, { enum?: string[] }> } }>
+    expect(props.gaps!.items.enum).toEqual([...GAP_AREAS])
+    expect(props.items!.items.properties.key!.enum).toEqual([...PROBLEM_KEYS])
+    expect(props.items!.items.properties.area!.enum).toEqual(['Orders', 'Stock', 'Money'])
+    expect(props.leads!.items.properties.tool!.enum).toEqual(['shopify'])
+    const wider = {
+      coverage: 'incomplete', gaps: ['orders', 'stripe:disputes'], leads: [{ kind: 'payout-next', tool: 'stripe', fact: 'A payout on Friday.', value: null }],
+      items: [{ key: 'dispute-deadline', sev: SEVERITIES[0], area: 'Money', title: 't', sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }],
+    }
+    expect(MorningCheckResultSchema.safeParse(wider).success).toBe(true)
   })
 
   it("moves each maximum into the field's description", () => {

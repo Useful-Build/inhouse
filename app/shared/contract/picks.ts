@@ -18,11 +18,17 @@ export type PickKind = (typeof PICK_KINDS)[number]
 export const PICK_ICONS = ['box', 'truck', 'trend', 'return', 'people', 'user', 'list', 'spark', 'pen'] as const
 export type PickIcon = (typeof PICK_ICONS)[number]
 
+/** Shopify's lead kinds: all the check's leads before it read other tools. */
+export const SHOPIFY_LEAD_KINDS = ['sales-change', 'sell-out-soon', 'orders-waiting', 'refunds-rising', 'slow-stock', 'late-deliveries', 'order-value', 'repeat-customers'] as const
 /**
- * What a morning check may find worth a look (Shopify's, until the check reads other tools): its kinds are fixed, as
- * the problem kinds are, so every card is a question the agent can answer.
+ * What a morning check may find worth a look: Shopify's eight, then one or two per other tool (each kind belongs to one
+ * tool, shared/picks.ts `LEADS`). Its kinds are fixed, as the problem kinds are, so every card is a question the agent
+ * can answer.
  */
-export const LEAD_KINDS = ['sales-change', 'sell-out-soon', 'orders-waiting', 'refunds-rising', 'slow-stock', 'late-deliveries', 'order-value', 'repeat-customers'] as const
+export const LEAD_KINDS = [
+  ...SHOPIFY_LEAD_KINDS,
+  'disputes-open', 'payout-next', 'flow-revenue', 'campaign-results', 'ticket-themes', 'ship-times', 'return-reasons', 'channel-roas', 'team-unanswered',
+] as const
 export type LeadKind = (typeof LEAD_KINDS)[number]
 
 export const PickCardSchema = z.strictObject({
@@ -43,6 +49,8 @@ export const PickCardSchema = z.strictObject({
   icon: z.enum(PICK_ICONS).nullable(),
   /** A routine's schedule as its card shows it ("Every Monday, 8:00"); null for the others. */
   schedule: z.string().nullable(),
+  /** A lead's line for the clear day's "Worth a look": the fixed words for what makes it worth a look. */
+  thresholdNote: z.string().optional(),
 })
 export type PickCard = z.infer<typeof PickCardSchema>
 

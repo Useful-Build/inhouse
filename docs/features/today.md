@@ -196,8 +196,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             a refused write takes it back out; after a reload a handled card's Undo and Redo still work (its item is
             read from `handled`). The picks' fixed texts live in
             `shared/picks.ts`: each lead kind's question (with the lead's value and a plain one), the starter
-            questions of Shopify, Stripe, Klaviyo and Slack (what each reads, no number), the routines, and the
-            no-tools and unreadable sets; a starter set takes one question per readable tool, strongest (the store) in
+            questions of Shopify, Stripe, Klaviyo, Gorgias, ShipBob, Loop, Triple Whale and Slack (what each reads, no
+            number), the routines, and the no-tools and unreadable sets; a starter set takes one question per readable tool, strongest (the store) in
             the middle, then the first routine those tools can run, and one tool's logo on every card becomes topics.
             The demo has a scenario for every scene: Busy morning (the board's six findings across Shopify and
             Stripe, in all three bands), Partly checked (Stripe not read: its card gone, the `incomplete` card and
@@ -213,6 +213,30 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
   Gaps:     the demo's Couldn't load can't recover with Try again
+
+Today: more tools than the store (product contract)
+  Path:     the morning check's end (`server/today/coverage.ts`, `shared/contract/today-kinds.ts`); `GET /api/today`
+  Selector: none yet (Wave 4 draws them)
+  Expected: the check's kinds are Shopify's eight (unchanged) plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
+            Loop and Triple Whale and three cross-tool kinds, each with fixed words (area, rule, question, optional fix
+            and threshold note), the tools it needs and the `(tool, area)` units it reads. The model is still told
+            prompt v2's terms (Shopify only, the frozen output format); the server already parses every kind, gap
+            (`<tool>:<area>`, or a Shopify area bare) and lead tool. A card or lead of another tool stands only when the
+            turn made an allowed call to each tool its kind needs (dropped and counted "N unread"); Shopify's eight and
+            its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
+            more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
+            Shopify-only brand's receipt is still its eight; another tool's gap reads "Stripe disputes". An
+            incomplete run keeps the earlier cards of every unit it couldn't read, whatever the tool. Cards wear their
+            kind's tools as logos and its fixed `fix` and `actionKind`; `skippedTools` names each tool with no unit
+            read (`skippedTool` stays its first), `durationMs` the shown run's length, `escalatedIds` the cards a later
+            run of the day found red after amber (marked on the row by the upsert). New Task asks one plain question
+            of a connection no table names, in its saved name and about line
+  Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
+            than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
+            server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
+            shared/contract/today.test.ts (prompt v2's wire terms)
+  Gaps:     `stoppedMeta` and `runChatId` are in the contract with nothing serving them yet; the progress card reads
+            Shopify's sources only; a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
@@ -319,8 +343,9 @@ Today: the day's picks (morning check v2)
             by the vendor their exact address earns
             (the logo Tools shows: Stripe, Klaviyo, Slack); a failed connection list throws so the end is retried. The
             demo's picks are built the same way from each scenario's sample leads (`today-scenes.json` `picks`), for
-            the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify
-            only, so its repeat customers lead shows among Shopify's starters). A lead whose Today area has a card from
+            the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify,
+            ShipBob and Gorgias, so its repeat customers lead stands in the middle beside a ShipBob and a Gorgias
+            starter). A lead whose Today area has a card from
             the run (or whose area the run couldn't read) is left out; a starter of such an area is asked after its
             tool's other questions. Later sets are what Shuffle deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
             serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no
