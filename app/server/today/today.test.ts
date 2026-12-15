@@ -86,10 +86,16 @@ const titles = async (nowMs = NOW) => (await todayStore({ db }).read(nowMs)).ite
 const rowCount = async () => (await db.prepare('SELECT COUNT(*) AS n FROM today_items').first<number>('n'))!
 const slotRow = (key: string) => db.prepare('SELECT state, failure, result_text FROM routine_slots WHERE slot_key = ?').bind(key).first<{ state: string; failure: string | null; result_text: string | null }>()
 
+/** The routine row as the migrations leave it, read before the cases below move it. */
+let seeded: Record<string, unknown> | null = null
+
 beforeAll(async () => {
   const m = (id: string, role: string) => db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, `Name of ${id}`)
+  seeded = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
   await db.batch([
     m(MEMBER, 'member'), m(ADMIN, 'admin'),
+    // These cases are written for a day of 06:00, 13:00 and 18:00 runs: the seeded times are the migration test's.
+    db.prepare("UPDATE routines SET hour = 6, minute = 0, more_times = '13:00,18:00', catch_up_within_min = 240 WHERE id = ?").bind(ROUTINE),
   ])
 })
 beforeEach(async () => {
@@ -100,11 +106,11 @@ beforeEach(async () => {
 })
 
 describe('the migration', () => {
-  it("makes the system routine row (0221), moved by 0900: every day at 06:00, weekdays also 13:00 and 18:00, every stage, catch up for four hours, with a prompt ref that has a prompt", async () => {
-    const r = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
+  it("makes the system routine row (0221), moved by 0900 and 0913: every day at 07:30, weekdays also 11:30, 14:00 and 18:00, every stage, catch up for two hours, with a prompt ref that has a prompt", async () => {
+    const r = seeded
     expect(r).toMatchObject({
-      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 6, minute: 0, missed: 'catch_up',
-      more_times: '13:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 240, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
+      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 7, minute: 30, missed: 'catch_up',
+      more_times: '11:30,14:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 120, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
     })
     expect(r!.checked_until_ms).toBeGreaterThan(1_700_000_000_000)
     expect(Object.hasOwn(SYSTEM_ROUTINE_PROMPTS, r!.prompt_ref as string)).toBe(true)

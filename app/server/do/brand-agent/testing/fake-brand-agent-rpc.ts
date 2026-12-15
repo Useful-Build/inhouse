@@ -139,6 +139,10 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     if (!this.scriptRuns.has(key)) this.scriptRuns.set(key, structuredClone(run))
     return this.scriptRuns.get(key)!
   }
+  async markScriptPlain(turnId: string, inputSha256: string): Promise<boolean> {
+    this.log('markScriptPlain', turnId, inputSha256)
+    return true
+  }
   async admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer> {
     this.log('admitAction', turnId, tool, inputSha256)
     return typeof this.admitActionAnswer === 'function' ? this.admitActionAnswer(turnId, tool, inputSha256) : this.admitActionAnswer

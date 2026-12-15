@@ -378,11 +378,30 @@ describe("the tool lists' stamp", () => {
     }, BASE)
   })
 
-  it("none for a system run, or for a member whose lists the copy hasn't read", async () => {
+  it("none for a system run that names no acting member, or for a member whose lists the copy hasn't read", async () => {
     await inStamps(async (stamp, copy) => {
       expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()
       await stamp(BASE)
       expect(await copy.toolStamp({ ownerId: 'm_unread' }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
+  it("a routine's turn is stamped as the member it acts as (the egress's acting member), or as the brand's own lists", async () => {
+    await inStamps(async (stamp, copy) => {
+      const asOwner = await stamp(BASE)
+      expect(asOwner).toBeDefined()
+      const routine = (acting: string | null) => copy.toolStamp({ ownerId: SYSTEM_MEMBER_ID }, BASE.version, async () => BASE.operations, async () => acting)
+      // Acting as its creator: the creator's own stamp, the same on the kept session's next turn, so it reads no list again.
+      expect(await routine(OWNER)).toBe(asOwner)
+      expect(await routine(OWNER)).toBe(asOwner)
+      // Acting as no one (a system routine): the brand's lists, once a refresh read them (the turn's start asks for one).
+      expect(await routine(null)).toBeUndefined()
+      await copy.refresh('socket')
+      const asBrand = await routine(null)
+      expect(asBrand).toBeDefined()
+      expect(await routine(null)).toBe(asBrand)
+      // A member whose lists the copy hasn't read: none, as for a person's turn.
+      expect(await routine('m_unread')).toBeUndefined()
     }, BASE)
   })
 

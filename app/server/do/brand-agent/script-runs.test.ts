@@ -3,7 +3,9 @@
 //  1. a helper's code_run, an unrecorded one, one with other code, a paused brand or a fenced turn is admitted to propose;
 //  2. a second write replaces the first set (a replay that adds proposals), or a set is kept for a call that wasn't
 //     admitted (an unused invocation, a helper's, another tool's);
-//  3. a stored set outlives its invocation: it must go when tool_invocations' rows go (it may hold data a script read).
+//  3. a stored set outlives its invocation: it must go when tool_invocations' rows go (it may hold data a script read);
+//  4. a code_run the egress ran as a plain read (the brand can't propose) still counts as a write, so a turn a rollout cut
+//     can't run again; or, marked plain, it can still be admitted later.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { auditInputSha256 } from '../../../shared/protocol/index.ts'
@@ -11,7 +13,7 @@ import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { d1Chat, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, world } from '../../outbox/test-support.ts'
-import { ACTIONS_TOOL_PREFIX, admitAction, CODE_RUN_TOOL, INVOCATION_KEEP_MS, keepScriptRun, pruneInvocations, readScriptRun, recordInvocation, type AdmitTurn } from './invocations.ts'
+import { ACTIONS_TOOL_PREFIX, admitAction, CODE_RUN_TOOL, INVOCATION_KEEP_MS, keepScriptRun, markScriptPlain, pruneInvocations, readScriptRun, recordInvocation, turnCalledWrite, type AdmitTurn } from './invocations.ts'
 
 const db = env.DB
 const CODE = { code: 'return 1' }
@@ -104,5 +106,38 @@ describe('a stored set goes with its invocations (failure 3)', () => {
     pruneInvocations(h.sql, h.clock.now + INVOCATION_KEEP_MS + 1)
     expect(readScriptRun(h.sql, turnId, mine.toolUseId!)).toBeNull()
     expect(h.sql.exec('SELECT 1 FROM tool_invocations WHERE tool_use_id = ?', mine.toolUseId!).toArray()).toEqual([])
+  }))
+})
+
+describe('a code_run run as a plain read (failure 4)', () => {
+  it('marked plain, it counts as a read and is never admitted; an unmarked one still counts (the control)', () => inAgent(async h => {
+    const turnId = await liveTurn(h)
+    const read = await entry()
+    recordInvocation(h.sql, turnId, read, h.clock.now)
+    expect(turnCalledWrite(h.sql, turnId)).toBe(true)
+    expect(markScriptPlain(h.sql, turnId, read.inputSha256!)).toBe(true)
+    expect(turnCalledWrite(h.sql, turnId)).toBe(false)
+    // A late request for the same call: nothing unused or admitted to match, so nothing is admitted.
+    expect(admitAction(h.sql, facts(h, turnId), CODE_RUN_TOOL, read.inputSha256!)).toEqual({ refused: 'no_match' })
+    expect(markScriptPlain(h.sql, turnId, read.inputSha256!)).toBe(false)
+    // Another code_run in the same turn, never marked: a write, as before.
+    const other = await entry({ args: { code: 'return 2' } })
+    recordInvocation(h.sql, turnId, other, h.clock.now)
+    expect(turnCalledWrite(h.sql, turnId)).toBe(true)
+  }))
+
+  it("only the main agent's unused call is marked: a helper's, another tool's or an admitted one stays as it was", () => inAgent(async h => {
+    const turnId = await liveTurn(h)
+    const helper = await entry({ agentId: 'agent_helper' })
+    const tool = await entry({ toolName: `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add` })
+    recordInvocation(h.sql, turnId, helper, h.clock.now)
+    recordInvocation(h.sql, turnId, tool, h.clock.now)
+    expect(markScriptPlain(h.sql, turnId, helper.inputSha256!)).toBe(false)
+    expect(markScriptPlain(h.sql, turnId, tool.inputSha256!)).toBe(false)
+    const admitted = await entry({ args: { code: 'return 3' } })
+    recordInvocation(h.sql, turnId, admitted, h.clock.now)
+    expect(admitAction(h.sql, facts(h, turnId), CODE_RUN_TOOL, admitted.inputSha256!)).toMatchObject({ toolUseId: admitted.toolUseId, replay: false })
+    expect(markScriptPlain(h.sql, turnId, admitted.inputSha256!)).toBe(false)
+    expect(h.sql.exec<{ used: number }>('SELECT used FROM tool_invocations WHERE turn_id = ? ORDER BY at_ms, tool_use_id', turnId).toArray().map(r => r.used).sort()).toEqual([0, 0, 1])
   }))
 })

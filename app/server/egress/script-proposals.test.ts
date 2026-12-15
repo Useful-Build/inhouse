@@ -77,6 +77,7 @@ class BrandAgentFace extends RpcTarget {
   admitAction(...a: Parameters<ScriptRpc['admitAction']>) { return this.#fake.admitAction(...a) }
   scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
   keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
+  markScriptPlain(...a: Parameters<ScriptRpc['markScriptPlain']>) { return this.#fake.markScriptPlain(...a) }
   beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
   endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
   askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
@@ -342,11 +343,12 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     expect(await rows()).toEqual([])
   })
 
-  it('a run with no write on (no `actions`): not even asked for admission', async () => {
+  it('a run with no write on (no `actions`): not even asked for admission, and its call recorded as a plain read first', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
     const s = setup([{ data: 1, proposals: [tagOne(1)] }])
     await s.run()
     expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(s.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([{ method: 'markScriptPlain', args: [s.turnId, await auditInputSha256(CODE)] }])
     expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
     expect(await rows()).toEqual([])
   })
@@ -364,6 +366,7 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(trusted.rpc.calls.filter(c => c.method === 'admitAction')).toHaveLength(1)
+    expect(trusted.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([])
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 

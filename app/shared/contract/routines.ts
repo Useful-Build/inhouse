@@ -2,6 +2,7 @@
 // response schemas, strict, parsed at the boundary both ways. A routine as the page shows it is `RoutineDef`
 // (./routine.ts); a Run now's answer is `RoutineRun`; a routine's own recent runs are `RoutineRunHistory`.
 import { z } from 'zod'
+import { ActionCardSchema } from './actions.ts'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { StoredMessageSchema } from './chats.ts'
@@ -68,6 +69,8 @@ export const RoutineHistoryRunSchema = z.strictObject({
    * routines (the team's, not one person's; nobody sends in it, and it's in no one's chat list).
    */
   chatId: ChatIdSchema.optional(),
+  /** A team routine's run in fixed words ("Sent 1 notice"), only beside its `chatId`: for a viewer who may read the run. */
+  summary: z.string().min(1).optional(),
 })
 export type RoutineHistoryRun = z.infer<typeof RoutineHistoryRunSchema>
 
@@ -83,5 +86,10 @@ export const RoutineRunChatSchema = z.strictObject({
   messages: z.array(StoredMessageSchema),
   files: z.array(TurnFileSchema),
   nextCursor: CursorSchema.nullable(),
+  /**
+   * The approval cards the run asked for, newest first, those the reader may see (as on Approvals). The server always
+   * sends it; absent reads as none, so a tab reading a server from before it (a rollback) still opens the run.
+   */
+  approvals: z.array(ActionCardSchema).optional(),
 })
 export type RoutineRunChat = z.infer<typeof RoutineRunChatSchema>

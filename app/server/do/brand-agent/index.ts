@@ -14,7 +14,7 @@ import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
-import { createInvocationTables, keepScriptRun, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
+import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
@@ -44,6 +44,7 @@ import { taskHandlers } from './tasks/index.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
+import { actingMemberFor } from '../../routines/acting.ts'
 import { createRunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
@@ -126,7 +127,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         systemPrompt: async (turnId, web, run) => {
           const [prompt, toolStamp] = await Promise.all([
             turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
-            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB)),
+            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB), () => actingMemberFor(env.DB, run)),
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },
@@ -290,6 +291,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** Keeps an admitted code_run call's set once; answers the set that stands (invocations.ts). */
   async keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null> {
     return keepScriptRun(this.ctx.storage.sql, turnId, toolUseId, run, Date.now())
+  }
+  /** Marks a code_run call run as a plain read, never to be admitted (invocations.ts). */
+  async markScriptPlain(turnId: string, inputSha256: string): Promise<boolean> {
+    return markScriptPlain(this.ctx.storage.sql, turnId, inputSha256)
   }
   async askNoted(turnId: string, actionId: string): Promise<void> {
     this.asks().noted(turnId, actionId)

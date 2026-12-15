@@ -65,6 +65,7 @@ export async function insertSlot(over: Partial<SlotRow> & Pick<SlotRow, 'routine
     client_key: `rs_${rand(22)}`, prompt_text: 'x', submit_json: '{}', routine_rev: 1, creator_id: 'm_system', requested_by: null,
     submit_failures: 0, next_attempt_ms: 0, run_id: null, turn_id: null, outcome: 'done', failure: null, result_text: null,
     started_at_ms: over.claimed_at_ms, ended_at_ms: over.claimed_at_ms + MIN,
+    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, summary_text: null, quiet: 0,
     ...over,
   }
   const cols = Object.keys(s) as (keyof SlotRow)[]
@@ -148,7 +149,7 @@ export interface Harness {
   status: Map<string, ChatStatus>
   ctx(now: number, d1?: D1Database): TickContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
-  /** The live notices the ends sent, one list of names per notice. */
+  /** The live notices the ticks and ends sent, one list of names per notice. */
   changed: string[][]
   /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
@@ -162,6 +163,7 @@ export function harness(): Harness {
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
     nowMs: now, env: { DB: d1 } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
+    agent: { changed: lists => { changed.push([...lists]) } },
   })
   const task = (id: string, kind: string, now: number, payload: unknown = null): DueTask => ({ id, kind, gen: 1, dueAtMs: now, payload, attempts: 0 })
   return {
@@ -177,7 +179,7 @@ export function harness(): Harness {
         outcome: e.outcome ?? 'done', failure: e.failure ?? null, structuredOutput: e.structuredOutput ?? null,
       }
       turn.ended = true
-      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), { ...ctx(now, d1), agent: { changed: lists => { changed.push([...lists]) } } })
+      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), ctx(now, d1))
       if (!('done' in answer)) throw new Error('routine-end did not answer done')
     },
   }
@@ -190,7 +192,10 @@ export const at = (iso: string): number => {
 }
 export const MIN = 60_000
 
-/** Every routine, slot and routine chat gone (Activity is append-only: tests tell lines apart by their routine ids). */
+/**
+ * Every routine, slot and routine chat gone, with what their runs did (files, questions, sends). Activity is
+ * append-only: tests tell lines apart by their routine ids.
+ */
 export async function fresh(): Promise<void> {
   // An armed stop-after-batch switch (route 67) left unconsumed by an earlier test.
   resetTestControls()
@@ -199,6 +204,9 @@ export async function fresh(): Promise<void> {
     db.prepare('DELETE FROM routines'),
     db.prepare('DELETE FROM routine_alerts'),
     db.prepare("DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM chat_files WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM questions WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM notify_sends WHERE source = 'agent' AND actor_id = 'm_system'"),
     db.prepare("DELETE FROM chats WHERE owner_id = 'm_system'"),
   ])
 }

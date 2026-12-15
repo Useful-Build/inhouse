@@ -69,6 +69,16 @@ export interface SlotRow {
   claimed_at_ms: number
   started_at_ms: number | null
   ended_at_ms: number | null
+  /** From the start (else the claim) to the end, written by the end. */
+  duration_ms: number | null
+  /** The Store check's account of a stopped or partial read; NULL until it writes them. */
+  failed_step: string | null
+  read_areas_json: string | null
+  skipped_tools_json: string | null
+  /** A team routine's run in fixed words ("Sent 1 notice"): only for a viewer who may read the run's chat. */
+  summary_text: string | null
+  /** 1: a team routine's run that ended with nothing sent, drafted, asked or saved (it rings no bell). */
+  quiet: 0 | 1
 }
 
 /** A new slot row's values (the tick's decision or a Run now). */

@@ -16,6 +16,8 @@ import { slotLine } from './rows.ts'
 import { alertRoutineFailed } from '../notify-slack/alerts-notices.ts'
 import { FIGURES_TASK } from '../today/figures-task.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { runBellLink } from '../../shared/notify/links.ts'
+import { isQuiet, runFacts, summaryOf } from './summary.ts'
 
 export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'> & { agent: Pick<TaskContext['agent'], 'changed'> }
 
@@ -40,10 +42,10 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   const db = ctx.env.DB
   const now = ctx.nowMs
   const slot = await db.prepare(
-    `SELECT s.slot_key, s.routine_id, s.run_id, s.kind, s.local_date, s.local_time, s.claimed_at_ms, s.state, s.creator_id, s.requested_by,
+    `SELECT s.slot_key, s.routine_id, s.run_id, s.chat_id, s.kind, s.local_date, s.local_time, s.claimed_at_ms, s.state, s.creator_id, s.requested_by,
         r.kind AS routine_kind
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.slot_key = ?`,
-  ).bind(slotKey).first<EndSlot & { run_id: string | null; routine_kind: string }>()
+  ).bind(slotKey).first<EndSlot & { run_id: string | null; chat_id: string; routine_kind: string }>()
   if (!slot) {
     // Gone to retention, or never made: nothing to land on. Logged loud; the task ends.
     console.error({ event: 'routine_end_no_slot' })
@@ -58,14 +60,20 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // The line links the run the slot started (the trace route 33 admits by the slot's ids). A resumed turn ends
   // on a run of its own, which the slot doesn't name; the first end's run stays the slot's (statement 1's COALESCE).
   const traceRun = slot.run_id ?? end.runId
+  // A team routine's run that finished: what it did, in fixed words (summary.ts), and whether it did nothing at all. The
+  // words go to `summary_text`, never to `result_text`, so only a viewer who may read the run's chat is ever shown them.
+  const teamDone = slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID && failure === null && end.outcome === 'done'
+  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId]) : null
+  const quiet = facts !== null && isQuiet(facts)
 
   const statements: D1PreparedStatement[] = [
     // 1. The slot, matched by key from any state but `ended` (an end that lands on `claimed`, `lost` or `missed` wins).
     db.prepare(
       `UPDATE routine_slots SET state = 'ended', run_id = COALESCE(run_id, ?), turn_id = COALESCE(turn_id, ?), outcome = ?,
-          failure = ?, result_text = ?, ended_at_ms = COALESCE(ended_at_ms, ?)
+          failure = ?, result_text = ?, ended_at_ms = COALESCE(ended_at_ms, ?),
+          duration_ms = COALESCE(duration_ms, MAX(0, ? - COALESCE(started_at_ms, claimed_at_ms))), summary_text = ?, quiet = ?
         WHERE slot_key = ? AND state <> 'ended'`,
-    ).bind(end.runId, end.turnId, end.outcome, failure, out.summary, now, slotKey),
+    ).bind(end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0, slotKey),
     // 2. The result handler's own statements.
     ...out.statements,
     // 3. The routine's newest ended slot, by (local_date, claimed_at_ms) as a pair; a last slot gone to retention is older.
@@ -86,12 +94,13 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       statements.push(addNotice(db, { ...base, id: await hashId('rf_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id }))
     }
   }
-  // A team routine's run that finished with its report: the bell tells the routine's maker. The store check and
-  // the other system routines send their own notices.
-  if (failure === null && end.outcome === 'done' && slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID) {
+  // A team routine's run that finished with its report: the bell tells the routine's maker, and opens the run (its maker
+  // may always read it). A quiet run (nothing sent, drafted, asked or saved) rings nothing. The store check and the
+  // other system routines send their own notices.
+  if (facts !== null && !quiet) {
     statements.push(addNotice(db, {
       id: await hashId('rr_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id, template: 'routine_ready',
-      fields: { routine: slot.routine_id }, icon: 'event_repeat', link: { to: 'page', page: 'routines' }, atMs: now,
+      fields: { routine: slot.routine_id }, icon: 'event_repeat', link: runBellLink({ kind: 'run', routineId: slot.routine_id, chatId: slot.chat_id }), atMs: now,
     }))
   }
   await db.batch(statements)

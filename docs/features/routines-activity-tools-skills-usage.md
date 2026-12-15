@@ -19,8 +19,8 @@ Routines: details and actions
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
-            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing;
-            then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing
+            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
@@ -31,7 +31,7 @@ Routines: details and actions
             src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
             server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
-            more), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
+            more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
@@ -53,22 +53,30 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
-            ready", the routine's current name, opening Routines); the store check and other pack routines keep their
-            own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
+            ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
+            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, asked no
+            question and saved no file: no bell at all); its run carries a summary in fixed words from what it did
+            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
+            `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
+            result words); route 175 also answers the approval cards the run asked for that the reader sees on
+            Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a
+            viewer who may read that run; every run's end keeps its duration; the store check and other pack routines
+            keep their own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
             the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
             can read neither the open question nor how it ended)
   Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
+            server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
+            and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/api/cases.ts (row 175)
-  Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
-            change and its evals); the ready notice opens Routines, not the run itself (a notice link has no run kind);
-            an approval card a routine drafted doesn't name its run yet, and the run doesn't list its cards; Activity's
-            run line and a Today finding don't open the run
+  Gaps:     the app doesn't show the summary, open the run from the bell's `run`, name a card's run or list the
+            run's cards yet (the server sends them all; the screens come with the Routines redesign); Activity's run
+            line and a Today finding don't open the run; the summary may undercount notices of a run that resumed after
+            two or more questions (the send log is keyed by run)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows

@@ -36,7 +36,7 @@ import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
-export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun'> }
+export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain'> }
 
 /** What the agent reads about its script's proposals (server words only). */
 export const SCRIPT_WORDS = {
@@ -77,8 +77,14 @@ async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean>
 
 /** Step 1 and the replay half of step 2. */
 export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, d: ScriptRouteDeps): Promise<ScriptLeg> {
-  if (!(await mayPropose(d, grant))) return { kind: 'plain' }
-  const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, await auditInputSha256(args))
+  const inputSha256 = await auditInputSha256(args)
+  if (!(await mayPropose(d, grant))) {
+    // A read, and recorded as one before it runs: it can never be admitted later, and a turn a rollout cut can run
+    // again (it called no write). Unmarked, the call still counts as a write: the safe side.
+    if (!(await d.rpc.markScriptPlain(grant.turnId, inputSha256))) d.log({ event: 'script_plain_unmarked', turnId: grant.turnId })
+    return { kind: 'plain' }
+  }
+  const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, inputSha256)
   if ('refused' in admitted) {
     d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: admitted.refused })
     return { kind: 'plain' }
@@ -119,6 +125,7 @@ export async function requestProposals(
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
   const rpc: ScriptRouteDeps['rpc'] = {
     admitAction: (...a) => d.rpc.admitAction(...a), scriptRun: (...a) => d.rpc.scriptRun(...a), keepScriptRun: (...a) => d.rpc.keepScriptRun(...a),
+    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a),
     askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
     cardFacts: (...a) => d.rpc.cardFacts(...a),

@@ -472,6 +472,11 @@ export interface BrandAgentRpc {
    * stands; null when the call isn't an admitted code_run invocation of the turn.
    */
   keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null>
+  /**
+   * Marks a code_run call the egress ran as a plain read (the brand can't propose) so it's never admitted and its turn
+   * counts it as a read (invocations.ts `markScriptPlain`). True when an unused invocation matched.
+   */
+  markScriptPlain(turnId: string, inputSha256: string): Promise<boolean>
   /** A request made or found an action for this turn: its `ask` part (once) and the chat's `action.updated`. */
   askNoted(turnId: string, actionId: string): Promise<void>
   /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
