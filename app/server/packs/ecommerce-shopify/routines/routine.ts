@@ -3,12 +3,12 @@
 // is core Today code (server/today/check.ts), since the check reads every tool the brand connected, not the store alone.
 import type { PackRoutine } from '../../../routines/results.ts'
 import { morningCheckHandler } from '../../../today/check.ts'
-import { MORNING_CHECK_PROMPT_V2 } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V3 } from './morning-check.ts'
 
 export const MORNING_CHECK_ROUTINE: PackRoutine = {
   promptRef: 'morning-check',
   kind: 'morning_check',
-  prompt: MORNING_CHECK_PROMPT_V2,
-  description: 'Checks the store each morning for orders, stock and money that need a person.',
+  prompt: MORNING_CHECK_PROMPT_V3,
+  description: 'Checks the store and the other connected tools each morning for what needs a person.',
   handler: morningCheckHandler,
 }
