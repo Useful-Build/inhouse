@@ -39,6 +39,25 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // their small sizes. An even cross, and a capsule in its cradle on a short stem, centred on the grid.
   composer_plus: <path d="M12 5.5v13M5.5 12h13" />,
   composer_mic: <><rect x="9" y="3.25" width="6" height="11" rx="3" /><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" /><path d="M12 17.5v3.25" /></>,
+  // New Task's card fan, from its approved board: the label row's sparkle and Shuffle, a card's grip and its arrow (up
+  // fills the composer, right opens Tools), the routine's clock, and each topic card's tile. Stroked line drawings,
+  // except the grip's six dots, a shape. Named `pick_*` so none takes over a Material name another screen draws.
+  pick_sparkle: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />,
+  pick_shuffle: <path d="M4 7h3.5c4 0 5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.4 0 2.4-1.2 3.3-2.8M13.2 9.8C14.1 8.2 15.1 7 16.5 7H20M17 4l3 3-3 3" />,
+  pick_grip: <g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></g>,
+  pick_up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  pick_right: <path d="M5 12h14M13 6l6 6-6 6" />,
+  pick_repeat: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4M12 8v4l2.5 2" />,
+  pick_list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+  pick_user: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />,
+  pick_pen: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
+  pick_trend: <path d="M3 17l5-5 4 4 8-8M15 8h5v5" />,
+  pick_box: <path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10" />,
+  pick_truck: <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
+  pick_return: <path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />,
+  pick_people: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-3.5 3.8-5 7-5s6 1.5 7 5M16 3.5a4 4 0 0 1 0 7.5M18 16c2 .6 3.4 2.3 4 5" />,
+  // New Task's paused notice, from the board: two filled bars (Material's `pause` is thinner beside the fan's marks).
+  pause_bars: <g fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></g>,
 }
 
 /**

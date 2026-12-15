@@ -4,13 +4,14 @@
 //    doesn't exist, and draws a broken image;
 //  - a custom connection with no known logo draws an image at all, rather than its initials;
 //  - a lead's or a tool-to-connect's vendor key loses its logo;
-//  - a built-in tool that is paused and whose login also lapsed reads Resume, where the ideas say Reconnect.
+//  - a built-in tool that is paused and whose login also lapsed reads Resume, where the ideas say Reconnect;
+//  - a lead that joins two tools shows one logo, or a one-tool lead shows two.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolDetail } from '../../agent/types'
 import type { Deal } from '../../state/new-task-ideas'
-import { PickLogo, pausedOf } from './pick-tool'
+import { PickLogo, PickLogos, pausedOf } from './pick-tool'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -51,4 +52,15 @@ test("a fix card's tool reads Resume only when the ideas say it is paused; any o
   expect(pausedOf(paused, 'mcp:email', 'disconnected')).toBe(true)
   expect(pausedOf({ from: 'no-tools' }, 'shopify', 'paused')).toBe(true)
   expect(pausedOf({ from: 'no-tools' }, 'shopify', 'disconnected')).toBe(false)
+})
+
+test('a lead that joins two tools shows both logos, the second tucked under the first; a one-tool lead shows one', () => {
+  act(() => root.render(createElement(PickLogos, { card: { tool: 'gorgias', also: 'loopreturns' }, details: {} })))
+  expect(images()).toEqual(['/logos/gorgias.svg', '/logos/loopreturns.svg'])
+  const tiles = host.querySelector('[data-pick-logos]')!.children
+  expect(tiles[1]!.className).toContain('ring-card')
+  act(() => root.render(createElement(PickLogos, { card: { tool: 'gorgias' }, details: {} })))
+  expect(images()).toEqual(['/logos/gorgias.svg'])
+  act(() => root.render(createElement(PickLogos, { card: { tool: null }, details: {} })))
+  expect(host.innerHTML).toBe('')
 })

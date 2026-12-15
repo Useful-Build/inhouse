@@ -8,7 +8,10 @@
 //  - dragging a card above the composer didn't light the box, or dropping it there didn't fill it and deal the card back;
 //    a drop anywhere else filled it; a Connect or Fix card dragged at all;
 //  - typing your own words didn't fade the ideas to 38%, or clearing them didn't bring them back;
-//  - Shuffle didn't deal the next set, or a paused agent's cards could still be used;
+//  - Shuffle didn't deal the next set, its quiet "1 of 3" didn't follow it back to 1, or a paused agent's cards could
+//    still be used;
+//  - the hint kept saying a card is in the composer after the composer was cleared;
+//  - the tools menu hid a tool that needs attention, or offered a Member an Admin's fix;
 //  - reduced motion still animated the cards.
 // The words are the sample data's (src/agent/sample-data/today-scenes.json) and shared/picks.ts's, written out: a spec
 // reads no app module. Each state's shot goes to the run's artifacts for the side-by-side with the board.
@@ -42,6 +45,7 @@ const fan = (page: Page) => page.locator('main [data-pick-fan]')
 const cards = (page: Page) => fan(page).locator('[data-pick-card]')
 const label = (page: Page) => page.locator('main [data-pick-label]')
 const hint = (page: Page) => page.locator('main [data-pick-hint]')
+const setCount = (page: Page) => page.locator('main [data-pick-count]')
 const field = (page: Page) => page.getByRole('textbox', { name: 'Message Inhouse' })
 const box = (page: Page) => page.locator('[data-composer]')
 const line = (page: Page) => page.locator('main [data-new-task] p')
@@ -318,6 +322,69 @@ test('Shuffle gathers the cards and deals the next set', async ({ fx, page }) =>
   expect(n).toBeGreaterThan(0)
   for (let i = 0; i < n; i++) await expect.poll(() => opacity(slot(cards(page).nth(i)))).toBe(1)
   for (let i = 0; i < n; i++) await expect.poll(() => placeOf(cards(page).nth(i))).toEqual(restOf(i, n))
+})
+
+test('Shuffle counts the sets quietly before its button and wraps to 1 after the last', async ({ fx, page }) => {
+  // Reduced motion deals at once, so each press is the next set without waiting out the deal.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open(page, fx, 'Normal')
+  await picksIn(page)
+  const shuffle = label(page).getByRole('button', { name: 'Shuffle, show other ideas' })
+  await expect(setCount(page)).toHaveText(/^1 of \d+$/)
+  await expect(setCount(page)).toHaveAttribute('aria-live', 'polite')
+  const n = Number((await setCount(page).textContent())!.split(' of ')[1])
+  expect(n).toBeGreaterThan(1)
+  // It sits just before Shuffle.
+  expect(await setCount(page).evaluate(el => el.nextElementSibling?.hasAttribute('data-pick-shuffle'))).toBe(true)
+  for (let k = 2; k <= n; k++) {
+    await shuffle.click()
+    await expect(setCount(page)).toHaveText(`${k} of ${n}`)
+  }
+  await shuffle.click()
+  await expect(setCount(page)).toHaveText(`1 of ${n}`)
+})
+
+test('clearing the composer puts the first hint back, and words typed after are your own', async ({ fx, page }) => {
+  await open(page, fx, 'Normal')
+  await picksIn(page)
+  await cards(page).nth(2).click()
+  await expect(hint(page)).toHaveText(HINT.filled)
+  await field(page).fill('')
+  await expect(hint(page)).toHaveText(HINT.idle)
+  await field(page).fill('Where is order 4821?')
+  await expect(hint(page)).toHaveText(HINT.idle)
+})
+
+test('the tools menu lists a tool that needs attention: an Admin reconnects it, a Member is told who can', async ({ fx, page }) => {
+  await open(page, fx, 'Tool disconnected')
+  const trigger = box(page).getByRole('button', { name: /^Tools read in this task/ })
+  await expect(trigger).toHaveAccessibleName(/1 needs attention$/)
+  await expect(trigger).toContainText('1 needs attention')
+  await trigger.click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByText('NEEDS ATTENTION', { exact: true })).toBeVisible()
+  // The live tools keep their switches; Gorgias isn't one of them.
+  await expect(menu.getByRole('menuitemcheckbox', { name: /Gorgias/ })).toHaveCount(0)
+  const row = menu.locator('[data-attention-row="gorgias"]')
+  await expect(row).toHaveRole('menuitem')
+  await expect(row).toContainText('Gorgias')
+  await expect(row).toContainText(/Sign-in expired [A-Z][a-z]{2} \d{1,2}/)
+  await expect(row).toContainText('Reconnect')
+  await shot(page, 'new-task-tools-attention-admin')
+  await row.click()
+  await expect(page).toHaveURL(/#\/tools\/gorgias$/)
+
+  await page.getByRole('button', { name: /^Demo switches:/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Demo switches' })
+  await panel.getByRole('radio', { name: 'Member', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close demo switches' }).click()
+  await page.goto('/?demo#/chats/new')
+  await trigger.click()
+  const asMember = page.getByRole('menu').locator('[data-attention-row="gorgias"]')
+  await expect(asMember).toContainText('Ask an admin to reconnect it.')
+  await expect(asMember).not.toHaveRole('menuitem')
+  await expect(asMember).not.toContainText('Reconnect')
+  await shot(page, 'new-task-tools-attention-member')
 })
 
 test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
