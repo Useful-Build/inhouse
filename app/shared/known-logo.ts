@@ -1,19 +1,9 @@
 // Which vendor logo (a file in public/logos) a tool connected by address wears, by its exact MCP endpoint. Pure, so the
 // hub's answer is read once on the server (the copy never stores an address) and the page only gets the key.
 import { CATALOG } from './catalog.ts'
+import { LOGO_KEYS, type LogoKey } from './logo-keys.ts'
 
-/** The logo files in `public/logos` a connection may wear (known-logo.test.ts keeps this equal to that folder's files). */
-export const LOGO_KEYS = [
-  'airtable', 'amazon', 'canva', 'customerio', 'github', 'google-analytics', 'gorgias', 'intercom', 'klaviyo', 'linear', 'loopreturns', 'mailchimp',
-  'meta-ads', 'notion', 'paypal', 'quickbooks', 'shipbob', 'shipstation', 'shopify', 'slack', 'square', 'stripe', 'triplewhale', 'xero', 'zendesk',
-] as const
-export type LogoKey = typeof LOGO_KEYS[number]
-
-/** Keys whose only official square icon is a raster, kept as a PNG at 3x the largest tile's glyph; every other logo is an SVG. */
-const RASTER_LOGOS: readonly string[] = ['canva', 'mailchimp'] satisfies LogoKey[]
-
-/** Path of a tool's logo in public/logos. */
-export const logoSrc = (key: string) => `/logos/${key}.${RASTER_LOGOS.includes(key) ? 'png' : 'svg'}`
+export { LOGO_KEYS, logoSrc, type LogoKey } from './logo-keys.ts'
 
 /** Known addresses that aren't catalog entries: Slack (a built connector) and GitHub's own server (connected by address). */
 const KNOWN_ENDPOINTS: Readonly<Record<string, LogoKey>> = { 'https://mcp.slack.com/mcp': 'slack', 'https://api.githubcopilot.com/mcp/': 'github' }
