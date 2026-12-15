@@ -18,6 +18,8 @@ export interface SlotFacts {
   failure: string | null
   result_text: string | null
   claimed_at_ms: number
+  /** When the run's turn started, once it has: a run's length counts from here (else from its claim), as Routines counts it. */
+  started_at_ms?: number | null
   ended_at_ms: number | null
   /** The slot's turn, once it has one: whose tool calls show a running check's progress. */
   turn_id?: string | null
@@ -250,6 +252,6 @@ export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string
   })
 }
 
-/** How long the shown run took, from its claim to its end; null with no shown run. */
+/** How long the shown run took, from its start (else its claim) to its end, as Routines counts it; null with no shown run. */
 export const durationOf = (shown: SlotFacts | null): number | null =>
-  (shown === null || shown.ended_at_ms === null ? null : Math.max(0, shown.ended_at_ms - shown.claimed_at_ms))
+  (shown === null || shown.ended_at_ms === null ? null : Math.max(0, shown.ended_at_ms - (shown.started_at_ms ?? shown.claimed_at_ms)))

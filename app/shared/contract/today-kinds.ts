@@ -19,10 +19,10 @@ export type Area = (typeof AREAS)[number]
  * The tools the store check may read, by the vendor key a connection's verified address earns (its logo,
  * shared/known-logo.ts): a card's logos and a lead's tool come from this list, never from the model.
  */
-export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loop', 'triple-whale', 'slack'] as const
+export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const
 export type CheckTool = (typeof CHECK_TOOLS)[number]
 export const CHECK_TOOL_NAMES: Readonly<Record<CheckTool, string>> = {
-  shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loop: 'Loop', 'triple-whale': 'Triple Whale', slack: 'Slack',
+  shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loopreturns: 'Loop', triplewhale: 'Triple Whale', slack: 'Slack',
 }
 
 /**
@@ -35,8 +35,8 @@ export const READ_UNITS = [
   'klaviyo:flows', 'klaviyo:campaigns',
   'gorgias:tickets',
   'shipbob:shipments',
-  'loop:returns',
-  'triple-whale:metrics',
+  'loopreturns:returns',
+  'triplewhale:metrics',
   'slack:messages',
 ] as const
 export type UnitKey = (typeof READ_UNITS)[number]
@@ -239,13 +239,13 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
     actionKind: 'chat', thresholdNote: 'Unshipped 2 days after arriving',
   },
   'sku-return-spike': {
-    area: 'Orders', sevs: [AMBER], tools: ['loop'], reads: ['loop:returns'], due: 'started', label: 'Returns up on one product', name: 'Return spikes',
+    area: 'Orders', sevs: [AMBER], tools: ['loopreturns'], reads: ['loopreturns:returns'], due: 'started', label: 'Returns up on one product', name: 'Return spikes',
     ask: 'Why is this product being returned, and should I stop selling it for now?',
     rule: 'a product with at least 5 returns in the last 14 days and at least twice its returns in the 14 days before.',
     actionKind: 'chat', thresholdNote: '5 or more, twice the usual',
   },
   'mer-drop': {
-    area: 'Marketing', sevs: [AMBER], tools: ['triple-whale'], reads: ['triple-whale:metrics'], due: 'started', label: 'Marketing efficiency down', name: 'MER drop',
+    area: 'Marketing', sevs: [AMBER], tools: ['triplewhale'], reads: ['triplewhale:metrics'], due: 'started', label: 'Marketing efficiency down', name: 'MER drop',
     ask: 'Why did revenue per ad dollar drop, and which channel moved?',
     rule: "the last 7 days' revenue over ad spend at least 20% below the 7 days before.",
     actionKind: 'chat', thresholdNote: '20% below the week before',

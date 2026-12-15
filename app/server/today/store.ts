@@ -1,8 +1,9 @@
 // The `today` store slot: Today's read (route 57) and the set-aside write (route 58). Every method
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
-// (`TodayItemSchema`) and fail loud on a row that doesn't parse.
+// (`StoredTodayItemSchema`: a kind, area or severity a newer build stored still reads, for a rollback) and fail loud on
+// a row that doesn't parse.
 import type { Problem } from '../../shared/contract/problem.ts'
-import { TodayItemSchema, TodaySummarySchema } from '../../shared/contract/today.ts'
+import { StoredTodayItemSchema, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
 import type { TodayAnswer, TodayAside, TodayAsideReason, TodayHandled, TodaySummary } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
@@ -88,7 +89,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
       more_times: routineRow.more_times, more_days_mask: routineRow.more_days_mask, updatedAtMs: routineRow.updated_at_ms,
     }
     const slots = await all<SlotFacts>(db, stmt(
-      `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms, turn_id FROM routine_slots
+      `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, started_at_ms, ended_at_ms, turn_id FROM routine_slots
         WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, dayBefore(today),
     ))
     const view = todayView({ nowMs, tz, routine, slots })
@@ -96,7 +97,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     const rows = view.shown === null ? [] : await all<ItemRow>(
       db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
     )
-    const items = rows.map(r => ({ item: TodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
+    const items = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency)))
     const problems = [...items.map(i => toProblem(i.item, currency, i.row.created_at_ms, nowMs)), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
@@ -139,12 +140,13 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
 
   /**
    * The newest summary the figures task stored, while it is at most 7 days old (the client turns it
-   * amber past a day); null when there is none. A stored summary that doesn't parse throws.
+   * amber past a day); null when there is none, or when it is a tool's this build can't describe (`TodaySummaryReadSchema`).
+   * A stored summary that doesn't parse throws.
    */
   async function summary(nowMs: number): Promise<TodaySummary | null> {
     const row = await first<{ as_of_ms: number; summary_json: string }>(db, stmt('SELECT as_of_ms, summary_json FROM today_summaries ORDER BY as_of_ms DESC LIMIT 1'))
     if (row === null || nowMs - row.as_of_ms > SUMMARY_SERVED_MS) return null
-    return TodaySummarySchema.parse(JSON.parse(row.summary_json))
+    return TodaySummaryReadSchema.parse(JSON.parse(row.summary_json))
   }
 
   return {

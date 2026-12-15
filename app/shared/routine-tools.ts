@@ -6,8 +6,8 @@ export const ROUTINE_TOOLS = {
   'friday-refunds': ['shopify', 'stripe'],
   'support-morning': ['gorgias'],
   'warehouse-daily': ['shipbob'],
-  'returns-weekly': ['loop'],
-  'ads-monday': ['triple-whale'],
+  'returns-weekly': ['loopreturns'],
+  'ads-monday': ['triplewhale'],
 } as const satisfies Record<string, readonly string[]>
 
 /** Whether a routine card (`routine:<id>`) reads only tools in `readable`. An id this build doesn't know never fits. */

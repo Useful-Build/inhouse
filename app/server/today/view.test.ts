@@ -457,16 +457,16 @@ describe('more tools than the store (failures 8 to 11)', () => {
   it("names no tools for Shopify alone, and another tool's gap in words", () => {
     expect(checkedWords(['shopify'])).toBe('')
     expect(checkedWords(['stripe', 'shopify'])).toBe('; checked Shopify, Stripe')
-    expect(incompleteSummary(1, ['refunds', 'stripe:disputes', 'triple-whale:metrics'])).toBe("found 1 thing; couldn't read refunds, Stripe disputes, Triple Whale metrics")
+    expect(incompleteSummary(1, ['refunds', 'stripe:disputes', 'triplewhale:metrics'])).toBe("found 1 thing; couldn't read refunds, Stripe disputes, Triple Whale metrics")
     expect(toolsOfSummary('found 2 things')).toEqual(['shopify'])
     expect(toolsOfSummary(null)).toEqual(['shopify'])
   })
   it('reads back every gap and tool a summary was written with, fixed counts and all', () => {
-    const gaps = ['orders', 'stripe:disputes', 'loop:returns', 'triple-whale:metrics']
-    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loop', 'triple-whale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
+    const gaps = ['orders', 'stripe:disputes', 'loopreturns:returns', 'triplewhale:metrics']
+    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loopreturns', 'triplewhale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
     expect(text).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale (fixed: 1 cut, 2 unread)")
     expect(gapsOfSummary(text)).toEqual({ areas: gaps, tooMany: false })
-    expect(toolsOfSummary(text)).toEqual(['shopify', 'stripe', 'loop', 'triple-whale'])
+    expect(toolsOfSummary(text)).toEqual(['shopify', 'stripe', 'loopreturns', 'triplewhale'])
     expect(stripFixed(text)).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale")
   })
   it("the receipt lists the kinds of the tools the run checked, another tool's unread unit as not read", () => {
@@ -490,7 +490,12 @@ describe('more tools than the store (failures 8 to 11)', () => {
     expect(skippedToolsOf([{ ...all, cause: 'failed' as const }])).toEqual([])
     // Another tool's gap: the status card names it in words and sends the admin to Tools, not to the store alone.
     const card = cardProblem({ ...base, cause: 'incomplete', areas: ['stripe:payouts'] }, 'p_x', 'USD')
-    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connections in Tools', actionKind: 'reconnect' })
+    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connections in Tools' })
+    // Only a tool it read none of is reconnected; some areas of a tool, or the cap alone, have nothing to reconnect.
+    expect(card).not.toHaveProperty('actionKind')
+    expect(cardProblem({ ...base, cause: 'incomplete', areas: [], tooMany: true }, 'p_x', 'USD')).not.toHaveProperty('actionKind')
+    expect(cardProblem(stripeOnly, 'p_x', 'USD').actionKind).toBe('reconnect')
+    expect(cardProblem({ ...base, cause: 'not_connected', areas: [] }, 'p_x', 'USD').actionKind).toBe('reconnect')
   })
   it("a card wears its kind's tools as logos and its kind's fixed words; a cross-tool card's sources name its tools", () => {
     const foundAt = { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') }
@@ -509,5 +514,9 @@ describe('more tools than the store (failures 8 to 11)', () => {
   it('takes the shown run from its claim to its end', () => {
     expect(durationOf(slot({ slot_key: 'd' }))).toBe(180_000)
     expect(durationOf(null)).toBeNull()
+  })
+  it('takes a started run from its start, not its claim, as the routine counts it', () => {
+    const s = slot({ slot_key: 'd' })
+    expect(durationOf({ ...s, started_at_ms: s.claimed_at_ms + 30_000 })).toBe(150_000)
   })
 })

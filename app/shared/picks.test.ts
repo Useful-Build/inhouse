@@ -180,7 +180,7 @@ describe('more tools than the store (failures 6 to 8)', () => {
     expect(beside.filter(c => c.kind !== 'routine')).toHaveLength(4)
     expect(beside.map(c => c.id)).toContain('starter:mcp:helpdesk')
     expect(topicOf(only[0]!)).toEqual({ topic: 'Desk', icon: 'spark' })
-    expect(topicOf(starterCard('triple-whale', 1))).toEqual({ topic: 'Ads', icon: 'trend' })
+    expect(topicOf(starterCard('triplewhale', 1))).toEqual({ topic: 'Ads', icon: 'trend' })
     expect(starterSet([], [])).toBeNull()
   })
 })

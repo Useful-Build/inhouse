@@ -4,9 +4,10 @@
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
 import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
 /** The fixed text for "what was done": nothing, at Watch. */
@@ -20,10 +21,11 @@ const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS,
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
  * clock note. The band, the rule, the question, the fix, the logos, the clock note and the facts row come from fixed
  * tables (shared/today-cards.ts, the kinds table), never from the model's words; a key from before the kinds were
- * enforced has no rule or question, and is Shopify's. A source of a one-tool kind wears that tool's logo; a cross-tool
- * kind's sources can't say which tool each came from, so they wear none and name the kind's tools.
+ * enforced, or of a kind a newer build added, has no rule or question, and is Shopify's. A source of a one-tool kind
+ * wears that tool's logo; a cross-tool kind's sources can't say which tool each came from, so they wear none and name
+ * the kind's tools.
  */
-export function toProblem(item: TodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
+export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
   const kind = kindOf(item.key)
   const def = kind === null ? null : PROBLEM_KINDS[kind]
@@ -81,13 +83,14 @@ function words(c: Card): { title: string; sub: string; next: string } {
 
 /**
  * A status card as a `Problem` (`sources: []`, `logos: ['shopify']`), with the id its caller derived. A store that isn't
- * connected, or a run that couldn't read everything, is fixed on the tool's page (`reconnect`).
+ * connected, or a run that couldn't read any of a tool, is fixed on the tool's page (`reconnect`); a card for the cap
+ * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect.
  */
 export function cardProblem(c: Card, id: string, currency: string): Problem {
   const w = words(c)
   return {
     id, sev: AMBER, area: 'Orders', title: w.title, sub: w.sub, logos: ['shopify'], cost: { minor: 0, currency }, costNote: '', next: w.next,
-    ...(c.cause === 'not_connected' || c.cause === 'incomplete' ? { actionKind: 'reconnect' as const } : {}),
+    ...(c.cause === 'not_connected' || skippedToolsOf([c]).length > 0 ? { actionKind: 'reconnect' as const } : {}),
     doneText: DONE_TEXT, found: [], sources: [], draft: { title: w.next, lines: [], cta: 'Approve' }, draftedAt: instant(c.atMs),
   }
 }

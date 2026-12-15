@@ -21,8 +21,8 @@ const STARTER_KINDS: Partial<Record<StarterTool, readonly (LeadKind | null)[]>> 
   klaviyo: ['flow-revenue', 'campaign-results', null],
   gorgias: ['ticket-themes', null, null],
   shipbob: ['ship-times', null, null],
-  loop: ['return-reasons', null, null],
-  'triple-whale': ['channel-roas', null, null],
+  loopreturns: ['return-reasons', null, null],
+  triplewhale: ['channel-roas', null, null],
   slack: [null, 'team-unanswered', null],
 }
 

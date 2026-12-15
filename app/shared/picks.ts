@@ -55,8 +55,8 @@ export const LEADS: Readonly<Record<LeadKind, LeadDef>> = {
   'campaign-results': { tool: 'klaviyo', area: 'Marketing', reads: ['klaviyo:campaigns'], topic: 'Email', icon: 'trend', minutes: 1, plain: "How did last week's campaign sends perform?", withValue: null, thresholdNote: "Last week's sends" },
   'ticket-themes': { tool: 'gorgias', area: 'Support', reads: ['gorgias:tickets'], topic: 'Support', icon: 'people', minutes: 1, plain: 'What are customers writing in about most this week?', withValue: null, thresholdNote: 'Most asked this week' },
   'ship-times': { tool: 'shipbob', area: 'Orders', reads: ['shipbob:shipments'], topic: 'Shipping', icon: 'truck', minutes: 1, plain: 'How long is the warehouse taking to ship orders this week?', withValue: null, thresholdNote: 'Under 2 days late' },
-  'return-reasons': { tool: 'loop', area: 'Orders', reads: ['loop:returns'], topic: 'Returns', icon: 'return', minutes: 1, plain: 'What are the top return reasons this month, and for which products?', withValue: null, thresholdNote: 'Rising, not yet a spike' },
-  'channel-roas': { tool: 'triple-whale', area: 'Marketing', reads: ['triple-whale:metrics'], topic: 'Ads', icon: 'trend', minutes: 1, plain: 'Which ad channel returned the most per dollar this week?', withValue: null, thresholdNote: 'This week by channel' },
+  'return-reasons': { tool: 'loopreturns', area: 'Orders', reads: ['loopreturns:returns'], topic: 'Returns', icon: 'return', minutes: 1, plain: 'What are the top return reasons this month, and for which products?', withValue: null, thresholdNote: 'Rising, not yet a spike' },
+  'channel-roas': { tool: 'triplewhale', area: 'Marketing', reads: ['triplewhale:metrics'], topic: 'Ads', icon: 'trend', minutes: 1, plain: 'Which ad channel returned the most per dollar this week?', withValue: null, thresholdNote: 'This week by channel' },
   'team-unanswered': { tool: 'slack', area: null, reads: ['slack:messages'], topic: 'Team', icon: 'people', minutes: 0, plain: 'What did the team ask in Slack that nobody answered?', withValue: null, thresholdNote: 'Unanswered this week' },
 }
 
@@ -110,12 +110,12 @@ export const STARTERS: Readonly<Record<StarterTool, readonly Question[]>> = {
     { topic: 'Shipping', icon: 'truck', question: 'Which shipments are on hold or stuck right now?', fact: 'Reads your open shipments.', minutes: 0 },
     { topic: 'Stock', icon: 'box', question: 'Which products are running low at the warehouse?', fact: 'Reads warehouse stock.', minutes: 1 },
   ],
-  loop: [
+  loopreturns: [
     { topic: 'Returns', icon: 'return', question: 'What are the top return reasons this month, and for which products?', fact: "Reads this month's returns.", minutes: 1 },
     { topic: 'Returns', icon: 'return', question: 'How many returns became exchanges instead of refunds this month?', fact: "Reads this month's returns.", minutes: 1 },
     { topic: 'Returns', icon: 'return', question: 'Which returns are still waiting to be processed?', fact: 'Reads your open returns.', minutes: 0 },
   ],
-  'triple-whale': [
+  triplewhale: [
     { topic: 'Ads', icon: 'trend', question: 'Which ad channel returned the most per dollar this week?', fact: "Reads this week's spend and revenue by channel.", minutes: 1 },
     { topic: 'Ads', icon: 'trend', question: 'How did blended ROAS move over the last 30 days?', fact: 'Reads the last 30 days of spend and revenue.', minutes: 1 },
     { topic: 'Ads', icon: 'trend', question: 'What did each new customer cost me this month?', fact: "Reads this month's spend and new customers.", minutes: 1 },

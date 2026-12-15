@@ -1,7 +1,7 @@
 // The day's picks as stored (migration 0912): one row per valid run of the morning check, written in its end batch and
 // read back by route 57 for the run Today shows; and the connections' tools the picks may ask about. The sets are built once (shared/day-picks.ts), so a refresh never
 // deals new ones.
-import { PicksSchema } from '../../shared/contract/picks.ts'
+import { PicksReadSchema } from '../../shared/contract/picks.ts'
 import type { Picks } from '../../shared/contract/picks.ts'
 import type { MorningCheckLead } from '../../shared/contract/today.ts'
 import { STARTER_TOOLS } from '../../shared/picks.ts'
@@ -16,10 +16,13 @@ export const picksInsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'lo
   db.prepare('INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (slot_key) DO NOTHING')
     .bind(slot.slot_key, slot.local_date, runId, JSON.stringify(leads), JSON.stringify(picks), nowMs)
 
-/** The picks a run stored, or null when it stored none. A stored row that doesn't parse throws. */
+/**
+ * The picks a run stored, or null when it stored none (or none this build can draw: `PicksReadSchema`, for a rollback).
+ * A stored row that doesn't parse throws.
+ */
 export async function storedPicks(db: D1Database, slotKey: string): Promise<Picks | null> {
   const row = await db.prepare('SELECT picks_json FROM today_picks WHERE slot_key = ?').bind(slotKey).first<{ picks_json: string }>()
-  return row === null ? null : PicksSchema.parse(JSON.parse(row.picks_json))
+  return row === null ? null : PicksReadSchema.parse(JSON.parse(row.picks_json))
 }
 
 /** A connection the server can read now: its hub account id and the vendor logo its exact address earns, if any. */

@@ -13,6 +13,17 @@ import {
   AREAS, CHECK_TOOLS, GAPS, GAP_AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOOL_KIND_KEYS,
   gapOf, gapWords, kindsOfTools, unitOf, unitParts, unitsOf,
 } from './today-kinds.ts'
+import { LOGO_KEYS } from '../known-logo.ts'
+
+describe('the check tools (failure 2)', () => {
+  // A tool's key is the logo key its verified address earns; a key the logo table names differently drops that tool's
+  // cards, leads and starters. Loop Returns and Triple Whale join the logo table under these exact keys.
+  it('are the canonical logo keys, every one the logo table holds or will hold under that name', () => {
+    expect(CHECK_TOOLS).toEqual(['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'])
+    const joining = new Set(['loopreturns', 'triplewhale'])
+    for (const t of CHECK_TOOLS) if (!joining.has(t)) expect(LOGO_KEYS, t).toContain(t)
+  })
+})
 
 describe("Shopify's eight (failure 1)", () => {
   it('keep their keys, order and store-only needs, first among every kind', () => {
@@ -67,7 +78,7 @@ describe('gaps and units (failure 4)', () => {
       expect(gapWords(a)).toBe(a)
     }
     expect(gapWords('stripe:disputes')).toBe('Stripe disputes')
-    expect(gapWords('triple-whale:metrics')).toBe('Triple Whale metrics')
+    expect(gapWords('triplewhale:metrics')).toBe('Triple Whale metrics')
     expect(unitOf('payments')).toBeNull()
     expect(gapWords('too_many')).toBe('too_many')
   })
