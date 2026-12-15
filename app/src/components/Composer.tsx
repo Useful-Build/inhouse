@@ -81,7 +81,8 @@ const ADDON = { onClick: undefined } as const
 // 52px above the foot). Every part sits at its own place and moves there with the box (index.css `composer-morph`).
 // The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
 const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
-const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-chat-column' } as const
+// A blank New Task's box is as wide as Today's, even where its column widens for the picked cards.
+const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-today-column' } as const
 const FLEX_FIELD = 'absolute m-0 block min-h-0 w-auto resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
 // Its right edge is set from the right group's width (`flexRoom`), so a longer model name never sits on the placeholder.
 const FLEX_FIELD_AT = { open: 'bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
@@ -277,6 +278,13 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (!e.currentTarget.contains(t) || t.closest('button, a, input, textarea')) return
     inputRef.current?.focus()
   }
+  /** A press on the box's own ground (a gap, a line, a disabled button) keeps focus where it is: the browser would blur
+   *  the field first, the box would start to close, and the click's refocus would open it again, a visible flicker. */
+  const holdFocus = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as Element
+    if (!e.currentTarget.contains(t) || t.closest('button:enabled, a[href], input, textarea')) return
+    e.preventDefault()
+  }
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
   /** Files from the picker, a paste or a drop: the ones within the limits are added, the rest say why. */
   const takeFiles = (files: File[]) => {
@@ -451,6 +459,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')
         : cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
+      onMouseDown={flexOn ? holdFocus : undefined}
       onClick={flexOn ? focusFromBox : undefined}
       // Tracked in every box, so it's right whenever the box that opens takes over (a New Task, a wider window).
       onFocus={() => setFocused(true)}
@@ -658,7 +667,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               className={flexOn
                 ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-3 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
                 : cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
-              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 17 : 19} fill={dictation.phase === 'recording'} />
+              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 20 : 19} fill={dictation.phase === 'recording'} />
             </button>
           </Tip>
         )}

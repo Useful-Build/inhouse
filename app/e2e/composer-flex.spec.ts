@@ -6,7 +6,8 @@
 //  - focus leaving an empty box, Escape or a send left it open, or focus leaving a box with words closed it;
 //  - Ask Inhouse on a card sent at once instead of attaching the card and putting its one short question in the field;
 //  - a send from Today's box left Today instead of starting its task in the background;
-//  - a blank New Task's box ever closed, or reduced motion still animated the morph.
+//  - a press on the open box's own ground (a gap, beside the tools, a disabled Send) blurred the field, so it flickered;
+//  - a blank New Task's box ever closed or was wider than Today's, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
@@ -120,6 +121,40 @@ test('Words hold it open after focus leaves; Escape closes it once empty; Tab re
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
   await page.keyboard.press('Escape')
   await expect(tools(page)).toBeFocused()
+})
+
+test('A press anywhere inside the open box keeps it open: the gap over the bar, beside the tools, a disabled Send', async ({ fx, page }) => {
+  await open(page, fx, 'light')
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  await atRest(page)
+  // Every state the box passes through, so a flicker (rest for a frame, then open again) can't slip between two reads.
+  await box(page).evaluate(el => {
+    const seen: string[] = []
+    ;(window as unknown as { seenFlex: string[] }).seenFlex = seen
+    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
+  })
+  const b = (await box(page).boundingBox())!
+  const t = (await tools(page).boundingBox())!
+  const send = (await box(page).getByRole('button', { name: 'Send' }).boundingBox())!
+  // The gap between the field (52px above the foot) and the bar, beside the tools stack, and the empty box's Send.
+  for (const [x, y] of [[b.x + b.width / 2, b.y + b.height - 48], [t.x + t.width + 24, t.y + t.height / 2], [send.x + send.width / 2, send.y + send.height / 2]]) {
+    await page.mouse.click(x, y)
+    await expect(todayField(page)).toBeFocused()
+  }
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  expect(await page.evaluate(() => (window as unknown as { seenFlex: string[] }).seenFlex)).toEqual([])
+  // A press outside still closes it.
+  await page.locator('h1').click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+})
+
+test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
+  await open(page, fx, 'light')
+  const today = (await box(page).boundingBox())!.width
+  await page.goto('/?demo#/chats/new')
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  expect((await box(page).boundingBox())!.width).toBe(today)
 })
 
 test('A narrow window (900px): the placeholder and a long tools label stop short of the model picker', async ({ fx, page }) => {

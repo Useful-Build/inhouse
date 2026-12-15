@@ -353,14 +353,15 @@ Today: the composer that opens
             field, a file dragged over it or dictation: 110px (146px with a card chip), radius 24, the field 44px tall
             52px above the foot (it scrolls past two lines), + 34px outlined with the tools stack (24px round logo tiles,
             +N) fading in beside it, its label (some tools off or not read) truncating 4px short of the model. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
-            the page reflows smoothly; none under reduced motion. It closes when focus leaves it with the field empty and
+            the page reflows smoothly; none under reduced motion. A press anywhere inside it (a gap, a line, a disabled button) keeps it open with the field focused,
+            never a flicker. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
             send. Removing a file, a rejected file or a dictation error hands focus to the field. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
             the card ("About: <title>") over its question, opens the box and puts the caret at the end; nothing is sent
             until the person sends it; removing the card takes its question out too. The page hears `onOpen` to make room
             and `onSend` after a send (src/components/Composer.tsx `ComposerFlex`). The phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
-            dark and light, with shots; focus, words, Escape, Tab and a menu; a 900px window's placeholder and tools
+            dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it; a 900px window's placeholder and tools
             label clear of the model; the chip and its send; reduced motion), e2e/real/composer-tools-ui.spec.ts,
             src/components/composer-open.property.test.ts (the open rule and the box's height), e2e/problem-panel.spec.ts
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
