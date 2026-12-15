@@ -47,6 +47,7 @@ tracker's.
 | [0035](0035-session-kept-between-messages.md) | A chat's session process is kept between its messages (the SDK's budget on a kept query covers 5 turns; the ledger holds each turn) | Speed P11, Wasim's Y5, 2026-12-10 |
 | [0036](0036-session-started-ahead.md) | A new chat's session process is started ahead of its first message (a spare with no token; the chat id held 60 s for its person) | Speed P12, standing yes of 2026-12-10 |
 | [0038](0038-fleet-and-milestone-reviewers.md) | Fable reviews the fleet diff, Opus the milestone, both at once (amends 0029 item 3) | UI polish 2, Wasim 2026-12-13 |
+| [0039](0039-license-fair-source.md) | License: free to use and self-host, not to resell (FSL-1.1-ALv2) (proposed, not yet accepted) | Wasim 2026-12-15 |
 
 `PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
