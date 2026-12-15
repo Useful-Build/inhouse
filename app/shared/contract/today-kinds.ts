@@ -15,15 +15,10 @@ export const ITEMS_MAX = 15
 export type Severity = (typeof SEVERITIES)[number]
 export type Area = (typeof AREAS)[number]
 
-/**
- * The tools the store check may read, by the vendor key a connection's verified address earns (its logo,
- * shared/known-logo.ts): a card's logos and a lead's tool come from this list, never from the model.
- */
-export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const
-export type CheckTool = (typeof CHECK_TOOLS)[number]
-export const CHECK_TOOL_NAMES: Readonly<Record<CheckTool, string>> = {
-  shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loopreturns: 'Loop', triplewhale: 'Triple Whale', slack: 'Slack',
-}
+import { CHECK_TOOLS, CHECK_TOOL_NAMES } from './today-tools.ts'
+import type { CheckTool } from './today-tools.ts'
+export { CHECK_TOOLS, CHECK_TOOL_NAMES }
+export type { CheckTool }
 
 /**
  * One part of one tool the check reads, as `<tool>:<area>`: what a run can fail to read, what a kind is read from, and
