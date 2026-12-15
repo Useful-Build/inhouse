@@ -36,7 +36,8 @@ describe('test 8: the egress never hands HUB_DELIVERY to a route', () => {
       // `scripts`, the proposals leg's deps (the actions route's own: D1 and BrandAgent, never the env or the delivery
       // binding, which `reachable` below still checks). `actingMember`, whose personal connections a run may use (a D1 read).
       // `turnCache`, the isolate's per-turn values (`HUB_TURN_CACHE`: the listing's entries and the acting member, no binding).
-      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'now', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
+      // `readBudget`, the store check's per-connection read budget (a D1 read of the turn's own calls).
+      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'now', 'readBudget', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
       if (testBuild === undefined) expect(hubDeps.hub).toBe(hub)
       else expect(Object.keys(hubDeps.hub as object).sort()).toEqual(['callTool', 'listTools'])
       const all = reachable(deps)
