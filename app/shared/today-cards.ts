@@ -9,6 +9,13 @@ import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 const RED = '#b23c22'
 const DAY_MS = 86_400_000
 
+/**
+ * The tools the store check may read, by the vendor key a connection's verified address earns (its logo,
+ * shared/known-logo.ts): kept here so Today's first load can check them without loading the full problem-kinds table.
+ */
+export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const
+export type CheckTool = (typeof CHECK_TOOLS)[number]
+
 /** A card's band: red is now; amber Stock can wait for the week; any other amber (Orders, Money) is today. */
 export function bandOf(card: { sev: string; area: string }): Band {
   if (card.sev === RED) return 'now'

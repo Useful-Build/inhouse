@@ -4,8 +4,7 @@
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
-import { CHECK_TOOLS } from '../../shared/contract/today-tools'
-import { bandOf } from '../../shared/today-cards'
+import { bandOf, CHECK_TOOLS } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'

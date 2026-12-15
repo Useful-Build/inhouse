@@ -15,10 +15,13 @@ export const ITEMS_MAX = 15
 export type Severity = (typeof SEVERITIES)[number]
 export type Area = (typeof AREAS)[number]
 
-import { CHECK_TOOLS, CHECK_TOOL_NAMES } from './today-tools.ts'
-import type { CheckTool } from './today-tools.ts'
-export { CHECK_TOOLS, CHECK_TOOL_NAMES }
+import { CHECK_TOOLS } from '../today-cards.ts'
+import type { CheckTool } from '../today-cards.ts'
+export { CHECK_TOOLS }
 export type { CheckTool }
+export const CHECK_TOOL_NAMES: Readonly<Record<CheckTool, string>> = {
+  shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loopreturns: 'Loop', triplewhale: 'Triple Whale', slack: 'Slack',
+}
 
 /**
  * One part of one tool the check reads, as `<tool>:<area>`: what a run can fail to read, what a kind is read from, and
