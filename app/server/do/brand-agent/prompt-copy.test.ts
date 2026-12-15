@@ -378,7 +378,7 @@ describe("the tool lists' stamp", () => {
     }, BASE)
   })
 
-  it("none for a system run that names no acting member, or for a member whose lists the copy hasn't read", async () => {
+  it("none for a system run, or for a member whose lists the copy hasn't read", async () => {
     await inStamps(async (stamp, copy) => {
       expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()
       await stamp(BASE)

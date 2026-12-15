@@ -343,7 +343,7 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     expect(await rows()).toEqual([])
   })
 
-  it('a run with no write on (no `actions`): not even asked for admission, and its call recorded as a plain read first', async () => {
+  it('a run with no write on (no `actions`): not even asked for admission', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
     const s = setup([{ data: 1, proposals: [tagOne(1)] }])
     await s.run()

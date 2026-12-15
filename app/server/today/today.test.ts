@@ -106,7 +106,7 @@ beforeEach(async () => {
 })
 
 describe('the migration', () => {
-  it("makes the system routine row (0221), moved by 0900 and 0913: every day at 07:30, weekdays also 11:30, 14:00 and 18:00, every stage, catch up for two hours, with a prompt ref that has a prompt", async () => {
+  it("makes the system routine row (0221), moved by 0900: every day at 06:00, weekdays also 13:00 and 18:00, every stage, catch up for four hours, with a prompt ref that has a prompt", async () => {
     const r = seeded
     expect(r).toMatchObject({
       origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 7, minute: 30, missed: 'catch_up',

@@ -169,7 +169,7 @@ describe("a team routine's report is ready", () => {
   const ready = async () => (await db.prepare("SELECT audience, audience_member_id, fields_json FROM notices WHERE template = 'routine_ready'").all()).results
   beforeEach(async () => { await db.prepare("DELETE FROM notices WHERE template = 'routine_ready'").run() })
 
-  it("rings its maker once, named by the routine's name, opening the run; a failed run rings no ready bell", async () => {
+  it("rings its maker once, named by the routine's name; a failed run rings no ready bell", async () => {
     const h = harness()
     const { id, turn } = await started(h, 'agent')
     await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
@@ -191,7 +191,7 @@ describe("a team routine's report is ready", () => {
     expect(await ready()).toEqual([])
   })
 
-  it("a pack's routine with its own result (the store check's kind) rings no ready bell, and has no summary", async () => {
+  it("a pack's routine with its own result (the store check's kind) rings no ready bell", async () => {
     const h = harness()
     const { id, turn } = await started(h)
     await savedFile(turn, 'outputs/stock.csv')

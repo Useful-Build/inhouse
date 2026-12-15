@@ -515,11 +515,21 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
     expect(await resumeOn('c_a_person_chat')).toEqual(['claude-haiku-5-5', 'haiku'])
   })
 
+  it('Sonnet switched off on Instant: the system routine keeps the brand\'s Haiku 5.5 (the allow-list stands)', async () => {
+    await setSetting('g:mode', 'Instant')
+    for (const m of ['sonnet', 'opus', 'fable']) await setSetting(`tm:${m}:on`, 'off')
+    const h = harness()
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
+    await h.tick(six(D1))
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
+    expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
+  })
+
   it.each([
     [['sonnet'], 'claude-opus-5-5', 'opus'],
     [['sonnet', 'opus'], 'claude-fable-5-2', 'fable'],
-    [['sonnet', 'opus', 'fable'], 'claude-haiku-5-5', 'haiku'],
-  ])('%j switched off on Instant: the system routine runs on the weakest model left at or above the floor, else Haiku 5.5', async (off, apiId, pickerId) => {
+  ])('%j switched off on Instant: the system routine runs on the weakest model left at or above the floor', async (off, apiId, pickerId) => {
     await setSetting('g:mode', 'Instant')
     for (const m of off) await setSetting(`tm:${m}:on`, 'off')
     const h = harness()
