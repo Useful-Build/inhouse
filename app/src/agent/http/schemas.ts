@@ -18,9 +18,9 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummarySchema } from '../../../shared/contract/today'
-import { PickCardSchema, PicksSchema } from '../../../shared/contract/picks'
-import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
+import { PROBLEM_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { PicksReadSchema } from '../../../shared/contract/picks'
+import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
 import { ModelModeSchema } from '../../../shared/contract/model'
@@ -43,32 +43,28 @@ import {
 /**
  * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
  * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
- * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
+ * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
+ * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
  */
 /** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
-const S = TodaySummarySchema.shape
-/** The summary as the client reads it, unknown keys dropped at every level (as above). */
-export const TodaySummaryReadSchema: z.ZodType<TodaySummary> = z.object({
-  ...S,
-  sales: z.object(S.sales.unwrap().shape).nullable(),
-  waiting: z.object(S.waiting.unwrap().shape).nullable(),
-  refunds: z.object(S.refunds.unwrap().shape).nullable(),
-})
+const isProblemKey = (k: string) => (PROBLEM_KEYS as readonly string[]).includes(k)
 
 const SCENE = TodaySceneSchema.shape
 /**
  * The scenes' fields as the client reads them, unknown keys dropped at every level (as above), each defaulting to
  * nothing to show when it is missing: a tab on this build reading a server from before them (a rollback) still opens Today.
+ * A receipt row of a kind this build doesn't know is left out, and the picks read as `PicksReadSchema` says.
  */
 const TodaySceneRead = {
   handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
   previous: SCENE.previous.default([]),
   progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)) }).nullable().default(null),
-  receipt: z.array(z.object(TodayReceiptRowSchema.shape)).nullable().default(null),
+  receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
+    .transform(rows => rows.filter((r): r is TodayReceiptRow => isProblemKey(r.key))).nullable().default(null),
   skippedTool: SCENE.skippedTool.default(null),
-  picks: z.object({ ...PicksSchema.shape, sets: z.array(z.array(z.object(PickCardSchema.shape)).min(1).max(5)).min(1) }).nullable().default(null),
+  picks: PicksReadSchema.nullable().default(null),
 }
 
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({

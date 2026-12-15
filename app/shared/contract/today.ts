@@ -59,6 +59,21 @@ export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).exte
 })
 export type TodayItem = z.infer<typeof TodayItemSchema>
 
+/**
+ * A stored item as this build reads it back. A newer build may store a kind, area or severity this one doesn't know, or
+ * add a field, and a rollback reads those rows: the values read as plain text and unknown keys are dropped, so Today
+ * still answers. Such a card has no kind's rule or question and draws its area as given. Writes stay strict (the
+ * morning check's result is parsed with `MorningCheckResultSchema` before any row is stored).
+ */
+export const StoredTodayItemSchema = z.object({
+  ...TodayItemSchema.shape,
+  key: z.string().min(1),
+  area: z.string().min(1),
+  sev: z.string().min(1),
+  sources: z.array(z.object(TodayItemSchema.shape.sources.element.shape)),
+})
+export type StoredTodayItem = z.infer<typeof StoredTodayItemSchema>
+
 /** A set-aside record as Today serves it: `reason` null is an Undo (the row stays, so its `rev` guards the next write). */
 export const TodayAsideSchema = z.strictObject({
   reason: SetAsideReasonSchema.nullable(),
@@ -88,6 +103,20 @@ export const TodaySummarySchema = z.strictObject({
   refunds: z.strictObject({ total: MoneySchema, shareOfSales: z.number().nonnegative().nullable() }).nullable(),
 })
 export type TodaySummary = z.infer<typeof TodaySummarySchema>
+
+const SUMMARY = TodaySummarySchema.shape
+/**
+ * A summary as any build reads it (the stored row, and route 57's answer in the client): unknown keys dropped at every
+ * level, and the figures of a tool this build can't describe read as none. A newer build may store or serve another
+ * tool's figures; this one draws them as the Shopify store's, so it shows none rather than mislabel them.
+ */
+export const TodaySummaryReadSchema = z.object({
+  ...SUMMARY,
+  tool: z.string(),
+  sales: z.object(SUMMARY.sales.unwrap().shape).nullable(),
+  waiting: z.object(SUMMARY.waiting.unwrap().shape).nullable(),
+  refunds: z.object(SUMMARY.refunds.unwrap().shape).nullable(),
+}).transform((s): TodaySummary | null => (s.tool === 'shopify' ? { ...s, tool: 'shopify' } : null))
 
 /** One source the running check reads, as the "Checking now" card lists it: Orders on Shopify, read, being read or next. */
 export const TodayProgressSourceSchema = z.strictObject({

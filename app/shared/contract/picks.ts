@@ -55,3 +55,22 @@ export const PicksSchema = z.strictObject({
   fromRun: z.string().min(1),
 })
 export type Picks = z.infer<typeof PicksSchema>
+
+const isKind = (k: string): k is PickKind => (PICK_KINDS as readonly string[]).includes(k)
+const isIcon = (i: string): i is PickIcon => (PICK_ICONS as readonly string[]).includes(i)
+const PickCardReadSchema = z.object({ ...PickCardSchema.shape, kind: z.string(), icon: z.string().nullable() })
+
+/**
+ * The day's picks as any build reads them (the stored row, and route 57's answer in the client), so a newer build's
+ * picks never fail Today: unknown keys are dropped, a card of a kind this build can't draw is left out, and an icon it
+ * has no drawing for reads as none (the card's default glyph). A set left empty goes, and picks left with no set are none.
+ */
+export const PicksReadSchema = z.object({
+  ...PicksSchema.shape,
+  sets: z.array(z.array(PickCardReadSchema).min(1).max(5)).min(1),
+}).transform((p): Picks | null => {
+  const sets = p.sets
+    .map(set => set.flatMap(({ kind, icon, ...c }): PickCard[] => (isKind(kind) ? [{ ...c, kind, icon: icon !== null && isIcon(icon) ? icon : null }] : [])))
+    .filter(set => set.length > 0)
+  return sets.length === 0 ? null : { fromRun: p.fromRun, sets }
+})
