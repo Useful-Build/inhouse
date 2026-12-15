@@ -14,12 +14,14 @@ import {
   gapOf, gapWords, kindsOfTools, unitOf, unitParts, unitsOf,
 } from './today-kinds.ts'
 import { LOGO_KEYS } from '../known-logo.ts'
+import { CHECK_TOOLS as LOGO_CHECK_TOOLS } from '../logo-keys.ts'
 
 describe('the check tools (failure 2)', () => {
   // A tool's key is the logo key its verified address earns; a key the logo table names differently drops that tool's
   // cards, leads and starters.
   it('are the canonical logo keys, every one the logo table holds or will hold under that name', () => {
     expect(CHECK_TOOLS).toEqual(['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'])
+    expect(CHECK_TOOLS).toEqual(LOGO_CHECK_TOOLS)
     for (const t of CHECK_TOOLS) expect(LOGO_KEYS, t).toContain(t)
   })
 })

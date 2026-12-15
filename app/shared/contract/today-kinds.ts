@@ -15,10 +15,13 @@ export const ITEMS_MAX = 15
 export type Severity = (typeof SEVERITIES)[number]
 export type Area = (typeof AREAS)[number]
 
-import { CHECK_TOOLS } from '../logo-keys.ts'
-import type { CheckTool } from '../logo-keys.ts'
-export { CHECK_TOOLS }
-export type { CheckTool }
+/**
+ * The tools the store check may read, by the vendor key a connection's verified address earns (its logo,
+ * shared/known-logo.ts): a card's logos and a lead's tool come from this list, never from the model.
+ * Kept with no runtime imports (pinned equal to shared/logo-keys.ts CHECK_TOOLS by today-kinds.test.ts).
+ */
+export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const
+export type CheckTool = (typeof CHECK_TOOLS)[number]
 export const CHECK_TOOL_NAMES: Readonly<Record<CheckTool, string>> = {
   shopify: 'Shopify', stripe: 'Stripe', klaviyo: 'Klaviyo', gorgias: 'Gorgias', shipbob: 'ShipBob', loopreturns: 'Loop', triplewhale: 'Triple Whale', slack: 'Slack',
 }
