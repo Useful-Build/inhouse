@@ -64,11 +64,11 @@ Today: the ring of cards (Today and New Task redesign)
             question in the field (the demo's Busy morning has the board's own words per card, the product one fixed
             question per problem kind, `PROBLEM_KINDS[kind].ask`), its facts going with the question as its quote,
             opens and focuses it, and reads "In the composer" until the card leaves it (a second press takes it out).
-            A send from Today's composer stays on Today: the chat starts in the background and shows in Recent tasks
-            as running, the field clears, and the answer is read by opening that chat; the chat that was open stays the open one, and a Reply set in a chat stays with that chat.
-            The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow keys.", "Done: <title>.
-            Undo" after a set-aside (Undo brings the card back to the front), and "Asked. The answer opens in a new
-            chat." after a send, until the cards change (a scene, with no such line, says it in a toast and leaves the ring's line alone). Setting the last card aside hands over to the handled scene with the composer in place.
+            A send from Today's composer opens the task it starts, as New Task's does (Wasim, 2026-12-15): it shows in
+            Recent tasks as running, Today's field is empty when the person comes back, and a Reply set in another chat
+            doesn't ride along. The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow
+            keys.", and "Done: <title>. Undo" after a set-aside (Undo brings the card back to the front). Setting the
+            last card aside hands over to the handled scene with the composer in place.
             While the composer is open the ring lifts (translateY -14px, scale .94, from the top, 0.45s) and the hint
             folds away, so nothing overlaps at 1440 x 900; a scene lifts -12px at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
@@ -353,14 +353,15 @@ Today: the composer that opens
             field, a file dragged over it or dictation: 110px (146px with a card chip), radius 24, the field 44px tall
             52px above the foot (it scrolls past two lines), + 34px outlined with the tools stack (24px round logo tiles,
             +N) fading in beside it, its label (some tools off or not read) truncating 4px short of the model. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
-            the page reflows smoothly; none under reduced motion. It closes when focus leaves it with the field empty and
+            the page reflows smoothly; none under reduced motion. A press on its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
+            never a flicker; a press on one of its buttons keeps it open with focus on that button. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
             send. Removing a file, a rejected file or a dictation error hands focus to the field. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
             the card ("About: <title>") over its question, opens the box and puts the caret at the end; nothing is sent
             until the person sends it; removing the card takes its question out too. The page hears `onOpen` to make room
-            and `onSend` after a send (src/components/Composer.tsx `ComposerFlex`). The phone keeps its box (decision 0031)
+            (src/components/Composer.tsx `ComposerFlex`); a send opens the task it starts. The phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
-            dark and light, with shots; focus, words, Escape, Tab and a menu; a 900px window's placeholder and tools
+            dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it; a 900px window's placeholder and tools
             label clear of the model; the chip and its send; reduced motion), e2e/real/composer-tools-ui.spec.ts,
             src/components/composer-open.property.test.ts (the open rule and the box's height), e2e/problem-panel.spec.ts
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's

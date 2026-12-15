@@ -8,7 +8,7 @@
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back;
 //  - Ask Inhouse sent at once instead of attaching the card and its short question to the composer, the open composer
-//    overlapped the ring, or a send left Today instead of starting its chat in the background;
+//    overlapped the ring, or a send stayed on Today instead of opening the task it started;
 //  - a tool the check couldn't read had no amber notice naming it, or its cards still showed;
 //  - the last card set aside left an empty ring instead of handing over, or remounted the composer;
 //  - reduced motion still turned, tilted or slid anything.
@@ -215,19 +215,11 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   await expect(composer(page).locator('[data-composer-about]')).toHaveCount(0)
   await expect(field(page)).toHaveValue('')
 
-  // Sent: Today stays, the box empties, and the line under the ring says where the answer goes.
+  // Sent: the task it started opens, listed in Recent tasks, with the question and the card's facts as its quote.
   await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/today$/)
-  await expect(field(page)).toHaveValue('')
-  await expect(composer(page).locator('[data-composer-about]')).toHaveCount(0)
-  await expect(hint(page)).toHaveText('Asked. The answer opens in a new chat.')
-  await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
-  // Its chat started in the background, in Recent tasks; it holds the question, with the card's facts as its quote.
-  const started = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').filter({ hasText: /chargeback/i })
-  await expect(started).toHaveCount(1)
-  await started.locator('[data-chat-open]').click()
   await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+  await expect(page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').filter({ hasText: /chargeback/i })).toHaveCount(1)
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.locator('[data-chat-msg]:not([data-answer])').filter({ hasText: DISPUTE_ASK })).toHaveCount(1)
   await expect(log).toContainText(DISPUTE)

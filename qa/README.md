@@ -37,7 +37,8 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, no empty answer bubble above the card, a reload on question 2 keeps question 2 and the first pick, and the answers go together into one reply that uses each |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | | `house/chat-unread-dot.js` | A task that finishes while I'm on Tools gets the not-read dot (the row says "Finished, not read yet"), opening it clears it, a reload keeps it read; Stop is red while the agent works |
-| | `house/new-task-refresh.js` | A reload of New Task shows its own frame (title and composer) from the first frames, never the Library's skeleton; title, 8px, line, 24px, composer (film at 100 ms) |
+| | `house/new-task-refresh.js` | A reload of New Task shows its own frame (title and composer) from the first frames, never the Library's skeleton; title, 12px, line, 26px, composer (film at 100 ms) |
+| | `house/today-composer.js` | Presses inside Today's open composer off the field (the strip beside the tools, the line over them) keep it open on every frame; New Task's composer is as wide as Today's; a question sent from Today opens the task it starts (one QA question) |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
 | | `house/chat-file-no-nudge.js` | A CSV made from the store's real orders is saved with no "shall I go ahead?" in plain text, and opens with rows |

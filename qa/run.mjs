@@ -26,7 +26,7 @@ const BATCHES = {
   release: ["house/release-landed.js"],
   chat: ["house/chat-answer.js", "house/chat-working-notes.js", "house/chat-read.js@Notion", "house/chat-read.js@PayPal",
     "house/chat-approval.js", "house/chat-question-card.js", "house/chat-question-steps.js", "house/routine-from-chat.js", "house/chat-unread-dot.js",
-    "house/new-task-refresh.js"],
+    "house/new-task-refresh.js", "house/today-composer.js"],
   files: ["house/side-panel-html.js", "house/side-panel-md-csv.js", "house/chat-file-no-nudge.js", "house/chat-pdf-report.js"],
   vendors: ["house/connect-deferred-xero.js", "house/connect-detect-google.js", "house/connect.js@Klaviyo", "house/connect.js@Customer.io", "house/routine-runs.js"],
   speed: [1, 2, 3, 4, 5].map((n) => `house/chat-klaviyo-speed.js@${n}`),

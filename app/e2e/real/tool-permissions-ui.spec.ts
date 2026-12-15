@@ -101,8 +101,9 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     // The group's menu has closed (its exit animation done) before the next one opens, so only one menu's items show.
     await expect(page.getByRole('menu')).toHaveCount(0)
     const readNames = await reads.locator('[data-permission]').evaluateAll(els => els.map(e => e.getAttribute('data-permission')!))
-    const afterReads = await modes(request, id)
-    for (const name of readNames) expect(afterReads[name], name).toBe('read')
+    // The page shows a group's new level as soon as it's picked, before its save lands: the server is polled until it
+    // says the same, never read once.
+    await expect.poll(async () => { const m = await modes(request, id); return readNames.filter(n => m[n] !== 'read') }).toEqual([])
 
     // The write/delete group to Always allow: it asks first, then every write in it runs without a card.
     const writeGroup = writes.getByRole('button', { name: /^Permission for every write\/delete tool: / })
@@ -112,7 +113,7 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await expect(confirm).toContainText('Each use goes out at once')
     await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
     await expect(writes).toHaveAttribute('data-level', 'allow')
-    expect((await modes(request, id)).notes_write).toBe('write')
+    await expect.poll(async () => (await modes(request, id)).notes_write).toBe('write')
 
     // A Member reads the same levels, with no menu; the server refuses a Member's change.
     await signedIn(page, context, 'dana', `#/tools/${id}`)

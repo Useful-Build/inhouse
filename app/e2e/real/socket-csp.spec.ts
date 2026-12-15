@@ -35,7 +35,7 @@ test('A chat sent from the composer is answered over a same-origin socket, with 
   else await plusMenu.click()
   await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
   await page.keyboard.press('Escape')
-  // On a computer Today stays and the chat starts in the background: open it from Recent tasks.
+  // The send opens the task it starts.
   await sendFromToday(page, () => page.getByRole('button', { name: 'Send', exact: true }).click())
 
   // The answer reaches the page. A scripted-model miss (the agent's own error text) is shown instead of the answer: fail on it at once

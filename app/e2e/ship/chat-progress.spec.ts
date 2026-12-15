@@ -22,8 +22,8 @@ async function start(page: Page, fx: Fx) {
 
 test('S1: Ask from Today: one working line, the answer fades in, and "Checked … · N steps" opens what the agent did', async ({ fx, page }) => {
   await start(page, fx)
-  // Send with the button, as a phone does: on a touch screen Enter starts a new line. On a computer Today stays and the
-  // chat starts in the background, so it's opened from Recent tasks.
+  // Send with the button, as a phone does: on a touch screen Enter starts a new line. The send opens the task it
+  // starts.
   await askFromToday(page, REFUNDS_Q, 'button')
   // While it works: one line, with the agent's mark.
   await expect(page.locator('[data-thinking]')).toBeVisible({ timeout: 15_000 })

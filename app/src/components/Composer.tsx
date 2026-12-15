@@ -81,13 +81,14 @@ const ADDON = { onClick: undefined } as const
 // 52px above the foot). Every part sits at its own place and moves there with the box (index.css `composer-morph`).
 // The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
 const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
-const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-chat-column' } as const
+// A blank New Task's box is as wide as Today's, even where its column widens for the picked cards.
+const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-today-column' } as const
 const FLEX_FIELD = 'absolute m-0 block min-h-0 w-auto resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
 // Its right edge is set from the right group's width (`flexRoom`), so a longer model name never sits on the placeholder.
 const FLEX_FIELD_AT = { open: 'bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
 // The button row: no box of its own, so each button is placed from the composer's foot and sides.
 const FLEX_BAR = 'absolute inset-x-0 bottom-0 m-0 h-0 overflow-visible p-0'
-const FLEX_PLUS = 'absolute flex items-center justify-center rounded-full border text-foreground-3 hover:bg-fill-hover composer-morph'
+const FLEX_PLUS = 'absolute flex items-center justify-center rounded-full border text-foreground-2 hover:bg-fill-hover composer-morph'
 const FLEX_PLUS_AT = { open: 'bottom-2 left-3 size-8.5 border-border', rest: 'bottom-1.75 left-2 size-10 border-transparent' } as const
 const FLEX_TOOLS = 'absolute bottom-2.75 left-13.5 h-8 gap-2.5 pr-2 pl-1.5 composer-morph'
 /** The field's sides open: 14px, as the box's own padding. */
@@ -111,12 +112,8 @@ export type ComposerFlex = {
   quote?: string | null
   /** The chip's remove button was pressed, or the question was sent: the page drops the card. */
   onClearAbout?: () => void
-  /** Today: a send starts its chat in the background and the page stays (New Task's box becomes the chat instead). */
-  stay?: boolean
   /** The box opened or closed, so the page can make room. */
   onOpen?: (open: boolean) => void
-  /** A question was sent from the box (after it went). */
-  onSend?: (text: string) => void
   /** Which tools' logos show when open: the ones the agent reads (`all`, the default when it reads any), Shopify's only, or none. */
   tools?: 'all' | 'shopify' | 'none'
   /** A card is dragged over the box (New Task): it lights up to take it. */
@@ -277,6 +274,15 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (!e.currentTarget.contains(t) || t.closest('button, a, input, textarea')) return
     inputRef.current?.focus()
   }
+  /** A press on the box's own ground (a gap, a line, a chip's words) keeps focus where it is: the browser would blur the
+   *  field first, the box would start to close, and the click's refocus would open it again, a visible flicker. The
+   *  disabled Send lets a press through to the box for the same reason (Chromium blurs the field on a press on a
+   *  disabled button), except while it says "No model yet", whose tooltip needs the pointer. */
+  const holdFocus = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as Element
+    if (!e.currentTarget.contains(t) || t.closest('button:enabled, a[href], input, textarea')) return
+    e.preventDefault()
+  }
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
   /** Files from the picker, a paste or a drop: the ones within the limits are added, the rest say why. */
   const takeFiles = (files: File[]) => {
@@ -364,9 +370,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (editing) sendEdit()
     else if (running) queueMessage()
     else {
-      void ask(draft, { fromComposer: true, stay: fx?.stay === true, quote: (about && fx?.quote) || undefined })
+      void ask(draft, { fromComposer: true, quote: (about && fx?.quote) || undefined })
       if (fx === undefined) return
-      fx.onSend?.(draft.trim())
       fx.onClearAbout?.()
       // Sent: the box closes, unless the page keeps it open (New Task, whose box becomes the chat's).
       if (fx.open !== true) { inputRef.current?.blur(); setFocused(false) }
@@ -451,6 +456,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')
         : cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
+      onMouseDown={flexOn ? holdFocus : undefined}
       onClick={flexOn ? focusFromBox : undefined}
       // Tracked in every box, so it's right whenever the box that opens takes over (a New Task, a wider window).
       onFocus={() => setFocused(true)}
@@ -569,7 +575,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               <InputGroupButton variant={null} size="icon-sm" aria-label={slim ? 'Attach, tools and model' : 'Attach'} className={flexOn
                 ? cn(FLEX_PLUS, FLEX_PLUS_AT[at], pop === 'attach' ? 'bg-fill-hover' : open ? 'bg-transparent' : 'bg-fill')
                 : cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
-                <Icon name="add" size={flexOn ? 17 : 20} />
+                {flexOn ? <Icon name="composer_plus" size={20} weight={400} /> : <Icon name="add" size={20} />}
               </InputGroupButton>
             </DropdownMenuTrigger>
           </Tip>
@@ -656,9 +662,11 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
             <button type="button" aria-label={dictation.phase === 'recording' ? 'Stop dictating' : dictation.phase === 'transcribing' ? 'Transcribing' : 'Dictate'}
               disabled={dictation.phase === 'transcribing'} onClick={dictation.toggle}
               className={flexOn
-                ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-3 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
+                ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-2 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
                 : cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
-              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 17 : 19} fill={dictation.phase === 'recording'} />
+              {flexOn && dictation.phase !== 'recording'
+                ? <Icon name="composer_mic" size={20} weight={400} />
+                : <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 20 : 19} fill={dictation.phase === 'recording'} />}
             </button>
           </Tip>
         )}
@@ -677,7 +685,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           </InputGroupButton>
         ) : (
           <Tip label={noModel ? NO_MODEL_YET : null}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at]))}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at], !noModel && 'disabled:pointer-events-none'))}>
               <Icon name="arrow_upward" size={flexOn ? 16 : 19} weight={400} />
             </InputGroupButton>
           </Tip>

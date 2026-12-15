@@ -191,7 +191,7 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from New Task (Today keeps its sends in the background) with a question, on the Fast model; returns the new chat's id. */
+/** A person starts a chat from New Task with a question, on the Fast model; returns the new chat's id. */
 async function askInNewTask(page: Page, text: string): Promise<string> {
   await goTo(page, '#/chats/new')
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()

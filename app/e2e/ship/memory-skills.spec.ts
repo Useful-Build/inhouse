@@ -138,7 +138,7 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from New Task (Today keeps its sends in the background) with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */
+/** A person starts a chat from New Task with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */
 async function askInNewTask(page: Page, text: string, says: string) {
   await goTo(page, '#/chats/new')
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()

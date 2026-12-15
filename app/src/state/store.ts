@@ -474,15 +474,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (here !== null) dropEdit(here)
       // Only the composer's own Send takes its quote and files and clears it (while editing, that Send is sendEdit).
       const fromComposer = askOpts.fromComposer === true
-      // Today's composer on a computer: the question starts its own chat (in Recent tasks, answering), Today stays and its draft and files clear; Today's tool
-      // switches go with it, a chat's Reply doesn't. The open chat is pinned first, so a new chat the agent lists at once never becomes the open one.
-      if (askOpts.stay === true && fromComposer && s0.page === 'today') {
-        if (!s0.fresh && s0.chatId === null) { const open = openChatKey(s0, agent.read()); set(open === null ? { fresh: true } : { chatId: open }) }
-        const chat = startedChat(q)
-        createChat(chat)
-        set(s => ({ started: [chat, ...s.started], toolOff: s.toolOff[''] ? { ...without(s.toolOff, ''), [chat.id]: s.toolOff[''] } : s.toolOff, atts: [], todayDraft: '', drafts: dropDraft(s.drafts, 'today') }))
-        return runAsk(chat.id, q, { quote: askOpts.quote, atts: s0.atts, model: s0.modelSel })
-      }
       // A question from Today, a tool page or the list of chats starts a chat of its own.
       const before = get()
       if (before.page !== 'chats' || before.chatList) {

@@ -137,7 +137,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
 test('Chats: New chat right after asking leaves the new chat empty, and the old answer never shows up', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/today', true)
-  // Its chat starts in the background on a computer: New Task right after it still opens a blank one.
+  // Its task opens; New Task right after it still opens a blank one.
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Why did refunds jump this week?')
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'New Task' }).click()

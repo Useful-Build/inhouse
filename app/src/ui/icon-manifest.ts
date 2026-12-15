@@ -34,6 +34,8 @@ export const ICON_NAMES = [
   'close_x',
   'cloud_off',
   'code',
+  'composer_mic',
+  'composer_plus',
   'content_copy',
   'corners_in',
   'corners_out',

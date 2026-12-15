@@ -35,6 +35,10 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   priority_high: <path d="M12 6.5v7M12 17.5h.01" />,
   // Today's load error: a cloud struck through (the font subset has no cloud_off), from the approved board's glyph.
   cloud_off: <><path d="M3 3 21 21" /><path d="M8.5 8.6A6 6 0 0 0 6 13.5a4.5 4.5 0 0 0 4.5 4.5H17" /><path d="M12.8 6.1A6 6 0 0 1 18 11.5a3.6 3.6 0 0 1 2.4 5.6" /></>,
+  // The composer's + and Dictate, beside its solid Send: Material's `add` and `mic` read faint and spindly there at
+  // their small sizes. An even cross, and a capsule in its cradle on a short stem, centred on the grid.
+  composer_plus: <path d="M12 5.5v13M5.5 12h13" />,
+  composer_mic: <><rect x="9" y="3.25" width="6" height="11" rx="3" /><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" /><path d="M12 17.5v3.25" /></>,
 }
 
 /**

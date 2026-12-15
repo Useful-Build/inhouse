@@ -169,14 +169,21 @@ test('Chats: Recent tasks lists every task and scrolls inside the sidebar, See a
   const foot = side(page).locator('[data-side-foot]')
   await expect(foot).toHaveAttribute('data-side-foot', 'under')
   await shot(page, 'sidebar-recent-chats-top')
-  // See all comes after the last chat; scrolled to it, the account row hasn't moved.
+  // See all comes after the last chat; scrolled to it, the account row hasn't moved, and nor has anything over the
+  // tasks: New Task, the pages and the Recent tasks heading stay put while only the rows scroll.
   const accountAt = (await account.boundingBox())!.y
+  const newTask = side(page).getByRole('button', { name: 'New Task' })
+  const heading = side(page).getByText('Recent tasks', { exact: true })
+  const newTaskAt = (await newTask.boundingBox())!.y
+  const headingAt = (await heading.boundingBox())!.y
   const seeAll = side(page).getByRole('button', { name: 'See all' })
   await seeAll.scrollIntoViewIfNeeded()
   await expect(seeAll).toBeInViewport({ ratio: 1 })
   expect((await seeAll.boundingBox())!.y).toBeGreaterThan((await rows.last().boundingBox())!.y)
   await expect(account).toBeInViewport({ ratio: 1 })
   expect((await account.boundingBox())!.y).toBe(accountAt)
+  expect((await newTask.boundingBox())!.y).toBe(newTaskAt)
+  expect((await heading.boundingBox())!.y).toBe(headingAt)
   // At the list's end nothing is under it: no divider.
   await expect(foot).toHaveCount(0)
   await shot(page, 'sidebar-recent-chats-end')
