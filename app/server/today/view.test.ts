@@ -7,7 +7,8 @@
 //  5. the mapped `Problem` doesn't parse, or the status card shows model words;
 //  6. yesterday's cards pass for today's beside a failed check, or today's earlier cards are taken for yesterday's;
 //  7. the running check's progress shows a source read that wasn't (a denied call, another tool, a later slot), misses
-//     the one being read, or shows progress when no check runs; the receipt calls a kind clear that wasn't read.
+//     the one being read, or shows progress when no check runs; the receipt calls a kind clear that wasn't read;
+//  8. a stored account of a run (its skipped tools, its stopped step) a newer build wrote fails Today, or a broken one passes.
 import { describe, expect, it } from 'vitest'
 import { ProblemSchema } from '../../shared/contract/problem.ts'
 import { MorningCheckItemSchema } from '../../shared/contract/today.ts'
@@ -17,7 +18,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { checkedWords, fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -537,5 +538,28 @@ describe('more tools than the store (failures 8 to 11)', () => {
   it('takes a started run from its start, not its claim, as the routine counts it', () => {
     const s = slot({ slot_key: 'd' })
     expect(durationOf({ ...s, started_at_ms: s.claimed_at_ms + 30_000 })).toBe(150_000)
+  })
+})
+
+describe("a run's stored account (failure 8)", () => {
+  it('reads the skipped tools a run stored, leaving out a tool or reason a newer build wrote; NULL is none recorded', () => {
+    const json = JSON.stringify([{ tool: 'stripe', reason: 'paused' }, { tool: 'amazon', reason: 'not_read' }, { tool: 'klaviyo', reason: 'rate_limited' }])
+    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Tools', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
+    expect(storedSkippedTools(null, 0)).toBeNull()
+    expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
+  })
+  it('reads a stopped run\'s step and areas; a list that is not one of strings throws', () => {
+    expect(storedStoppedMeta({ failed_step: 'Stripe payments', read_areas_json: '["Shopify orders"]' })).toEqual({ failedStep: 'Stripe payments', readAreas: ['Shopify orders'] })
+    expect(storedStoppedMeta({ failed_step: null, read_areas_json: null })).toBeNull()
+    expect(() => storedStoppedMeta({ failed_step: null, read_areas_json: '[1]' })).toThrow('not a list of strings')
+  })
+  it('a stopped run names the source of its last read and the ones before it, once each, in first-read order', () => {
+    const calls: CallFacts[] = [
+      { n: 0, hook: 'PreToolUse', tool: 'mcp__apps__orders_search', decision: 'allow' }, { n: 1, hook: 'PreToolUse', tool: 'mcp__apps__refunds_search', decision: 'allow' },
+      { n: 2, hook: 'PreToolUse', tool: 'mcp__apps__order_get', decision: 'allow' }, { n: 3, hook: 'PreToolUse', tool: 'mcp__apps__returns_search', decision: 'deny' },
+    ]
+    expect(stoppedStepsOf(calls, undefined, false)).toEqual({ failedStep: 'Shopify orders', readAreas: ['Shopify refunds'] })
+    expect(stoppedStepsOf(calls, undefined, true)).toEqual({ failedStep: null, readAreas: ['Shopify orders', 'Shopify refunds'] })
+    expect(stoppedStepsOf([], undefined, false)).toEqual({ failedStep: null, readAreas: [] })
   })
 })

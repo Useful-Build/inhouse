@@ -38,7 +38,7 @@ import { libraryStore } from '../files/store.ts'
 import type { LibraryStore } from '../files/store.ts'
 
 import { todayStore } from '../today/store.ts'
-import type { TodayStore } from '../today/store.ts'
+import type { TodayHub, TodayStore } from '../today/store.ts'
 
 import { routineStore } from '../routines/store.ts'
 import { dataHealth } from '../ops/signals/data.ts'
@@ -151,6 +151,9 @@ export interface StoresEnv {
   /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
   AUDIT_HASH_KEY?: string
+  /** The hub's read and connect sides, for a running store check's sources on Today. Absent: the store's sources alone. */
+  HUB?: unknown
+  HUB_CONNECT?: unknown
 }
 
 /**
@@ -190,7 +193,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     activity: activityReader({ db }),
     notices: noticeReader({ db }),
 
-    today: todayStore({ db, hook }),
+    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'] } } : {}) }),
 
     routines: routineStore({ db }),
 

@@ -17,7 +17,7 @@ const STORED_GAPS: readonly StoredGap[] = [...new Set(GAPS.map(g => gapOf(unitOf
  */
 export function checkedWords(tools: readonly CheckTool[]): string {
   const named = CHECK_TOOLS.filter(t => tools.includes(t))
-  return named.length === 1 && named[0] === 'shopify' ? '' : `; checked ${named.map(t => CHECK_TOOL_NAMES[t]).join(', ')}`
+  return named.length === 0 || (named.length === 1 && named[0] === 'shopify') ? '' : `; checked ${named.map(t => CHECK_TOOL_NAMES[t]).join(', ')}`
 }
 
 /** The tools a summary says its run checked: Shopify alone when it names none. */
