@@ -219,7 +219,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
   Gaps:     the demo's Couldn't load can't recover with Try again
 
 Today: more tools than the store (product contract)
-  Path:     the morning check's end (`server/today/coverage.ts`, `shared/contract/today-kinds.ts`); `GET /api/today`
+  Path:     the morning check's end (`server/today/check.ts`, `server/today/coverage.ts`, `shared/contract/today-kinds.ts`);
+            `GET /api/today`; the egress `hub` route's read budget (`server/egress/read-budget.ts`)
   Selector: none yet (Wave 4 draws them)
   Expected: the check's kinds are Shopify's eight (unchanged) plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
             Loop and Triple Whale and three cross-tool kinds, each with fixed words (area, rule, question, optional fix
@@ -234,13 +235,29 @@ Today: more tools than the store (product contract)
             kind's tools as logos and its fixed `fix` and `actionKind`; `skippedTools` names each tool with no unit
             read (`skippedTool` stays its first), `durationMs` the shown run's length, `escalatedIds` the cards a later
             run of the day found red after amber (marked on the row by the upsert). New Task asks one plain question
-            of a connection no table names, in its saved name and about line
+            of a connection no table names, in its saved name and about line.
+            The check runs whenever the store or any readable brand-wide connection is connected: with no store it
+            reads the other tools (the store's kinds and leads need the store, so they drop), clears the store's
+            figures and figure days and reads none, and keeps its picks; with nothing readable it is `not_connected`
+            as before. Skipped tools come from the hub's state and the turn's calls, never the model: a connection
+            whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
+            every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
+            `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
+            the cards it didn't find again. A stopped run stores the source it was reading and the ones it read
+            before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
+            it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
+            the Sales figure): none until that date's figures are read, none under a 10% move, the model's dropped.
+            While a check runs, `progress` lists the store's four sources, then one per other connected tool. In a
+            check's turn, each connection by address gets at most 30 allowed calls within 4 minutes of its first;
+            past that the call is refused in fixed words telling the model to move on and name the gap
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (prompt v2's wire terms)
-  Gaps:     `stoppedMeta` and `runChatId` are in the contract with nothing serving them yet; the progress card reads
-            Shopify's sources only; a script's reads count for no tool by name
+            shared/contract/today.test.ts (prompt v2's wire terms), server/today/multi-tool.test.ts,
+            server/egress/read-budget.test.ts
+  Gaps:     prompt v2 still reads Shopify only, so another connected tool is `not_read` on every run until the
+            multi-tool prompt lands; the progress card needs the hub's lists while a check runs (a hub that can't
+            answer shows the store's sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`

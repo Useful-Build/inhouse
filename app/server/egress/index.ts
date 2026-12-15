@@ -20,6 +20,7 @@ import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleAc
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
+import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
@@ -324,7 +325,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc } },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB) },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     traceSink: spanSink(env, p => ctx.waitUntil(p)),

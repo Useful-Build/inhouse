@@ -5,11 +5,13 @@
 //     or one is dropped when the turn did;
 //  3. Shopify's own kinds and leads lose the backstop they had (dropped, where before they were kept beside the
 //     "couldn't read everything" card);
-//  4. the receipt's tools miss one the run read or one a gap names, or list a tool it never touched.
+//  4. the receipt's tools miss one the run read or one a gap names, or list a tool it never touched;
+//  5. a skipped tool's reason isn't the hub's word, a tool never connected is skipped, or a read one is.
 import { describe, expect, it } from 'vitest'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
-import { checkedTools, keepRead, toolOwners, toolsRead } from './coverage.ts'
+import { checkedTools, everyGap, keepRead, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import type { BrandConnection } from './coverage.ts'
 
 const TOOLS = [
   { name: 'orders_search', connector: 'shopify' },
@@ -59,5 +61,33 @@ describe('checkedTools (failure 4)', () => {
     expect(checkedTools(new Set(), [])).toEqual(['shopify'])
     expect(checkedTools(new Set(['shopify']), ['orders', 'too_many'])).toEqual(['shopify'])
     expect(checkedTools(new Set(['klaviyo']), ['stripe:disputes'])).toEqual(['shopify', 'stripe', 'klaviyo'])
+  })
+})
+
+describe('without the store', () => {
+  it("Shopify's own kinds and leads need the store read like any other tool's, and the receipt names no store", () => {
+    const r = keepRead([{ key: 'late-orders' as const }, { key: 'dispute-deadline' as const }], [{ kind: 'sales-change' as const }], new Set<CheckTool>(['stripe']), false)
+    expect([r.items.map(i => i.key), r.leads, r.unread]).toEqual([['dispute-deadline'], [], 2])
+    expect(checkedTools(new Set(['stripe']), [], false)).toEqual(['stripe'])
+  })
+})
+
+describe('skippedTools (failure 5)', () => {
+  const conn = (logo: string | null, readable: boolean, why: BrandConnection['why'] = null): BrandConnection => ({ accountId: `mcp:${logo ?? 'x'}`, logo, readable, why })
+  it("takes the hub's reason for a tool none of whose connections can be read, the turn's calls for one that can", () => {
+    const connections = [conn('stripe', false, 'login_expired'), conn('klaviyo', false, 'paused'), conn('klaviyo', false, 'unavailable'), conn('gorgias', true), conn('shipbob', false), conn(null, true), conn('slack', true)]
+    expect(skippedTools({ shopify: true, connections, read: new Set(['shopify']), gaps: [] })).toEqual([
+      { tool: 'stripe', reason: 'login_expired' }, { tool: 'klaviyo', reason: 'paused' }, { tool: 'gorgias', reason: 'not_read' },
+    ])
+  })
+  it('a tool read in part is not skipped; one read with every unit a gap is; the store only while connected', () => {
+    const connections = [conn('stripe', true), conn('stripe', false, 'login_expired')]
+    expect(skippedTools({ shopify: true, connections, read: new Set(['shopify', 'stripe']), gaps: ['stripe:disputes', 'orders'] })).toEqual([])
+    expect(skippedTools({ shopify: true, connections, read: new Set(['shopify', 'stripe']), gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'] })).toEqual([{ tool: 'shopify', reason: 'not_read' }])
+    expect(skippedTools({ shopify: false, connections, read: new Set(), gaps: [] })).toEqual([{ tool: 'stripe', reason: 'not_read' }])
+  })
+  it("a turn with no call is held to the store's five bare areas first, then each readable tool's units", () => {
+    expect(everyGap(true, [])).toEqual(['orders', 'products', 'inventory', 'refunds', 'returns'])
+    expect(everyGap(false, [conn('klaviyo', true), conn('stripe', false, 'paused')])).toEqual(['klaviyo:flows', 'klaviyo:campaigns'])
   })
 })

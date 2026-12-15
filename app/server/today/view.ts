@@ -8,6 +8,8 @@ import type { CardCause } from './ids.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool } from '../../shared/contract/today-kinds.ts'
+import { KIND_TOOLS } from './coverage.ts'
 
 export interface SlotFacts {
   slot_key: string
@@ -23,6 +25,10 @@ export interface SlotFacts {
   ended_at_ms: number | null
   /** The slot's turn, once it has one: whose tool calls show a running check's progress. */
   turn_id?: string | null
+  /** The check's own account of its read (end.ts writes them from the handler's `meta`); NULL on older rows. */
+  failed_step?: string | null
+  read_areas_json?: string | null
+  skipped_tools_json?: string | null
 }
 
 export interface RoutineFacts {
@@ -214,40 +220,128 @@ export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }
   { label: 'Returns', reads: ['returns_search'] },
   { label: 'Refunds', reads: ['refunds_search'] },
 ]
+/** Each other tool's one source on the "Checking now" card: its tools' names differ by server, so it is read as one. */
+export const TOOL_SOURCE_LABELS: Readonly<Record<CheckTool, string>> = {
+  shopify: 'Store', stripe: 'Payments', klaviyo: 'Email', gorgias: 'Tickets', shipbob: 'Shipments', loopreturns: 'Returns', triplewhale: 'Ad metrics', slack: 'Messages',
+}
 /** A turn's tool call as `tool_calls` holds it: the hook's row, in call order. */
 export interface CallFacts { n: number; hook: string; tool: string; decision: string }
-/** A hub tool as `tool_calls` names it: the `apps` server's prefix, then the pack tool's own name (`orders_search`). */
-const APPS_TOOL = /^mcp__apps__([a-z_]+)$/
+/** A hub tool as `tool_calls` names it: the `apps` server's prefix, then the hub tool's own name (`orders_search`, `payments_list_disputes`). */
+const APPS_TOOL = /^mcp__apps__(.+)$/
+
+/**
+ * The tools a running check can read and which check tool each hub tool belongs to (coverage.ts `toolOwners`), from the
+ * hub's lists. Absent: the store's sources alone, each known by its tool's name.
+ */
+export interface ProgressPlan { owners: ReadonlyMap<string, CheckTool>; tools: readonly CheckTool[] }
+
+interface Source { tool: CheckTool; label: string; reads: readonly string[] | null }
+
+/** The sources in reading order: the store's four while it is connected, then one per other connected tool, in `CHECK_TOOLS` order. */
+function sourcesOf(plan: ProgressPlan | undefined): Source[] {
+  const store = plan === undefined || plan.tools.includes('shopify')
+  return [
+    ...(store ? CHECK_SOURCES.map(s => ({ tool: 'shopify' as const, label: s.label, reads: s.reads })) : []),
+    ...KIND_TOOLS.filter(t => t !== 'shopify' && plan !== undefined && plan.tools.includes(t)).map(tool => ({ tool, label: TOOL_SOURCE_LABELS[tool], reads: null })),
+  ]
+}
+
+/** The source of each allowed read, in call order. Another hub call (code_run, a figures page, a tool no source reads) moves nothing. */
+function sourceSteps(calls: readonly CallFacts[], sources: readonly Source[], plan: ProgressPlan | undefined): number[] {
+  return [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n).flatMap(c => {
+    const name = APPS_TOOL.exec(c.tool)?.[1]
+    if (name === undefined) return []
+    const owner = plan === undefined ? 'shopify' : plan.owners.get(name)
+    const i = sources.findIndex(s => s.tool === owner && (s.reads === null || s.reads.includes(name)))
+    return i >= 0 ? [i] : []
+  })
+}
 
 /**
  * The running check's progress, from today's newest slot while it is claimed or started and its turn's tool calls:
  * each source is waiting until a read of it is allowed, reading while the newest source read is one of its own, and
  * done once a later read moved on. How many problems it found isn't known until it ends (null). Null when no check runs.
  */
-export function progressOf(slots: readonly SlotFacts[], today: string, calls: readonly CallFacts[]): TodayProgress | null {
+export function progressOf(slots: readonly SlotFacts[], today: string, calls: readonly CallFacts[], plan?: ProgressPlan): TodayProgress | null {
   const running = [...slots].filter(s => s.local_date === today).sort(byNewest)[0]
   if (running === undefined || (running.state !== 'claimed' && running.state !== 'started')) return null
-  // Only a read of one of the sources counts: another hub call (code_run, a figures page, another tool) moves nothing.
-  const sources = [...calls].filter(c => c.hook === 'PreToolUse' && c.decision === 'allow').sort((a, b) => a.n - b.n)
-    .flatMap(c => { const m = APPS_TOOL.exec(c.tool); const i = m ? CHECK_SOURCES.findIndex(s => s.reads.includes(m[1]!)) : -1; return i >= 0 ? [i] : [] })
-  const last = sources.at(-1) ?? -1
-  const touched = new Set(sources)
+  const sources = sourcesOf(plan)
+  const steps = sourceSteps(calls, sources, plan)
+  const last = steps.at(-1) ?? -1
+  const touched = new Set(steps)
   return {
     startedAt: { iso: new Date(running.claimed_at_ms).toISOString(), ms: running.claimed_at_ms },
     found: null,
-    sources: CHECK_SOURCES.map((s, i) => ({ tool: 'shopify', label: s.label, reads: null, state: i === last ? 'reading' : touched.has(i) ? 'done' : 'waiting' })),
+    sources: sources.map((s, i) => ({ tool: s.tool, label: s.label, reads: null, state: i === last ? 'reading' : touched.has(i) ? 'done' : 'waiting' })),
   }
+}
+
+/**
+ * What a stopped run read, in words for `stoppedMeta`: the source it was reading when it stopped (null when it read
+ * nothing, or when its turn finished and only its result failed), and the sources it read before that, first read first.
+ */
+export function stoppedStepsOf(calls: readonly CallFacts[], plan: ProgressPlan | undefined, finished: boolean): { failedStep: string | null; readAreas: string[] } {
+  const sources = sourcesOf(plan)
+  const steps = sourceSteps(calls, sources, plan)
+  const words = (i: number) => `${CHECK_TOOL_NAMES[sources[i]!.tool]} ${sources[i]!.label.toLowerCase()}`
+  const order = [...new Set(steps)]
+  const last = finished ? undefined : steps.at(-1)
+  return { failedStep: last === undefined ? null : words(last), readAreas: order.filter(i => i !== last).map(words) }
+}
+
+/** Why a tool was skipped, in fixed words for its row (a `not_read` tool names the areas it couldn't read). */
+function skippedNote(tool: CheckTool, reason: TodaySkippedTool['reason']): string {
+  switch (reason) {
+    case 'not_read': return `Couldn't read ${unitsOf(tool).map(gapOf).map(gapWords).join(', ')}`
+    case 'login_expired': return 'Needs someone to sign in again'
+    case 'paused': return 'Paused in Tools'
+    case 'unavailable': return "Wasn't answering"
+  }
+}
+
+const SKIP_REASONS: readonly string[] = ['not_read', 'login_expired', 'paused', 'unavailable']
+
+/**
+ * The tools a run recorded it couldn't read (`skipped_tools_json`), as Today serves them, dated `atMs`; null when the run
+ * recorded none (a row from before the column). A tool or reason a newer build recorded that this one can't name is
+ * left out, for a rollback. A value that isn't a list of entries is a broken row: it throws.
+ */
+export function storedSkippedTools(json: string | null | undefined, atMs: number): TodaySkippedTool[] | null {
+  if (json === null || json === undefined) return null
+  const value: unknown = JSON.parse(json)
+  if (!Array.isArray(value) || !value.every(e => typeof e === 'object' && e !== null && typeof e.tool === 'string' && typeof e.reason === 'string')) {
+    throw new Error('today: a slot\'s skipped tools are not a list of entries')
+  }
+  const at = { iso: new Date(atMs).toISOString(), ms: atMs }
+  return (value as { tool: string; reason: string }[]).flatMap(e => {
+    if (!(CHECK_TOOLS as readonly string[]).includes(e.tool) || !SKIP_REASONS.includes(e.reason)) return []
+    const tool = e.tool as CheckTool
+    const reason = e.reason as TodaySkippedTool['reason']
+    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason, areaNote: skippedNote(tool, reason), at }]
+  })
+}
+
+/**
+ * A stopped run's step and the areas it read before it (`failed_step`, `read_areas_json`), for its `failed` card; null
+ * when the run recorded none. A stored list that isn't one of strings is a broken row: it throws.
+ */
+export function storedStoppedMeta(s: Pick<SlotFacts, 'failed_step' | 'read_areas_json'>): { failedStep: string | null; readAreas: string[] } | null {
+  if (s.read_areas_json === null || s.read_areas_json === undefined) return null
+  const areas: unknown = JSON.parse(s.read_areas_json)
+  if (!Array.isArray(areas) || !areas.every(a => typeof a === 'string')) throw new Error('today: a slot\'s read areas are not a list of strings')
+  return { failedStep: s.failed_step ?? null, readAreas: areas as string[] }
 }
 
 /**
  * The clear day's receipt for the shown run: one row per problem kind of the tools it checked (its summary names them;
  * Shopify alone when it names none, so a Shopify-only brand's receipt is Shopify's eight), in the kinds' order. `found`
- * when the run has an item of that kind (set aside or not), `notRead` when it couldn't read a unit the kind needs, else
- * `clear`. Null with no shown run. No figures yet (`note` null): the stored summary holds totals, not one per kind.
+ * when the run has an item of that kind (set aside or not), `notRead` when it couldn't read a unit the kind needs (a
+ * gap, or a tool it couldn't read at all), else `clear`. Null with no shown run. No figures yet (`note` null): the
+ * stored summary holds totals, not one per kind.
  */
-export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>): TodayReceiptRow[] | null {
+export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>, skipped: readonly Pick<TodaySkippedTool, 'tool'>[] = []): TodayReceiptRow[] | null {
   if (shown === null) return null
-  const unread = new Set(gapsOfSummary(shown.result_text).areas.map(unitOf))
+  const unread = new Set([...gapsOfSummary(shown.result_text).areas.map(unitOf), ...skipped.flatMap(s => ((CHECK_TOOLS as readonly string[]).includes(s.tool) ? unitsOf(s.tool as CheckTool) : []))])
   return kindsOfTools(toolsOfSummary(shown.result_text)).map(key => {
     const kind = PROBLEM_KINDS[key]
     const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) ? 'notRead' : 'clear'

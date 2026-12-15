@@ -10,6 +10,7 @@ import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import type { EndSlot } from '../routines/results.ts'
+import type { BrandConnection } from './coverage.ts'
 
 /** The run's picks, once: a re-delivered end inserts nothing, and a row is never changed after. */
 export const picksInsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date'>, runId: string, leads: readonly MorningCheckLead[], picks: Picks, nowMs: number): D1PreparedStatement =>
@@ -29,22 +30,33 @@ export async function storedPicks(db: D1Database, slotKey: string): Promise<Pick
 export interface ReadableConnection { accountId: string; logo: string | null }
 
 /**
- * The brand's connections the server can read now: everyone's (one person's never feeds the brand's check or picks),
- * live, not paused and with at least one read tool the agent is offered, each with the logo its exact address earns
- * (the same one Tools shows). An entry the hub couldn't read counts as not readable. A failed list throws, so the end
- * is retried, as a failed tool list does.
+ * The brand's connections (everyone's: one person's never feeds the brand's check or picks), each with the logo its
+ * exact address earns (the same one Tools shows) and whether the server can read it now: live, not paused and with at
+ * least one read tool the agent is offered. One that can't be read says why when the hub's state names it (a paused
+ * connection is paused, whatever else it waits on). An entry the hub couldn't read counts as neither. A failed list
+ * throws, so the end is retried, as a failed tool list does.
  */
-export async function readableConnections(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<ReadableConnection[]> {
+export async function brandConnections(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<BrandConnection[]> {
   // Copied and released at once (shared/rpc-answer.ts): this runs inside BrandAgent (routine-end).
   const answer = plainAnswer(await hub.listConnections({ kind: 'server', job: 'morning-check', requestId }))
   if (!answer.ok) throw new Error(`morning check: the hub's connection list failed (${answer.error.code})`)
-  return answer.value.flatMap(entry => {
-    const c = HubConnectionSchema.safeParse(entry)
+  return answer.value.flatMap((entry): BrandConnection[] => {
+    const parsed = HubConnectionSchema.safeParse(entry)
+    if (!parsed.success || parsed.data.owner !== null) return []
+    const c = parsed.data
     // A read tool the agent is offered (approved for reading, not hidden), as the hub's own read list asks.
-    const reads = c.success && c.data.tools.some(t => t.mode === 'read' && t.hidden === null)
-    return c.success && reads && c.data.owner === null && c.data.state === 'live' && !c.data.paused ? [{ accountId: c.data.accountId, logo: c.data.logo ?? null }] : []
+    const reads = c.tools.some(t => t.mode === 'read' && t.hidden === null)
+    const why = c.paused ? 'paused' : c.state === 'sign_in_again' || c.state === 'needs_key' ? 'login_expired' : c.state === 'unavailable' ? 'unavailable' : null
+    return [{ accountId: c.accountId, logo: c.logo ?? null, readable: c.state === 'live' && !c.paused && reads, why }]
   })
 }
+
+/** The brand's connections the server can read now (`brandConnections`), by account and logo. */
+export async function readableConnections(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<ReadableConnection[]> {
+  return readableOf(await brandConnections(hub, requestId))
+}
+export const readableOf = (connections: readonly BrandConnection[]): ReadableConnection[] =>
+  connections.flatMap(c => (c.readable ? [{ accountId: c.accountId, logo: c.logo }] : []))
 
 /** The tools with starter questions among readable connections, by vendor. */
 export const starterToolsOf = (connections: readonly ReadableConnection[]): string[] =>

@@ -71,9 +71,13 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     db.prepare(
       `UPDATE routine_slots SET state = 'ended', run_id = COALESCE(run_id, ?), turn_id = COALESCE(turn_id, ?), outcome = ?,
           failure = ?, result_text = ?, ended_at_ms = COALESCE(ended_at_ms, ?),
-          duration_ms = COALESCE(duration_ms, MAX(0, ? - COALESCE(started_at_ms, claimed_at_ms))), summary_text = ?, quiet = ?
+          duration_ms = COALESCE(duration_ms, MAX(0, ? - COALESCE(started_at_ms, claimed_at_ms))), summary_text = ?, quiet = ?,
+          failed_step = ?, read_areas_json = ?, skipped_tools_json = ?
         WHERE slot_key = ? AND state <> 'ended'`,
-    ).bind(end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0, slotKey),
+    ).bind(
+      end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0,
+      out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, slotKey,
+    ),
     // 2. The result handler's own statements.
     ...out.statements,
     // 3. The routine's newest ended slot, by (local_date, claimed_at_ms) as a pair; a last slot gone to retention is older.
@@ -110,9 +114,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
   // After the store check, whatever its turn's outcome, the figures are read while Shopify is
-  // connected (the check's own `not_connected` says it isn't; a failed turn's own failure takes `failure`'s place, so the
-  // handler's is asked too). One task id: a newer check's end restarts it.
-  if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected' && out.failure !== 'not_connected') {
+  // connected (the check's own `not_connected` or `noFigures` says it isn't; a failed turn's own failure takes
+  // `failure`'s place, so the handler's is asked too). One task id: a newer check's end restarts it.
+  if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected' && out.failure !== 'not_connected' && out.noFigures !== true) {
     ctx.scheduler.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: now, payload: { slotKey } })
   }
   return { done: true }
