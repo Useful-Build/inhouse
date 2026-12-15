@@ -59,17 +59,26 @@
 // One runner per deployment: the override is one row in the build's D1, so two runs against one deployment would set each
 // other's shop. On a per-PR deployment a leftover row found at the start is removed and said loudly; the graded run refuses
 // one instead. SIGINT and SIGTERM clear it before exiting.
+//
+// --set store|tools|all (default store): which cases run. `store` is the Shopify set (expected.ts META), as every run before
+// the multi-tool set; `tools` the multi-tool set (TOOL_META); `all` both, the Shopify set first. --cases picks ids from the
+// chosen set. A multi-tool case needs the remote mode: per case, after its shop is set, the tools door (tools-door.ts)
+// connects its tools to their fakes as the seeded Admin (the hub's test build serves the fakes at each tool's real
+// endpoint, hub/testing/index.ts) and removes them after it, with the override; on a signal they're removed before the
+// exit too. The file keeps each set's summary (`summary`, `tools`), and the exit code is 0 only when every set run met its
+// threshold.
 import { spawn } from 'node:child_process'
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { META } from './expected.ts'
+import { META, TOOL_META } from './expected.ts'
 import { Build, DEFAULT_SHOP_PATTERN, shopShownBy } from './restart.ts'
 import { commandFor, hubConfigFor } from './hubconfig.ts'
 import { openResults } from './results.ts'
-import { ROUTINE_ID, runAll } from './runner.ts'
+import { ROUTINE_ID, runAll, thresholdsMet } from './runner.ts'
+import { createToolsDoor } from './tools-door.ts'
 import { runMode } from './args.ts'
 import { createMorningDoor } from './door.ts'
 import { clearOnSignals, ensureDefaultModel, gradedRun, remoteEnv, remoteHttp } from './remote.ts'
@@ -83,11 +92,16 @@ const { values: a } = parseArgs({
     model: { type: 'string', default: 'claude-sonnet-5-5' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
     'shop-pattern': { type: 'string' }, 'restart-wait-sec': { type: 'string' }, target: { type: 'string' }, 'model-setting': { type: 'string' }, budget: { type: 'string' },
     'issuer-key-file': { type: 'string' }, aud: { type: 'string' }, sub: { type: 'string', default: SEED_PEOPLE.admin.subject }, email: { type: 'string', default: SEED_PEOPLE.admin.email },
+    set: { type: 'string', default: 'store' },
   },
 })
 const m = runMode(a, process.env)
 const releaseJwt = m.releaseJwt
-const cases = a.cases ? a.cases.split(',').map(id => META.find(c => c.id === id) ?? (() => { throw new Error(`run.mjs: no case ${id}`) })()) : META
+const SETS = { store: META, tools: TOOL_META, all: [...META, ...TOOL_META] }
+if (!Object.hasOwn(SETS, a.set)) throw new Error(`run.mjs: --set is store, tools or all, not ${a.set}`)
+if (a.set !== 'store' && m.mode !== 'remote') throw new Error('run.mjs: --set tools and all need --target (the multi-tool cases connect tools through a deployed build)')
+const universe = SETS[a.set]
+const cases = a.cases ? a.cases.split(',').map(id => universe.find(c => c.id === id) ?? (() => { throw new Error(`run.mjs: no case ${id} in --set ${a.set}`) })()) : universe
 
 // Read once up front, so a bad key file stops the run before anything is set (testIssuerSignIn reads it again per token).
 JSON.parse(readFileSync(a['issuer-key-file'], 'utf8'))
@@ -188,6 +202,8 @@ const build = new Build({
 // the cap and the Default model (remote.ts gradedRun), started before runAll: one runner per eval deployment.
 let door = null
 let graded = null
+// The multi-tool set's connections, made and removed as the seeded Admin on the build's origin.
+const tools = m.mode === 'remote' && a.set !== 'store' ? createToolsDoor(callAs(SEED_PEOPLE.admin, new URL(m.baseUrl).origin, a.aud)) : null
 if (m.mode === 'remote') {
   try {
     const run = wranglerRunner({ database: m.database, config: m.wranglerConfig, env: process.env, rule: 'morning-check' })
@@ -209,7 +225,15 @@ if (m.mode === 'remote') {
 let mayClear = !graded
 // An interrupted run closes the door (no more shops set), clears the override (when it may), gives the eval lease back
 // (graded: a take still in flight is awaited first), then exits (130 on SIGINT, 143 on SIGTERM).
-if (door) clearOnSignals({ close: () => door.close(), clearShop: () => (mayClear ? door.clearShop() : Promise.resolve(null)) }, undefined, graded ? () => graded.release() : undefined)
+// The multi-tool set's connections are removed there too, before the lease is given back.
+const stopRelease = tools || graded ? async () => {
+  try {
+    if (tools && mayClear) await tools.release()
+  } finally {
+    if (graded) await graded.release()
+  }
+} : undefined
+if (door) clearOnSignals({ close: () => door.close(), clearShop: () => (mayClear ? door.clearShop() : Promise.resolve(null)) }, undefined, stopRelease)
 const env = door ? remoteEnv({
   door,
   runNow: async clientKey => post(`/api/routines/${ROUTINE_ID}/run`, { clientKey }, await personAuth()),
@@ -233,6 +257,7 @@ const env = door ? remoteEnv({
     return JSON.parse(text)
   },
   ...(graded ? { beforeCase: () => graded.beforeCase() } : {}),
+  ...(tools ? { tools } : {}),
   ...(m.modelSetting ? { defaultModel: () => ensureDefaultModel(settingsApi(), m.modelSetting.label) } : {}),
 }) : {
   nowMs: () => Date.now(),
@@ -270,13 +295,14 @@ try {
   }
   if (started) {
     const file = await runAll(env, cases, { date: new Date().toISOString().slice(0, 10), sha: a.sha, model: a.model }, f => out.write(f))
-    console.log(JSON.stringify({ path: out.path, summary: file.summary, failed: file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons]) }, null, 2))
+    console.log(JSON.stringify({ path: out.path, summary: file.summary, ...(file.tools ? { tools: file.tools } : {}), failed: file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons]) }, null, 2))
     if (file.stopped) console.error(`\nrun.mjs: STOPPED. ${file.stopped.reason}\nNot run: ${file.notRun.join(', ') || 'none'}. The result is partial (${out.path}).`)
-    process.exitCode = file.stopped ? 2 : file.summary.thresholdMet ? 0 : 1
+    process.exitCode = file.stopped ? 2 : thresholdsMet(file) ? 0 : 1
   }
 } finally {
   // runAll clears the override after every case; this covers a crash part way (a failure here is printed and fails the run).
   if (door && mayClear) await door.clearShop().catch(e => { console.error(`run.mjs: the test shop override could not be cleared: ${e.message}`); process.exitCode = 2 })
+  if (tools && mayClear) await tools.release().catch(e => { console.error(`run.mjs: the multi-tool connections could not all be removed (${tools.held().join(', ')}): ${e.message}`); process.exitCode = 2 })
   if (graded) await graded.release().catch(e => { console.error(`run.mjs: the eval lease could not be given back: ${e.message}`); process.exitCode = 2 })
   // The graded run doesn't put the Default model back: the eval brand keeps the label --model mapped to.
   if (graded && mayClear) console.error(`run.mjs: the eval brand's Default model (g:mode) stays ${m.graded.label}: the graded run doesn't put it back.`)
