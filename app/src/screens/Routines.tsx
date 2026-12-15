@@ -159,7 +159,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   return (
     <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
       <span aria-hidden="true" className={cn('flex size-9.5 flex-none items-center justify-center rounded-xl', r.builtIn ? 'bg-foreground text-background' : 'bg-fill text-foreground-3')}>
-        {r.builtIn ? <InhouseMark size={18} /> : <Icon name="event_repeat" size={18} />}
+        {r.builtIn ? <InhouseMark size={18} className="text-current" /> : <Icon name="event_repeat" size={18} />}
       </span>
       <div className="min-w-0 flex-1">
         <div className={cn('flex flex-wrap items-center gap-2 text-md font-strong', locked && 'text-foreground-3')}>
