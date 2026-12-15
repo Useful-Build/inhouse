@@ -59,10 +59,9 @@
 // fleet's review fixes: the scenes' header words (scene-head.ts) and the scene pick (`sceneOf`, now in today.ts), the
 // readable-tools helper (`vendorTools` in derive.ts), Ask Inhouse's short question and its facts, the poll while a check
 // runs and the store's send that keeps Today load with Today, at 328.5 KB in CI, plus 1 KB.
-// Raised to 335 on 2026-12-15 (Wasim's OK, Proactive routines Wave 4): Today's To do / Handled today switch, multi-step
-// undo state, 4-dot header, role-aware skipped-tool rows, multi-logo cards and updated scenes measure 331.8 KB in CI
-// (+3.3 KB net, no new library); 335 gives room for Wave 4B/4C shared entry-chunk pieces and tightens to measured + 1 KB
-// on the final fleet PR into main.
+// Raised to 335 on 2026-12-15 (Wasim's OK, Proactive routines fleet): Today's To do / Handled today switch, multi-step
+// undo state, 4-dot header, role-aware skipped-tool rows, multi-logo cards, updated scenes and multi-tool demo parity
+// measure 334.8 KB in CI (no new library), so the budget stays at 335 (0.2 KB of room).
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
