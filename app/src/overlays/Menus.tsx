@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PHONE_QUERY } from '../components/Composer'
 import { signOutAction } from './account'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
+import { goRoutine } from '../screens/routine-route'
 
 type Notice = AgentNotification & { go: () => void }
 /** A role as the menu names it. */
@@ -27,8 +28,10 @@ const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 export function useNotices(): Notice[] {
   const list = useSyncExternalStore(agent.subscribe, agent.listNotifications)
   const { go, openTool, openChat } = useUi.getState()
+  // A routine's "is ready" opens its run's report (#/routines/<id>/runs/<chatId>), with the routine and list under it for Back.
   const goTo = (link: AgentNotification['link']) =>
-    link.to === 'tool' ? () => openTool(link.key) : link.to === 'chat' ? () => openChat(link.id) : () => go(link.page)
+    link.to === 'tool' ? () => openTool(link.key) : link.to === 'chat' ? () => openChat(link.id)
+      : link.run ? () => goRoutine(link.run!.routineId, link.run!.chatId) : () => go(link.page)
   return list.map(n => ({ ...n, go: goTo(n.link) }))
 }
 

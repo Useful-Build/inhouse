@@ -34,6 +34,7 @@ import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { firstChars } from './routines.ts'
+import { SYSTEM_ROUTINE_DESCRIPTIONS } from '../routines/prompts.ts'
 import { MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
 
 const db = env.DB
@@ -108,7 +109,7 @@ describe('route 52: the list', () => {
     // 2026-06-01 is a Monday; 12:00Z is 08:00 EDT, so the next weekday 06:30 is Tuesday's (10:30Z).
     expect(seen.routines[1]).toEqual({
       id: a.id, name: 'Check stock', what: 'Check the stock levels.', freq: 'Weekdays', day: '', time: { hour: 6, minute: 30 },
-      next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, canManage: true, rev: 1,
+      next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, by: 'Test person', drafts: false, canManage: true, rev: 1,
     })
     expect(seen.routines[0]).toMatchObject({ freq: 'Weekly', day: 'Monday, Thursday', canManage: false })
     // A long instruction ends at the last whole word that fits, with an ellipsis, 200 characters at most.
@@ -522,7 +523,8 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     const mine = `c_${r.id.slice(3)}`
     await db.batch([chat(run, 'm_system'), chat(mine, ALEX), card('ac_RoutineRunCardAAAAAAAA', { chatId: run, origin: 'routine', asker: ALEX }), card('ac_PersonChatCardAAAAAAAA', { chatId: mine, origin: 'chat', asker: ALEX })])
     const approvals = async (who: Principal) => ((await read(who, r.id, run)).body.approvals as { id: string; routineRun?: unknown }[])
-    const fromRun = { routineId: r.id, routineName: r.name, runChatId: run }
+    const runAt = { iso: new Date(NOW - MIN).toISOString(), ms: NOW - MIN }
+    const fromRun = { routineId: r.id, routineName: r.name, runChatId: run, runAt }
     try {
       // The asker (the routine's maker) and an Admin see it, with its run; a Member who neither asked nor approves doesn't.
       expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
@@ -538,11 +540,134 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
          VALUES ('mcp:rtcalex', 'rtcalex', 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtc', ?, 1)`,
       ).bind(ALEX).run()
       const asAdmin = (await send(person(ADMIN, 'admin'), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
-      expect(asAdmin.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual({ routineId: r.id, routineName: r.name })
+      expect(asAdmin.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual({ routineId: r.id, routineName: r.name, runAt })
       expect(await read(person(ADMIN, 'admin'), r.id, run)).toEqual(NOT_FOUND)
       expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
     } finally {
       await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtcalex'"), db.prepare("DELETE FROM outbox_actions WHERE id IN ('ac_RoutineRunCardAAAAAAAA', 'ac_PersonChatCardAAAAAAAA')")])
+    }
+  })
+})
+
+// The Routines page's own facts (route 52) and a run's line (route 86) as each viewer reads them. Ways it can fail:
+//  1. a built-in check isn't marked, or a team routine names no maker; the later times' own days are lost;
+//  2. `drafts` says yes for a routine none of whose runs drafted, or no after one did;
+//  3. the maker's own sign-ins aren't named, or are named past their tool names;
+//  4. a private run tells a teammate it was quiet, its summary or how long it took, or isn't marked private; the maker
+//     loses any of them;
+//  5. an open question shows its words or an answer, names the wrong person, or a closed one still shows.
+describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and private runs, and open questions", () => {
+  const connect = (slug: string, name: string, owner: string) => db.prepare(
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+     VALUES (?, ?, ?, '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtx', ?, 1)`,
+  ).bind(`mcp:${slug}`, slug, name, owner)
+  const lineOf = async (p: Principal, id: string) => ((await send(p, 'GET', `/api/routines/${id}/runs`)).body.runs as Record<string, any>[])[0]
+  const started = (r: { id: string }, chatId: string, over: Record<string, unknown> = {}) => insertSlot({
+    routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 10 * MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}`, ...over,
+  })
+
+  it('marks a built-in check, names a team routine\'s maker, keeps the later times\' days, and says drafts once a run drafted', async () => {
+    const sys = await insertRoutine(routine({
+      origin: 'system', prompt_ref: Object.keys(SYSTEM_ROUTINE_DESCRIPTIONS)[0], creator_id: 'm_system', checked_until_ms: NOW, hour: 7, minute: 30, more_times: '11:30,14:00,18:00', more_days_mask: 31,
+    }))
+    const team = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const seen = async () => (await list(person(SAM))).routines
+    expect((await seen()).find(r => r.id === sys.id)).toMatchObject({ builtIn: true, by: 'Inhouse', moreDaysMask: 31, drafts: false })
+    const mine = (await seen()).find(r => r.id === team.id)!
+    expect(mine).toMatchObject({ by: 'Test person', drafts: false })
+    expect(mine).not.toHaveProperty('builtIn')
+    expect(mine).not.toHaveProperty('moreDaysMask')
+    const run = `rc_${team.id.slice(3)}`
+    await started(team, run)
+    await db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES ('ac_DraftsCardAAAAAAAAAAAA', 1, 'waiting', 'exact', 'routine', 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h_d', 1, 1,
+         '{"title":"Tag 1 order","lines":[],"label":"Shopify","nudge":false}', ?, ?, ?)`,
+    ).bind(ALEX, ALEX, run, NOW + 600 * MIN, NOW, NOW).run()
+    try {
+      expect((await seen()).find(r => r.id === team.id)!.drafts).toBe(true)
+      // A write's answer carries the same facts.
+      expect((await send(person(ALEX), 'PUT', `/api/routines/${team.id}/enabled`, { on: false, ifRev: 1 })).body.routine).toMatchObject({ by: 'Test person', drafts: true })
+    } finally {
+      await db.prepare("DELETE FROM outbox_actions WHERE id = 'ac_DraftsCardAAAAAAAAAAAA'").run()
+    }
+  })
+
+  it("a maker's own sign-in makes their runs private: teammates and Admins see who and when, never quiet, a summary or a timing", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`
+    const slot = await started(r, run, { quiet: 1, duration_ms: 3 * MIN, summary_text: 'Sent 1 notice' })
+    await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(slot.slot_key, r.id).run()
+    try {
+      // No personal connection: everyone reads the run, quiet and timed.
+      for (const who of [person(ALEX), person(SAM)]) expect(await lineOf(who, r.id)).toMatchObject({ chatId: run, quiet: true, durationMs: 3 * MIN, summary: 'Sent 1 notice' })
+      await db.batch([connect('rtxgorgias', 'Gorgias', ALEX), connect('rtxslack', 'Slack', ALEX), connect('rtxsam', 'Shopify', SAM)])
+      // The maker still reads it all.
+      expect(await lineOf(person(ALEX), r.id)).toMatchObject({ chatId: run, quiet: true, durationMs: 3 * MIN })
+      expect(await lineOf(person(ALEX), r.id)).not.toHaveProperty('privateTo')
+      for (const who of [person(SAM), person(ADMIN, 'admin')]) {
+        const line = await lineOf(who, r.id)
+        expect(line.privateTo).toBe('Test person')
+        for (const k of ['chatId', 'quiet', 'durationMs', 'summary']) expect(line, k).not.toHaveProperty(k)
+        const def = (await list(who)).routines.find(x => x.id === r.id)!
+        // Only the maker's own tools are named, by name.
+        expect(def.personal).toEqual({ by: 'Test person', tools: ['Gorgias', 'Slack'] })
+        expect(def.last).toMatchObject({ privateTo: 'Test person' })
+        expect(def.last).not.toHaveProperty('summary')
+      }
+      expect((await list(person(ALEX))).routines.find(x => x.id === r.id)!.last).not.toHaveProperty('privateTo')
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtx%'").run()
+    }
+  })
+
+  it('a run with an open question says who it waits on, to everyone, and never its words; an answered one says nothing', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`
+    await started(r, run)
+    // The run's chat is the routine principal's, so the next test's fresh start clears its questions.
+    await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 0, 0)').bind(run, 'm_system', run).run()
+    const ask = (id: string, askedOf: string, state: 'open' | 'answered' = 'open') => db.prepare(
+      `INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, answer, answered_by, answered_at_ms, created_at_ms, expires_at_ms, ended_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, 'Which supplier should I email?', '["Northfield","Alder"]', ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, run, `t_${run.slice(3)}`, `tu_${id}`, askedOf, askedOf === 'admins' ? 'admins' : 'creator', state,
+      state === 'answered' ? 'Northfield' : null, state === 'answered' ? askedOf : null, state === 'answered' ? NOW : null, NOW - MIN, NOW + 600 * MIN, state === 'answered' ? NOW : null)
+    await ask('q_AnsweredAAAAAAAAAAAAAA', ALEX, 'answered').run()
+    expect(await lineOf(person(SAM), r.id)).not.toHaveProperty('openQuestion')
+    await ask('q_OpenToAlexAAAAAAAAAAAA', ALEX).run()
+    expect((await lineOf(person(ALEX), r.id)).openQuestion).toEqual({ isSelf: true })
+    for (const who of [person(SAM), person(ADMIN, 'admin')]) {
+      const got = await send(who, 'GET', `/api/routines/${r.id}/runs`)
+      expect(got.body.runs[0].openQuestion).toEqual({ isSelf: false, waitingOn: 'Test person' })
+      expect(JSON.stringify(got.body)).not.toMatch(/supplier|Northfield|Alder/)
+    }
+    // Asked of any Admin (the maker left): an Admin is asked, a Member reads that an admin is.
+    await db.prepare("UPDATE questions SET state = 'closed', ended_at_ms = ? WHERE id = 'q_OpenToAlexAAAAAAAAAAAA'").bind(NOW).run()
+    await ask('q_OpenToAdminsAAAAAAAAAA', 'admins').run()
+    expect((await lineOf(person(ADMIN, 'admin'), r.id)).openQuestion).toEqual({ isSelf: true, admins: true })
+    expect((await lineOf(person(SAM), r.id)).openQuestion).toEqual({ isSelf: false, admins: true })
+  })
+
+  it("an Activity line opens its run's report only for a viewer who may read it", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`
+    await started(r, run)
+    await db.batch([
+      db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 0, 0)').bind(run, 'm_system', run),
+      db.prepare(
+        `INSERT INTO activity_lines (id, at_ms, kind, min_stage, template, fields_json, actor_id, subject_id, trace, source, source_key)
+         VALUES ('a_RoutineRanLineAAAAAAAA', ?, 'read', NULL, 'routine_ran', '{}', NULL, NULL, ?, 'routine-slot', ?)`,
+      ).bind(NOW - MIN, `r_${run.slice(3)}`, `${r.id}|ran`),
+    ])
+    const lineFor = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as Record<string, any>[]).find(l => l.text === 'Ran a routine' && l.at.ms === NOW - MIN)
+    try {
+      for (const who of [person(ALEX), person(SAM)]) expect((await lineFor(who))!.run).toEqual({ routineId: r.id, chatId: run })
+      await connect('rtxdesk', 'Desk', ALEX).run()
+      expect((await lineFor(person(ALEX)))!.run).toEqual({ routineId: r.id, chatId: run })
+      expect(await lineFor(person(SAM))).not.toHaveProperty('run')
+    } finally {
+      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtx%'"), db.prepare("DELETE FROM activity_lines WHERE id = 'a_RoutineRanLineAAAAAAAA'")])
     }
   })
 })

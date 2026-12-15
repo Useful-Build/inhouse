@@ -2,19 +2,50 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
+Routines: the list (Wave 4)
+  Path:     Routines
+  Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
+            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
+            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the built-in check's tool logos with
+            "<n> tools · Read only", "Read only" or "Drafts for your approval", "Made by <name>", the personal note
+            (`data-personal`), the last run line, the status (`data-routine-status`: "On", "Off" or "Paused") with
+            "Next <date>", and "Actions for <name>" (Run now, Pause or Resume, Edit in a task, Delete)
+  Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
+            member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
+            times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
+            a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
+            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a
+            routine whose maker holds a personal connection reads "Uses Sam's own Gorgias sign-in" ("your own" for the
+            maker; `personal`: the maker's name and their own live tools' names only); the last run line is its summary
+            for a viewer who may read the run ("Sent 1 notice to #support") and "Private to Sam" for anyone else
+            (`last.privateTo`); the next run shows only while it's on; the client reads routes 52, 53 and 86 with
+            unknown keys dropped, so a tab open across a deploy keeps the page
+  Covered:  src/screens/routine-lines.test.ts, server/api/routines.test.ts ("routes 52 and 86: ..."),
+            e2e/page-details.spec.ts
+  Gaps:     a team routine's row shows no tool logos (no route names the tools a team routine uses); "Posts to
+            Slack" isn't told apart from "Read only"; the row's last run doesn't say it waits on a question (the sheet
+            does)
+
 Routines: details and actions
   Path:     Routines -> a routine
-  Selector: row switch "<name> on or off"; the side panel: name and what it does, the schedule card (schedule sentence,
-            next run, the same switch, one "how it works" line), Run now, Edit in a task, "More for <name>" (Delete),
-            list "Last runs" (`data-run-line`: an outcome icon, "Today, <time>" or "<weekday>, <date>, <time>", one
-            plain line, Steps when the run has steps the viewer may read), Made by
-  Expected: the panel leads with the schedule sentence and the next run; its switch replaces Pause, says "Off. It won't
-            run until you turn it on." when off and agrees with the row; while the agent is paused both switches still
-            show the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for the next
-            run; the row's "Next run" reads "Paused" while the agent is paused and "Off" for a routine switched off,
-            never a date it won't run at (`rowNextRun`); Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
+  Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
+            "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
+            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last runs"
+            (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
+            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
+  Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
+            run until you turn it on." when off and agrees with the row's status; while the agent is paused the switch
+            still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
+            the next run and the row's status; Run now is anyone's, the switch and Delete only the maker's or an
+            Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
-            one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
+            one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
+            or more quiet runs in a row fold into "<n> quiet runs · Nothing to report", which opens in place to list
+            them; a run only its maker reads shows "Finished · Private to Sam" with a lock, opens nothing and never
+            folds (route 86 sends `quiet`, `summary` and `durationMs` only beside `chatId`, `privateTo` otherwise); a run
+            with an open question reads "Waiting on Sam to answer a question" (route 86's `openQuestion`: who it waits
+            on, never the question or an answer) and "Waiting for your answer" for the one it asks; a routine with none
+            says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
@@ -28,7 +59,7 @@ Routines: details and actions
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
-            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
+            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/screens/routine-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
             server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
             more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
@@ -40,8 +71,12 @@ Routines: details and actions
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
-            routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
-            "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
+            routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
+            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
+            parts as a chat draws them), "Saved files" (`data-run-file`: an image drawn inline, Open and Download;
+            Open shows `data-run-preview` beside the run, the sheet widening from 540 to 940px, with Download and
+            "Close preview"), "Drafted approvals" (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
+            so on, "Open in Approvals"), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
@@ -65,18 +100,33 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended)
+            can read neither the open question nor how it ended); the preview's widening takes 0.35 s, none with
+            reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
+            routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
+            `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
   Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/chat/ChatQuestion.test.ts (the
+            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
+            src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/api/cases.ts (row 175)
-  Gaps:     the app doesn't show the summary, open the run from the bell's `run`, name a card's run or list the
-            run's cards yet (the server sends them all; the screens come with the Routines redesign); Activity's run
-            line and a Today finding don't open the run; the summary may undercount notices of a run that resumed after
-            two or more questions (the send log is keyed by run)
+  Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
+            by run); a run older than the 20 Last runs opens without its meta line
+
+Routines: links to a routine and a run (Wave 4)
+  Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",
+            an Activity run line's "Open run report", Approvals' "From <routine>" or Today's "Open check report")
+  Selector: the sheet's heading (focused on open); the routine's row (`data-routine-open`, focused on close)
+  Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
+            (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
+            list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
+            Activity line names its run (route 59's `run`) only for a viewer who may read it; App leaves a
+            #/routines/... hash alone (shell/route-sync.ts), as it does the Library's
+  Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
+            server/api/routines.test.ts (the Activity line's run)
+  Gaps:     no browser spec walks Back through a deep link yet
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
