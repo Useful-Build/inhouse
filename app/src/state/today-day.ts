@@ -63,8 +63,8 @@ export interface CheckDot { time: string; state: 'run' | 'running' | 'stopped' |
 export function checkDots(ctx: Ctx, now: number, d: Display): CheckDot[] {
   const { last, next } = checkTimes(ctx)
   const ran = last !== null && daysBefore(last, now, d) === 0 ? minutesOf(calendarOf(last, d)) : -1
-  const nowAt = minutesOf(calendarOf(now, d))
   const moreToday = next !== null && next.ms > now && daysBefore(next, now, d) === 0
+  const nextAt = moreToday ? minutesOf(calendarOf(next, d)) : null
   const started = ctx.data.todayScene.progress?.startedAt
   const running = started ? slotOf(ctx, started, d) : null
   const status = checkStatus(ctx)
@@ -75,7 +75,7 @@ export function checkDots(ctx: Ctx, now: number, d: Display): CheckDot[] {
     if (t === running) return [{ time, state: 'running' }]
     if (t === stopped) return [{ time, state: 'stopped' }]
     if (at <= ran) return [{ time, state: 'run' }]
-    return at > nowAt && !moreToday ? [] : [{ time, state: 'next' }]
+    return nextAt !== null && at >= nextAt ? [{ time, state: 'next' }] : []
   })
 }
 

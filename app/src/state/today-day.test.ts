@@ -55,6 +55,7 @@ describe("the day's checks", () => {
   })
   test('a day with one check shows no later ones (the next is another day)', () => {
     expect(states(ctxOf({ todayCheck: { lastAt: on('07:32'), nextAt: on('07:30', '16'), newAt: {}, escalatedIds: [] } }), on('09:00').ms)).toEqual(['run'])
+    expect(states(ctxOf({ todayCheck: { lastAt: on('07:32'), nextAt: on('07:30', '16'), newAt: {}, escalatedIds: [] } }), on('15:00').ms)).toEqual(['run'])
   })
   test('the running check and a stopped one are marked as such', () => {
     const progress = { startedAt: on('14:00'), found: null, sources: [] }
