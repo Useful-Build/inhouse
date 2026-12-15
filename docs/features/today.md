@@ -91,7 +91,7 @@ Today: the ring of cards (Today and New Task redesign)
             today, this week; `band` from the server, else red is now, amber Stock this week, other amber today). The
             ring turns 0.8s and each card 0.7s; past the last card it wraps on round the back the short way. The front
             card tilts toward the pointer with a sheen. A card's front: band chip, NEW ("New since the 11:30 AM check") or
-            MOVED UP ("Moved to Now at the 2:00 PM check"), area, "How I found this" led by up to three tool logos (they
+            MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
             show nowhere else on the card; the button's name lists every tool), title, sub (3 lines), three facts (a label
             takes two lines, a value one), the amount (or "Not priced"), its clock note (amber for NOW, "Found at 11:30 AM"
             on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41

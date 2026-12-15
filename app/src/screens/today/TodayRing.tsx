@@ -189,7 +189,8 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 orbit-sheen orbit-fade" style={sheenStyle} />
       <div className="relative flex items-center gap-1.75">
         <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', mark.chip)}>{mark.label}</span>
-        {fresh && <FreshChip {...fresh} />}
+        {/* A handled card's stamp says where it stands: what was new about it no longer matters. */}
+        {fresh && !handled && <FreshChip {...fresh} />}
         <span className="ellipsis min-w-0 flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
         {/* The tools sit on the button that shows them, and nowhere else on the card. */}
         <button type="button" data-ring-flip tabIndex={isFront ? undefined : -1} onClick={onFlip}

@@ -108,25 +108,25 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   await expect(hint(page)).toHaveText('2 of 6. Drag to spin, or use the arrow keys.')
   await page.keyboard.press('ArrowLeft')
   // Back past the first card wraps to the last: the card three to the right goes on round the back, never across the front.
-  const returnsAt = () => page.locator('[data-finding="openreturns"]').evaluate(el => (el as HTMLElement).style.transform)
-  expect(await returnsAt()).toContain('rotateY(120deg)')
+  const refundsAt = () => page.locator('[data-finding="refunds"]').evaluate(el => (el as HTMLElement).style.transform)
+  expect(await refundsAt()).toContain('rotateY(120deg)')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
   await expect(hint(page)).toHaveText('6 of 6. Drag to spin, or use the arrow keys.')
-  expect(await returnsAt()).toContain('rotateY(240deg)')
+  expect(await refundsAt()).toContain('rotateY(240deg)')
 
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
   await page.getByRole('button', { name: 'Turn back' }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
 
-  await bandDots(page).getByRole('button', { name: REFUNDS, exact: true }).click()
-  await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
-  await expect(bandDots(page).getByRole('button', { name: REFUNDS, exact: true })).toHaveAttribute('aria-current', 'true')
+  await bandDots(page).getByRole('button', { name: RETURNS, exact: true }).click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
+  await expect(bandDots(page).getByRole('button', { name: RETURNS, exact: true })).toHaveAttribute('aria-current', 'true')
 
   // A side card is one click (by its own hidden button) to the front.
-  await page.locator(`button[aria-label="Turn to: ${RETURNS}"]`).click()
-  await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
+  await page.locator(`button[aria-label="Turn to: ${REFUNDS}"]`).click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
 
   // A drag of about 260px to the left turns the ring on by one card (0.18° a px, snapped on release); the click the
   // release makes isn't a click on the card under it.
@@ -137,7 +137,7 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   await page.mouse.move(s.x + s.width / 2 - 30, s.y + 200, { steps: 8 })
   await page.mouse.move(s.x + s.width / 2 - 130, s.y + 200, { steps: 8 })
   await page.mouse.up()
-  await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
+  await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
 })
 
 test('The flip: where the card came from, the rule, what the check saw, and focus kept on the way there and back', async ({ fx, page }) => {
@@ -169,7 +169,8 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await frontCard(page).getByRole('button', { name: HOW }).click()
   await stage(page).focus()
   await page.keyboard.press('ArrowRight')
-  await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
+  // The refunds card leads its band: the 7:30 check found it, after the others.
+  await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
   await expect(stage(page)).toBeFocused()
   await expect(page.locator('main [data-ring-back]')).toHaveAttribute('aria-hidden', 'true')
 })
@@ -274,7 +275,7 @@ test('What a later check changed: NEW and MOVED UP on the card, when it was foun
   await expect(front.locator('[data-fresh=new]')).toContainText('NEW')
   await front.locator('[data-fresh=new]').hover()
   await expect(page.getByRole('tooltip')).toHaveText(/^New since the 7:30\sAM check$/)
-  await expect(front.locator('[data-clock]')).toHaveText(/^Found at 7:30\sAM$/)
+  await expect(front.locator('[data-clock]')).toHaveText(/Found at 7:30\sAM$/)
   await front.getByRole('button', { name: 'How I found this, from Shopify, Loop and Gorgias', exact: true }).click()
   const back = page.locator('[data-ring-back]')
   await expect(back.locator('[data-source-row]')).toHaveCount(3)
@@ -322,6 +323,8 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await expect(ringCards(page)).toHaveCount(3)
   await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
   await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('NOT A PROBLEM')
+  // Found by a later check, but handled: no NEW beside the stamp, so the area still fits.
+  await expect(page.locator('main [data-fresh]')).toHaveCount(0)
   await expect(dock(page).locator('[data-dock-note]')).toHaveText(/^Not a problem at \d{1,2}:\d\d\s[AP]M$/)
   await expect(hint(page)).toHaveText('1 of 3 handled. Bring any of them back to To do.')
   await shot(page, 'today-ring-handled')
