@@ -1,7 +1,8 @@
 // The first calls of a turn on a stale list (call.ts): two reads that both find the list stale share one list, and a
 // call's log line says where its time went. Counts are read from the fixture's own request log.
 // Ways it can fail (each turns a test here red): each parallel read listing for itself; a later list handed an old
-// answer; a failed call's line without its requests, or with anything but fixed words and numbers.
+// answer; a failed call's line without its requests, or with anything but fixed words and numbers; a first read of a
+// turn whose refresh or own handshake the server never answers once failing (sdk.handshake.test.ts holds the deadlines).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -93,5 +94,57 @@ describe("a call's log line says where its time went", () => {
     expect(failed).toMatchObject({ hops: 1, session: 'reused' })
     expect(failed!.steps).toMatch(/^call:\w+:response:500@\d+\+\d+$/)
     expect(JSON.stringify(lines(spy))).not.toContain('secret-n1')
+  })
+})
+
+describe('a server that never answers the first handshake of a turn', () => {
+  /** Holds the next `times` `initialize` requests with no answer (until the hub gives up on them). */
+  const holdInitialize = (times: number) => {
+    let left = times
+    through = async (req, next) => {
+      if (left > 0 && (await req.clone().text()).includes('"initialize"')) {
+        left--
+        return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => reject(req.signal.reason), { once: true }))
+      }
+      return next(req)
+    }
+    return () => times - left
+  }
+
+  it("a stale list's refresh whose handshake hangs starts once more: the read is answered", async () => {
+    await live()
+    w.clock.ms += LIST_TTL.legacyMs
+    const held = holdInitialize(1)
+    const calls = count('tools/call')
+    expect(await freshRead()).toMatchObject({ ok: true })
+    expect(held()).toBe(1)
+    expect(count('tools/call')).toBe(calls + 1)
+    // The refresh itself stored a new whole list: no failed refresh recorded (the read would go out on the old one).
+    expect(record().lastError).toBeNull()
+    expect(record().list).toMatchObject({ complete: true, fetchedAtMs: w.clock.ms })
+  })
+
+  it("a read's own handshake that hangs starts once more on a new connection; its log line counts both attempts' requests", async () => {
+    await live()
+    const held = holdInitialize(1)
+    const calls = count('tools/call')
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    expect(await read()).toMatchObject({ ok: true })
+    expect(held()).toBe(1)
+    expect(count('tools/call')).toBe(calls + 1)
+    const line = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).find(l => l.event === 'mcp_call')
+    // The held `initialize`; the failed attempt dropped the cached era, so the second probes again: discover,
+    // `initialize`, `notifications/initialized` and the call.
+    expect(line).toMatchObject({ code: 'ok', session: 'new', era: 'legacy' })
+    expect(line!.hops).toBe(5)
+  })
+
+  it('a read whose handshake the server never answers, twice, fails as unavailable with no tools/call', async () => {
+    await live()
+    const held = holdInitialize(2)
+    const calls = count('tools/call')
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect(held()).toBe(2)
+    expect(count('tools/call')).toBe(calls)
   })
 })
