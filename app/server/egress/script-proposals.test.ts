@@ -353,6 +353,18 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     expect(await rows()).toEqual([])
   })
 
+  it('a plain read whose mark throws still runs, without `propose`, and the failure is logged', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    s.rpc.markScriptPlain = async () => { throw new TypeError('the object was reset') }
+    const out = await s.run()
+    expect(out.isError).toBe(false)
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(logged).toContainEqual({ event: 'script_plain_unmarked', turnId: s.turnId, error: expect.stringContaining('Error') })
+    expect(await rows()).toEqual([])
+  })
+
   it('no operation on, but a trusted connection lists a write tool: admitted, its write an admins card; an untrusted one alone, or a forged ceiling row, admits nothing (one-door slice 4)', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
     const write = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }

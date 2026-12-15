@@ -140,7 +140,8 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
             changes nothing; snooze and "Not a problem" hold for the day. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
-            deadline with no run, the card names that time ("The 1:00 PM check hasn't run"). `GET /api/today` adds
+            deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
+            after the day's scheduled check already had its turn isn't owed that day. `GET /api/today` adds
             `newAt` (cards a later check of today found first, with when) and `check: { lastAt, nextAt }` (the shown
             run's end and the schedule's next time; null when the check is off; a check that is on with no time in 32
             days fails loud). The client's use of `newAt` and `check` waits for Today build 1.

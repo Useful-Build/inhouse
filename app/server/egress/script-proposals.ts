@@ -33,6 +33,7 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { safeError } from '../safe-error.ts'
 import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
@@ -80,8 +81,13 @@ export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, 
   const inputSha256 = await auditInputSha256(args)
   if (!(await mayPropose(d, grant))) {
     // A read, and recorded as one before it runs: it can never be admitted later, and a turn a rollout cut can run
-    // again (it called no write). Unmarked, the call still counts as a write: the safe side.
-    if (!(await d.rpc.markScriptPlain(grant.turnId, inputSha256))) d.log({ event: 'script_plain_unmarked', turnId: grant.turnId })
+    // again (it called no write). Unmarked, the call still counts as a write: the safe side. So a mark that throws (the
+    // object resetting in a rollout) is logged and the read goes on: the script runs without `propose` either way.
+    try {
+      if (!(await d.rpc.markScriptPlain(grant.turnId, inputSha256))) d.log({ event: 'script_plain_unmarked', turnId: grant.turnId })
+    } catch (err) {
+      d.log({ event: 'script_plain_unmarked', turnId: grant.turnId, error: safeError(err) })
+    }
     return { kind: 'plain' }
   }
   const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, inputSha256)
