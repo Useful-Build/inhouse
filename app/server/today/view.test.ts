@@ -549,7 +549,7 @@ describe("a run's stored account (failure 8)", () => {
     expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
   })
   it('reads a stopped run\'s step and areas; a list that is not one of strings throws', () => {
-    expect(storedStoppedMeta({ failed_step: 'Stripe payments', read_areas_json: '["Shopify orders"]' })).toEqual({ failedStep: 'Stripe payments', readAreas: ['Shopify orders'] })
+    expect(storedStoppedMeta({ failed_step: 'stripe:disputes', read_areas_json: '["orders"]' })).toEqual({ failedStep: 'stripe:disputes', readAreas: ['orders'] })
     expect(storedStoppedMeta({ failed_step: null, read_areas_json: null })).toBeNull()
     expect(() => storedStoppedMeta({ failed_step: null, read_areas_json: '[1]' })).toThrow('not a list of strings')
   })
@@ -558,8 +558,8 @@ describe("a run's stored account (failure 8)", () => {
       { n: 0, hook: 'PreToolUse', tool: 'mcp__apps__orders_search', decision: 'allow' }, { n: 1, hook: 'PreToolUse', tool: 'mcp__apps__refunds_search', decision: 'allow' },
       { n: 2, hook: 'PreToolUse', tool: 'mcp__apps__order_get', decision: 'allow' }, { n: 3, hook: 'PreToolUse', tool: 'mcp__apps__returns_search', decision: 'deny' },
     ]
-    expect(stoppedStepsOf(calls, undefined, false)).toEqual({ failedStep: 'Shopify orders', readAreas: ['Shopify refunds'] })
-    expect(stoppedStepsOf(calls, undefined, true)).toEqual({ failedStep: null, readAreas: ['Shopify orders', 'Shopify refunds'] })
+    expect(stoppedStepsOf(calls, undefined, false)).toEqual({ failedStep: 'orders', readAreas: ['refunds'] })
+    expect(stoppedStepsOf(calls, undefined, true)).toEqual({ failedStep: null, readAreas: ['orders', 'refunds'] })
     expect(stoppedStepsOf([], undefined, false)).toEqual({ failedStep: null, readAreas: [] })
   })
 })

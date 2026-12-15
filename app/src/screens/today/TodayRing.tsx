@@ -254,22 +254,27 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
-        {p.sources.map(s => (
-          <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
-            {/* A source that can't say which tool it came from wears all of the card's. */}
-            {s.logo ? <LogoTile k={s.logo} size="source" /> : <ToolLogos tools={p.logos} />}
-            <div className="min-w-0 flex-1">
-              <div className="text-base font-semibold">{s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`}</div>
-              {s.text && <div className="text-note text-muted-foreground">{readLine(s.text)}</div>}
+        {p.sources.map(s => {
+          const label = s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`
+          const ref = s.n && !/^\d+$/.test(s.n) && !label.includes(s.n) && !s.text?.includes(s.n) ? s.n : null
+          return (
+            <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
+              {/* A source that can't say which tool it came from wears all of the card's. */}
+              {s.logo ? <LogoTile k={s.logo} size="source" /> : <ToolLogos tools={p.logos} />}
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-semibold">{ref ? `${label} · ${ref}` : label}</div>
+                {s.text && <div className="text-note text-muted-foreground">{readLine(s.text)}</div>}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
         {p.rule && (
           <div className="mt-2.5 rounded-xl border border-border px-3 py-2.25 text-sm leading-body text-foreground-2">
             <span className="text-muted-foreground">The rule:</span> {p.rule}
           </div>
         )}
-        {p.sources.length <= 1 && (
+        {/* Show structured [label, value] rows for any finding; skip legacy prose footnote tuples (empty trailing value). */}
+        {p.found.length > 0 && !p.found.some(([, v]) => v === '') && (
           <dl className="m-0 mt-1.5">
             {p.found.map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">

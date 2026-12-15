@@ -51,8 +51,8 @@ Today: the page frame and header (Today and New Task redesign)
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
-            earlier check of the day ran isn't served. The server says `not_read` for every skipped tool, so a lost sign-in is
-            read from the connection as it is now
+            earlier check of the day ran isn't served. The server records each skipped tool's reason (`login_expired`, `paused`,
+            `unavailable`, or `not_read`) on the slot and serves it on `GET /api/today`
 
 Today: To do and Handled today (Wave 4)
   Path:     Today on a computer, with cards or once every card is handled
@@ -122,8 +122,8 @@ Today: the ring of cards (Today and New Task redesign)
             (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
             refunds as THIS WEEK. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
             so they read lowercase in the card's suggestion box. When a card moved to Now isn't served, only that it did: MOVED UP
-            names the last check. `runChatId` isn't served yet, so Open check report shows in the demo only, and its page
-            waits for the run report's link. A cross-tool card's sources can't say which tool each came from, so they wear
+            names the last check. `runChatId` is served on `GET /api/today` so Open check report links straight to the check's
+            run report in both the demo and the product. A cross-tool card's sources can't say which tool each came from, so they wear
             all of the card's logos
 
 Today: first-day checklist and Hide setup
@@ -307,9 +307,10 @@ Today: more tools than the store (product contract)
             shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
             v3), server/freeze/prompts.test.ts (the routine golden)
-  Gaps:     prompt v3's graded runs (both sets, on Sonnet) land as results files before the fleet merges; the
-            progress card needs the hub's lists while a check runs (a hub that can't
-            answer shows the store's sources); a script's reads count for no tool by name
+  Gaps:     prompt v3's graded runs (both sets, on Sonnet) run on `main` right after this fleet lands (because
+            `inhouse-ops/eval-deploy` evaluates `main` only), and their results files land in a follow-up PR before any brand
+            release; the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
@@ -387,8 +388,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-day.test.ts (the tools of a running, a stopped and a clear check, the sales line, a lead's gauge),
             src/state/today-scene.test.ts (every kind and cause, the handled list, Worth a look, what still works, the meter and a day with no recent run),
             src/state/vendor-tools.test.ts (what still works in the product's tool shape)
-  Gaps:     the server doesn't send `stoppedMeta` yet, so the product's stopped card shows when it stopped and the last full
-            check; its progress lists Shopify only, so Checking shows one row plus the tools that can't be read; the tools still working read "Stripe, Klaviyo and Slack" (no
+  Gaps:     the server serves `stoppedMeta` (canonical read-unit keys for what failed and what was read before) and multi-tool
+            `progress` (store sources plus connected check tools); the tools still working read "Stripe, Klaviyo and Slack" (no
             Oxford comma rule), not the board's "Stripe, Klaviyo, Slack"; the board's own glyphs are the app's Material
             ones (check, progress_activity, arrow_forward, dark_mode) and a drawn `cloud_off` and `priority_high`; day
             one keeps Hide setup beside its steps left (the board has none); the phone keeps its layout (decision 0031).

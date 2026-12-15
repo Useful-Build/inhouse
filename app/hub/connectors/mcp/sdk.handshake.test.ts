@@ -190,6 +190,14 @@ describe('lists', () => {
     expect(held['server/discover']).toBe(1)
   })
 
+  it('a list made for a call (`forCall`) keeps the full deadline for tools/list while narrowing only handshake requests', async () => {
+    const url = `${MODERN}/open/mcp`
+    const { out, delays } = await withDeadlines(() => sdkListTools({ ...deps, upstream: hanging('server/discover') }, target(url), { forCall: true }))
+    expect(out).toMatchObject({ kind: 'ok', era: 'modern' })
+    expect(delays).toContain(FIRST)
+    expect(delays).toContain(DEADLINE)
+  })
+
   it('a list someone asked for (a check, the Tools page) is one attempt at the whole deadline', async () => {
     const url = `${MODERN}/open/mcp`
     const { out, delays } = await withDeadlines(() => sdkListTools({ ...deps, upstream: hanging('server/discover') }, target(url)))

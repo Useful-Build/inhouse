@@ -89,6 +89,7 @@ const RoutineDefRead = z.object(RoutineDefSchema.shape)
 const RoutinesListReadSchema = z.object({ ...RoutinesListSchema.shape, routines: z.array(RoutineDefRead), deleted: z.array(RoutineDefRead) })
 const RoutineStateReadSchema = z.object({ ...RoutineStateSchema.shape, routine: RoutineDefRead })
 const RoutineRunHistoryReadSchema = z.object({ runs: z.array(z.object(RoutineHistoryRunSchema.shape)).max(ROUTINE_RUNS_MAX) })
+const RoutineRunChatReadSchema = z.object(RoutineRunChatSchema.shape)
 
 /** What each route answers with. */
 export const ANSWERS = {
@@ -112,7 +113,7 @@ export const ANSWERS = {
   // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
-  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatSchema,
+  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
   // Today (routes 57 and 58).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
   // The Slack notice channels, routes 73 to 75.

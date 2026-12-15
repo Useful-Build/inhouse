@@ -247,6 +247,8 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
+  /** A handshake (`server/discover` or `initialize`) deadline (`handshakeMs` on a retried operation; otherwise `timeoutMs`). */
+  handshakeTimeoutMs: number
   /** A `tools/call` request's deadline (MCP_CALL_TIMEOUT_MS for a tool's call; otherwise `timeoutMs`). */
   callTimeoutMs: number
   /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too. */
@@ -256,14 +258,16 @@ type Op = {
 /**
  * `toolCall`: a tool's call (a read or a write), whose `tools/call` requests get MCP_CALL_TIMEOUT_MS; its handshake
  * and lists keep MCP_TIMEOUT_MS (so a whole call stays inside the list grace, snapshot.ts). `handshakeMs`: one attempt
- * of a retried operation (`retryingHungHandshake`): every request but a `tools/call` gets that instead.
+ * of a retried operation (`retryingHungHandshake`): only handshake requests (`server/discover`, `initialize`) get that
+ * instead, while `tools/list` keeps `timeoutMs`.
  */
 function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, toolCall = false, handshakeMs?: number): Op {
   const record: WireEvent[] = []
-  const timeoutMs = handshakeMs ?? deps.timeoutMs ?? MCP_TIMEOUT_MS
+  const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
+  const handshakeTimeoutMs = handshakeMs ?? timeoutMs
   const callTimeoutMs = deps.timeoutMs ?? (toolCall ? MCP_CALL_TIMEOUT_MS : MCP_TIMEOUT_MS)
   const call = allow.has('tools/call')
-  const op: Op = { call, fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
+  const op: Op = { call, fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, handshakeTimeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
     endpoint: target.endpoint,
@@ -271,6 +275,7 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
     allow,
     maxCalls,
     timeoutMs,
+    handshakeTimeoutMs,
     callTimeoutMs,
     // A list's pages may be bigger than a call's answer (a vendor's whole catalog in one page).
     maxBytes: deps.maxBytes ?? (call ? MCP_MAX_BYTES : MCP_LIST_MAX_BYTES),
@@ -286,7 +291,7 @@ type Conn = { client: Client; transport: StreamableHTTPClientTransport }
 
 function connection(op: Op, target: McpTarget, session: LegacySession | null): Conn {
   return {
-    client: new Client({ ...SDK_CLIENT_INFO }, clientOptions(op.timeoutMs)),
+    client: new Client({ ...SDK_CLIENT_INFO }, clientOptions(op.handshakeTimeoutMs)),
     transport: new StreamableHTTPClientTransport(new URL(target.endpoint), transportOptions(op.fetch, session)),
   }
 }

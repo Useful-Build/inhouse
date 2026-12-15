@@ -53,7 +53,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run(slot, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, turnId: end.turnId, runId: end.runId })
+    ? await handler.run(slot, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
   const failure = end.failure ?? out.failure ?? null

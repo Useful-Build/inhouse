@@ -4,12 +4,13 @@
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
+import { CHECK_TOOLS } from '../../shared/contract/today-kinds'
 import { bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { firstName, hasDraft, listState, readingTools, setupDue, userName, visibleProblems } from './derive'
+import { firstName, hasDraft, listState, readingTools, setupDue, userName, vendorTools, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -105,12 +106,16 @@ const storeNameOf = (ctx: Ctx): string => ctx.data.tools.details[STORE]?.name ??
 /** Whether the store has been checked once: a run of the check, or a finding (a status card isn't a check of the store). */
 export const checkedOnce = (ctx: Ctx): boolean => morningCheck(ctx)?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
 
+/** Whether any tool the Store check has problem kinds for (Shopify or another connected check tool, excluding Slack) is readable now. */
+const hasCheckTool = (ctx: Ctx): boolean =>
+  vendorTools(ctx).readable.some(t => t.vendor !== 'slack' && (CHECK_TOOLS as readonly string[]).includes(t.vendor))
+
 /**
- * An established brand (checked before) whose store isn't connected now, with no status card saying so. Only once the
- * tools are read: a list being read, or one whose read failed, says nothing about the store (U-03).
+ * An established brand (checked before) with no readable check tool connected now and no status card saying so.
+ * Only once the tools are read: a list being read, or one whose read failed, says nothing about the tools (U-03).
  */
 export const storeDisconnected = (ctx: Ctx): boolean =>
-  listState(ctx.data, 'tools') === 'ready' && checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE)
+  listState(ctx.data, 'tools') === 'ready' && checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE) && !hasCheckTool(ctx)
 
 /** The status card that matters most now: one that stops the check over one that only trims it. */
 export function checkStatus(ctx: Ctx): { problem: Problem; cause: CheckCause; date: string } | null {
