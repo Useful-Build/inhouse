@@ -25,16 +25,26 @@ const amount = (figure: string) => Number(figure.slice(1).replaceAll(',', ''))
 /**
  * The sales change said plainly. Its value comes unsigned (the fact says which way sales moved), so the stored question
  * reads "What drove the 100.0% change in sales this week?" for a drop to nothing. The check writes the fact as "$18,420
- * this week against $16,390 last week" (the morning check's own example): from those two figures the card says the
- * direction and a whole percent, "Why did sales drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420."
- * A fact without two such figures keeps its words, and the question's percent is rounded.
+ * this week against $16,390 last week" (the morning check's own example): when those two figures agree with the stored
+ * percent (and aren't contradicted by direction words), the card says the direction and a whole percent, "Why did sales
+ * drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420." Otherwise it keeps its fact and rounds the
+ * neutral question's percent.
  */
+const UP_WORD = /\b(?:rose|grew|up|higher|increased)\b/i
+const DOWN_WORD = /\b(?:dropped|fell|down|lower|decreased)\b/i
+
 export function saidPlainly(c: PickCard): PickCard {
   if (c.id !== 'lead:sales-change') return c
+  const stored = /(\d+(?:\.\d+)?)%/.exec(c.question)?.[1]
   const [now, before] = [...c.fact.matchAll(MONEY)].map(m => m[0])
-  const change = now !== undefined && before !== undefined && amount(before) > 0
-    ? Math.round(((amount(now) - amount(before)) / amount(before)) * 100)
-    : 0
+  const exact = now !== undefined && before !== undefined && amount(before) > 0
+    ? ((amount(now) - amount(before)) / amount(before)) * 100
+    : null
+  const agrees = exact !== null
+    && (stored === undefined || Math.abs(Math.abs(exact) - Number(stored)) <= 0.5)
+    && !(exact < 0 && UP_WORD.test(c.fact) && !DOWN_WORD.test(c.fact))
+    && !(exact > 0 && DOWN_WORD.test(c.fact) && !UP_WORD.test(c.fact))
+  const change = agrees ? Math.round(exact) : 0
   if (change !== 0) {
     const up = change > 0
     const pct = `${Math.abs(change)}%`

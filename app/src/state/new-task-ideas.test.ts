@@ -199,6 +199,9 @@ describe('the sales change said plainly (failure 9)', () => {
   it('a fact without two figures keeps its words; the question still loses its decimal', () => {
     const c = saidPlainly(sales('Sales fell sharply after the sale ended.', '12.4%'))
     expect(c).toMatchObject({ question: 'What drove the 12% change in sales this week?', fact: 'Sales fell sharply after the sale ended.' })
+    // Reversed dollar order ("from $16,390 last week to $18,420 this week"): never flips a rise into a drop.
+    const rev = saidPlainly(sales('Sales rose from $16,390 last week to $18,420 this week.', '12.4%'))
+    expect(rev).toMatchObject({ question: 'What drove the 12% change in sales this week?', fact: 'Sales rose from $16,390 last week to $18,420 this week.' })
     // Nothing before to compare with: no percent to claim.
     expect(saidPlainly(sales('$1,200 this week against $0 last week.', null)).fact).toBe('$1,200 this week against $0 last week.')
   })

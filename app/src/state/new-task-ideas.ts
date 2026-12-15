@@ -112,14 +112,16 @@ function fixFact(ctx: Ctx, t: StoppedTool): string {
 }
 
 /** The facts `ideasOf` needs, read from the app's state. */
+const NAMED_STARTERS = new Set(['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'])
+
 export function ideasInput(ctx: Ctx): IdeasInput {
   const tools = vendorTools(ctx)
   const readable = tools.readable.map(t => ({ key: t.vendor, name: t.name }))
   // A tool connected by address keeps its about line as its description (the server's picks read the same line), so its
-  // starter question is there before the first check too. shared/picks.ts leaves out one its tables already name.
+  // starter question is there before the first check too. Tools with their own starter tables stay out of `custom`.
   const custom = tools.readable.flatMap(t => {
     const d = ctx.data.tools.details[t.key]
-    return d?.connection === undefined ? [] : [{ tool: t.vendor, name: t.name, about: d.desc }]
+    return d?.connection === undefined || NAMED_STARTERS.has(t.vendor) ? [] : [{ tool: t.vendor, name: t.name, about: d.desc }]
   })
   const list = listState(ctx.data, 'tools')
   const note = readable.length === 0 ? emptyToolsNote(ctx.data, chatTools(ctx).connected) : null
