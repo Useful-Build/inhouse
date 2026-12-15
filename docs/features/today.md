@@ -246,17 +246,21 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             number), the routines, and the no-tools and unreadable sets; a starter set takes one question per readable tool, strongest (the store) in
             the middle, then the first routine those tools can run, and one tool's logo on every card becomes topics.
             The demo has a scenario for every scene: Busy morning (the board's six findings across Shopify and
-            Stripe, in all three bands), Partly checked (Stripe not read: its card gone, the `incomplete` card and
+            Stripe, in all three bands, its picks from Shopify, Gorgias and Triple Whale), Partly checked (Stripe not read: its card gone, the `incomplete` card and
             `skippedTool`), Checking now (`progress`), Quiet day (`receipt` and picks), All handled (`handled`), First
             day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
             Normal (picks), First check due (no picks: the starter set), Shopify only
-            (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Routine schedules read in 12-hour
+            (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Normal's morning check runs at 7:30 AM every day
+            and at 11:30 AM, 2:00 PM and 6:00 PM on weekdays (four dots in the header); Busy morning keeps the board's
+            times, and the other scenes keep one check a day at 6:00 AM. A demo finding's Open check report opens the
+            report of the run that found it (`runChatId`). Routine schedules read in 12-hour
             time ("Every Monday, 8:00 AM"), never the board's 24-hour. The scenes' data (`sample-data/today-scenes.json`,
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
             initial JS nothing; until it lands a scenario of its own reads as still loading
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
             server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
+            src/agent/mock.routine-runs.test.ts (each scenario's cards and the report they open),
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
   Gaps:     the demo's Couldn't load can't recover with Try again
 

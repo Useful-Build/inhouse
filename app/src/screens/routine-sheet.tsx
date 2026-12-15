@@ -7,7 +7,7 @@ import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
 import type { RoutineHistoryRun, RoutineRunOutcome } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
-import { STAGE_TAGS, userName, firstName } from '../state/derive'
+import { STAGE_TAGS, userName } from '../state/derive'
 import { fmtNextRun } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -24,7 +24,7 @@ import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
-import { manages, onlyMakerLine, personalSheetLine, rowOf, runRows, scheduleChip } from './routine-lines'
+import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip } from './routine-lines'
 import type { Actions, Item, RunRow } from './routine-lines'
 
 
@@ -180,7 +180,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
 
                 <div className="mt-7.5 mb-1 flex items-baseline gap-3">
                   <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
-                  {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {firstName(r.personal.by)}</span>}
+                  {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
                 </div>
                 {history === 'failed' ? (
                   <div role="status" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground-3">

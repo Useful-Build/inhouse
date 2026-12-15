@@ -92,7 +92,7 @@ test('S1: Today opens at the morning start with the same six things and the same
   await expect(panel).not.toContainText(KESTREL_MEMORY)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  // The morning check, in Activity: its 6:00 AM time and its count. The sample also has 'Morning check: read' rows on
+  // The morning check, in Activity: its 7:30 AM time and its count. The sample also has 'Morning check: read' rows on
   // earlier days, so the row is looked up inside the first day group, Today (the groups run newest first).
   await goTo(page, 'Activity')
   await expect(h1(page)).toHaveText('Activity')
@@ -100,7 +100,7 @@ test('S1: Today opens at the morning start with the same six things and the same
   await expect(today).toContainText('Today')
   const morning = today.locator('button[data-activity-row]').filter({ hasText: 'Morning check: read' })
   await expect(morning).toContainText('found 6 things')
-  await expect(morning).toContainText(/6:00\s*AM/)
+  await expect(morning).toContainText(/7:30\s*AM/)
   await expect(main(page).locator('section').filter({ hasText: 'Fri, Nov 13' }).first()).toBeVisible()
   // A file made this morning: its time reads from the demo clock in the Library list (desktop only: the list's time column
   // is hidden on a phone; the Library opens in the gallery, so pick List first). The viewer's date line is a fixed instant;

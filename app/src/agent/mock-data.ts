@@ -1,13 +1,13 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
 import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
-import { draftTimes, routineIdOf, sampleAt } from './data'
-import type { ProblemSeed, TraceKey } from './data'
-import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
+import { CHECK_RUN, draftTimes, routineIdOf, sampleAt } from './data'
+import type { ProblemSeed, RunReport, TraceKey } from './data'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
-import { PRODUCT_STAGE } from '../state/derive'
+import { hasDraft, PRODUCT_STAGE } from '../state/derive'
 import { NO_TODAY_CHECK, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
@@ -203,11 +203,16 @@ export const asFinding = <T extends ProblemSeed>(p: T): T => ({ ...p, doneText: 
 const withoutSlackPost = (p: ProblemSeed): ProblemSeed => (tools.channels.some(c => c.key === 'slack') || tools.connected.includes('slack') || !isSlackPost(p) ? p : asFinding(p))
 /** A problem's draft trace id: the recorded `draft` steps, titled for that problem (see `getTrace`). */
 export const DRAFT_TRACE = 'draft:'
+/** A problem as Today and Approvals read it: a draft names how it was made, a finding the morning check's run that found it. */
+const withSource = (p: ProblemSeed): Problem => {
+  const made = { ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] }
+  return hasDraft(made) ? made : { ...made, runChatId: CHECK_RUN }
+}
 /** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
 export const DATA: AgentData = {
   status: 'ready',
   meta,
-  problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
+  problems: problems.map(withSource),
   todaySummary: null,
   // The scenes' data (the day's picks among it) arrives with the scenes' chunk (`SCENES` below).
   todayScene: NO_TODAY_SCENE,
@@ -297,8 +302,15 @@ const TOOL_DISCONNECTED: AgentData = {
 const CAP_REACHED: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
 /** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
 export const MORNING_CHECK = routineIdOf('Morning check')
-/** The routines with the morning check's last run as a scenario has it. */
-export const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r))
+/**
+ * The routines as the scenarios with their own morning check have them: it runs once a day, every weekday at 6:00 AM, and
+ * last ran as given. Normal's runs four times a day (routines.json), so the demo shows both.
+ */
+export const withMorningLast = (last?: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => {
+  if (r.id !== MORNING_CHECK) return r
+  const { times: _times, moreDaysMask: _mask, last: _last, ...once } = r
+  return { ...once, day: 'Weekdays', time: { hour: 6, minute: 0 }, next: sampleAt('the once a day check', '+1d 06:00'), ...(last ? { last } : {}) }
+})
 /**
  * A quiet day: this morning's check found nothing, so nothing is drafted or waiting, and Today
  * shows the store's figures (scenarios.json) beside the questions that explain them.
@@ -348,10 +360,16 @@ export function backgroundLoad(load: Promise<unknown>): void {
  */
 const SCENES: Partial<Record<Scenario, AgentData>> = {}
 let sceneProblems: readonly ProblemSeed[] = []
+/** A scene's own morning check runs, each with what it wrote. */
+export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
+let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
+/** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
+export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
 export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
   const built = m.buildScenes()
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems
+  sceneChecks = built.checks
 })
 backgroundLoad(scenesReady)
 /** A problem by id: the sample problems, and the status cards and findings of the scenes (not sample problems: they're the server's). */

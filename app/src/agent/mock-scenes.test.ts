@@ -2,13 +2,14 @@
 //  1. a scenario's picks aren't what shared/day-picks.ts builds from its sample run for the tools its own data reads
 //     (hand-written cards, made-up ids, wording the server never uses, or a tool the scenario doesn't read);
 //  2. a lead whose area has a card on the scenario's Today shows anyway;
-//  3. a set doesn't parse as the route's picks.
+//  3. a set doesn't parse as the route's picks;
+//  4. the busy morning's cards or picks name a tool its Tools page doesn't connect.
 import { describe, expect, it } from 'vitest'
 import { PicksSchema } from '../../shared/contract/picks'
 import { DATA, dataFor, scenesReady } from './mock-data'
 import { readableOf } from './sample-scenes'
 
-const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only') => {
+const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only' | 'Busy morning') => {
   await scenesReady
   const p = dataFor(scenario).todayScene.picks
   expect(PicksSchema.safeParse(p).success, scenario).toBe(true)
@@ -45,6 +46,20 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(p.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
       ['starter:shopify:1', 'topic', 'Orders'], ['starter:shopify:0', 'topic', 'Sales'], ['lead:repeat-customers', 'topic', 'Customers'], ['starter:shopify:2', 'topic', 'Stock'], ['routine:monday-review', 'routine', 'Routine'],
     ])
+  })
+})
+
+describe("the busy morning's tools", () => {
+  it('leads from three tools, each with its figure, across sets Shuffle deals; every tool named is connected', async () => {
+    const p = await picks('Busy morning')
+    expect(p.sets[0]!.filter(c => c.id.startsWith('lead:')).map(c => [c.tag, c.id]).sort()).toEqual([
+      ['Gorgias', 'lead:ticket-themes'], ['Shopify', 'lead:repeat-customers'], ['Triple Whale', 'lead:channel-roas'],
+    ])
+    expect(p.sets.length).toBeGreaterThan(1)
+    const { tools, problems } = dataFor('Busy morning')
+    const named = new Set([...p.sets.flat().flatMap(c => c.tool ?? []), ...problems.flatMap(x => x.logos)])
+    expect([...named].filter(k => !tools.connected.includes(k))).toEqual([])
+    for (const k of tools.connected) expect(tools.details[k]?.name, k).toBeTruthy()
   })
 })
 

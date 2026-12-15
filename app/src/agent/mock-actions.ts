@@ -17,6 +17,7 @@
 import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
+import { routineRunOf, type SampleRunRef } from './mock-routine-run'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
@@ -52,6 +53,7 @@ type RawSingle = {
   always?: string
   /** Where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
   where?: string
+  /** The routine run that asked it: the card links to its report. */ routineRun?: SampleRunRef
   /** An operation that always needs an exact approval (a stock reduction: destructive), with Approve and No instead of Allow once. */
   exact?: boolean
   /** A tag card's order, as the store described it: its customer and total. */
@@ -295,7 +297,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
       id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: false,
       ...(s.exact ? { guardrail: 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
       serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
-      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.permission ? { permissionId: s.permission } : {}),
+      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),
       ...(s.order ? { detail: orderDetail(s.order.number, s.order.customer, s.order.amount) } : s.details ? { detail: { rows: s.details } } : {}),
     },
   }
@@ -384,6 +386,7 @@ export class MockActions {
         id, rev: old ? old.card.rev + 1 : 1, kind: 'ask', state: 'waiting', title: 'Post to #ops-alerts in Slack', lines: [raw.routineAsk.line], tool: raw.tools[op.tool], records: 1,
         reachesCustomer: false, reversible: op.reversible ?? true, chatId: null, askedBy: this.h.meId, askedAt: instant(this.h.now()), serverNow: instant(this.h.now()),
         can: ASK_CAN, nudgeAlways: false, approverKind: 'person', alwaysForRoutine: true, alwaysCovers: raw.routineAsk.always,
+        routineRun: { routineId: routine.id, routineName: routine.name, runAt: instant(this.h.now()) },
       },
     }
     this.rows = [...this.rows.filter(r => r.card.id !== id), row]

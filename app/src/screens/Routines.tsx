@@ -22,7 +22,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, listWords, manages, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
+import { doesWord, listWords, manages, personLabel, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -140,7 +140,7 @@ const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Ro
   if (own) return lastRunLine(own, now)
   if (!r.last) return undefined
   // A run only its maker reads says so; one the viewer reads gives its summary ("Sent 1 notice to #support").
-  const words = r.last.privateTo ? `Private to ${r.last.privateTo.split(/\s+/)[0]}` : r.last.summary ?? r.last.result
+  const words = r.last.privateTo ? `Private to ${personLabel(r.last.privateTo)}` : r.last.summary ?? r.last.result
   return lastRunLine({ at: r.last.at, result: words }, now)
 }
 

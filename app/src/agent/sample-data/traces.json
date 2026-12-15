@@ -13,7 +13,7 @@
   "usedBy": {
     "stuck": "answer to \"Which orders are stuck over 3 days?\"",
     "routine": "the follow-up that drafts a message and creates a routine",
-    "morning": "the 6:00 AM morning check",
+    "morning": "the morning check",
     "draft": "drafting one fix (opened from Activity)",
     "generic": "an answer from this morning's findings, and the off-script answer",
     "other keys": "one per seeded answer (chats.json) and per scripted answer (chat-script.json), named in its \"trace\"",

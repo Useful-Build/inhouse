@@ -8,12 +8,12 @@
   },
   "today": [
     {
-      "at": "0d 06:00",
+      "at": "0d 07:30",
       "kind": "read",
       "text": "Morning check: read {read} tools, found {found} things",
       "who": "Read only",
-      "why": "Scheduled routine, every weekday at 6:00 AM.",
-      "result": "Read {readNames}. Found {found} things that need you and updated Today at 6:08 AM. Nothing was changed in any tool.",
+      "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
+      "result": "Read {readNames}. Found {found} things that need you and updated Today at 7:33 AM. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning"
     },
@@ -33,6 +33,15 @@
       "who": "Read only",
       "why": "Scheduled routine, every day at 6:00 AM.",
       "result": "Amazon paid out $1,240 less than Xero expected. It's on Today, with a Slack post to #ops-alerts asking Dana to open a reimbursement case. Nothing was changed in any tool.",
+      "by": { "text": "Inhouse agent, on schedule.", "times": {} }
+    },
+    {
+      "at": "0d 07:35",
+      "kind": "needs",
+      "text": "Held orders check: found 1 order clear to ship",
+      "who": "Waits for approval",
+      "why": "Scheduled routine, every day at 7:35 AM.",
+      "result": "Asked to remove the Hold tag from order #4470. It waits for approval. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} }
     }
   ],

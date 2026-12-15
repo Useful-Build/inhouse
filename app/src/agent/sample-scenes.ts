@@ -10,7 +10,7 @@ import { LEADS, TOOL_NAMES, leadValueOf, type StarterTool } from '../../shared/p
 import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf, SKIP } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
-import { sampleAt } from './data'
+import { CHECK_RUN, sampleAt } from './data'
 
 /** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. `also`: the other tools it was found across. */
 type RawFinding = {
@@ -45,7 +45,7 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
         return { n: String(i + 1), logo: tool, name: `${TOOL_NAMES[toolOf(w, tool)]} · ${source}`, text }
       }),
       // The morning check's own run: its report and its steps (traces.json).
-      runChatId: 'rc_morning-check-0', trace: 'morning',
+      runChatId: CHECK_RUN, trace: 'morning',
       draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),
     }
   })
