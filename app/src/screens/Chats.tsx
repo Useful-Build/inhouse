@@ -25,7 +25,7 @@ import { Confirm, TAP } from '../ui/fields'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
-import type { FanHeld } from './chat/PickFan'
+import type { FanHeld } from './chat/fan-words'
 import { fanChunk } from './chat/fan-chunk'
 import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -501,7 +501,7 @@ function Thread() {
         <div className={noteRow}>
           {/* Beside the fan, the board's own mark: two filled bars. */}
           {fan
-            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="flex-none"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            ? <Icon name="pause_bars" size={16} className="flex-none" />
             : <Icon name="pause" size={16} className="flex-none" />}
           <span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span>
         </div>
