@@ -47,7 +47,7 @@ async function probes(page: Page): Promise<string[]> {
 
 async function open(page: Page) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme: 'light', demo: { ambient: 'Always' } })
-  // New Task, where a send opens its chat (Today keeps its sends in the background).
+  // New Task, where a send opens its chat.
   await page.goto('/?demo#/chats/new')
 }
 /** Asks in the composer on screen (New Task's, or a chat's) and waits for the answer's `count` diagrams to draw. */

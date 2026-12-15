@@ -123,8 +123,7 @@ function DeskToday() {
   // The card attached to the composer by its Ask Inhouse: its short question fills the field for the person to edit and
   // send, and its facts go with it as the question's quote.
   const [about, setAbout] = useState<{ id: string; title: string; quote: string } | null>(null)
-  // The last card set aside from the dock, for its Undo; and whether a question just went from the ring, held to the cards
-  // it went from, so the ring coming back from a scene or with other cards counts its cards again.
+  // The last card set aside from the dock, for its Undo.
   const [last, setLast] = useState<{ id: string; kind: HandledReason; title: string } | null>(null)
   const { setComposerText } = useUi.getState()
   // Hide setup and Finish setup: focus goes to the way back (Finish setup), or to Hide setup again.

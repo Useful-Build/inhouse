@@ -69,13 +69,14 @@ test('a question from Today opens its own task; a second one opens another, and 
   expect(l.users(openBefore).map(m => m.text)).not.toContain('Why did refunds jump?')
 })
 
-test("a chat's Reply stays with that chat: from Today only the card's facts go, and a plain question has no quote", async () => {
+test("a Reply set in another chat isn't carried into a task started from Today: only the card's facts go, and a plain question has no quote", async () => {
   const l = await load()
   l.ui().patch({ replyTo: 'A line from another chat' })
   l.ui().go('today')
   void l.ui().ask('Help me answer the chargeback on #1042 before Dec 16.', { fromComposer: true, quote: 'A chargeback is due in 2 days' })
   await run(50)
   const card = l.ui().started[0]!
+  expect(l.ui().replyTo, 'the other chat\'s Reply is dropped, not carried').toBeNull()
   l.ui().go('today')
   void l.ui().ask('Why did refunds jump?', { fromComposer: true })
   await run(60_000)

@@ -496,7 +496,7 @@ test('Chat title: while the short title is being made the bar and the row draw a
   await page.goto('/?demo#/today')
   const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
   const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
-  // On a computer Today stays and the chat starts in the background: open it from Recent tasks.
+  // The send opens the task it starts.
   await sendFromToday(page, async () => {
     await field.fill(question)
     await page.locator('[data-composer] [data-composer-send]').click()

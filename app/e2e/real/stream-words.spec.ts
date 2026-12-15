@@ -63,7 +63,7 @@ test('the answer streams in as the model writes it, inert, and its stored part t
     }
     requestAnimationFrame(sample)
   })
-  // On a computer Today stays and the chat starts in the background: open it from Recent tasks.
+  // The send opens the task it starts.
   await sendFromToday(page, () => page.getByRole('button', { name: 'Send', exact: true }).click())
 
   const stored = page.getByText('The end.', { exact: false })

@@ -88,7 +88,7 @@ const FLEX_FIELD = 'absolute m-0 block min-h-0 w-auto resize-none rounded-none b
 const FLEX_FIELD_AT = { open: 'bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
 // The button row: no box of its own, so each button is placed from the composer's foot and sides.
 const FLEX_BAR = 'absolute inset-x-0 bottom-0 m-0 h-0 overflow-visible p-0'
-const FLEX_PLUS = 'absolute flex items-center justify-center rounded-full border text-foreground-3 hover:bg-fill-hover composer-morph'
+const FLEX_PLUS = 'absolute flex items-center justify-center rounded-full border text-foreground-2 hover:bg-fill-hover composer-morph'
 const FLEX_PLUS_AT = { open: 'bottom-2 left-3 size-8.5 border-border', rest: 'bottom-1.75 left-2 size-10 border-transparent' } as const
 const FLEX_TOOLS = 'absolute bottom-2.75 left-13.5 h-8 gap-2.5 pr-2 pl-1.5 composer-morph'
 /** The field's sides open: 14px, as the box's own padding. */
@@ -274,8 +274,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (!e.currentTarget.contains(t) || t.closest('button, a, input, textarea')) return
     inputRef.current?.focus()
   }
-  /** A press on the box's own ground (a gap, a line, a disabled button) keeps focus where it is: the browser would blur
-   *  the field first, the box would start to close, and the click's refocus would open it again, a visible flicker. */
+  /** A press on the box's own ground (a gap, a line, a chip's words) keeps focus where it is: the browser would blur the
+   *  field first, the box would start to close, and the click's refocus would open it again, a visible flicker. A
+   *  disabled button's press doesn't reach here in Chromium or Firefox, which keep focus themselves. */
   const holdFocus = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
     if (!e.currentTarget.contains(t) || t.closest('button:enabled, a[href], input, textarea')) return
@@ -573,7 +574,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               <InputGroupButton variant={null} size="icon-sm" aria-label={slim ? 'Attach, tools and model' : 'Attach'} className={flexOn
                 ? cn(FLEX_PLUS, FLEX_PLUS_AT[at], pop === 'attach' ? 'bg-fill-hover' : open ? 'bg-transparent' : 'bg-fill')
                 : cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
-                <Icon name="add" size={flexOn ? 17 : 20} />
+                {flexOn ? <Icon name="composer_plus" size={20} weight={400} /> : <Icon name="add" size={20} />}
               </InputGroupButton>
             </DropdownMenuTrigger>
           </Tip>
@@ -660,9 +661,11 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
             <button type="button" aria-label={dictation.phase === 'recording' ? 'Stop dictating' : dictation.phase === 'transcribing' ? 'Transcribing' : 'Dictate'}
               disabled={dictation.phase === 'transcribing'} onClick={dictation.toggle}
               className={flexOn
-                ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-3 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
+                ? cn('absolute flex size-9 items-center justify-center rounded-full text-foreground-2 disabled:opacity-50 composer-morph', FLEX_DICTATE_AT[at], dictation.phase === 'recording' ? 'bg-accent' : 'hover:bg-fill-hover')
                 : cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
-              <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 20 : 19} fill={dictation.phase === 'recording'} />
+              {flexOn && dictation.phase !== 'recording'
+                ? <Icon name="composer_mic" size={20} weight={400} />
+                : <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={19} fill={dictation.phase === 'recording'} />}
             </button>
           </Tip>
         )}

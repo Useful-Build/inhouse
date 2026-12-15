@@ -137,7 +137,7 @@ async function ask(page: Page, text: string, queue = false) {
   await page.getByRole('button', { name: queue ? 'Queue message' : 'Send', exact: true }).click()
 }
 
-/** A person starts a chat from New Task (Today keeps its sends in the background) with a question. */
+/** A person starts a chat from New Task with a question. */
 async function askInNewTask(page: Page, text: string) {
   await goTo(page, 'New Task')
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()

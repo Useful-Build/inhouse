@@ -41,7 +41,7 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
   const composer = page.locator('[data-composer]')
-  // Today stays and the chat starts in the background: it's opened from Recent tasks. Send, not Enter: at phone width
+  // The send opens the task it starts. Send, not Enter: at phone width
   // Enter is a new line.
   await sendFromToday(page, async () => {
     await composer.getByRole('textbox').fill(QUESTION)

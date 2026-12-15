@@ -353,8 +353,8 @@ Today: the composer that opens
             field, a file dragged over it or dictation: 110px (146px with a card chip), radius 24, the field 44px tall
             52px above the foot (it scrolls past two lines), + 34px outlined with the tools stack (24px round logo tiles,
             +N) fading in beside it, its label (some tools off or not read) truncating 4px short of the model. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
-            the page reflows smoothly; none under reduced motion. A press anywhere inside it (a gap, a line, a disabled button) keeps it open with the field focused,
-            never a flicker. It closes when focus leaves it with the field empty and
+            the page reflows smoothly; none under reduced motion. A press on its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
+            never a flicker; a press on one of its buttons keeps it open with focus on that button. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
             send. Removing a file, a rejected file or a dictation error hands focus to the field. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
             the card ("About: <title>") over its question, opens the box and puts the caret at the end; nothing is sent

@@ -235,7 +235,7 @@ export function Sidebar() {
           </div>
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
-        <div ref={scroller} data-side-scroll onScroll={measure} className="-mx-3 box-border flex min-h-30 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3 scrollbar-soft">
+        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3 scrollbar-soft', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {(chats.length > 0 || listLoading) && <>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && <ChatRowsLoading />}
