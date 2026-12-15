@@ -2,11 +2,13 @@
 // Shopify and Stripe in all three bands. It would fail if:
 //  - the header lost its date, greeting, freshness line, Approvals line, money at stake (the live cards' amounts, with
 //    the unpriced ones named), progress ring or band dots, or they disagreed with the cards left;
-//  - a card weren't the board's 400 x 388 slab on a 460px stage, side cards were reachable by keyboard or a screen
+//  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
-//  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back;
+//  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
+//    at a time, newest first;
+//  - a handled card couldn't be found in Handled today with how it was handled, or brought back from there;
 //  - Ask Inhouse sent at once instead of attaching the card and its short question to the composer, the open composer
 //    overlapped the ring, or a send stayed on Today instead of opening the task it started;
 //  - a tool the check couldn't read had no amber notice naming it, or its cards still showed;
@@ -17,8 +19,10 @@
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
-import { bandDots, dock, frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
+import { bandDots, dock, frontCard, ringCards, setAsideOnToday, turnTo } from './support/today-ring.js'
 
+/** The card's flip button: it names every tool behind the card. */
+const HOW = /^How I found this/
 const DISPUTE = 'A chargeback is due in 2 days'
 /** The dispute card's one short question, which its Ask Inhouse puts in the composer. */
 const DISPUTE_ASK = 'Help me answer the chargeback on #1042 before Dec 16.'
@@ -50,7 +54,13 @@ for (const theme of ['dark', 'light'] as const) {
     await open(page, fx, theme)
     await expect(page.locator('[data-today-date]')).toHaveText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}$/)
     await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.6 things need you today\.$/)
-    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next check tomorrow at 6:00\sAM\.$/)
+    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 2:00\sPM\.$/)
+    // A dot per check of the day: two done, two to come.
+    expect(await page.locator('[data-check-dots] [data-check]').evaluateAll(els => els.map(e => e.getAttribute('data-check')))).toEqual(['run', 'run', 'next', 'next'])
+    // The switch: everything to do, nothing handled yet.
+    await expect(page.getByRole('tab', { name: /^To do/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
+    await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
     await expect(page.locator('[data-approvals-line]')).toContainText('waiting for you')
     await expect(page.locator('[data-today-stake]')).toHaveText('$5,555.58')
     await expect(page.locator('[data-today-side]')).toContainText('at stake, plus 1 not priced')
@@ -71,7 +81,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(Math.round(card.height)).toBe(388)
     const main = (await page.getByRole('main').boundingBox())!
     expect(Math.abs(card.x + card.width / 2 - (main.x + main.width / 2))).toBeLessThan(1)
-    expect(Math.round((await stage(page).boundingBox())!.height)).toBe(460)
+    expect(Math.round((await stage(page).boundingBox())!.height)).toBe(452)
     for (const side of await page.locator('main [data-finding]:not([data-front])').all()) await expect(side).toHaveAttribute('aria-hidden', 'true')
     for (const b of await page.locator('main [data-finding]:not([data-front]) button').all()) await expect(b).toHaveAttribute('tabindex', '-1')
 
@@ -132,28 +142,31 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
 
 test('The flip: where the card came from, the rule, what the check saw, and focus kept on the way there and back', async ({ fx, page }) => {
   await open(page, fx)
-  await frontCard(page).getByRole('button', { name: 'How I found this' }).focus()
+  await frontCard(page).getByRole('button', { name: HOW }).focus()
   await page.keyboard.press('Enter')
   const back = page.locator('[data-ring-back]')
   await expect(back.getByRole('button', { name: 'Back to the card' })).toBeFocused()
-  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Dec 2', 'Reply due', 'Dec 16, 11:59 PM', 'Carrier status', 'Delivered Nov 28', 'Checked 6:01 AM. Read only, nothing was changed.'])
+  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Dec 2', 'Reply due', 'Dec 16, 11:59 PM', 'Carrier status', 'Delivered Nov 28', 'First found at the 6:00 AM check.', 'Read only, nothing was changed.'])
     await expect(back).toContainText(text)
+  // The check's report for everyone, its steps for an admin.
+  await expect(back.getByRole('link', { name: 'Open check report' })).toHaveAttribute('href', /^#\/routines\/routine-morning-check\/runs\//)
+  await expect(back.getByRole('button', { name: 'Steps' })).toBeVisible()
   await shot(page, 'today-ring-back')
   await page.keyboard.press('Enter')
-  await expect(frontCard(page).getByRole('button', { name: 'How I found this' })).toBeFocused()
+  await expect(frontCard(page).getByRole('button', { name: HOW })).toBeFocused()
 
   // The same on a card that isn't the first: focus stays on that card both ways, never on a hidden side card.
   await page.getByRole('button', { name: 'Turn on' }).click()
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
-  await frontCard(page).getByRole('button', { name: 'How I found this' }).focus()
+  await frontCard(page).getByRole('button', { name: HOW }).focus()
   await page.keyboard.press('Enter')
   await expect(frontCard(page).locator('[data-ring-back]').getByRole('button', { name: 'Back to the card' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(frontCard(page).getByRole('button', { name: 'How I found this' })).toBeFocused()
+  await expect(frontCard(page).getByRole('button', { name: HOW })).toBeFocused()
 
   // A turn with the stage focused unflips the card and leaves focus on the stage, so the keys keep turning it.
-  await frontCard(page).getByRole('button', { name: 'How I found this' }).click()
+  await frontCard(page).getByRole('button', { name: HOW }).click()
   await stage(page).focus()
   await page.keyboard.press('ArrowRight')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RETURNS)
@@ -170,7 +183,7 @@ test('The dock: Done, Tomorrow and Not a problem set the card aside with their o
   await expect(h1(page)).toContainText('5 things need you today.')
   await expect(page.getByRole('img', { name: '1 of 6 handled today' })).toBeVisible()
   await expect(page.locator('[data-today-stake]')).toHaveText('$5,366.58')
-  await expect(bandDots(page).getByRole('button', { name: `${DISPUTE}, done`, exact: true })).toBeDisabled()
+  await expect(bandDots(page).getByRole('button', { name: `${DISPUTE}, done. Open Handled today`, exact: true })).toBeEnabled()
   await shot(page, 'today-ring-done')
   await undo.click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
@@ -228,15 +241,16 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: partly checked: the amber notice names the tool it couldn't read, and its cards are gone`, async ({ fx, page }) => {
     await open(page, fx, theme, 'Partly checked')
-    const notice = page.locator('[data-check-line=amber]')
+    const notice = page.locator('[data-tool-notice=stripe]')
     await expect(notice.getByRole('status')).toHaveText(/^Stripe wasn't read at \d{1,2}:\d\d\s[AP]M, so payment checks were skipped\.$/)
-    await expect(page.locator('[data-check-line]:not([data-check-line=amber])')).toHaveCount(0)
+    // The check's own line stays: the rest of it ran.
+    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
     await expect(ringCards(page)).toHaveCount(5)
     await expect(h1(page)).toContainText('5 things need you today.')
     await expect(page.locator('[data-today-stake]')).toHaveText('$5,366.58')
     await expect(page.locator('main [data-finding="dispute"]')).toHaveCount(0)
     await shot(page, `today-ring-partly-${theme}`)
-    await notice.getByRole('button', { name: 'Check Stripe again' }).click()
+    await notice.getByRole('button', { name: 'Check again' }).click()
     await expect(page.locator('[data-toast]').filter({ hasText: 'The morning check is running now' })).toBeVisible()
   })
 }
@@ -246,8 +260,107 @@ test('The last card set aside hands over to the scene, with the same composer', 
   await page.evaluate(() => { (window as unknown as { composerEl: Element | null }).composerEl = document.querySelector('[data-composer]') })
   for (const title of RING) await setAsideOnToday(page, title, 'Done')
   await expect(page.locator('[data-ring-stage]')).toHaveCount(0)
-  await expect(page.locator('[data-today-scene]')).toBeVisible()
+  await expect(page.locator('[data-scene=handled]')).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { composerEl: Element | null }).composerEl === document.querySelector('[data-composer]')), 'the same composer').toBe(true)
+})
+
+test('What a later check changed: NEW and MOVED UP on the card, when it was found, and every tool behind it', async ({ fx, page }) => {
+  await open(page, fx)
+  await turnTo(page, UNSHIPPED)
+  const front = frontCard(page).locator('[data-ring-front-face]')
+  await expect(front.locator('[data-fresh=up]')).toContainText('MOVED UP')
+  await expect(front.getByRole('button', { name: 'How I found this, from Shopify and ShipBob', exact: true })).toBeVisible()
+  await turnTo(page, REFUNDS)
+  await expect(front.locator('[data-fresh=new]')).toContainText('NEW')
+  await front.locator('[data-fresh=new]').hover()
+  await expect(page.getByRole('tooltip')).toHaveText(/^New since the 7:30\sAM check$/)
+  await expect(front.locator('[data-clock]')).toHaveText(/^Found at 7:30\sAM$/)
+  await front.getByRole('button', { name: 'How I found this, from Shopify, Loop and Gorgias', exact: true }).click()
+  const back = page.locator('[data-ring-back]')
+  await expect(back.locator('[data-source-row]')).toHaveCount(3)
+  await expect(back.locator('dl')).toHaveCount(0)
+  await expect(back.locator('[data-found-line]')).toHaveText(/^First found at the 7:30\sAM check\. Read only, nothing was changed\.$/)
+  await shot(page, 'today-ring-sources')
+})
+
+test('Undo walks back through the visit, newest first, from its button and from the keyboard, after the composer opened too', async ({ fx, page }) => {
+  await open(page, fx)
+  const undo = hint(page).getByRole('button', { name: 'Undo', exact: true })
+  for (const title of [DISPUTE, UNSHIPPED, NEGATIVE]) await setAsideOnToday(page, title, 'Done')
+  await expect(hint(page)).toContainText(`Done: ${NEGATIVE}.`)
+  await expect(hint(page).locator('[data-undo-count]')).toHaveText(/^· 3 to undo, or press (⌘Z|Ctrl\+Z)$/)
+  // Opening the composer, and leaving it, keeps the history.
+  await field(page).click()
+  // While typing, the keys are the field's own.
+  await page.keyboard.press('ControlOrMeta+z')
+  await page.keyboard.press('Escape')
+  await page.locator('h1').click()
+  await expect(hint(page).locator('[data-undo-count]')).toContainText('3 to undo')
+  await undo.click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
+  await expect(hint(page)).toContainText(`Done: ${UNSHIPPED}.`)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(frontCard(page)).toHaveAttribute('aria-label', UNSHIPPED)
+  await expect(hint(page).locator('[data-undo-count]')).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(ringCards(page)).toHaveCount(6)
+  await expect(hint(page)).toHaveText('1 of 6. Drag to spin, or use the arrow keys.')
+})
+
+test('Handled today: the switch by keyboard, the stamps, Bring back to To do, and a band dot that opens it on its card', async ({ fx, page }) => {
+  await open(page, fx)
+  await setAsideOnToday(page, DISPUTE, 'Done')
+  await setAsideOnToday(page, NEGATIVE, 'Tomorrow')
+  await setAsideOnToday(page, REFUNDS, 'Not a problem')
+  const [todo, handled] = [page.getByRole('tab', { name: /^To do/ }), page.getByRole('tab', { name: /^Handled today/ })]
+  await expect(handled).toHaveText('Handled today3')
+  await todo.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(handled).toBeFocused()
+  await expect(handled).toHaveAttribute('aria-selected', 'true')
+  // Newest first.
+  await expect(ringCards(page)).toHaveCount(3)
+  await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('NOT A PROBLEM')
+  await expect(dock(page).locator('[data-dock-note]')).toHaveText(/^Not a problem at \d{1,2}:\d\d\s[AP]M$/)
+  await expect(hint(page)).toHaveText('1 of 3 handled. Bring any of them back to To do.')
+  await shot(page, 'today-ring-handled')
+  // Bringing one back stays here, on the next card.
+  await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
+  await expect(ringCards(page)).toHaveCount(2)
+  await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('BACK TOMORROW')
+
+  await page.getByRole('tablist', { name: "Today's cards" }).getByRole('tab', { selected: true }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(todo).toHaveAttribute('aria-selected', 'true')
+  await expect(ringCards(page)).toHaveCount(4)
+  await bandDots(page).getByRole('button', { name: `${DISPUTE}, done. Open Handled today`, exact: true }).click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('DONE')
+  // The last one back returns to To do.
+  await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
+  await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
+  await expect(todo).toHaveAttribute('aria-selected', 'true')
+  await expect(handled).toBeDisabled()
+  await expect(ringCards(page)).toHaveCount(6)
+})
+
+test('A card asked about is handled once the question is sent, with its task a click away; opening the composer alone handles nothing', async ({ fx, page }) => {
+  await open(page, fx)
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+  await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+  const task = page.url()
+  await page.evaluate(() => { location.hash = '#/today' })
+  await expect(ringCards(page)).toHaveCount(5)
+  await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
+  await page.getByRole('tab', { name: /^Handled today/ }).click()
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
+  await dock(page).getByRole('button', { name: 'Open task' }).click()
+  await expect(page).toHaveURL(task)
 })
 
 test('Reduced motion: nothing in the ring, its dock or its line slides or turns', async ({ fx, page }) => {

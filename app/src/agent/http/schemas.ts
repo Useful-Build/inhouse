@@ -18,7 +18,7 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
@@ -64,6 +64,9 @@ const TodaySceneRead = {
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
     .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
   skippedTool: SCENE.skippedTool.default(null),
+  // A reason a newer server adds reads as the plain one: the tool wasn't read.
+  skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
+  stoppedMeta: z.object(SCENE.stoppedMeta.unwrap().unwrap().shape).nullable().optional(),
   picks: PicksReadSchema.nullable().default(null),
 }
 

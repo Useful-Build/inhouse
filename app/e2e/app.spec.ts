@@ -39,7 +39,7 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
   await turnTo(page, 'Ridge 30L Pack runs out in 9 days')
   const kestrel = frontCard(page)
   await expect(kestrel).toContainText('reorder 600 from Kestrel Supply today')
-  await kestrel.getByRole('button', { name: 'How I found this', exact: true }).click()
+  await kestrel.getByRole('button', { name: /^How I found this/ }).click()
   await expect(kestrel.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
   await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('today-finding-back.png') })

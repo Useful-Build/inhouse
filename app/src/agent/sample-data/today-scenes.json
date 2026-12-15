@@ -66,6 +66,46 @@
         "oversold": [
           "clear",
           "None"
+        ],
+        "dispute-deadline": [
+          "clear",
+          "1 open, due Dec 29"
+        ],
+        "payout-failed": [
+          "clear",
+          "None"
+        ],
+        "payment-decline-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "fraud-warning": [
+          "clear",
+          "None"
+        ],
+        "support-backlog": [
+          "clear",
+          "4, I flag it at 10"
+        ],
+        "defect-ticket-cluster": [
+          "clear",
+          "None"
+        ],
+        "fulfillment-exceptions": [
+          "clear",
+          "None"
+        ],
+        "warehouse-lag": [
+          "clear",
+          "None over 2 days"
+        ],
+        "sku-return-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "mer-drop": [
+          "clear",
+          "Up 4% on last week"
         ]
       },
       "picks": {
@@ -91,18 +131,37 @@
             "value": null
           }
         ]
+      },
+      "tookMinutes": 3,
+      "skipped": {
+        "tool": "klaviyo",
+        "reason": "login_expired",
+        "at": "0d 06:03"
       }
     },
     "Check failed": {
-      "note": "Yesterday's cards still open, beside this morning's check that didn't finish.",
+      "note": "The last full check's cards still open, beside this morning's check, which stopped at ShipBob.",
       "previous": [
         "dispute",
         "openreturns",
         "refunds"
-      ]
+      ],
+      "stopped": {
+        "failedStep": "shipbob:shipments",
+        "readAreas": [
+          "orders",
+          "products",
+          "inventory",
+          "returns",
+          "refunds",
+          "stripe:disputes",
+          "stripe:payouts",
+          "gorgias:tickets"
+        ]
+      }
     },
     "Busy morning": {
-      "note": "This morning's check found six things across Shopify and Stripe, in all three bands, as the design board has them.",
+      "note": "This morning's checks found six things across the brand's tools, in all three bands. The 7:30 AM check found one more and moved one to Now; two more checks run today.",
       "findings": [
         {
           "id": "dispute",
@@ -192,7 +251,13 @@
               "$716.44"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "0d 06:01",
+          "also": [
+            {
+              "tool": "shipbob",
+              "read": "Shipments: read 31 open shipments"
+            }
+          ]
         },
         {
           "id": "negative",
@@ -321,7 +386,13 @@
               "Damaged or defective"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "0d 06:01",
+          "also": [
+            {
+              "tool": "loopreturns",
+              "read": "Returns: read 41 returns"
+            }
+          ]
         },
         {
           "id": "refunds",
@@ -364,9 +435,35 @@
               "Too small (6)"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "0d 07:31",
+          "also": [
+            {
+              "tool": "loopreturns",
+              "read": "Returns: read 41 returns"
+            },
+            {
+              "tool": "gorgias",
+              "read": "Tickets: read 212 tickets since Nov 9"
+            }
+          ]
         }
-      ]
+      ],
+      "check": {
+        "times": [
+          "06:00",
+          "07:30",
+          "14:00",
+          "18:00"
+        ],
+        "lastAt": "0d 07:32",
+        "nextAt": "0d 14:00",
+        "found": {
+          "refunds": "0d 07:31"
+        },
+        "movedToNow": [
+          "unshipped"
+        ]
+      }
     },
     "Partly checked": {
       "note": "This morning's check couldn't read Stripe: the busy morning's other cards, and the notice naming the tool.",
@@ -376,10 +473,15 @@
         "sub": "Some of what it found may be missing.",
         "next": "Ask an admin to check the Stripe connection"
       },
-      "skippedTool": "stripe"
+      "skippedTool": "stripe",
+      "skipped": {
+        "tool": "stripe",
+        "reason": "not_read",
+        "at": "0d 06:03"
+      }
     },
     "Checking now": {
-      "note": "The morning check is reading the store right now: two sources read, one being read, one waiting, one found so far.",
+      "note": "The store check is reading the brand's tools right now: two read, one being read, two waiting, one skipped, one found so far.",
       "startedAt": "0d 06:00",
       "found": 1,
       "sources": [
@@ -397,17 +499,45 @@
         ],
         [
           "shopify",
-          "Returns",
+          "Refunds",
+          "done",
+          "58 refunds"
+        ],
+        [
+          "stripe",
+          "Disputes",
+          "done",
+          "3 open disputes"
+        ],
+        [
+          "stripe",
+          "Payouts",
+          "done",
+          "12 payouts"
+        ],
+        [
+          "shipbob",
+          "Shipments",
           "reading",
           null
         ],
         [
-          "shopify",
-          "Refunds",
+          "loopreturns",
+          "Returns",
+          "waiting",
+          null
+        ],
+        [
+          "triplewhale",
+          "Ad spend",
           "waiting",
           null
         ]
-      ]
+      ],
+      "lost": {
+        "tool": "gorgias",
+        "since": "-1d 21:04"
+      }
     },
     "All handled": {
       "note": "Every card of the busy morning was set aside today: done, back tomorrow or not a problem.",
@@ -442,10 +572,22 @@
           "dismissed",
           "0d 09:42"
         ]
-      ]
+      ],
+      "skipped": {
+        "tool": "klaviyo",
+        "reason": "login_expired",
+        "at": "0d 06:01"
+      }
     },
     "Store disconnected": {
-      "note": "Shopify was disconnected after the store's first check: the checks are paused until it's back."
+      "note": "Shopify's connection ended after the store's first check: the checks are paused until it's back.",
+      "since": "-1d 16:12",
+      "at": "0d 06:00",
+      "card": {
+        "title": "Shopify isn't connected yet",
+        "sub": "The store check can't read your store.",
+        "next": "Ask an admin to check the Shopify connection"
+      }
     },
     "Couldn't load": {
       "note": "Today's cards couldn't be read."

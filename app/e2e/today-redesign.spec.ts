@@ -88,7 +88,7 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(line).toContainText('Open Approvals')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
   const fresh = page.locator('[data-check-line]')
-  await expect(fresh).toHaveText(/^Checked 6:00\sAM\. Next check tomorrow at 6:00\sAM\.$/)
+  await expect(fresh).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
   const a = (await line.boundingBox())!, f = (await fresh.boundingBox())!
   expect(Math.abs(a.y + a.height / 2 - (f.y + f.height / 2)), 'one row').toBeLessThan(6)
   // No approving from Today.
@@ -99,7 +99,7 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
 
   // Every card set aside: the scene takes the ring's place, and the composer stays docked.
   for (const title of FINDINGS) await setAsideOnToday(page, title, 'Tomorrow')
-  await expect(page.locator('[data-scene=handled]').getByRole('heading', { level: 2 })).toHaveText('You worked through all 3 cards')
+  await expect(page.locator('[data-scene=handled]').getByRole('heading', { level: 2 })).toHaveText('You handled all 3 cards today')
   await expect(docked(page)).toBeVisible()
 
   await line.click()

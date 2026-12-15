@@ -35,8 +35,11 @@ export function nearestAngle(target: number, last: number | undefined): number {
   return last === undefined ? target : target + 360 * Math.round((last - target) / 360)
 }
 
-/** A side card's veil (in the page's colour, never opacity on the card: that flattens the 3D scene). */
-export const veilOf = (angle: number): number => Math.min(VEIL_MAX, (Math.abs(angle) / VEIL_AT) * VEIL_MAX)
+/** How much darker Handled today's side cards are: those cards are behind the person already. */
+export const HANDLED_VEIL = 0.12
+
+/** A side card's veil (in the page's colour, never opacity on the card: that flattens the 3D scene). `extra` darkens the side cards only. */
+export const veilOf = (angle: number, extra = 0): number => Math.min(VEIL_MAX, (Math.abs(angle) / VEIL_AT) * VEIL_MAX + extra)
 
 /** How many cards a drag of `dragDeg` turns the ring on release: the nearest whole step. */
 export const snapOf = (dragDeg: number): number => Math.round(-dragDeg / STEP) || 0

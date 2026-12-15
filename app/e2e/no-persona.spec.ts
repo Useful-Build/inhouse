@@ -204,7 +204,7 @@ for (const size of SIZES) {
           const nCards = await page.locator('main [data-finding]').count()
           const front = page.locator('main article[data-front]')
           for (let i = 0; i < nCards; i++) {
-            await front.getByRole('button', { name: 'How I found this', exact: true }).click()
+            await front.getByRole('button', { name: /^How I found this/ }).click()
             await expect(front.getByRole('button', { name: 'Back to the card', exact: true })).toBeVisible()
             await check(page, `${label} Today card ${i}, both faces`)
             await front.getByRole('button', { name: 'Back to the card', exact: true }).click()

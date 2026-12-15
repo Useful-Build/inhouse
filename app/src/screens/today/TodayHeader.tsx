@@ -1,59 +1,105 @@
 // Today's header on a computer, in every state (the approved board's frame): the date, the greeting with its headline,
-// and the status row (the check's freshness line or an amber notice with its fix, and the line to Approvals) on the
-// left; on the right, what the state puts there: with cards, the money at stake, the progress ring and the band dots.
+// and the status row (the day's checks as dots with the check's line, or an amber notice with its fix, and the line to
+// Approvals) on the left; on the right, what the state puts there: with cards, the money at stake, the progress ring and
+// the band dots. Under both, a row for tools the check couldn't read.
 import type { ReactNode } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useUi } from '../../state/store'
+import { listWords } from '../../state/today'
+import type { CheckDot, ToolNotice } from '../../state/today-day'
 import { Icon } from '../../ui'
 import { cn } from '@/lib/utils'
 
-/** The status row's first item: the freshness line after a dot, or an amber notice with its fix. */
+/** The status row's first item: the freshness line after the day's checks (or one dot), or an amber notice with its fix. */
 export type HeaderStatus =
-  | { kind: 'line'; text: string; tone: 'brand' | 'success' | 'warning' | 'faint'; sub?: boolean }
+  | { kind: 'line'; text: string; tone: 'brand' | 'success' | 'warning' | 'faint'; checks?: CheckDot[] }
   | { kind: 'notice'; text: string; fix: { label: string; onClick: () => void } | null }
 
 const DOT = { brand: 'bg-brand ring-brand-tint', success: 'bg-success ring-success-tint', warning: 'bg-warning ring-warning-tint', faint: 'bg-faint ring-fill' } as const
 
-export function TodayHeader({ date, greeting, headline, status, approvals, right }: {
+const CHECK_LOOK: Record<CheckDot['state'], { dot: string; word: string }> = {
+  run: { dot: 'bg-brand', word: 'done' },
+  running: { dot: 'border-hairline border-brand bg-brand-tint', word: 'running now' },
+  stopped: { dot: 'bg-warning', word: 'stopped' },
+  next: { dot: 'border-hairline border-input', word: 'still to come' },
+}
+
+/** A dot per check of the day: filled once it ran, outlined while it's still to come. */
+function CheckDots({ checks }: { checks: CheckDot[] }) {
+  const label = `Checks today: ${listWords(checks.map(c => `${c.time} ${CHECK_LOOK[c.state].word}`))}`
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" aria-label={label} data-check-dots className="inline-flex h-6 items-center gap-1">
+          {checks.map(c => <span key={c.time} data-check={c.state} className={cn('box-border size-1.75 rounded-full', CHECK_LOOK[c.state].dot)} />)}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** A tool the check couldn't read: amber, with the fix when this person can do it. */
+export function ToolNoticeRow({ notice, onFix }: { notice: ToolNotice; onFix: (fix: NonNullable<ToolNotice['fix']>) => void }) {
+  const { fix } = notice
+  return (
+    <div data-tool-notice={notice.tools.join(' ')} className="flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-2.25 gap-y-1 rounded-2xl bg-warning-tint py-0.75 pr-1.25 pl-2.75 text-sm text-warning-text">
+      <Icon name="error" size={15} className="flex-none" />
+      <span role="status" className="min-w-0 py-1 pr-1.5">{notice.text}</span>
+      {fix && (
+        <button type="button" onClick={() => onFix(fix)}
+          className="h-6.5 flex-none rounded-full bg-window-surface px-2.5 whitespace-nowrap text-note font-semibold text-foreground transition-colors hover:bg-fill">{fix.label}</button>
+      )}
+    </div>
+  )
+}
+
+export function TodayHeader({ date, greeting, headline, status, approvals, right, notices, onFix }: {
   date: string; greeting: string; headline: string; status: HeaderStatus | null; approvals: string | null; right: ReactNode
+  notices: ToolNotice[]; onFix: (fix: NonNullable<ToolNotice['fix']>) => void
 }) {
   const go = useUi(s => s.go)
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
-    <header data-today-header className="relative mx-auto box-border flex w-full max-w-today-header flex-none items-end justify-between gap-8 px-11 pt-8">
-      <div className="min-w-0">
-        <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
-        <h1 className="m-0 mt-2 text-today-display leading-heading font-medium tracking-today">
-          {greeting}<span className="block text-muted-foreground">{headline}</span>
-        </h1>
-        <div data-today-status className="mt-3.5 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-          {status?.kind === 'line' && (
-            <span data-check-line={status.sub ? undefined : ''} data-today-sub={status.sub ? '' : undefined} className="inline-flex items-center gap-2">
-              <span aria-hidden="true" className={cn('size-1.75 flex-none rounded-full ring-3', DOT[status.tone])} />{status.text}
-            </span>
-          )}
-          {status?.kind === 'notice' && (
-            // One line at 32px, as the board draws it; a narrow window wraps it inside the pill instead of spilling out.
-            <span data-check-line="amber" className={cn('inline-flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-warning-tint py-0.75 pl-2.75 text-warning-text', status.fix ? 'pr-1' : 'pr-3')}>
-              <Icon name="error" size={15} className="flex-none" />
-              <span role="status">{status.text}</span>
-              {status.fix && (
-                <button type="button" onClick={status.fix.onClick}
-                  className="h-6.5 flex-none rounded-full bg-window-surface px-2.5 whitespace-nowrap text-note font-semibold text-foreground transition-colors hover:bg-fill">{status.fix.label}</button>
-              )}
-            </span>
-          )}
-          {approvals && (
-            <button type="button" data-approvals-line onClick={() => go('approvals')}
-              className="inline-flex h-8 items-center gap-1.75 rounded-full bg-brand-tint pr-3 pl-2.5 text-sm text-brand-text transition-colors hover:bg-fill">
-              <Icon name="check_circle" size={15} />
-              <b className="font-semibold whitespace-nowrap">{approvals}</b>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold whitespace-nowrap">Open Approvals</span>
-            </button>
-          )}
+    <header data-today-header className="relative mx-auto box-border w-full max-w-today-header flex-none px-11 pt-8">
+      <div className="flex items-end justify-between gap-8">
+        <div className="min-w-0">
+          <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
+          <h1 className="m-0 mt-2 text-today-display leading-heading font-medium tracking-today">
+            {greeting}<span className="block text-muted-foreground">{headline}</span>
+          </h1>
+          <div data-today-status className="mt-3.5 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            {status?.kind === 'line' && (
+              <span data-check-line="" className="inline-flex items-center gap-2.25">
+                {status.checks && status.checks.length > 0 ? <CheckDots checks={status.checks} /> : <span aria-hidden="true" className={cn('size-1.75 flex-none rounded-full ring-3', DOT[status.tone])} />}
+                {status.text}
+              </span>
+            )}
+            {status?.kind === 'notice' && (
+              // One line at 32px, as the board draws it; a narrow window wraps it inside the pill instead of spilling out.
+              <span data-check-line="amber" className={cn('inline-flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-warning-tint py-0.75 pl-2.75 text-warning-text', status.fix ? 'pr-1' : 'pr-3')}>
+                <Icon name="error" size={15} className="flex-none" />
+                <span role="status">{status.text}</span>
+                {status.fix && (
+                  <button type="button" onClick={status.fix.onClick}
+                    className="h-6.5 flex-none rounded-full bg-window-surface px-2.5 whitespace-nowrap text-note font-semibold text-foreground transition-colors hover:bg-fill">{status.fix.label}</button>
+                )}
+              </span>
+            )}
+            {approvals && (
+              <button type="button" data-approvals-line onClick={() => go('approvals')}
+                className="inline-flex h-8 items-center gap-1.75 rounded-full bg-brand-tint pr-3 pl-2.5 text-sm text-brand-text transition-colors hover:bg-fill">
+                <Icon name="check_circle" size={15} />
+                <b className="font-semibold whitespace-nowrap">{approvals}</b>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold whitespace-nowrap">Open Approvals</span>
+              </button>
+            )}
+          </div>
         </div>
+        {right}
       </div>
-      {right}
+      {notices.length > 0 && <div className="mt-3 flex flex-col gap-1.5">{notices.map(n => <ToolNoticeRow key={n.text} notice={n} onFix={onFix} />)}</div>}
     </header>
   )
 }
@@ -73,7 +119,7 @@ export function ProgressRing({ value, tone = 'brand', label, children }: { value
   )
 }
 
-/** One band's dots: the label, then a dot per card (the front card long and dark, a handled one in brand). */
+/** One band's dots: the label, then a dot per card (the front card long and dark, a handled one in brand: it opens Handled today). */
 export interface BandDotsRow { label: string; text: string; dots: { id: string; label: string; state: 'front' | 'handled' | 'live'; onPick: () => void }[] }
 
 /** With cards: the money the live cards put at stake, the day's progress, and the band dots that turn the ring. */
@@ -94,7 +140,7 @@ export function CardsSide({ stake, note, done, total, bands }: { stake: string; 
           <div key={b.label} className="flex items-center gap-1 pr-2">
             <span className={cn('mr-1 text-2xs font-semibold tracking-label-wide', b.text)}>{b.label}</span>
             {b.dots.map(dot => (
-              <button key={dot.id} type="button" aria-label={dot.label} aria-current={dot.state === 'front' || undefined} disabled={dot.state === 'handled'} onClick={dot.onPick}
+              <button key={dot.id} type="button" aria-label={dot.label} data-band-dot={dot.state} aria-current={dot.state === 'front' || undefined} onClick={dot.onPick}
                 className={cn('grid h-6 place-items-center p-0 orbit-dot', dot.state === 'front' ? 'w-7.5' : 'w-3')}>
                 <span className={cn('block h-1.5 w-full rounded-full', dot.state === 'handled' ? 'bg-brand' : dot.state === 'front' ? 'bg-primary' : 'bg-fill-hover')} />
               </button>

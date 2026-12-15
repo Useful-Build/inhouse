@@ -14,7 +14,7 @@ import { AuditLineSchema } from './audit.ts'
 import { ModelModeSchema } from './model.ts'
 import { ChatDataSchema } from './chat.ts'
 import { LibraryPlaceSchema } from './library.ts'
-import { ResourceKeySchema, ResourceStatusSchema } from './common.ts'
+import { InstantSchema, ResourceKeySchema, ResourceStatusSchema } from './common.ts'
 
 /**
  * Read-only snapshot of everything the UI reads besides AgentState: sample data in the mock,
@@ -29,6 +29,14 @@ export const AgentDataSchema = z.object({
   todaySummary: TodaySummarySchema.nullable(),
   /** What Today's scenes and New Task's cards read beside the cards (`TodaySceneSchema`): nothing to show until read. */
   todayScene: TodaySceneSchema,
+  /**
+   * When the store check last ran and runs next, the cards a later check of today found first (and when), and the ones a
+   * later check moved to Now (route 57's `check`, `newAt` and `escalatedIds`). Nothing known until read.
+   */
+  todayCheck: z.object({
+    lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable(),
+    newAt: z.record(z.string(), InstantSchema), escalatedIds: z.array(z.string()),
+  }),
   tools: ToolsDataSchema,
   routines: z.array(RoutineDefSchema),
   skills: z.array(SkillDefSchema),

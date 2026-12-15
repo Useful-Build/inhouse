@@ -27,8 +27,8 @@
           "previous": 44520
         },
         "waiting": {
-          "count": 23,
-          "oldestPaid": "-4d 10:14"
+          "count": 3,
+          "oldestPaid": "-1d 10:14"
         },
         "refunds": {
           "total": 1013,
@@ -38,7 +38,7 @@
     },
     "Check failed": {
       "note": "This morning's check didn't finish: the figures are the last full check's, on Friday.",
-      "failedAt": "0d 06:00",
+      "failedAt": "0d 06:03",
       "card": {
         "sev": "#b97a14",
         "title": "The 6:00 AM check didn't finish",

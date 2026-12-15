@@ -18,9 +18,10 @@ import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, nextText, setupOpen, setupSteps, skippedNotice, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
+import { toolNotices } from './today-day'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
 /** Times read as the app writes them: `~` is the no-break space before AM and PM. */
@@ -265,21 +266,22 @@ describe('the ring (Today on a computer)', () => {
       tools: { ...EMPTY.tools, connected: ['shopify', 'stripe'], readDone: 2, details: { shopify: tool('Shopify'), stripe: tool('Stripe') } },
       todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' },
     })
-    expect(skippedNotice(partly(), D)).toEqual({ text: t("Stripe wasn't read at 6:00~AM, so payment checks were skipped."), fix: { kind: 'run', label: 'Check Stripe again' } })
-    expect(skippedNotice(partly({ canManage: false }), D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
+    expect(toolNotices(partly(), D, true)).toEqual([{ tools: ['stripe'], text: t("Stripe wasn't read at 6:00~AM, so payment checks were skipped."), fix: { kind: 'run', label: 'Check again' } }])
+    expect(toolNotices(partly({ canManage: false }), D, true)[0]?.fix).toBeNull()
+    expect(toolNotices(partly(), D, false)[0]?.fix).toBeNull()
     // No tool named, or a day the check read everything: no notice.
-    expect(skippedNotice(ctxOf({ problems: [status('incomplete', 'x')] }), D)).toBeNull()
-    expect(skippedNotice(ctxOf({ problems: [now], todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' } }), D)).toBeNull()
+    expect(toolNotices(ctxOf({ problems: [status('incomplete', 'x')] }), D, true)).toEqual([])
+    expect(toolNotices(ctxOf({ problems: [now], todayScene: { ...EMPTY.todayScene, skippedTool: 'stripe' } }), D, true)).toEqual([])
   })
 
   test("a partial read of the store names the areas it missed, never that the store wasn't read; a whole skip says so", () => {
     const card = status('incomplete', "The 6:00 AM check couldn't read everything: refunds, returns")
     // The server names no tool for a partial read: the freshness line keeps the card's own words, with its run.
     const partial = ctxOf({ problems: [now, card] })
-    expect(skippedNotice(partial, D)).toBeNull()
+    expect(toolNotices(partial, D, true)).toEqual([])
     expect(checkLine(partial, NOW, D, null)).toEqual({ amber: true, text: "The 6:00 AM check couldn't read everything: refunds, returns.", fix: { kind: 'run', label: 'Run the check again' } })
     // None of the store read: the tool-level sentence.
     const whole = ctxOf({ problems: [card], todayScene: { ...EMPTY.todayScene, skippedTool: 'shopify' } })
-    expect(skippedNotice(whole, D)?.text).toBe(t("Shopify wasn't read at 6:00~AM, so store checks were skipped."))
+    expect(toolNotices(whole, D, true)[0]?.text).toBe(t("Shopify wasn't read at 6:00~AM, so store checks were skipped."))
   })
 })

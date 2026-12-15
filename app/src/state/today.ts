@@ -51,7 +51,6 @@ export const bandOfCard = (p: Pick<Problem, 'band' | 'sev' | 'area'>): Band => p
 
 /** How a card was set aside today, as the ring and its band dots say it. */
 export type HandledReason = 'done' | 'snoozed' | 'dismissed'
-export const HANDLED_WORD: Record<HandledReason, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem' }
 
 export interface TodayCards {
   /** The cards still to look at, in the ring's order: by band, then as `todayFindings` lists them. */
@@ -77,6 +76,20 @@ export function todayCards(ctx: Ctx): TodayCards {
   for (const p of ctx.data.problems) if (!hasDraft(p) && statusOf(p) === null) take(p, ctx.agent.setAside[p.id]?.reason)
   for (const h of ctx.data.todayScene.handled) take(h.item, ctx.agent.setAside[h.item.id]?.reason ?? h.aside.reason)
   return { live, handled }
+}
+
+/** A list read in UI copy: "Stripe", "Stripe and Klaviyo", "Stripe, Klaviyo and Slack" (no Oxford comma). */
+export function listWords(words: readonly string[]): string {
+  if (words.length <= 1) return words[0] ?? ''
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
+/** A board-length chip: the question cut at a word under `max` characters, with an ellipsis. */
+export function chipText(text: string, max = 46): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  const at = cut.lastIndexOf(' ')
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,.;:]+$/, '')}…`
 }
 
 /** A finding's area, as the sample questions name them (shared/contract/today.ts `AREAS`). */
@@ -153,29 +166,6 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
   return { amber: false, text: `Checked ${whenText(routine.last.at, now, d)}.${next}`, fix: null }
 }
 
-/** What each tool's checks are about, for the notice that it wasn't read ("so payment checks were skipped"). */
-const CHECKS_OF: Record<string, string> = { stripe: 'payment', shopify: 'store', klaviyo: 'email', gorgias: 'support', slack: 'Slack' }
-
-/**
- * The amber notice when today's check couldn't read one tool (the `incomplete` status card with the tool it
- * names): "Stripe wasn't read at 6:01 AM, so payment checks were skipped." and "Check Stripe again" for whoever may run
- * the check. Null for any other day.
- */
-export function skippedNotice(ctx: Ctx, d: Display): { text: string; fix: CheckLine['fix'] } | null {
-  const status = checkStatus(ctx)
-  const tool = ctx.data.todayScene.skippedTool
-  if (status?.cause !== 'incomplete' || tool === null) return null
-  const name = ctx.data.tools.details[tool]?.name ?? tool.charAt(0).toUpperCase() + tool.slice(1)
-  const routine = morningCheck(ctx)
-  const at = routine?.last?.at ?? status.problem.draftedAt
-  const what = CHECKS_OF[tool]
-  const canRun = routine !== undefined && routine.canManage !== false
-  return {
-    text: `${name} wasn't read at ${fmtTime(at, d)}, so ${what ? `${what} checks were` : 'its checks were'} skipped.`,
-    fix: canRun ? { kind: 'run', label: `Check ${name} again` } : routine ? { kind: 'routine', label: 'View routine' } : null,
-  }
-}
-
 // ---------- the scenes (Today with no finding cards) ----------
 
 /**
@@ -193,12 +183,15 @@ export interface SceneInput {
   checking: boolean
   /** Cards of today's run set aside today (`handledToday`). */
   handled: number
+  /** The check read every tool it could in full and only whole other tools went unread (`clearButSkipped`). */
+  skippedOnly?: boolean
 }
 
 /**
  * The scene for a Today with no finding cards; null when it has cards (the ring shows them). A list that failed is the
  * error whatever else is known. A running check comes before day one and a stopped check, since it is what will change
- * them. A check that read only part of the store and found nothing is a stopped check, never a clear day.
+ * them. A check that read only part of the store and found nothing is a stopped check, never a clear day; one that only
+ * missed other tools is a clear day that names them. Once every card is handled, their list shows either way.
  */
 export function sceneOf(i: SceneInput): SceneName | null {
   if (i.kind === 'cards') return null
@@ -206,13 +199,16 @@ export function sceneOf(i: SceneInput): SceneName | null {
   if (i.checking) return 'checking'
   if (i.kind === 'loading') return 'loading'
   if (i.kind === 'setup') return 'first'
+  if (i.cause === 'incomplete' && i.handled > 0) return 'handled'
+  if (i.cause === 'incomplete' && i.skippedOnly) return 'clear'
   if (i.kind === 'check-failed') return i.cause === 'notConnected' || i.cause === 'off' || i.cause === null ? 'paused' : 'failed'
   return i.handled > 0 ? 'handled' : 'clear'
 }
 
 // ---------- all handled ----------
 
-export interface HandledRow { item: Problem; reason: HandledReason; at: Instant }
+/** `by`: the member who set it aside. */
+export interface HandledRow { item: Problem; reason: HandledReason; at: Instant; by: string }
 
 const isTodayReason = (r: string | null | undefined): r is HandledReason => r === 'done' || r === 'snoozed' || r === 'dismissed'
 
@@ -229,13 +225,13 @@ export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
     seen.add(item.id)
     const mine = local[item.id]
     const reason = mine ? mine.reason : aside.reason
-    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at })
+    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at, by: mine?.by ?? aside.by })
   }
   for (const p of ctx.data.problems) {
     const rec = local[p.id]
     // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
     if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
-    rows.push({ item: p, reason: rec.reason, at: rec.at })
+    rows.push({ item: p, reason: rec.reason, at: rec.at, by: rec.by })
   }
   return rows
 }
