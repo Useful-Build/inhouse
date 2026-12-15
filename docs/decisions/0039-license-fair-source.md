@@ -28,8 +28,8 @@ who uses the code or for what, so MIT, Apache 2.0 and AGPL all let anyone sell i
 1. **License:** the Functional Source License 1.1 with the Apache 2.0 future license (`FSL-1.1-ALv2`), the standard
    text from <https://fsl.software>, unedited. Only the year and licensor are filled in. The FSL FAQ says a changed FSL
    must be called something else, so we never edit its terms.
-2. **Licensor and copyright owner:** Carco AI Inc., the parent company of Useful Build and the company that sells
-   commercial licenses. Wasim first assigns his copyright in Inhouse to Carco AI Inc. in writing, and is credited as its
+2. **Licensor and copyright owner:** Karko AI Inc., the company that sells commercial licenses. Inhouse is built
+   under its brand name, Usefulbuild. Wasim first assigns his copyright in Inhouse to Karko AI Inc. in writing, and is credited as its
    creator in the README. The reasons are below.
 3. **Agencies:** a developer or agency that sets Inhouse up, customizes and maintains it inside a brand's own
    accounts is a permitted professional service. Hosting it on the agency's own infrastructure and selling a brand
@@ -115,7 +115,7 @@ What we can say, all accurate:
 
 Not: "open source", "OSS", "100% open", or the GitHub topic `open-source` on the repo.
 
-## Why Carco AI Inc. owns the copyright, not Wasim
+## Why Karko AI Inc. owns the copyright, not Wasim
 
 Every source we found (law firm guides on founder IP, 2025 to 2026) says the same:
 
@@ -169,18 +169,19 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
 ## Plan (not started; Wasim says when)
 
 1. **Company paperwork (Wasim, with a lawyer).**
-   - Confirm Carco AI Inc.'s exact legal name and state.
-   - Sign a founder IP assignment from Wasim to Carco AI Inc. covering Inhouse from its first commit (2026-11-18),
+   - Confirm the state where Karko AI Inc. is incorporated, for the assignment and the commercial license.
+   - Sign a founder IP assignment from Wasim to Karko AI Inc. covering Inhouse from its first commit (2026-11-18),
      in present-tense "hereby assigns" language, plus future work.
    - The lawyer reads this record, the agency reading and the commercial license template. This step is money and
      legal, so it's Lane 4.
 2. **Publish the managed offer.** A public page saying we host and run Inhouse for brands, live before step 3.
 3. **One license PR, Lane 4, with the `wasim-approved` label.**
-   - Replace `LICENSE` with FSL-1.1-ALv2, with the notice `Copyright 2026 Carco AI Inc.`.
+   - Replace `LICENSE` with FSL-1.1-ALv2, with the notice `Copyright 2026 Karko AI Inc.`.
    - Set `"license": "FSL-1.1-ALv2"` in `app/package.json` and `app/hub/package.json`, and add it to
      `app/runner/package.json`, which has none.
    - Rewrite the README's License section: "Fair Source", what's free, the "Can I...?" table, the agency rule, the
-     two-year conversion, "Created by Wasim Jalali", and the commercial license contact.
+     two-year conversion, "Created by Wasim Jalali", "Built by Usefulbuild, a brand of Karko AI Inc.", and the
+     commercial license contact.
    - Add `docs/licensing.md` with the full FAQ and the commercial license path. The repo-root rule refuses a new root
      file, so it can't be a root `COMMERCIAL.md`.
    - Update `CONTRIBUTING.md`: it says the license allows no changes. Forking and changing are now allowed, and the
