@@ -665,7 +665,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
                 : cn(ROUND, 'text-foreground-2 disabled:opacity-50', dictation.phase === 'recording' ? 'bg-accent' : 'bg-secondary hover:bg-fill-hover')}>
               {flexOn && dictation.phase !== 'recording'
                 ? <Icon name="composer_mic" size={20} weight={400} />
-                : <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={19} fill={dictation.phase === 'recording'} />}
+                : <Icon name={dictation.phase === 'recording' ? 'stop' : 'mic'} size={flexOn ? 20 : 19} fill={dictation.phase === 'recording'} />}
             </button>
           </Tip>
         )}
