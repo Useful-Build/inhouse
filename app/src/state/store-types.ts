@@ -284,9 +284,8 @@ export interface UiActions {
   /** `replacesRun`: the run whose answer this replaces (Regenerate, Try again), so the agent doesn't make its routine or skill twice.
    *  `fromComposer`: the open composer's Send, which sends its quote and files and clears it. Any other ask (a suggestion,
    *  Try again) sends only its own `quote` and `atts` and leaves the composer's draft, files and quote as they are; a
-   *  composer send takes `quote` when it has no reply quote of its own (a card attached on Today).
-   *  `stay`: Today's composer on a computer: the question starts its chat in the background and Today stays on screen. */
-  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[]; stay?: boolean }): Promise<void>
+   *  composer send takes `quote` when it has no reply quote of its own; Today's takes only `quote` (a card attached there). */
+  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[] }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
   /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */

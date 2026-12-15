@@ -5,7 +5,7 @@
 //  - the tools stack showed (or could be reached) in the pill, or didn't show open;
 //  - focus leaving an empty box, Escape or a send left it open, or focus leaving a box with words closed it;
 //  - Ask Inhouse on a card sent at once instead of attaching the card and putting its one short question in the field;
-//  - a send from Today's box left Today instead of starting its task in the background;
+//  - a send from Today's box stayed on Today instead of opening the task it started;
 //  - a press on the open box's own ground (a gap, beside the tools, a disabled Send) blurred the field, so it flickered;
 //  - a blank New Task's box ever closed or was wider than Today's, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
@@ -202,14 +202,15 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(todayField(page)).toBeFocused()
     expect(await height(page)).toBe(110)
 
-    // Asked again and sent: the question starts a task of its own in the background, and Today stays with the box emptied.
+    // Asked again and sent: the task it started opens, and Today's box is empty when the person comes back.
     await askAbout(page, OVERSELL)
     await expect(chip).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/today$/)
+    await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+    await expect(page.getByRole('log', { name: 'Conversation' })).toContainText(ASKED)
+    await page.goto('/?demo#/today')
     await expect(todayField(page)).toHaveValue('')
     await expect(chip).toHaveCount(0)
-    await expect(page.locator('[data-ring-hint]')).toHaveText('Asked. The answer opens in a new chat.')
   })
 }
 

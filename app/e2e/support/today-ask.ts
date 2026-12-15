@@ -1,6 +1,5 @@
-// A question sent from Today's composer, as a spec drives it: on a computer Today stays and the question's chat starts in
-// the background (a new row in Recent tasks), so the spec opens that row to read the chat; a phone opens the chat at
-// once. The words are the app's, written out.
+// A question sent from Today's composer, as a spec drives it: the task it starts opens (a new row in Recent tasks too).
+// The words are the app's, written out.
 import { expect, type Page } from '@playwright/test'
 
 /** Today's field. */

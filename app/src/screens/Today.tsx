@@ -38,7 +38,7 @@ import { stakeNote, stakeOf } from './today/ring'
 import { useRing } from './today/ring-state'
 import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
-import { SENT_HINT, TodayRing, type DockAction } from './today/TodayRing'
+import { TodayRing, type DockAction } from './today/TodayRing'
 import { TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
 import { sceneHead } from './today/scene-head'
 
@@ -126,9 +126,6 @@ function DeskToday() {
   // The last card set aside from the dock, for its Undo; and whether a question just went from the ring, held to the cards
   // it went from, so the ring coming back from a scene or with other cards counts its cards again.
   const [last, setLast] = useState<{ id: string; kind: HandledReason; title: string } | null>(null)
-  const liveKey = cards.live.map(p => p.id).join(' ')
-  const [sentFor, setSentFor] = useState<string | null>(null)
-  const sent = sentFor === liveKey
   const { setComposerText } = useUi.getState()
   // Hide setup and Finish setup: focus goes to the way back (Finish setup), or to Hide setup again.
   // The page redraws at once (flushSync), so the button to focus is already there.
@@ -155,7 +152,6 @@ function DeskToday() {
       setLast(cur => (cur?.id === p.id ? null : cur))
     })
     setLast({ id: p.id, kind, title: p.title })
-    setSentFor(null)
     if (about?.id === p.id) { setAbout(null); setComposerText('') }
   }
   // A card that is live again (brought back elsewhere, or a reset) has nothing to undo.
@@ -168,19 +164,12 @@ function DeskToday() {
   }
 
   const composer = (
-    // A send starts its chat in the background: Today stays, and the line under the ring says where the answer goes.
+    // A send opens the task it starts, as New Task's does.
     <Composer variant="today" showToolsLabel docked flex={{
       about: about?.title ?? null,
       quote: about?.quote ?? null,
       onClearAbout: () => setAbout(null),
       onOpen: setComposing,
-      // The ring's line says it; a scene has no such line, so a toast does.
-      onSend: () => {
-        if (kind !== 'cards') { useUi.getState().showToast(SENT_HINT, { icon: 'check', ms: 4000 }); return }
-        setSentFor(liveKey)
-        setLast(null)
-      },
-      stay: true,
     }} />
   )
 
@@ -234,7 +223,7 @@ function DeskToday() {
             <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}><TodayScene {...scene} /></div>
           ) : (
             <TodayRing ring={ring} cards={cards.live} composing={composing} picked={about?.id ?? null} onAsk={ask} onAct={act}
-              last={undoable && `${HANDLED_WORD[undoable.kind]}: ${undoable.title}.`} onUndo={undo} sent={sent} />
+              last={undoable && `${HANDLED_WORD[undoable.kind]}: ${undoable.title}.`} onUndo={undo} />
           )}
         </div>
       </div>

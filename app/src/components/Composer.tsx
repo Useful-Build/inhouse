@@ -112,12 +112,8 @@ export type ComposerFlex = {
   quote?: string | null
   /** The chip's remove button was pressed, or the question was sent: the page drops the card. */
   onClearAbout?: () => void
-  /** Today: a send starts its chat in the background and the page stays (New Task's box becomes the chat instead). */
-  stay?: boolean
   /** The box opened or closed, so the page can make room. */
   onOpen?: (open: boolean) => void
-  /** A question was sent from the box (after it went). */
-  onSend?: (text: string) => void
   /** Which tools' logos show when open: the ones the agent reads (`all`, the default when it reads any), Shopify's only, or none. */
   tools?: 'all' | 'shopify' | 'none'
   /** A card is dragged over the box (New Task): it lights up to take it. */
@@ -372,9 +368,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (editing) sendEdit()
     else if (running) queueMessage()
     else {
-      void ask(draft, { fromComposer: true, stay: fx?.stay === true, quote: (about && fx?.quote) || undefined })
+      void ask(draft, { fromComposer: true, quote: (about && fx?.quote) || undefined })
       if (fx === undefined) return
-      fx.onSend?.(draft.trim())
       fx.onClearAbout?.()
       // Sent: the box closes, unless the page keeps it open (New Task, whose box becomes the chat's).
       if (fx.open !== true) { inputRef.current?.blur(); setFocused(false) }

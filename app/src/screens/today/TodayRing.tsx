@@ -17,13 +17,11 @@ import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK } from './bands'
 
 export type DockAction = 'done' | 'snoozed' | 'dismissed'
-/** What the line under the ring says once a question went from Today's composer (its chat starts in the background). */
-export const SENT_HINT = 'Asked. The answer opens in a new chat.'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
 
-export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, onUndo, sent }: {
+export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, onUndo }: {
   ring: Ring
   /** The live cards, in the ring's order (`ring.ids`). */
   cards: Problem[]
@@ -36,8 +34,6 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
   /** The last action, for its Undo ("Done: <title>."). */
   last: string | null
   onUndo: () => void
-  /** A question about a card was sent from the composer. */
-  sent: boolean
 }) {
   const n = cards.length
   const front = cards[ring.front]
@@ -129,7 +125,7 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
             <span className="animate-step-in motion-reduce:animate-none">{last}</span>
             <button type="button" onClick={onUndo} className="p-1 font-semibold text-foreground-2 transition-colors hover:text-foreground">Undo</button>
           </>
-        ) : <span>{sent ? SENT_HINT : `${ring.front + 1} of ${n}. Drag to spin, or use the arrow keys.`}</span>}
+        ) : <span>{`${ring.front + 1} of ${n}. Drag to spin, or use the arrow keys.`}</span>}
       </div>
     </>
   )
