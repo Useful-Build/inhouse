@@ -537,6 +537,32 @@ describe('the routes (rows 57 and 58), every role', () => {
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
 
+  it("a newer build's stored kind, area, severity, figures' tool and picks still answer route 57 (a rollback): each degrades, none fails Today", async () => {
+    const id = await seedOne()
+    const stored = JSON.parse((await db.prepare('SELECT item_json FROM today_items WHERE id = ?').bind(id).first<string>('item_json'))!) as Record<string, unknown>
+    const later = { ...stored, key: 'ad-spend-spike', area: 'Ads', sev: '#1f6feb', channel: 'meta', sources: [{ n: '#1', text: 'Campaign 4', url: 'x' }] }
+    await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ?').bind(JSON.stringify(later), id).run()
+    const pick = (cardId: string, over: Record<string, unknown> = {}) => ({ id: cardId, kind: 'topic', tool: null, tag: 'Stock', question: 'Q?', fact: 'F.', minutes: 1, icon: 'box', schedule: null, ...over })
+    const picks = { sets: [[pick('topic:stock', { icon: 'rocket' }), pick('agent:ads', { kind: 'agent', tool: 'meta-ads' })], [pick('agent:only', { kind: 'agent' })]], fromRun: 'run', dealtAt: 1 }
+    expect((await db.prepare('UPDATE today_picks SET picks_json = ? WHERE slot_key = (SELECT slot_key FROM today_items WHERE id = ?)').bind(JSON.stringify(picks), id).run()).meta.changes).toBe(1)
+    const asOf = Date.now() - 60_000
+    await db.prepare('DELETE FROM today_summaries').run()
+    await db.prepare('INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)')
+      .bind(DAY, asOf, JSON.stringify({ tool: 'stripe', asOf: { iso: new Date(asOf).toISOString(), ms: asOf }, sales: null, waiting: null, refunds: null })).run()
+    const r = await send(person(MEMBER, 'member'), 'GET', '/api/today')
+    await db.prepare('DELETE FROM today_summaries').run()
+    expect(r.status).toBe(200)
+    const [card] = r.body.items as Record<string, unknown>[]
+    // No kind's rule or question for a kind this build doesn't know; the area and severity as stored; the extra keys dropped.
+    expect(card).toMatchObject({ id, area: 'Ads', sev: '#1f6feb', band: 'today', due: expect.stringMatching(/^Started /) })
+    expect(card).not.toHaveProperty('rule')
+    expect(card).not.toHaveProperty('question')
+    expect(card).not.toHaveProperty('channel')
+    expect((r.body.receipt as { key: string; state: string }[]).every(row => row.state !== 'found')).toBe(true)
+    expect(r.body.summary).toBeNull()
+    expect(r.body.picks).toEqual({ sets: [[pick('topic:stock', { icon: null })]], fromRun: 'run' })
+  })
+
   it('a Member and an Admin set an item aside; a service token is refused with no line', async () => {
     const id = await seedOne()
     expect((await send(person(MEMBER, 'member'), 'PUT', `/api/today/${id}/aside`, { reason: 'snoozed', ifRev: 0 })).status).toBe(200)
