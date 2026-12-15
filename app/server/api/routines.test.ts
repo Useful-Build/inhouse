@@ -611,12 +611,14 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
         expect(line.privateTo).toBe('Test person')
         for (const k of ['chatId', 'quiet', 'durationMs', 'summary']) expect(line, k).not.toHaveProperty(k)
         const def = (await list(who)).routines.find(x => x.id === r.id)!
-        // Only the maker's own tools are named, by name.
-        expect(def.personal).toEqual({ by: 'Test person', tools: ['Gorgias', 'Slack'] })
+        // Other viewers (Admins included) never learn the names of the maker's personal connections.
+        expect(def.personal).toEqual({ by: 'Test person', tools: [] })
         expect(def.last).toMatchObject({ privateTo: 'Test person' })
         expect(def.last).not.toHaveProperty('summary')
       }
-      expect((await list(person(ALEX))).routines.find(x => x.id === r.id)!.last).not.toHaveProperty('privateTo')
+      const makerDef = (await list(person(ALEX))).routines.find(x => x.id === r.id)!
+      expect(makerDef.personal).toEqual({ by: 'Test person', tools: ['Gorgias', 'Slack'] })
+      expect(makerDef.last).not.toHaveProperty('privateTo')
     } finally {
       await db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtx%'").run()
     }

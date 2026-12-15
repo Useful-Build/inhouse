@@ -60,8 +60,12 @@ export function settleRoutineEntry(): void {
   if (r.chatId !== null) hashBar.push(routineHash(r.id, r.chatId), entry(2))
 }
 
-/** A routine opens from the list: a new entry, so Back closes it. */
-export function openRoutine(id: string): void { hashBar.push(routineHash(id), entry(1)); changed() }
+/** A routine opens from the list: a new entry (with the list under it when opened from another page), so Back closes it to the list. */
+export function openRoutine(id: string): void {
+  if (hashBar.hash() !== LIST) hashBar.push(LIST)
+  hashBar.push(routineHash(id), entry(1))
+  changed()
+}
 /** A run opens from the routine's Last runs: a new entry, so Back goes to the routine. */
 export function openRun(id: string, chatId: string): void { hashBar.push(routineHash(id, chatId), entry(2)); changed() }
 

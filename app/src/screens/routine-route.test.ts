@@ -76,4 +76,14 @@ describe('Back walks run, routine, list', () => {
     expect(trail()).toEqual(['#/today', '#/routines', '#/routines/rt_a', '#/routines/rt_a/runs/rc_b'])
     expect(ui.go).toHaveBeenCalledWith('routines')
   })
+
+  test('openRoutine from another page lays the list under the routine so Close returns to the list', () => {
+    start('#/chats/c1')
+    openRoutine('rt_a')
+    expect(trail()).toEqual(['#/chats/c1', '#/routines', '#/routines/rt_a'])
+    const then = vi.fn()
+    closeRoutine(then)
+    expect(location.hash).toBe('#/routines')
+    expect(then).toHaveBeenCalledOnce()
+  })
 })

@@ -54,11 +54,13 @@ export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn'>): string => (
 
 /** Whether `name` is the signed-in person's own (`me`, their name as set). */
 const isMe = (name: string, me: string) => name === me
+/** A person's short label: first name, keeping "a former member" whole instead of cutting it to "A". */
+const personLabel = (name: string): string => (name === 'A former member' ? 'a former member' : firstName(name))
 
 /** "Uses Sam's own Gorgias sign-in", "Uses your own Gorgias and Slack sign-ins", or none for a routine that uses none. */
 export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
   if (!r.personal) return null
-  const who = isMe(r.personal.by, me) ? 'your' : `${firstName(r.personal.by)}'s`
+  const who = isMe(r.personal.by, me) ? 'your' : `${personLabel(r.personal.by)}'s`
   const { tools } = r.personal
   return tools.length === 0 ? `Uses ${who} own sign-in` : `Uses ${who} own ${listWords(tools)} sign-in${tools.length > 1 ? 's' : ''}`
 }
@@ -70,7 +72,7 @@ export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): strin
 export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
   if (!r.personal) return null
   const mine = isMe(r.personal.by, me)
-  const first = firstName(r.personal.by)
+  const first = personLabel(r.personal.by)
   const { tools } = r.personal
   const what = tools.length === 0 ? 'sign-in' : `${listWords(tools)} sign-in${tools.length > 1 ? 's' : ''}`
   return mine ? `It uses your own ${what}, so only you can open its runs. Your team sees when it ran.`
@@ -78,7 +80,7 @@ export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): 
 }
 
 /** Why a teammate can't switch or delete it: "Only Sam or an admin can change it." */
-export const onlyMakerLine = (by: string | undefined): string => (by ? `Only ${firstName(by)} or an admin can change it.` : 'Only its maker or an admin can change it.')
+export const onlyMakerLine = (by: string | undefined): string => (by ? `Only ${personLabel(by)} or an admin can change it.` : 'Only its maker or an admin can change it.')
 
 /** How long a run took: "Took under a minute", "Took 3 min", "Took 1 hr 5 min". */
 export function tookWords(ms: number): string {
@@ -99,7 +101,7 @@ export interface RunRow extends RoutineRunLine { kind: RunLineKind; durationMs?:
 export function waitingWords(q: NonNullable<RoutineHistoryRun['openQuestion']>): string {
   if (q.isSelf) return 'Waiting for your answer'
   if (q.admins) return 'Waiting on an admin to answer a question'
-  return `Waiting on ${q.waitingOn ? firstName(q.waitingOn) : 'a teammate'} to answer a question`
+  return `Waiting on ${q.waitingOn ? personLabel(q.waitingOn) : 'a teammate'} to answer a question`
 }
 
 /** The day part of a line's when ("Today", "Thu, Dec 11"), for a folded row's range. */
@@ -117,7 +119,7 @@ export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow
     const l = lines[i]!
     const base = { ...l, at: x.at, ...(x.durationMs !== undefined ? { durationMs: x.durationMs } : {}) }
     if (x.openQuestion) return { ...base, kind: 'waiting', text: waitingWords(x.openQuestion) }
-    if (x.privateTo) return { ...base, kind: 'private', text: `${RUN_OUTCOME[x.outcome]} · Private to ${firstName(x.privateTo)}` }
+    if (x.privateTo) return { ...base, kind: 'private', text: `${RUN_OUTCOME[x.outcome]} · Private to ${personLabel(x.privateTo)}` }
     if (x.quiet) return { ...base, kind: 'quiet', text: 'Nothing to report' }
     if (x.summary) return { ...base, kind: 'plain', text: x.manual ? `Run now · ${x.summary}` : x.summary }
     return { ...base, kind: 'plain' }

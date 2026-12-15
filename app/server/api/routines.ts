@@ -83,7 +83,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
     ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
     drafts: r.drafted === 1,
-    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: personalTools(r.personal_tools_json) } } : {}),
+    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? personalTools(r.personal_tools_json) : [] } } : {}),
     canManage: viewer.manageAll || r.creator_id === viewer.memberId,
     rev: r.rev,
   }
