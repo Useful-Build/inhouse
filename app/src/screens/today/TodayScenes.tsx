@@ -7,15 +7,19 @@ import { lazy, Suspense } from 'react'
 import type { TodaySummary } from '../../../shared/contract/today'
 import type { Display } from '../../lib/format'
 import type { FIRST_DAY_LISTS } from '../../state/derive'
-import type { SetupStep, TodayKind } from '../../state/today'
+import type { SceneName, SetupStep, TodayKind } from '../../state/today'
+import type { HandledCard } from '../../state/today-day'
 
 /** What a scene is given: the state it stands for and what it can do. */
 export interface SceneProps {
   kind: Exclude<TodayKind, 'cards'>
+  scene: SceneName
   /** The list whose read failed, for `error`. */
   failing: typeof FIRST_DAY_LISTS[number] | null
   steps: SetupStep[]
   connects: boolean
+  /** An admin: gets the fixes a member can only ask for. */
+  admin: boolean
   setupHidden: boolean
   onHideSetup: () => void
   onShowSetup: () => void
@@ -27,6 +31,7 @@ export interface SceneProps {
 }
 
 const SceneBody = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneBody })))
+const HandledList = lazy(() => import('./scenes/Body').then(m => ({ default: m.Handled })))
 const SceneSide = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneSide })))
 
 /** The page's middle with no finding cards. */
@@ -37,4 +42,9 @@ export function TodayScene(p: SceneProps) {
 /** What the scene puts on the header's right (a figure and its ring), or nothing. */
 export function TodaySceneSide(p: SceneProps) {
   return <Suspense fallback={null}><SceneSide {...p} /></Suspense>
+}
+
+/** The day's handled cards as a list, once none is left to do. */
+export function TodayHandledList(p: { handled: HandledCard[]; back: HandledCard[]; next: string | null; d: Display; onShow: () => void }) {
+  return <Suspense fallback={null}><HandledList {...p} /></Suspense>
 }

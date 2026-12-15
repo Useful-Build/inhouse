@@ -2,66 +2,81 @@
 // page's kind, the status card that matters most, a running check and the cards set aside today, and the header's right
 // shows the scene's figure and ring. Loaded on demand by ../TodayScenes.tsx, so a day with cards never downloads it.
 import { useState } from 'react'
-import { agent } from '../../../agent'
 import type { ResourceKey } from '../../../agent/types'
 import { PROBLEM_KEYS } from '../../../../shared/contract/today-kinds'
-import { daysBefore, fmtClock, fmtNearDay, fmtTime } from '../../../lib/format'
+import { daysBefore, fmtClock, fmtTime } from '../../../lib/format'
 import { vendorTools } from '../../../state/derive'
 import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
-import { MORNING_CHECK, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
-import { listWords, stillAsk, worthALook } from '../../../state/today-scene'
-import { cap1, lastFullOf, nextCheckLabel, storeNameOf, useScene, useSceneMeter } from '../use-scene'
+import { checkStatus, listWords, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
+import { checkClock, minutesIn, skippedTools, toolName, toolNotices } from '../../../state/today-day'
+import { checkDay, checkingTools, receiptGroups, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
+import { runCheck, runFix, viewRoutine as openRoutine } from '../fix'
+import { lastFullOf, nextCheckLabel, storeNameOf, useSceneMeter } from '../use-scene'
 import { SceneMeterView } from './Meter'
 import { gateOf } from '../../list-gate'
 import type { SceneProps } from '../TodayScenes'
 import { Checking, GhostStage } from './Checking'
 import { Clear } from './Clear'
 import { First } from './First'
-import { Handled } from './Handled'
 import { LoadFailed } from './LoadFailed'
 import { KeepList, OpenCardRow, StopCard, StopLayout, ToolQuestionRow, type StopAction, type StopRow } from './Stop'
+
+export { Handled } from './Handled'
 
 /** What each of Today's lists holds, for its error. */
 const LIST_WORDS: Partial<Record<ResourceKey, string>> = { problems: "today's cards", tools: 'your tools', routines: 'your routines' }
 
 /** What the scene puts on the header's right: its figure, what it counts and the 52px ring; nothing for the load error. */
 export function SceneSide(p: SceneProps) {
-  const meter = useSceneMeter(p.kind)
+  const meter = useSceneMeter(p)
   return meter && <SceneMeterView meter={meter} />
 }
 
 /** The page's middle with no finding cards: the board's 1032px column, 44px in from the sides. */
 export function SceneBody(p: SceneProps) {
-  const { kind, failing, connects, steps, summary, now, d } = p
-  const { ctx, status, handled, progress, scene } = useScene(kind)
+  const { scene, failing, connects, admin, steps, summary, now, d } = p
+  const ctx = useCtx()
+  const status = checkStatus(ctx)
+  const { progress, receipt, picks, durationMs } = ctx.data.todayScene
   const { go, openTool } = useUi.getState()
   const routine = morningCheck(ctx)
   const storeName = storeNameOf(ctx)
-  const scene_ = { 'data-scene': scene ?? undefined, 'data-today-scene': p.kind, className: '@container mx-auto box-border w-full max-w-280 px-11 py-2' }
+  const scene_ = { 'data-scene': scene, 'data-today-scene': p.kind, className: '@container mx-auto box-border w-full max-w-280 px-11 py-2' }
 
-  if (scene === null) return null
+  // The day's handled cards have their own list (Today.tsx).
+  if (scene === 'handled') return null
+  // The check whose word the page shows, by its scheduled time.
+  const lastAt = ctx.data.todayCheck.lastAt ?? routine?.last?.at ?? null
   if (scene === 'error') {
     const list = failing ?? 'problems'
     const gate = gateOf(ctx.data, list)
     return <div {...scene_}><LoadFailed what={LIST_WORDS[list] ?? "today's cards"} error={gate.error} onRetry={gate.onRetry} /></div>
   }
   if (scene === 'loading') return <div {...scene_}><p role="status" data-list-loading className="sr-only">Loading</p><GhostStage /></div>
-  if (scene === 'checking') return progress && <div {...scene_}><Checking progress={progress} /></div>
-  if (scene === 'clear') {
-    return (
+  if (scene === 'checking') {
+    return progress && (
       <div {...scene_}>
-        <Clear receipt={ctx.data.todayScene.receipt} checkAt={routine ? fmtClock(routine.time, d) : null} next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} nextWhen={routine && routine.next.ms > now ? nextText(routine.next, now, d) : null} summary={summary}
-          leads={worthALook(ctx.data.todayScene.picks)} storeName={storeName} onAsk={p.onCompose} now={now} d={d} />
+        <Checking tools={checkingTools(ctx, admin)} found={progress.found} title={`The ${checkClock(ctx, progress.startedAt, d)} check`} until={lastAt && checkDay(ctx, lastAt, now, d)} />
       </div>
     )
   }
-  if (scene === 'handled') return <div {...scene_}><Handled rows={handled} nextAt={routine && routine.next.ms > now ? fmtTime(routine.next, d) : null} d={d} /></div>
+  if (scene === 'clear') {
+    const groups = receipt && receiptGroups(receipt).map(g => ({ ...g, name: toolName(ctx, g.tool) }))
+    return (
+      <div {...scene_}>
+        <Clear groups={groups} title={lastAt ? `The ${checkClock(ctx, lastAt, d)} check` : 'The store check'} took={durationMs ? `Took ${Math.max(1, Math.round(durationMs / 60_000))} min` : null}
+          notices={toolNotices(ctx, d, admin)} onFix={runFix}
+          next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} nextWhen={routine && routine.next.ms > now ? nextText(routine.next, now, d) : null} summary={summary}
+          leads={worthALook(picks, 3, !!summary?.sales?.previous)} onAsk={p.onCompose} now={now} d={d} />
+      </div>
+    )
+  }
   if (scene === 'first') {
     return <div {...scene_}><First steps={steps} connects={connects} storeName={storeName} nextLabel={nextCheckLabel(ctx, now, d)} setupHidden={p.setupHidden} onHideSetup={p.onHideSetup} onShowSetup={p.onShowSetup} onAsk={p.onCompose} /></div>
   }
 
-  const viewRoutine: StopAction = { label: 'View routine', go: () => go('routines') }
+  const viewRoutine: StopAction = { label: 'View routine', go: openRoutine }
   const openTools: StopAction = { label: 'Open Tools', go: () => go('apps') }
   const lastFull = lastFullOf(ctx, now, d)
   const lastRow: StopRow[] = lastFull ? [{ k: 'Last full check', v: lastFull, tone: 'plain' }] : []
@@ -113,29 +128,32 @@ function Failed(p: SceneProps & { cause: CheckCause; card: Problem | null; lastR
   const run = () => {
     if (running) return
     setRunning(true)
-    // Shown once the run is taken; a refused run has the agent's own notice instead (as Routines' Run now). Today reads
-    // again at once, so the running check takes this card's place.
-    agent.runRoutine(MORNING_CHECK).then(() => {
-      void agent.refresh('problems')
-      useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 })
-    }, () => setRunning(false))
+    // The running check takes this card's place. The agent says why a run was refused.
+    runCheck().catch(() => setRunning(false))
   }
   const previous = ctx.data.todayScene.previous
-  const asOf = ctx.data.todaySummary?.asOf ?? null
-  const ago = asOf === null ? null : daysBefore(asOf, now, d)
-  const fromYesterday = ago === 1
+  const asOf = ctx.data.todayCheck.lastAt ?? ctx.data.todaySummary?.asOf ?? null
+  const from = asOf && checkDay(ctx, asOf, now, d)
+  const fromYesterday = asOf !== null && daysBefore(asOf, now, d) === 1
+  const got = cause === 'failed' ? stoppedAt(ctx) : null
+  const names = (tools: readonly string[]) => listWords(tools.map(t => toolName(ctx, t)))
+  const stoppedIn = card && minutesIn(ctx, card.draftedAt, d)
+  const unread = skippedTools(ctx).map(t => t.tool)
   const rows: StopRow[] = [
     cause === 'incomplete'
-      ? { k: 'Not read', v: ctx.data.todayScene.skippedTool ? cap1(ctx.data.tools.details[ctx.data.todayScene.skippedTool]?.name ?? ctx.data.todayScene.skippedTool) : 'Part of your store', tone: 'warning' }
+      ? { k: 'Not read', v: unread.length > 0 ? names(unread) : 'Part of your store', tone: 'warning', tools: unread, dim: true }
       : cause === 'notRun' ? { k: 'Was due', v: routine ? fmtClock(routine.time, d) : 'This morning', tone: 'warning' }
-        : { k: 'Stopped', v: card ? fmtTime(card.draftedAt, d) : 'This morning', tone: 'warning' },
-    ...lastRow,
+        : { k: 'Stopped', v: card ? `${fmtTime(card.draftedAt, d)}${stoppedIn ? `, ${stoppedIn} ${stoppedIn === 1 ? 'minute' : 'minutes'} in` : ''}` : 'This morning', tone: got ? 'plain' : 'warning' },
+    ...(got?.failed ? [{ k: 'What failed', v: got.failed.text, tone: 'warning' as const, tools: [got.failed.tool] }] : []),
+    ...(got && got.read.length > 0 ? [{ k: 'Read before it stopped', v: names(got.read), tone: 'plain' as const, tools: got.read }] : []),
+    ...(got && got.notRead.length > 0 ? [{ k: 'Not read', v: names(got.notRead), tone: 'quiet' as const, tools: got.notRead, dim: true }] : []),
+    // With how far it got, the header already says when the last full check was.
+    ...(got ? [] : lastRow),
   ]
   const side = previous.length > 0 && (
-    <KeepList title={fromYesterday ? 'STILL OPEN FROM YESTERDAY' : 'STILL OPEN FROM YOUR LAST CHECK'}
-      when={asOf === null ? null : ago === 0 ? 'As of today' : fromYesterday ? 'As of yesterday' : `As of ${fmtNearDay(asOf, now, d)}`}
-      note={fromYesterday ? "Yesterday's cards still count until a full check says otherwise." : 'These cards still count until a full check says otherwise.'}>
-      {previous.map(c => <OpenCardRow key={c.id} p={c} d={d} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
+    <KeepList title={from ? `STILL OPEN FROM ${from.toUpperCase()}` : 'STILL OPEN FROM YOUR LAST CHECK'} when={`${previous.length} ${previous.length === 1 ? 'card' : 'cards'}`}
+      note="These still count until a full check says otherwise.">
+      {previous.map(c => <OpenCardRow key={c.id} p={c} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
     </KeepList>
   )
   return (

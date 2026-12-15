@@ -1,42 +1,48 @@
 // Today's finding cards on a computer: a 3D ring of slab cards (the front one facing the person, the rest round a cylinder
-// behind it), the dock of actions under it and one line that counts, offers Undo or says a question went. Built from the
-// approved board (Final): 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective. A side card is
+// behind it), the dock of actions under it and one line that counts or offers Undo. To do and Handled today are the same
+// ring: a handled card wears a stamp in its band's place, and its dock brings it back. Built from the approved board: 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective. A side card is
 // dimmed by a veil in the page's colour, never by opacity (that flattens the 3D scene). Only the front card is exposed to
 // a screen reader and the keyboard; a side card is one click to bring to the front.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Problem } from '../../agent'
 import { factsOf } from '../../../shared/today-cards'
-import { fmtMoney, fmtTime, hasAmount } from '../../lib/format'
-import { display } from '../../state/display'
-import { bandOfCard } from '../../state/today'
+import { daysBefore, fmtMoney, fmtNearDay, fmtTime, hasAmount, type Display } from '../../lib/format'
+import { display, nowOf } from '../../state/display'
+import { useCtx, useUi } from '../../state/store'
+import { bandOfCard, listWords, MORNING_CHECK } from '../../state/today'
+import { checkClock, freshnessOf, STATE_WORD, toolName, type HandledCard } from '../../state/today-day'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CardFace, Icon, LogoTile } from '../../ui'
 import { cn } from '@/lib/utils'
 import { prefersReducedMotion } from '../chat/reveal'
-import { nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
+import { HANDLED_VEIL, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
-import { BAND_LOOK } from './bands'
+import { BAND_LOOK, STATE_LOOK } from './bands'
+import { ToolLogos } from './ToolLogos'
 
 export type DockAction = 'done' | 'snoozed' | 'dismissed'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
 
-export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, onUndo }: {
+export function TodayRing({ ring, cards, handled = null, composing, flash, traces, dock, hint }: {
   ring: Ring
-  /** The live cards, in the ring's order (`ring.ids`). */
+  /** The cards, in the ring's order (`ring.ids`). */
   cards: Problem[]
+  /** Handled today: how each card was handled, in the same order. */
+  handled?: HandledCard[] | null
   /** The composer is open: the ring makes room and the line under it folds away. */
   composing: boolean
-  /** The card attached to the composer, if any. */
-  picked: string | null
-  onAsk: (p: Problem) => void
-  onAct: (kind: DockAction) => void
-  /** The last action, for its Undo ("Done: <title>."). */
-  last: string | null
-  onUndo: () => void
+  /** A card an Undo just brought back: its edge lights up once. */
+  flash: string | null
+  /** This person may read the check's steps. */
+  traces: boolean
+  /** The front card's actions, between the two arrows. */
+  dock: ReactNode
+  /** The line under the dock. */
+  hint: ReactNode
 }) {
   const n = cards.length
-  const front = cards[ring.front]
   const [tilt, setTilt] = useState<Tilt | null>(null)
   // Each card's last angle, so a card that wraps round takes the nearest equal angle and goes round the back. Kept as the
   // previous render's answer: when a card's angle moves, it's stored before the browser paints.
@@ -75,17 +81,16 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
     if (e.key === 'ArrowLeft') { e.preventDefault(); ring.turn(-1) }
     else if (e.key === 'ArrowRight') { e.preventDefault(); ring.turn(1) }
   }
-  const asked = front !== undefined && picked === front.id
 
   return (
     <>
       <div className={cn('origin-top today-lift', composing && '-mb-8.5 -translate-y-3.5 scale-94')}>
-        <div ref={stage} tabIndex={0} role="group" aria-label="Findings ring. Use the left and right arrow keys to turn it." data-ring-stage onKeyDown={onKey} {...pointer}
-          className={cn('group/stage relative h-115 touch-pan-y orbit-stage select-none focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
+        <div ref={stage} tabIndex={0} role="group" aria-label={`${handled ? 'Handled cards' : 'Findings'} ring. Use the left and right arrow keys to turn it.`} data-ring-stage onKeyDown={onKey} {...pointer}
+          className={cn('group/stage relative h-113 touch-pan-y orbit-stage select-none focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
           <div aria-hidden="true" className="pointer-events-none absolute top-98 left-1/2 h-19 w-230 -translate-x-1/2 orbit-floor" />
           <div className={cn('absolute inset-x-0 top-6.5 mx-auto h-97 w-100 transform-3d', !ring.dragging && 'orbit-turn')}
             style={{ transform: `translateZ(${-RADIUS}px) rotateY(${-ring.pos * STEP + ring.drag}deg)` }}>
-            {placed.map(({ p, d, angle }) => {
+            {placed.map(({ p, d, angle }, i) => {
               const isFront = d === 0
               const lean = isFront && hot && tilt ? ` rotateX(${tilt.y}deg) rotateY(${tilt.x}deg)` : ''
               const turned = isFront && ring.flipped ? ' rotateY(180deg)' : ''
@@ -94,9 +99,9 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
                   onPointerMove={isFront ? onTilt : undefined} onPointerLeave={isFront ? () => setTilt(null) : undefined}
                   className={cn('absolute inset-0 transform-3d', isFront && hot ? 'orbit-tilt' : 'orbit-move')}
                   style={{ transform: `rotateY(${angle}deg) translateZ(${RADIUS}px)${lean}${turned}` }}>
-                  <CardFront p={p} isFront={isFront} side={!isFront && Math.abs(d) <= 2} veil={veilOf(d * STEP + ring.drag)} flipped={ring.flipped}
+                  <CardFront p={p} handled={handled?.[i] ?? null} flash={flash === p.id} isFront={isFront} side={!isFront && Math.abs(d) <= 2} veil={veilOf(d * STEP + ring.drag, handled && !isFront ? HANDLED_VEIL : 0)} flipped={ring.flipped}
                     sheen={isFront && hot ? tilt : null} onFlip={ring.flip} onFocus={() => ring.goTo(p.id)} />
-                  {isFront && <CardBack p={p} flipped={ring.flipped} onFlip={ring.flip} />}
+                  {isFront && <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} />}
                 </article>
               )
             })}
@@ -106,71 +111,112 @@ export function TodayRing({ ring, cards, composing, picked, onAsk, onAct, last, 
         <div className="flex items-center justify-center gap-3">
           <DockArrow label="Turn back" icon="chevron_left" disabled={n < 2} onClick={() => ring.turn(-1)} />
           <div role="toolbar" aria-label="Card actions" className="flex items-center gap-1 rounded-full bg-ring-dock p-1.5 shadow-slab backdrop-blur-md">
-            <DockButton onClick={() => onAct('snoozed')}><Icon name="dark_mode" size={15} />Tomorrow</DockButton>
-            <DockButton onClick={() => onAct('dismissed')} className="text-foreground-3">Not a problem</DockButton>
-            <DockButton onClick={() => onAct('done')}><Icon name="check" size={16} />Done</DockButton>
-            <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" />
-            <button type="button" data-ring-ask onClick={() => front && onAsk(front)}
-              className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-4.5 font-semibold transition hover:opacity-86',
-                asked ? 'bg-brand-tint text-brand-text' : 'bg-primary text-primary-foreground')}>
-              {asked ? 'In the composer' : 'Ask Inhouse'}
-            </button>
+            {dock}
           </div>
           <DockArrow label="Turn on" icon="chevron_right" disabled={n < 2} onClick={() => ring.turn(1)} />
         </div>
       </div>
       <div aria-live="polite" data-ring-hint inert={composing || undefined} className={cn('flex items-center justify-center gap-2.5 overflow-hidden text-sm text-muted-foreground today-fold', composing ? 'h-0 opacity-0' : 'h-8 opacity-100')}>
-        {last !== null ? (
-          <>
-            <span className="animate-step-in motion-reduce:animate-none">{last}</span>
-            <button type="button" onClick={onUndo} className="p-1 font-semibold text-foreground-2 transition-colors hover:text-foreground">Undo</button>
-          </>
-        ) : <span>{`${ring.front + 1} of ${n}. Drag to spin, or use the arrow keys.`}</span>}
+        {hint}
       </div>
     </>
   )
 }
 
-/** A card's front: band, area, tool, "How I found this", the title, detail and facts, the amount and its clock, the suggestion. */
-function CardFront({ p, isFront, side, veil, flipped, sheen, onFlip, onFocus }: {
-  p: Problem; isFront: boolean; side: boolean; veil: number; flipped: boolean; sheen: Tilt | null; onFlip: () => void; onFocus: () => void
+/** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now). */
+export function TodoDock({ asked, onAct, onAsk }: { asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+  return (
+    <>
+      <DockButton onClick={() => onAct('snoozed')}><Icon name="dark_mode" size={15} />Tomorrow</DockButton>
+      <DockButton onClick={() => onAct('dismissed')} className="text-foreground-3">Not a problem</DockButton>
+      <DockButton onClick={() => onAct('done')}><Icon name="check" size={16} />Done</DockButton>
+      <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" />
+      <button type="button" data-ring-ask onClick={onAsk}
+        className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-4.5 font-semibold transition hover:opacity-86',
+          asked ? 'bg-brand-tint text-brand-text' : 'bg-primary text-primary-foreground')}>
+        {asked ? 'In the composer' : 'Ask Inhouse'}
+      </button>
+    </>
+  )
+}
+
+/** The dock for a handled card: how and when, its task when it was asked about, and the way back. */
+export function HandledDock({ card, onBack }: { card: HandledCard; onBack: () => void }) {
+  const { chatId } = card
+  return (
+    <>
+      <span data-dock-note className="pr-2.5 pl-3 text-sm whitespace-nowrap text-muted-foreground">{STATE_WORD[card.state]} at {fmtTime(card.at, display())}</span>
+      {chatId !== null && <DockButton onClick={() => useUi.getState().openChat(chatId)}>Open task</DockButton>}
+      <button type="button" data-ring-back-to-do onClick={onBack} className="flex h-10.5 items-center gap-1.75 rounded-full bg-primary px-4.5 font-semibold whitespace-nowrap text-primary-foreground transition hover:opacity-86">
+        <Icon name="undo" size={15} />Bring back to To do
+      </button>
+    </>
+  )
+}
+
+/** A card's mark when a later check found it, or moved it to Now. */
+function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
+  const tip = kind === 'new' ? `New since the ${time} check` : `Moved to Now at the ${time} check`
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span data-fresh={kind} className={cn('inline-flex h-5.5 flex-none items-center gap-1.25 rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', kind === 'new' ? 'bg-brand-tint text-brand-text' : 'bg-destructive-tint text-destructive-text')}>
+          <span aria-hidden="true" className="size-1.25 rounded-full bg-current" />{kind === 'new' ? 'NEW' : 'MOVED UP'}<span className="sr-only">. {tip}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the amount and its clock, the suggestion. */
+function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onFlip, onFocus }: {
+  p: Problem; handled: HandledCard | null; flash: boolean; isFront: boolean; side: boolean; veil: number; flipped: boolean; sheen: Tilt | null; onFlip: () => void; onFocus: () => void
 }) {
   const d = display()
+  const ctx = useCtx()
   const band = BAND_LOOK[bandOfCard(p)]
+  const mark = handled ? { label: STATE_LOOK[handled.state].stamp, chip: STATE_LOOK[handled.state].chip } : band
+  const fresh = freshnessOf(ctx, p.id, d)
+  const isNew = fresh?.kind === 'new'
+  const clock = isNew ? `Found at ${fresh.time}` : p.due
   const facts = p.facts ?? factsOf(p.found) ?? []
   const amount = hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null
   const sheenStyle = { '--sheen-x': `${sheen?.sheenX ?? 50}%`, '--sheen-y': `${sheen?.sheenY ?? 0}%`, opacity: sheen ? 1 : 0 } as CSSProperties
   return (
     <CardFace data-ring-front-face inert={(isFront && flipped) || undefined} aria-hidden={(isFront && flipped) || undefined}
-      className={cn('absolute inset-0 flex flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden', isFront && 'group-focus-visible/stage:shadow-ring-front')}>
+      className={cn('absolute inset-0 flex flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden', isFront && 'group-focus-visible/stage:shadow-ring-front', flash && 'today-flash')}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 orbit-sheen orbit-fade" style={sheenStyle} />
-      <div className="relative flex items-center gap-2">
-        <span className={cn('inline-flex h-5.5 items-center rounded-sm px-2 text-2xs font-semibold tracking-band', band.chip)}>{band.label}</span>
-        <span className="flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
-        {p.logos[0] && <LogoTile k={p.logos[0]} size="sm" />}
+      <div className="relative flex items-center gap-1.75">
+        <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', mark.chip)}>{mark.label}</span>
+        {/* A handled card's stamp says where it stands: what was new about it no longer matters. */}
+        {fresh && !handled && <FreshChip {...fresh} />}
+        <span className="ellipsis min-w-0 flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
+        {/* The tools sit on the button that shows them, and nowhere else on the card. */}
         <button type="button" data-ring-flip tabIndex={isFront ? undefined : -1} onClick={onFlip}
-          className="-mr-2 flex h-7.5 items-center gap-1.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">
-          <Icon name="info" size={14} />How I found this
+          aria-label={p.logos.length > 0 ? `How I found this, from ${listWords(p.logos.map(k => toolName(ctx, k)))}` : undefined}
+          className="-mr-2 flex h-7.5 flex-none items-center gap-1.75 rounded-full pr-2.25 pl-1.5 text-note font-medium whitespace-nowrap text-foreground-3 transition-colors hover:bg-fill">
+          <ToolLogos tools={p.logos} />How I found this
         </button>
       </div>
       <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
       <p className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
       {facts.length > 0 && (
-        <div className="relative mt-4 grid grid-cols-3 border-y border-border">
+        <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
-            <div key={f.label} className={cn('min-w-0 py-2.75 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
-              <div className="truncate text-xs text-muted-foreground">{f.label}</div>
-              <div className="mt-1 truncate text-base font-medium tracking-stat tabular-nums">{f.value}</div>
+            <div key={f.label} className={cn('min-w-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
+              <div data-fact-label className="line-clamp-2 min-h-7.5 text-xs leading-tight text-muted-foreground">{f.label}</div>
+              <div className="mt-0.75 truncate text-base font-medium tracking-stat tabular-nums">{f.value}</div>
             </div>
           ))}
         </div>
       )}
-      <div className="min-h-3 flex-1" />
+      <div className="min-h-2 flex-1" />
       <div className="relative flex items-baseline justify-between gap-2.5">
         <span className={cn('text-today-display font-semibold tracking-stat tabular-nums', amount ? 'text-foreground' : 'text-muted-foreground')}>{amount ?? 'Not priced'}</span>
-        {p.due && (
-          <span className={cn('inline-flex items-center gap-1.5 text-note font-medium', band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
-            <Icon name="schedule" size={13} />{p.due}
+        {clock && (
+          <span data-clock className={cn('inline-flex items-center gap-1.5 text-note font-medium', isNew ? 'text-brand-text' : band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
+            <Icon name="schedule" size={13} />{clock}
           </span>
         )}
       </div>
@@ -183,42 +229,65 @@ function CardFront({ p, isFront, side, veil, flipped, sheen, onFlip, onFocus }: 
   )
 }
 
-/** The front card's back: where it was found, the rule that found it, what the check saw, and that nothing was changed. */
-function CardBack({ p, flipped, onFlip }: { p: Problem; flipped: boolean; onFlip: () => void }) {
+/** "Read 214 orders since Nov 1": what a source's line says was read, as a sentence. */
+const readLine = (text: string): string => (/^\d/.test(text) ? `Read ${text}` : text.charAt(0).toUpperCase() + text.slice(1))
+
+/** When the card was first found, by its check's time today, else by its day. */
+const firstFound = (at: Problem['draftedAt'], clock: string, d: Display): string => {
+  const days = daysBefore(at, nowOf(), d)
+  return days === 0 ? `First found at the ${clock} check.` : days === 1 ? 'First found yesterday.' : `First found ${fmtNearDay(at, nowOf(), d)}.`
+}
+
+/** The front card's back: every source it read, the rule that found it, what the check saw, when, and the check's report. */
+function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean; flipped: boolean; onFlip: () => void }) {
   const d = display()
-  const source = p.sources[0]
-  const read = source?.text ? source.text.charAt(0).toUpperCase() + source.text.slice(1) : null
+  const ctx = useCtx()
+  const fresh = freshnessOf(ctx, p.id, d)
+  const { trace, runChatId } = p
+  const act = 'inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm transition-colors hover:bg-fill'
   return (
     <CardFace data-ring-back inert={!flipped || undefined} aria-hidden={!flipped || undefined}
-      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
+      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5 pr-5.5 pb-4.5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
       </div>
-      {source && (
-        <div className="mt-3.5 flex items-center gap-2.5">
-          {(source.logo ?? p.logos[0]) && <LogoTile k={(source.logo ?? p.logos[0])!} size="source" />}
-          <div className="min-w-0">
-            <div className="text-md font-semibold">{source.name}</div>
-            {read && <div className="text-note text-muted-foreground">{read}</div>}
-          </div>
-        </div>
-      )}
-      {p.rule && (
-        <div className="mt-3.5 rounded-xl border border-border px-3 py-2.5 text-sm leading-body text-foreground-2">
-          <span className="text-muted-foreground">The rule:</span> {p.rule}
-        </div>
-      )}
-      {/* Many rows scroll here, so the footer always shows. */}
-      <dl className="m-0 mt-2 min-h-0 overflow-y-auto">
-        {p.found.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2.25 text-sm">
-            <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
+      {/* Many sources or rows scroll here, so the footer always shows. */}
+      <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
+        {p.sources.map(s => (
+          <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
+            {/* A source that can't say which tool it came from wears all of the card's. */}
+            {s.logo ? <LogoTile k={s.logo} size="source" /> : <ToolLogos tools={p.logos} />}
+            <div className="min-w-0 flex-1">
+              <div className="text-base font-semibold">{s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`}</div>
+              {s.text && <div className="text-note text-muted-foreground">{readLine(s.text)}</div>}
+            </div>
           </div>
         ))}
-      </dl>
-      <div className="flex-1" />
-      <div className="text-xs text-muted-foreground">Checked {fmtTime(p.draftedAt, d)}. Read only, nothing was changed.</div>
+        {p.rule && (
+          <div className="mt-2.5 rounded-xl border border-border px-3 py-2.25 text-sm leading-body text-foreground-2">
+            <span className="text-muted-foreground">The rule:</span> {p.rule}
+          </div>
+        )}
+        {p.sources.length <= 1 && (
+          <dl className="m-0 mt-1.5">
+            {p.found.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
+                <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+      <p data-found-line className="m-0 mt-2.5 text-note leading-body text-muted-foreground">
+        {firstFound(p.draftedAt, checkClock(ctx, p.draftedAt, d), d)}{fresh?.kind === 'up' && ` Moved to Now at the ${fresh.time} check.`} Read only, nothing was changed.
+      </p>
+      {(runChatId || (traces && trace)) && (
+        <div className="mt-2.5 flex items-center gap-1.5">
+          {runChatId && <a href={`#/routines/${MORNING_CHECK}/runs/${encodeURIComponent(runChatId)}`} className={cn(act, 'border border-input font-semibold text-foreground')}>Open check report<Icon name="arrow_forward" size={13} /></a>}
+          {traces && trace && <button type="button" onClick={() => useUi.getState().openTrace(trace)} className={cn(act, 'font-medium text-foreground-3')}>Steps</button>}
+        </div>
+      )}
     </CardFace>
   )
 }
@@ -235,7 +304,7 @@ function DockArrow({ label, icon, disabled, onClick }: { label: string; icon: st
 function DockButton({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
   return (
     <button type="button" onClick={onClick}
-      className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-3.5 font-medium transition-colors hover:bg-fill', className)}>
+      className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-3.5 font-medium whitespace-nowrap transition-colors hover:bg-fill', className)}>
       {children}
     </button>
   )

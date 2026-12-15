@@ -30,7 +30,9 @@ import { readAsks } from '../../shell/asks-count'
 import { openActions } from '../approvals/open-questions'
 import { rememberTrigger } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
-import { display } from '../../state/display'
+import { display, nowOf } from '../../state/display'
+import { goRoutine } from '../routine-route'
+import { fromRoutineWords } from '../routine-lines'
 import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
@@ -532,6 +534,13 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         <div className="min-w-0 flex-1 basis-40">
           <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{title}</h3>
           <p className={cn('m-0 mt-0.5 text-sm wrap-anywhere', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-card-subtitle>{sub.text}</p>
+          {/* A routine drafted it: the line opens that run's report (or the routine, for a run this person can't read). */}
+          {card.routineRun && (
+            <button type="button" data-card-routine onClick={() => goRoutine(card.routineRun!.routineId, card.routineRun!.runChatId ?? null)}
+              className="mt-1 flex items-center gap-1 text-left text-sm text-foreground-3 underline-offset-2 hover:text-foreground hover:underline">
+              <Icon name="event_repeat" size={15} className="flex-none" />{fromRoutineWords(card.routineRun, nowOf())}
+            </button>
+          )}
         </div>
         {table && batch && <p className="m-0 pt-0.5 text-sm text-foreground-2 tabular-nums" data-card-total>{tableTotal(batch)}</p>}
         {onOpenChat && card.chatId && (

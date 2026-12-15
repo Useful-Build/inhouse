@@ -200,7 +200,12 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(alwaysForRoutine ? { alwaysForRoutine: true } : {}),
     // The run a routine's card came from: its routine for anyone who sees the card, its chat only for one who may read it.
     ...(row.origin === 'routine' && run !== undefined
-      ? { routineRun: { routineId: run.routine_id, routineName: run.routine_name, ...(mayReadRunChat(run, viewer.memberId) ? { runChatId: run.chat_id } : {}) } }
+      ? {
+        routineRun: {
+          routineId: run.routine_id, routineName: run.routine_name, runAt: { iso: new Date(run.run_at_ms).toISOString(), ms: run.run_at_ms },
+          ...(mayReadRunChat(run, viewer.memberId) ? { runChatId: run.chat_id } : {}),
+        },
+      }
       : {}),
     ...(batch !== undefined
       ? {

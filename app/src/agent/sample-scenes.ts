@@ -3,19 +3,19 @@
 // (bad sample data stops the app).
 // Plain values only, so the demo's first load takes no zod.
 import type { LeadKind, Picks } from '../../shared/contract/picks'
-import type { MorningCheckLead, TodayProgress, TodayReceiptRow } from '../../shared/contract/today'
-import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
+import type { MorningCheckLead, TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today'
+import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, TOOL_NAMES, leadValueOf, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
-import { bandOf } from '../../shared/today-cards'
+import { bandOf, SKIP } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
 import { sampleAt } from './data'
 
-/** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. */
+/** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. `also`: the other tools it was found across. */
 type RawFinding = {
   id: string; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
-  facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string
+  facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string; also?: readonly { tool: string; read: string }[]
 }
 const pair = (what: string, r: readonly string[]): [string, string] => {
   if (r.length !== 2) throw new Error(`Sample data: ${what} has a row that isn't a label and a value.`)
@@ -34,13 +34,18 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
     if (f.facts.length < 1 || f.facts.length > 3) throw new Error(`Sample data: ${w} needs 1 to 3 facts.`)
     if (f.amount !== null && !(f.amount > 0)) throw new Error(`Sample data: ${w} has an amount that isn't one.`)
     if (!f.question?.trim()) throw new Error(`Sample data: ${w} has no question for Ask Inhouse.`)
-    const [source, text] = f.read.split(': ')
-    if (!source || !text) throw new Error(`Sample data: ${w} reads "${f.read}", not "<what>: <what was read>".`)
+    const reads = [{ tool: f.tool, read: f.read }, ...(f.also ?? [])]
     return {
-      id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: [f.tool],
+      id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: reads.map(r => r.tool),
       cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
       found: f.found.map(r => pair(w, r)), facts: f.facts.map(r => { const [label, value] = pair(w, r); return { label, value, note: '' } }),
-      sources: [{ n: '1', logo: f.tool, name: `${TOOL_NAMES[toolOf(w, f.tool)]} · ${source}`, text }],
+      sources: reads.map(({ tool, read }, i) => {
+        const [source, text] = read.split(': ')
+        if (!source || !text) throw new Error(`Sample data: ${w} reads "${read}", not "<what>: <what was read>".`)
+        return { n: String(i + 1), logo: tool, name: `${TOOL_NAMES[toolOf(w, tool)]} · ${source}`, text }
+      }),
+      // The morning check's own run: its report and its steps (traces.json).
+      runChatId: 'rc_morning-check-0', trace: 'morning',
       draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),
     }
   })
@@ -80,11 +85,12 @@ export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tool
   return picks
 }
 
-/** The clear day's receipt: every problem kind, in the kinds' order, with its label and where it stands. */
+/** The clear day's receipt: every one of the store's problem kinds and any of the other tools', in the kinds' order, with its label and where it stands. */
 export function receiptOf(what: string, raw: Readonly<Record<string, readonly (string | null)[]>>): TodayReceiptRow[] {
   const states: readonly TodayReceiptRow['state'][] = ['clear', 'found', 'notRead']
-  if (Object.keys(raw).length !== PROBLEM_KEYS.length) throw new Error(`Sample data: ${what}'s receipt needs a row for each of the ${PROBLEM_KEYS.length} checks.`)
-  return PROBLEM_KEYS.map(key => {
+  const keys = KIND_KEYS.filter(k => Object.hasOwn(raw, k))
+  if (keys.length !== Object.keys(raw).length || !PROBLEM_KEYS.every(k => keys.includes(k))) throw new Error(`Sample data: ${what}'s receipt needs a row for each of the store's ${PROBLEM_KEYS.length} checks, and no unknown ones.`)
+  return keys.map(key => {
     const { label } = PROBLEM_KINDS[key]
     const row = raw[key]
     const state = states.find(s => s === row?.[0])
@@ -106,4 +112,11 @@ export function progressOf(what: string, raw: { startedAt: string; found: number
       return { tool, label, state: s, reads: reads ?? null }
     }),
   }
+}
+
+/** A tool a scenario's check couldn't read at all. */
+export function skippedOf(what: string, raw: { tool: string; reason: string; at: string }): TodaySkippedTool {
+  const reason = Object.values(SKIP).find(r => r === raw.reason)
+  if (!reason) throw new Error(`Sample data: ${what} skipped "${raw.tool}" for "${raw.reason}", which isn't a reason.`)
+  return { tool: raw.tool, name: TOOL_NAMES[toolOf(what, raw.tool)], reason, areaNote: '', at: sampleAt(what, raw.at) }
 }

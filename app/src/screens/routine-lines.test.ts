@@ -1,0 +1,117 @@
+// The Routines page's words. Ways they can fail, written first:
+//  - the schedule chip drops the later times' own days ("7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays");
+//  - a status word says "Always on", or "On" while the agent is paused;
+//  - a built-in check reads "Drafts for your approval", or a routine that drafted reads "Read only";
+//  - a run line shows an open question's words, names no one, or says "Waiting for your answer" to a teammate;
+//  - a private run folds into the quiet runs (which tells that it was quiet), or a single quiet run folds alone;
+//  - a run's timing, chips or the Approvals "From" line read wrong (an Oxford comma, a plural for one).
+import { beforeAll, describe, expect, test } from 'vitest'
+import { fc, test as fcTest } from '@fast-check/vitest'
+import { runs as propRuns } from '../../shared/testing/prop-runs'
+import type { RoutineHistoryRun } from '../agent/types'
+import { setBrandZone } from '../state/display'
+import {
+  doesWord, fromRoutineWords, listWords, onlyMakerLine, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+} from './routine-lines'
+
+beforeAll(() => setBrandZone(() => 'UTC'))
+
+const NOW = Date.parse('2026-12-15T15:00:00Z')
+const at = (iso: string) => ({ iso, ms: Date.parse(iso) })
+const run = (iso: string, over: Partial<RoutineHistoryRun> = {}): RoutineHistoryRun => ({ at: at(iso), outcome: 'done', result: 'It finished', manual: false, ...over })
+
+describe('the row', () => {
+  test('the schedule chip names the later times\' own days, and is the plain sentence otherwise', () => {
+    const t = (hour: number, minute = 0) => ({ hour, minute })
+    expect(scheduleChip({ freq: 'Daily', day: '', time: t(7, 30), times: [t(7, 30), t(11, 30), t(14), t(18)], moreDaysMask: 0b0011111 }))
+      .toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
+    expect(scheduleChip({ freq: 'Weekly', day: 'Monday, Thursday', time: t(8), times: [t(8), t(17)], moreDaysMask: 1 }))
+      .toBe('8:00 AM Mondays and Thursdays · 5:00 PM Mondays')
+    expect(scheduleChip({ freq: 'Daily', day: '', time: t(6) })).toBe('Every day at 6:00 AM')
+  })
+
+  test('status is On, Off or Paused, never Always on', () => {
+    expect([statusWord(true, false), statusWord(false, false), statusWord(true, true), statusWord(false, true)]).toEqual(['On', 'Off', 'Paused', 'Off'])
+  })
+
+  test('what it does: drafts only when a run drafted, and never for a built-in check', () => {
+    expect(doesWord({ drafts: true })).toBe('Drafts for your approval')
+    expect(doesWord({ drafts: false })).toBe('Read only')
+    expect(doesWord({})).toBe('Read only')
+    expect(doesWord({ drafts: true, builtIn: true })).toBe('Read only')
+  })
+
+  test("the personal sign-in note names the maker's first name, or says your own", () => {
+    expect(personalNote({ personal: { by: 'Sam Mercer', tools: ['Gorgias'] } }, 'Dana Kim')).toBe("Uses Sam's own Gorgias sign-in")
+    expect(personalNote({ personal: { by: 'Dana Kim', tools: ['Gorgias', 'Slack'] } }, 'Dana Kim')).toBe('Uses your own Gorgias and Slack sign-ins')
+    expect(personalNote({ personal: { by: 'Sam Mercer', tools: [] } }, 'Dana Kim')).toBe("Uses Sam's own sign-in")
+    expect(personalNote({}, 'Dana Kim')).toBeNull()
+    expect(personalSheetLine({ personal: { by: 'Sam Mercer', tools: ['Gorgias'] } }, 'Dana Kim')).toBe("It uses Sam's own Gorgias sign-in, so only Sam can open its runs.")
+    expect(personalSheetLine({ personal: { by: 'Dana Kim', tools: ['Gorgias'] } }, 'Dana Kim')).toBe('It uses your own Gorgias sign-in, so only you can open its runs. Your team sees when it ran.')
+    expect(onlyMakerLine('Sam Mercer')).toBe('Only Sam or an admin can change it.')
+  })
+
+  test('lists read with no Oxford comma', () => {
+    expect([listWords(['A']), listWords(['A', 'B']), listWords(['A', 'B', 'C'])]).toEqual(['A', 'A and B', 'A, B and C'])
+  })
+})
+
+describe('Last runs', () => {
+  test('a question names who it waits on and never its words; the one it waits on reads "Waiting for your answer"', () => {
+    expect(waitingWords({ isSelf: true })).toBe('Waiting for your answer')
+    expect(waitingWords({ isSelf: false, waitingOn: 'Sam Mercer' })).toBe('Waiting on Sam to answer a question')
+    expect(waitingWords({ isSelf: false, admins: true })).toBe('Waiting on an admin to answer a question')
+    expect(waitingWords({ isSelf: true, admins: true })).toBe('Waiting for your answer')
+  })
+
+  test('quiet runs in a row fold into one line; a lone quiet run, a private run and a summary stay their own', () => {
+    const rows = runRows([
+      run('2026-12-15T09:00:00Z', { chatId: 'rc_a', openQuestion: { isSelf: false, waitingOn: 'Sam Mercer' } }),
+      run('2026-12-14T09:00:00Z', { chatId: 'rc_b', summary: 'Sent 1 notice to #support' }),
+      run('2026-12-13T09:00:00Z', { chatId: 'rc_c', quiet: true }),
+      run('2026-12-12T09:00:00Z', { chatId: 'rc_d', quiet: true }),
+      run('2026-12-11T09:00:00Z', { chatId: 'rc_e', quiet: true }),
+      run('2026-12-10T09:00:00Z', { privateTo: 'Sam Mercer' }),
+      run('2026-12-09T09:00:00Z', { chatId: 'rc_f', quiet: true }),
+    ], NOW)
+    expect(rows.map(r => [r.kind, r.text])).toEqual([
+      ['waiting', 'Waiting on Sam to answer a question'],
+      ['plain', 'Sent 1 notice to #support'],
+      ['quiet', '3 quiet runs · Nothing to report'],
+      ['private', 'Finished · Private to Sam'],
+      ['quiet', 'Nothing to report'],
+    ])
+    expect(rows[2]!.when).toBe('Sun, Dec 13 to Fri, Dec 11')
+    expect(rows[2]!.folded!.map(r => r.chatId)).toEqual(['rc_c', 'rc_d', 'rc_e'])
+    expect(rows[3]!.chatId).toBeUndefined()
+  })
+
+  fcTest.prop([fc.array(fc.record({ quiet: fc.boolean(), priv: fc.boolean() }), { maxLength: 20 })], { numRuns: propRuns('default') })(
+    'a private run never folds, every run is listed once, and no two quiet lines sit next to each other',
+    flags => {
+      const runs = flags.map((f, i) => run(new Date(NOW - (i + 1) * 3_600_000).toISOString(),
+        f.priv ? { privateTo: 'Sam Mercer' } : { chatId: `rc_${i}`, ...(f.quiet ? { quiet: true as const } : {}) }))
+      const rows = runRows(runs, NOW)
+      expect(rows.flatMap(r => r.folded ?? [r]).length).toBe(runs.length)
+      expect(rows.every(r => !(r.folded ?? []).some(k => k.kind !== 'quiet'))).toBe(true)
+      for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.kind === 'quiet' && rows[i]!.kind === 'quiet').toBe(false)
+    },
+  )
+
+  test("a run's meta line, how long it took and its chips", () => {
+    expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'done', durationMs: 3 * 60_000 })).toBe('Today, 7:30 AM · Finished · Took 3 min')
+    expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'running', durationMs: 60_000 })).toBe('Today, 7:30 AM · Running')
+    expect([tookWords(20_000), tookWords(65 * 60_000), tookWords(120 * 60_000)]).toEqual(['Took under a minute', 'Took 1 hr 5 min', 'Took 2 hr'])
+    expect(runChips(2, 1)).toEqual(['Drafted 2 approvals', 'Saved 1 file'])
+    expect(runChips(1, 0)).toEqual(['Drafted 1 approval'])
+    expect(runChips(0, 0)).toEqual([])
+  })
+})
+
+describe('Approvals', () => {
+  test('a routine card says which run drafted it, today or on its day', () => {
+    expect(fromRoutineWords({ routineName: 'Restock planner', runAt: at('2026-12-15T07:30:00Z') }, NOW)).toBe('From Restock planner, today 7:30 AM')
+    expect(fromRoutineWords({ routineName: 'Restock planner', runAt: at('2026-12-14T07:30:00Z') }, NOW)).toBe('From Restock planner, Mon, Dec 14, 7:30 AM')
+    expect(fromRoutineWords({ routineName: 'Restock planner' }, NOW)).toBe('From Restock planner')
+  })
+})

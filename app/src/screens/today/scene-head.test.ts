@@ -1,7 +1,7 @@
 // The header over each Today scene. Ways it could fail, written first:
 //  1. a running check reads "You're all caught up." over the CHECKING NOW card, or a re-run after a failure keeps the
 //     failure's headline and its amber notice;
-//  2. All handled reads as the quiet day instead of "That's everything for today.";
+//  2. All handled reads as the quiet day instead of "Nothing else needs you today.";
 //  3. a stopped or paused check repeats its card's main button in an amber notice instead of a plain line;
 //  4. day one and the load error have no status line.
 import { describe, expect, test } from 'vitest'
@@ -11,7 +11,7 @@ import type { TodayProgress } from '../../../shared/contract/today'
 import { NO_TODAY_SCENE } from '../../../shared/today-cards'
 import type { Display } from '../../lib/format'
 import type { Ctx } from '../../state/derive'
-import { checkLine, MORNING_CHECK, todayHead, type SceneName, type TodayKind } from '../../state/today'
+import { MORNING_CHECK, todayHead, type SceneName, type TodayKind } from '../../state/today'
 import { sceneHead } from './scene-head'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -44,27 +44,29 @@ const ctxOf = (over: Partial<AgentData> = {}): Ctx => ({
 })
 const headOf = (ctx: Ctx, kind: TodayKind, scene: SceneName) => {
   const head = todayHead(ctx, { kind, cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
-  return sceneHead(ctx, { scene, head, line: checkLine(ctx, NOW, D, null), now: NOW, d: D })
+  return sceneHead(ctx, { scene, head, now: NOW, d: D })
 }
 
 describe("each scene's header", () => {
   test('a running check says so and when it started, on a quiet day and on a re-run after a failure (failure 1)', () => {
     const quiet = ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress } })
-    expect(headOf(quiet, 'quiet', 'checking')).toEqual({ headline: 'Checking your store now.', status: { kind: 'line', text: t('Started 6:00~AM. Usually done in about 2 minutes.'), tone: 'brand' } })
+    expect(headOf(quiet, 'quiet', 'checking')).toEqual({ headline: 'Checking your tools now.', status: { kind: 'line', text: t('The 6:00~AM check started. Usually done in about 3 minutes.'), tone: 'brand', checks: [{ time: t('6:00~AM'), state: 'running' }] } })
     const rerun = ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress }, problems: [status('failed', "The 6:00 AM check didn't finish")] })
     const h = headOf(rerun, 'check-failed', 'checking')
-    expect(h.headline).toBe('Checking your store now.')
+    expect(h.headline).toBe('Checking your tools now.')
     expect(h.status?.kind).toBe('line')
   })
 
   test('the clear day and All handled say when it was checked and when the next check runs (failure 2)', () => {
-    expect(headOf(ctxOf(), 'quiet', 'clear')).toEqual({ headline: "You're all caught up.", status: { kind: 'line', text: t('Checked 6:01~AM. Next check tomorrow at 6:00~AM.'), tone: 'success' } })
-    expect(headOf(ctxOf(), 'quiet', 'handled')).toEqual({ headline: "That's everything for today.", status: { kind: 'line', text: t('Checked 6:01~AM. Next check tomorrow at 6:00~AM.'), tone: 'brand' } })
+    expect(headOf(ctxOf(), 'quiet', 'clear')).toEqual({ headline: "You're all caught up.", status: { kind: 'line', text: t('Checked 6:00~AM. Next tomorrow at 6:00~AM.'), tone: 'success', checks: [{ time: t('6:00~AM'), state: 'run' }] } })
+    expect(headOf(ctxOf(), 'quiet', 'handled')).toEqual({ headline: 'Nothing else needs you today.', status: { kind: 'line', text: t('Checked 6:00~AM. Next tomorrow at 6:00~AM.'), tone: 'brand', checks: [{ time: t('6:00~AM'), state: 'run' }] } })
   })
 
   test('a stopped or paused check says what happened in a plain amber line, with no button (failure 3)', () => {
     const failed = headOf(ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")] }), 'check-failed', 'failed')
-    expect(failed).toEqual({ headline: "Your store wasn't checked today.", status: { kind: 'line', text: t('The 6:00 AM check stopped at 6:02~AM.'), tone: 'warning' } })
+    expect(failed).toEqual({ headline: 'The 6:00 AM check stopped early.', status: { kind: 'line', text: t('Stopped 6:02~AM.'), tone: 'warning', checks: [{ time: t('6:00~AM'), state: 'stopped' }] } })
+    const before = ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")], todayCheck: { ...EMPTY.todayCheck, lastAt: at('2026-11-15T11:01:00.000Z') } })
+    expect(headOf(before, 'check-failed', 'failed').status).toMatchObject({ text: t('Stopped 6:02~AM. Last full check yesterday, 6:01~AM.') })
     const partly = headOf(ctxOf({ problems: [status('incomplete', "The 6:00 AM check couldn't read everything: refunds")] }), 'check-failed', 'failed')
     expect(partly.status).toEqual({ kind: 'line', text: "The 6:00 AM check couldn't read everything: refunds.", tone: 'warning' })
     const lost = ctxOf({ problems: [status('not_connected', "Shopify isn't connected yet")], tools: { ...EMPTY.tools, connected: ['shopify'], readDone: 1, details: { shopify: tool('Shopify') }, connection: { shopify: { status: 'disconnected', since: at('2026-11-15T21:12:00.000Z') } } } })

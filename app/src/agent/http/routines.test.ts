@@ -3,7 +3,8 @@
 //  - a routine's switch not read from the server (`r:<id>` missing), or lost when the settings reload;
 //  - a switch, a delete or an Undo that the server refused left on screen; a stale rev not taken in from the conflict;
 //  - a write sent with a rev older than the last answer's; a Run now sent with a key the route refuses (a ".");
-//  - route 86's answer taken in without its schema (a run id or an outcome off the list gets through).
+//  - route 86's answer taken in without its schema (an outcome off the list gets through, or a key this build doesn't
+//    know, such as a run id, reaches the page instead of being dropped).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { reads, record, refusal, server } from './testing/fake-server'
@@ -235,13 +236,16 @@ describe('the client: routines', () => {
       ...reads({ routines: LIST }),
       'GET /api/routines/rt_a/runs': { body: runs },
       'GET /api/routines/rt_gone/runs': refusal(404, 'not_found'),
-      'GET /api/routines/rt_b/runs': { body: { runs: [{ ...runs.runs[0], runId: 'r_x' }] } },
+      'GET /api/routines/rt_b/runs': { body: { runs: [{ ...runs.runs[0], outcome: 'paused' }] } },
+      // A newer server's key is dropped, not refused, so a tab open across a deploy keeps its Last runs.
+      'GET /api/routines/rt_c/runs': { body: { runs: [{ ...runs.runs[0], runId: 'r_x' }] } },
     })
     expect(await agent.routineRunHistory('rt_a')).toEqual(runs)
     await expect(agent.routineRunHistory('rt_gone')).rejects.toMatchObject({ code: 'not_found' })
     await expect(agent.routineRunHistory('rt_b')).rejects.toBeInstanceOf(Error)
+    expect(await agent.routineRunHistory('rt_c')).toEqual(runs)
     expect(calls.filter(c => c.path.endsWith('/runs')).map(c => [c.method, c.path])).toEqual([
-      ['GET', '/api/routines/rt_a/runs'], ['GET', '/api/routines/rt_gone/runs'], ['GET', '/api/routines/rt_b/runs'],
+      ['GET', '/api/routines/rt_a/runs'], ['GET', '/api/routines/rt_gone/runs'], ['GET', '/api/routines/rt_b/runs'], ['GET', '/api/routines/rt_c/runs'],
     ])
   })
 
