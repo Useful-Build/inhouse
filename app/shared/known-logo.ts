@@ -4,8 +4,8 @@ import { CATALOG } from './catalog.ts'
 
 /** The logo files in `public/logos` a connection may wear (known-logo.test.ts keeps this equal to that folder's files). */
 export const LOGO_KEYS = [
-  'airtable', 'amazon', 'canva', 'customerio', 'github', 'google-analytics', 'gorgias', 'intercom', 'klaviyo', 'linear', 'mailchimp', 'meta-ads',
-  'notion', 'paypal', 'quickbooks', 'shipbob', 'shipstation', 'shopify', 'slack', 'square', 'stripe', 'xero', 'zendesk',
+  'airtable', 'amazon', 'canva', 'customerio', 'github', 'google-analytics', 'gorgias', 'intercom', 'klaviyo', 'linear', 'loopreturns', 'mailchimp',
+  'meta-ads', 'notion', 'paypal', 'quickbooks', 'shipbob', 'shipstation', 'shopify', 'slack', 'square', 'stripe', 'triplewhale', 'xero', 'zendesk',
 ] as const
 export type LogoKey = typeof LOGO_KEYS[number]
 

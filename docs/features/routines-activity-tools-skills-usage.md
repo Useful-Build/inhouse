@@ -556,8 +556,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 13 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
-            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square), each with its exact endpoint,
+            `catalogEntryFor(address)`): 16 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
+            Triple Whale, read 2026-12-15), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. An entry is listed only once its live proof on house sets `proven`
             (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
@@ -565,14 +566,18 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
-            and Customer.io, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
+            and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
             gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Stripe's generic
             `stripe_api_read` is a read too, and the hub refuses any call of it that expands an Issuing card's `number`
             or `cvc` (the card secret a GET returns, and only when asked by name), a Secret Store `payload` or an Identity
             session's `verified_outputs` or `id_number`, wherever the call names the expand
             (`refusedExpands`, `hub/connections/stripe-manifest.test.ts`). Gorgias's app
-            sign-in link and integration configs and Klaviyo's Beta secret tools ask though their vendor marks them
-            read-only (a config's headers or a secret could hold a credential). A read is only a
+            sign-in link and integration configs, Klaviyo's Beta secret tools and ShipBob's webhook read ask though
+            their vendor marks them read-only (a config's headers, a secret or a webhook address could hold a
+            credential). ShipBob's 17 tools its page names since the captured name list ask until a live list is
+            reviewed. Triple Whale's resource metadata names its older `/sse` address, so its manifest pins that
+            `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
+            sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
             `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
             list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
@@ -593,7 +598,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 13) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 16) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -612,7 +617,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
             handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
             only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
-            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in.
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in. A read's handshake
+            (and a stale list's refresh before a call) that a server never answers, or answers 5xx, before any
+            `tools/call` left starts once more on a new connection: the first attempt's requests get 8 s of the 20 s
+            handshake deadline and the second the other 12 s, so a hung first contact costs about 8 s, not a failed read
+            at 21 s. A write's handshake and any other list are one attempt at 20 s. The call's log line counts both
+            attempts' requests.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
@@ -637,7 +647,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
-            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
+            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason),
+            hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
+            read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
+            script budget and a list someone asked for never do)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
             classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
@@ -646,7 +659,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
-            review now shows (to read on the next live try); no e2e spec drives the grid (it is hidden until a proof)
+            review now shows (to read on the next live try); Klaviyo's 1-in-12 first-call hang is fixed by the handshake
+            retry in tests only (house QA's ten first-of-turn reads re-check it); ShipBob's, Loop's and Triple Whale's
+            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives the grid (it
+            is hidden until a proof)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's
