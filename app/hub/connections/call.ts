@@ -490,7 +490,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
     // A hidden tool never reaches the snapshot: not stored, so never reviewed, listed or callable.
     const shown = (tools: Tool[]) => tools.filter(t => !hidden.has(t.name))
     const budget = req.budget
-    const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }))
+    // A stale list's refresh (a call's, or a script's) may start a hung handshake again (sdk.ts `retryingHungHandshake`).
+    const forCall = req.shared === true || budget !== undefined
+    const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}), ...(forCall ? { forCall } : {}) }))
     // The icon the server handed over in its handshake, when it did: kept beside the list (icon.ts), never fetched.
     if (out.kind === 'ok' && out.inlineIcon !== undefined && r0.binding.destinations !== null) {
       await keepServerIcon(host, out.inlineIcon, { mcp: r0.binding.destinations.mcp, generation: fence.generation })

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { InstantSchema, StageIndexSchema } from './common.ts'
 import { AttachmentSchema } from './chat.ts'
 import { CeilingRowSchema } from './ceiling.ts'
-import { LOGO_KEYS } from '../known-logo.ts'
+import { LOGO_KEYS } from '../logo-keys.ts'
 import { CONNECT_REASON_CODES } from '../connect-reasons.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 

@@ -25,6 +25,7 @@
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
+  'shipbob', 'loopreturns', 'triplewhale',
 ] as const
 export type CatalogKey = (typeof CATALOG_KEYS)[number]
 
@@ -58,6 +59,8 @@ export type CatalogEntry = {
 export const SEES_AS_ONE_LINE = 'Everyone in the brand can use what this sign-in can see.'
 
 const READ = '2026-12-08'
+/** The day the e-commerce entries (ShipBob, Loop Returns, Triple Whale) and their metadata were read. */
+const READ_STORE = '2026-12-15'
 
 export const CATALOG: readonly CatalogEntry[] = [
   {
@@ -173,6 +176,33 @@ export const CATALOG: readonly CatalogEntry[] = [
     proven: null,
     closed: "Its registration takes only return addresses on Square's allowlist (docs read 2026-12-09), so ours is refused (live test, no_client). Square's MCP allowlist request form, linked from its docs, adds each return address: deferred until a client needs Square (Wasim, 2026-12-09).",
   },
+  {
+    // Its login server is an issuer with a path, and its metadata names a revocation endpoint on the same host.
+    key: 'shipbob', name: 'ShipBob', line: 'Orders, shipments, inventory, receiving and returns.',
+    endpoint: 'https://api.shipbob.com/developer-api/mcp',
+    signIn: { issuer: 'https://api.shipbob.com/developer-api', authorize: 'https://api.shipbob.com/developer-api/connect/authorize', token: 'https://api.shipbob.com/developer-api/connect/token', registration: 'https://api.shipbob.com/developer-api/connect/register' },
+    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    source: { url: 'https://developer.shipbob.com/mcp-server/tools', read: READ_STORE },
+    proven: null,
+  },
+  {
+    // Its resource metadata is only at the origin's well-known address (none with the endpoint's path).
+    key: 'loopreturns', name: 'Loop Returns', line: 'Returns, return policies, workflows and fraud flags.',
+    endpoint: 'https://api.loopreturns.com/mcp',
+    signIn: { issuer: 'https://api.loopreturns.com', authorize: 'https://api.loopreturns.com/oauth/authorize', token: 'https://api.loopreturns.com/oauth/token', registration: 'https://api.loopreturns.com/oauth/register' },
+    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    source: { url: 'https://docs.loopreturns.com/mcp/overview', read: READ_STORE, note: 'One connection per Loop shop. Loop allows 600 tool calls an hour per person.' },
+    proven: null,
+  },
+  {
+    // Its resource metadata names its older SSE address, not this endpoint: the manifest pins that resource.
+    key: 'triplewhale', name: 'Triple Whale', line: 'Sales, ad spend, ROAS and attribution. Reads only.',
+    endpoint: 'https://mcp.triplewhale.com/v1/mcp', resource: 'https://mcp.triplewhale.com/sse',
+    signIn: { issuer: 'https://mcp.triplewhale.com', authorize: 'https://mcp.triplewhale.com/authorize', token: 'https://mcp.triplewhale.com/token', registration: 'https://mcp.triplewhale.com/register' },
+    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    source: { url: 'https://kb.triplewhale.com/en/articles/15656798-triple-whale-mcp', read: READ_STORE, note: 'Needs Moby on the Triple Whale plan (Foundation, Automate or Enterprise). The sign-in asks read access only.' },
+    proven: null,
+  },
 ]
 
 /**
@@ -242,7 +272,7 @@ export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): Catal
 }
 
 /** Exact endpoints whose reviewed manifest pins OAuth workspace or scopes, so "Use an API key instead" is never offered. */
-export const SIGN_IN_ONLY_ENDPOINTS: readonly string[] = ['https://mcp.slack.com/mcp', 'https://mcp.xero.com/mcp']
+export const SIGN_IN_ONLY_ENDPOINTS: readonly string[] = ['https://mcp.slack.com/mcp', 'https://mcp.xero.com/mcp', 'https://mcp.triplewhale.com/v1/mcp']
 
 /** True when `endpoint` matches a sign-in-only manifest endpoint exactly (normalized URL href). */
 export function isSignInOnlyEndpoint(endpoint: string | null | undefined): boolean {

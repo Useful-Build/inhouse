@@ -10,6 +10,7 @@ import { loadManifests, manifestFor, MANIFESTS, requiresSignIn } from './index'
 import { classes, type McpManifest } from './types'
 import { GORGIAS_MANIFEST } from './gorgias'
 import { KLAVIYO_MANIFEST } from './klaviyo'
+import { SHIPBOB_MANIFEST } from './shipbob'
 
 describe('manifestFor', () => {
   const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' }, tools: {} }]
@@ -74,8 +75,9 @@ describe('the catalog\'s manifests', () => {
     for (const m of MANIFESTS) {
       for (const [name, cls] of Object.entries(m.tools)) {
         if (cls !== 'read') continue
-        // A vendor's prefix is stripped, so a generic dispatcher (`stripe_api_write`, `cio_write_api`) shows its verb.
-        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_)/, '').split(/[_-]/)[0]!
+        // A vendor's prefix is stripped, so a generic dispatcher (`stripe_api_write`, `cio_write_api`) shows its verb, as
+        // does a tool named by its area first (ShipBob's `orders-cancel-order-by-orderid`).
+        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_|(?:orders|products|inventory-history|inventory|receiving|returns|billing|tracking|channels|locations|webhooks)-)/, '').split(/[_-]/)[0]!
         expect(CHANGES.has(verb), `${m.endpoint} ${name}`).toBe(false)
       }
     }
@@ -85,6 +87,8 @@ describe('the catalog\'s manifests', () => {
     const asks = (m: McpManifest, names: string[]) => { for (const n of names) expect(m.tools[n], `${m.endpoint} ${n}`).toBe('write') }
     asks(GORGIAS_MANIFEST, ['request_app_authentication', 'list_integrations', 'get_integration', 'list_http_integrations', 'get_http_integration'])
     asks(KLAVIYO_MANIFEST, ['get_agent_secret', 'get_agent_secrets', 'get_secrets_for_agent_tool'])
+    // A webhook's address can carry a credential in its query.
+    asks(SHIPBOB_MANIFEST, ['webhooks-get-webhook'])
   })
 
   it('classes() refuses a name in two lists, so a write can never also be a read', () => {
@@ -94,7 +98,15 @@ describe('the catalog\'s manifests', () => {
 
   it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s); a covering one needs none (Airtable\'s)', () => {
     const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
-    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com']])
+    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.triplewhale.com/v1/mcp', 'https://mcp.triplewhale.com/sse']])
+    // Triple Whale's metadata names its older SSE address, which doesn't cover this endpoint: only the pin lets it in.
+    expect(resourceCovers('https://mcp.triplewhale.com/sse', 'https://mcp.triplewhale.com/v1/mcp')).toBe(false)
+  })
+
+  it("Triple Whale's sign-in asks only its read scope and renewal, never `amb:write`, and its one SQL tool asks", () => {
+    const m = manifestFor('https://mcp.triplewhale.com/v1/mcp')
+    expect(m?.scopes).toEqual(['moby:read', 'offline_access'])
+    expect(m?.tools['run-sql']).toBe('write')
   })
 
   it('Xero\'s sign-in asks only reads: no `accounting.settings`, every other scope a `.read`, plus sign-in and renewal', () => {
