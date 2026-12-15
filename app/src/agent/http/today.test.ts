@@ -83,6 +83,31 @@ describe('reading Today', () => {
     await agent.retry('problems')
     expect(agent.read().todayScene).toEqual({ handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null })
   })
+  test("a newer server's kinds, areas, tools and icons degrade instead of failing Today: a tab open across a deploy or a rollback still reads it", async () => {
+    const pick = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: 'topic', tool: null, tag: 'Stock', question: 'Q?', fact: 'F.', minutes: 1, icon: 'box', schedule: null, ...over })
+    const later = {
+      items: [{ ...card('a'), area: 'Ads', sev: 'violet', band: 'today' }], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null },
+      summary: { tool: 'stripe', asOf: iso(5000), sales: null, waiting: null, refunds: null },
+      handled: [], previous: [], progress: null, skippedTool: 'klaviyo',
+      receipt: [{ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'clear', note: null }, { key: 'ad-spend-spike', label: 'Ad spend spikes', state: 'clear', note: null }],
+      picks: { sets: [[pick('topic:stock', { icon: 'rocket' }), pick('agent:ads', { kind: 'agent', tool: 'meta-ads' }), pick('lead:ads', { kind: 'lead', tool: 'meta-ads', icon: null })], [pick('agent:only', { kind: 'agent' })]], fromRun: 'run' },
+    }
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => ({ body: ++n === 1 ? later : { ...later, picks: { ...later.picks, sets: [[pick('agent:only', { kind: 'agent' })]] } } }) })
+    expect(agent.read().resources.problems).toEqual({ status: 'ready' })
+    // A finding's area this build doesn't know is drawn as given.
+    expect(agent.read().problems.map(p => [p.id, p.area, p.sev])).toEqual([[ID('a'), 'Ads', 'violet']])
+    // Another tool's figures are none (this build labels the figures as the Shopify store's); a skipped tool names itself.
+    expect(agent.read().todaySummary).toBeNull()
+    const scene = agent.read().todayScene
+    expect(scene.skippedTool).toBe('klaviyo')
+    expect(scene.receipt?.map(r => r.key)).toEqual(['late-orders'])
+    // A card of an unknown kind is left out (a set left empty goes); an unknown icon is none, the card's default glyph; an unknown tool stays.
+    expect(scene.picks).toEqual({ sets: [[pick('topic:stock', { icon: null }), pick('lead:ads', { kind: 'lead', tool: 'meta-ads', icon: null })]], fromRun: 'run' })
+    await agent.retry('problems')
+    expect(agent.read().resources.problems).toEqual({ status: 'ready' })
+    expect(agent.read().todayScene.picks).toBeNull()
+  })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0
     const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }) })

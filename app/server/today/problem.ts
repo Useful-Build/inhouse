@@ -4,7 +4,7 @@
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { ProblemKey, TodayItem } from '../../shared/contract/today.ts'
+import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import type { Card } from './view.ts'
 
@@ -18,9 +18,10 @@ const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS,
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
  * clock note. The band, the rule, the question, the clock note and the facts row come from fixed tables
- * (shared/today-cards.ts), never from the model's words; a key from before the kinds were enforced has no rule or question.
+ * (shared/today-cards.ts), never from the model's words; a key from before the kinds were enforced, or of a kind a newer
+ * build added, has no rule or question.
  */
-export function toProblem(item: TodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
+export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
   const kind = kindOf(item.key)
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
