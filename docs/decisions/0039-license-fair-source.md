@@ -1,7 +1,7 @@
 # 0039. License: Fair Source (FSL), free to use and self-host, not to resell
 
-- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2, Karko AI Inc., and option A for agencies). Not
-  built: the `LICENSE` change waits for Wasim's go, the copyright assignment and a lawyer's read (Lane 4).
+- Status: accepted in principle, 2026-12-15 (Wasim chose FSL-1.1-ALv2, keeping the copyright in his own name for now,
+  and option A for agencies). Not built: the `LICENSE` change waits for Wasim's go and a lawyer's read (Lane 4).
 - Reviewed: Gemini 4 Neon (high), 2026-12-15, approved with fixes; the fixes are applied here.
 - Supersedes, once built: the PolyForm Strict 1.0.0 license. Amends [0024](0024-issues-only-contributions.md) (its
   reason changes; the rule stands until step 6 below).
@@ -30,9 +30,10 @@ who uses the code or for what, so MIT, Apache 2.0 and AGPL all let anyone sell i
    template from <https://fsl.software>, unedited. Only the year and licensor are filled in. Any edit to its terms
    would break the SPDX id `FSL-1.1-ALv2` that tools and compliance teams recognize (and the FSL FAQ says a different
    change license must be called something other than FSL), so we never edit them.
-2. **Licensor and copyright owner:** Karko AI Inc., the company that sells commercial licenses. Inhouse is built
-   under its brand name, Usefulbuild. Karko AI Inc. is a Delaware corporation. Wasim first assigns his copyright in
-   Inhouse to it in writing, and is credited as its creator in the README. The reasons are below.
+2. **Licensor and copyright owner: Wasim Jalali, for now** (Wasim, 2026-12-15: "keep it for now under my name").
+   Inhouse is built under Usefulbuild, a brand of Karko AI Inc., a Delaware corporation, which sells the commercial
+   licenses. Until the copyright moves, Karko AI Inc. sells them under a written license from Wasim that lets it grant
+   them. Moving the copyright to Karko AI Inc. later is recommended, and the reasons are below.
 3. **Agencies:** a developer or agency that sets Inhouse up, customizes and maintains it inside a brand's own
    accounts is a permitted professional service. An agency that offers Inhouse hosting to brands as its service needs
    a commercial license. A one-off, hosting a single brand's copy on that brand's behalf, stays free: Wasim chose to
@@ -150,9 +151,10 @@ What we can say, all accurate:
 
 Not: "open source", "OSS", "100% open", or the GitHub topic `open-source` on the repo.
 
-## Why Karko AI Inc. owns the copyright, not Wasim
+## Copyright owner: Wasim now, Karko AI Inc. later
 
-Every source we found (law firm guides on founder IP, 2025 to 2026) says the same:
+Wasim keeps the copyright for now. Every source we found (law firm guides on founder IP, 2025 to 2026) says it
+should end up with the company, for these reasons:
 
 - **Forming a company doesn't move a founder's copyright.** Wasim wrote Inhouse personally, so today he owns it, and
   the `LICENSE` notice says "Copyright 2026 Wasim Jalali". The company can't grant a commercial license to code it
@@ -166,8 +168,8 @@ Credit is separate from ownership: the README says Inhouse was created by Wasim 
 The chain of title is short. Wasim authored 502 of the 505 commits on `main`; the other 3 are Dependabot's. The
 AI co-authors can't own copyright, and Anthropic's Commercial Terms assign any rights in outputs to the customer
 ("Anthropic hereby assigns to Customer its right, title and interest (if any) in and to Outputs"). Where Wasim used a
-personal plan, the Consumer Terms assign those rights to him personally, so the assignment in step 1 carries them on
-to the company. Google's Gemini terms claim no ownership of generated content.
+personal plan, the Consumer Terms assign those rights to him personally, so a later assignment carries them on to
+the company. Google's Gemini terms claim no ownership of generated content.
 
 ## A real limit: copyright in AI-written code is thin
 
@@ -204,27 +206,30 @@ defense. This doesn't change the choice: MIT and Apache depend on copyright too.
 
 ## Plan (not started; Wasim says when)
 
-1. **Company paperwork (Wasim, with a lawyer).** This step is money and legal, so it's Lane 4.
-   - A founder IP assignment from Wasim to Karko AI Inc. (Delaware), in present-tense "hereby assigns" language. It
-     covers: (a) Inhouse and everything before its first commit (2026-11-18), including designs, specs and drafts;
-     (b) claims for past infringement; (c) the names, logos and domains, and the `Useful-Build` GitHub organization;
-     (d) any rights in AI outputs assigned to Wasim personally (above).
-   - A proprietary information and inventions assignment agreement (PIIA) between Wasim and Karko AI Inc. for future
-     work.
-   - Both signed **before** step 3. FSL's redistribution clause bars removing copyright notices, so the
-     `Copyright 2026 Wasim Jalali` notice changes to the company's only once the company owns the code.
-   - The lawyer reads this record, including the agency line (option A), and drafts the commercial license template (step 5).
+1. **Paperwork (Wasim, with a lawyer).** This step is money and legal, so it's Lane 4.
+   - **Now:** the lawyer reads this record, including the agency line (option A), and drafts the commercial license
+     template (step 5).
+   - **Before the first commercial license is sold:** a written license from Wasim to Karko AI Inc. that lets the
+     company grant commercial licenses on Inhouse (the lawyer picks the form, such as an exclusive license with the
+     right to sublicense). Without it, the company would be selling rights it doesn't hold.
+   - **Later, when Wasim decides** (at the latest before raising money or selling the company): a founder IP
+     assignment from Wasim to Karko AI Inc., in present-tense "hereby assigns" language. It covers (a) Inhouse and
+     everything before its first commit (2026-11-18), including designs, specs and drafts; (b) claims for past
+     infringement; (c) the names, logos and domains, and the `Useful-Build` GitHub organization; (d) any rights in AI
+     outputs assigned to Wasim personally (above). Plus a proprietary information and inventions assignment agreement
+     (PIIA) for future work. Then one commit changes the notice to Karko AI Inc. Copies already out keep the old
+     notice, which FSL bars others from removing, and the assignment covers them.
 2. **Publish the managed offer.** A public page saying we host and operate Inhouse for brands (hosting and operations,
    not paid setup), live before step 3.
 3. **One license PR, Lane 4.** Wasim's yes is recorded as `REVIEW.md` §3 sets out: the `wasim-approved` label, then a
    comment with the line `wasim-approved: <full 40-character head SHA>`.
-   - Replace `LICENSE` with FSL-1.1-ALv2, with the notice `Copyright 2026 Karko AI Inc.`.
+   - Replace `LICENSE` with FSL-1.1-ALv2, keeping the notice `Copyright 2026 Wasim Jalali`.
    - Set `"license": "FSL-1.1-ALv2"` in `app/package.json`, `app/hub/package.json` and
      `app/connector-kit/package.json` (all three say PolyForm Strict today), and add it to `app/runner/package.json`
      and `app/runner/harness/package.json`, which have none.
    - Rewrite the README's License section: "Fair Source", what's free, the "Can I...?" table, the agency rule, the
      two-year conversion, "Created by Wasim Jalali", "Built by Usefulbuild, a brand of Karko AI Inc.", and the
-     commercial license contact.
+     commercial license contact (Karko AI Inc.).
    - Add `docs/licensing.md` with the full FAQ and the commercial license path. The repo-root rule refuses a new root
      file, so it can't be a root `COMMERCIAL.md`. The FAQ says plainly that a brand's employees, its contractors and
      its wholly owned affiliates using the brand's own copy are internal use, since FSL doesn't define "internal".
