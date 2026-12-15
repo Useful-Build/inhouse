@@ -198,7 +198,8 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   await expect(field(page)).toBeFocused()
   // The card's one short question, from its start: the card's facts go with it as the quote, not in the field.
   await expect(field(page)).toHaveValue(DISPUTE_ASK)
-  expect(await field(page).evaluate(el => el.scrollTop)).toBe(0)
+  // The field grows as the composer opens, so it can sit a pixel down for a frame before it settles at its start.
+  await expect.poll(() => field(page).evaluate(el => el.scrollTop)).toBe(0)
   await expect(dock(page).getByRole('button', { name: 'In the composer', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/today$/)
   // The ring lifts and shrinks a little, the line under it folds away, and nothing overlaps the open composer.
