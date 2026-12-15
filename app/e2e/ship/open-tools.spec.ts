@@ -212,7 +212,10 @@ test.describe('a routine the agent made', () => {
     trackRoutine(id)
 
     await openAs(page, context, 'dana', '#/routines')
-    const sw = main(page).getByRole('switch', { name: `${name} on or off` })
+    // The row says it's on; its switch is in the routine's sheet.
+    await expect(main(page).getByRole('listitem').filter({ has: main(page).getByRole('button', { name, exact: true }) }).locator('[data-routine-status]')).toHaveText('On')
+    await main(page).getByRole('button', { name, exact: true }).click()
+    const sw = page.getByRole('dialog', { name }).getByRole('switch', { name: `${name} on or off` })
     await expect(sw).toBeVisible()
     await expect(sw).toBeChecked()
     await shot(page, 'S4-routine-on')
@@ -220,9 +223,9 @@ test.describe('a routine the agent made', () => {
     await sw.click()
     await expect(sw).not.toBeChecked()
     await expect.poll(() => routineRow(id)?.enabled, { message: 'the routine is stored off' }).toBe(0)
-    // It holds after a reload: the server's word, not the page's.
+    // It holds after a reload (the sheet's own link opens it again): the server's word, not the page's.
     await page.reload()
-    await expect(main(page).getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
+    await expect(page.getByRole('dialog', { name }).getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
     await shot(page, 'S4-routine-off')
   })
 })

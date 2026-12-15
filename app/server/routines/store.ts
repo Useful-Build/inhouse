@@ -315,9 +315,19 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
   }
 }
 
-/** The fields of a slot route 86 reads, and whether its report is the creator's alone (`CREATOR_PERSONAL`). */
-export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id' | 'summary_text'>
-  & { creator_personal: 0 | 1 }
+/**
+ * The fields of a slot route 86 reads, whether its report is the creator's alone (`CREATOR_PERSONAL`), the creator's
+ * name (null for a former member), and who an open question of the run waits on (`ask_of`: a member id or `admins`,
+ * with that member's name), never the question itself.
+ */
+export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id'
+  | 'summary_text' | 'duration_ms' | 'quiet'>
+  & { creator_personal: 0 | 1; creator_name: string | null; ask_of: string | null; ask_name: string | null }
+
+/** A member's name, null for one who has none any more (pseudonymised) or no row. SQL over a member id expression. */
+const memberName = (id: string) => `(SELECT m.name FROM members m WHERE m.id = ${id} AND m.pseudonymised_at_ms IS NULL)`
+/** Who the newest open question in a slot `s`'s chat is asked of. Selects `asked_of` only: never its words. */
+const OPEN_ASK = "(SELECT q.asked_of FROM questions q WHERE q.chat_id = s.chat_id AND q.state = 'open' ORDER BY q.created_at_ms DESC LIMIT 1)"
 
 /**
  * Route 86's read: a routine's own slots, newest first (`(local_date, claimed_at_ms)`, as 0200 orders them), at most
@@ -330,7 +340,8 @@ export async function routineRuns(db: D1Database, id: string, limit: number): Pr
     db.prepare('SELECT 1 AS ok FROM routines WHERE id = ? AND deleted_at_ms IS NULL').bind(id),
     db.prepare(
       `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id, chat_id, turn_id, summary_text,
-              ${CREATOR_PERSONAL} AS creator_personal FROM routine_slots s
+              duration_ms, quiet, ${CREATOR_PERSONAL} AS creator_personal, ${memberName('s.creator_id')} AS creator_name,
+              CASE WHEN s.turn_id IS NULL THEN NULL ELSE ${OPEN_ASK} END AS ask_of, ${memberName(OPEN_ASK)} AS ask_name FROM routine_slots s
         WHERE routine_id = ? ORDER BY local_date DESC, claimed_at_ms DESC, slot_key DESC LIMIT ?`,
     ).bind(id, limit),
   ])
@@ -351,6 +362,14 @@ export interface ListedRoutine extends RoutineRow {
   last_turn_id: string | null
   last_creator_id: string | null
   last_creator_personal: 0 | 1 | null
+  /** The creator's name, null for a former member (`EXTRA_COLUMNS`). */
+  creator_name: string | null
+  /** Whether the creator holds a personal connection now (`CREATOR_PERSONAL`, for the routine). */
+  creator_personal_now: 0 | 1
+  /** The names of the creator's own live connections, a JSON array. */
+  personal_tools_json: string
+  /** Whether a run of it ever drafted an action for approval. */
+  drafted: 0 | 1
 }
 
 /** The last ended slot's columns (`s`) as `ListedRoutine` names them. */
@@ -358,12 +377,22 @@ const LAST_COLUMNS = `s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, 
     s.outcome AS last_outcome, s.reason AS last_reason, s.summary_text AS last_summary_text, s.turn_id AS last_turn_id,
     s.creator_id AS last_creator_id, CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${CREATOR_PERSONAL} END AS last_creator_personal`
 
+/**
+ * A routine `r`'s own facts as the page shows them: its creator's name, whether the creator holds a personal connection
+ * (as `CREATOR_PERSONAL` reads a slot's, so the routine's line agrees with its runs) and the names of their own live
+ * connections, and whether a run of it drafted an action (a routine card sits in its run's chat).
+ */
+const EXTRA_COLUMNS = `${memberName('r.creator_id')} AS creator_name,
+    CASE WHEN r.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = r.creator_id OR t.owner_known = 0) THEN 1 ELSE 0 END AS creator_personal_now,
+    (SELECT json_group_array(name) FROM (SELECT t.name FROM tool_connections t WHERE t.owner = r.creator_id AND t.removed IS NULL ORDER BY t.name)) AS personal_tools_json,
+    CASE WHEN EXISTS (SELECT 1 FROM routine_slots d JOIN outbox_actions o ON o.chat_id = d.chat_id AND o.origin = 'routine' WHERE d.routine_id = r.id) THEN 1 ELSE 0 END AS drafted`
+
 /** Routines not deleted, newest first, `limit` a page after `after` (`created_at_ms`, `id`). */
 export async function listRoutines(db: D1Database, after: { ms: number; id: string } | null, limit: number): Promise<ListedRoutine[]> {
   const page = after === null ? '' : 'AND (r.created_at_ms, r.id) < (?, ?)'
   const params = after === null ? [limit] : [after.ms, after.id, limit]
   return (await db.prepare(
-    `SELECT r.*, ${LAST_COLUMNS}
+    `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS}
       FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key
       WHERE r.deleted_at_ms IS NULL ${page} ORDER BY r.created_at_ms DESC, r.id DESC LIMIT ?`,
   ).bind(...params).all<ListedRoutine>()).results
@@ -371,7 +400,7 @@ export async function listRoutines(db: D1Database, after: { ms: number; id: stri
 
 /** Route 52's read: every routine, newest first; the deleted ones (for Undo) are the 50 deleted most recently. */
 export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine[]; deleted: ListedRoutine[] }> {
-  const select = `SELECT r.*, ${LAST_COLUMNS} FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
+  const select = `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS} FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
   const [live, deleted] = await db.batch<ListedRoutine>([
     db.prepare(`${select} WHERE r.deleted_at_ms IS NULL ORDER BY r.created_at_ms DESC, r.id DESC`),
     db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL ORDER BY r.deleted_at_ms DESC, r.id DESC LIMIT 50`),
@@ -400,6 +429,7 @@ export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: strin
 
 type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'
   | 'last_summary_text' | 'last_turn_id' | 'last_creator_id' | 'last_creator_personal'>
+type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'drafted'>
 const NO_LAST: LastFields = {
   last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null,
   last_summary_text: null, last_turn_id: null, last_creator_id: null, last_creator_personal: null,
@@ -412,14 +442,23 @@ async function lastOf(db: D1Database, id: string): Promise<LastFields> {
   ).bind(id).first<LastFields>()) ?? NO_LAST
 }
 
+/** A routine's `EXTRA_COLUMNS`, read before a write as `lastOf` is (a missing routine reads as a former member's, with nothing drafted). */
+async function extrasOf(db: D1Database, id: string): Promise<ExtraFields> {
+  return (await db.prepare(`SELECT ${EXTRA_COLUMNS} FROM routines r WHERE r.id = ?`).bind(id).first<ExtraFields>())
+    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', drafted: 0 }
+}
+
 export type ListedOutcome = { ok: ListedRoutine } | { conflict: ListedRoutine } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
 
-/** A route write with its routine's `last` (switching, deleting or restoring never changes which slot ended last). */
+/**
+ * A route write with its routine's `last` and its `EXTRA_COLUMNS` (switching, deleting or restoring changes neither which
+ * slot ended last nor who made it).
+ */
 async function withLast(db: D1Database, id: string, write: () => Promise<WriteOutcome>): Promise<ListedOutcome> {
-  const last = await lastOf(db, id)
+  const [last, extras] = await Promise.all([lastOf(db, id), extrasOf(db, id)])
   const o = await write()
-  if ('ok' in o) return { ok: { ...o.ok, ...last } }
-  if ('conflict' in o) return { conflict: { ...o.conflict, ...last } }
+  if ('ok' in o) return { ok: { ...o.ok, ...last, ...extras } }
+  if ('conflict' in o) return { conflict: { ...o.conflict, ...last, ...extras } }
   return o
 }
 

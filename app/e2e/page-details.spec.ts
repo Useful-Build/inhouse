@@ -25,10 +25,10 @@ test("Routines: a run opens its report, read-only, and Ask about this starts the
   await expect(sheet.getByRole('textbox')).toHaveCount(0)
   await shot(page, 'routine-run')
 
-  // Back shows the routine again, with focus kept in the sheet.
+  // Back shows the routine again, with focus on the sheet's heading.
   await sheet.getByRole('button', { name, exact: true }).click()
   await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
-  await expect(sheet).toBeFocused()
+  await expect(sheet.getByRole('heading', { name, exact: true })).toBeFocused()
 
   await open()
   await sheet.getByRole('button', { name: 'Ask about this' }).click()
@@ -44,8 +44,9 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await start(page, fx, '#/routines')
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
   const name = 'Amazon payout check'
-  const sw = page.getByRole('switch', { name: `${name} on or off` })
-  await expect(sw).toBeChecked()
+  // The row says whether it's on; its switch is in the sheet.
+  const status = page.getByRole('listitem').filter({ has: page.getByRole('button', { name, exact: true }) }).locator('[data-routine-status]')
+  await expect(status).toHaveText('On')
 
   // The row opens its details: schedule, what it does, last runs and the actions.
   await page.getByRole('button', { name, exact: true }).click()
@@ -72,7 +73,7 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await expect(sheet).toHaveCount(0)
   // Focus goes back to the row that opened the sheet.
   await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
-  await expect(sw).not.toBeChecked()
+  await expect(status).toHaveText('Off')
   // The Close button gives focus back too.
   await page.getByRole('button', { name: 'Monday reorder list', exact: true }).click()
   await page.getByRole('dialog', { name: 'Monday reorder list' }).getByRole('button', { name: 'Close' }).click()
@@ -111,7 +112,7 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Weekly numbers report', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
+  await expect(status).toHaveText('Off')
   await page.getByRole('button', { name, exact: true }).click()
   await expect(page.getByRole('dialog', { name }).getByRole('list', { name: 'Last runs' }).getByRole('listitem').first()).toContainText('Run now')
   await shot(page, 'routine-after-reload')
