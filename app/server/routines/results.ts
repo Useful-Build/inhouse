@@ -33,6 +33,14 @@ export interface ResultOutput {
   failure?: string
   /** The Activity line on success instead of "Ran a routine" (a system routine's own words). */
   activity?: { template: ActivityTemplateId; fields: FieldValues }
+  /**
+   * The store check's own account of its read, kept on the slot (`failed_step`, `read_areas_json`,
+   * `skipped_tools_json`): the step a stopped run was on, what it read before, and the tools it couldn't read at all
+   * and why. Absent: the columns stay NULL.
+   */
+  meta?: { failedStep: string | null; readAreas: readonly string[] | null; skippedTools: readonly { tool: string; reason: string }[] }
+  /** True when the store's figures aren't to be read after it: the store isn't connected. */
+  noFigures?: true
 }
 
 export interface ResultHandler {
