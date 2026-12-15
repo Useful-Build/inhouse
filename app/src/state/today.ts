@@ -112,7 +112,7 @@ const hasCheckTool = (ctx: Ctx): boolean =>
 
 /**
  * An established brand (checked before) with no readable check tool connected now and no status card saying so.
- * Only once the tools are read: a list being read, or one whose read failed, says nothing about the tools (U-03).
+ * Only once the tools are read: a list being read, or one whose read failed, says nothing about the tools.
  */
 export const storeDisconnected = (ctx: Ctx): boolean =>
   listState(ctx.data, 'tools') === 'ready' && checkStatus(ctx) === null && checkedOnce(ctx) && !ctx.data.tools.connected.includes(STORE) && !hasCheckTool(ctx)
