@@ -224,9 +224,14 @@ Today: more tools than the store (product contract)
   Selector: none yet (Wave 4 draws them)
   Expected: the check's kinds are Shopify's eight (unchanged) plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
             Loop and Triple Whale and three cross-tool kinds, each with fixed words (area, rule, question, optional fix
-            and threshold note), the tools it needs and the `(tool, area)` units it reads. The model is still told
-            prompt v2's terms (Shopify only, the frozen output format); the server already parses every kind, gap
-            (`<tool>:<area>`, or a Shopify area bare) and lead tool. A card or lead of another tool stands only when the
+            and threshold note), the tools it needs and the `(tool, area)` units it reads. Prompt v3 tells the model
+            every kind with its thresholds, the cross-tool kinds (each needing every tool it names, returned beside
+            any single-tool card on the same records), each tool's source names, every lead kind with its own tool
+            and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
+            calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
+            and copies no ticket, note or customer text into a card. The wire schema is the full result (every kind,
+            area, gap, lead kind and tool) with the item cap at 10, so the largest result stays under the 64 KiB
+            structured-output cap; the server still takes 15. A card or lead of another tool stands only when the
             turn made an allowed call to each tool its kind needs (dropped and counted "N unread"); Shopify's eight and
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
@@ -253,10 +258,11 @@ Today: more tools than the store (product contract)
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (prompt v2's wire terms), server/today/multi-tool.test.ts,
-            server/egress/read-budget.test.ts
-  Gaps:     prompt v2 still reads Shopify only, so another connected tool is `not_read` on every run until the
-            multi-tool prompt lands; the progress card needs the hub's lists while a check runs (a hub that can't
+            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
+            server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
+            v3), server/freeze/prompts.test.ts (the routine golden)
+  Gaps:     prompt v3's graded runs (both sets, on Sonnet) land as results files before the fleet merges; the
+            progress card needs the hub's lists while a check runs (a hub that can't
             answer shows the store's sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
@@ -344,8 +350,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
 Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
-  Expected: the check (prompt v2) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
-            kind from the fixed `LEAD_KINDS`, `tool` "shopify", `fact` a short figure it read (shown as the card's fact line in
+  Expected: the check (prompt v3) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+            kind from the fixed `LEAD_KINDS`, `tool` the kind's own tool (`LEADS[k].tool`), `fact` a short figure it read (shown as the card's fact line in
             the check's own words: nothing in code works the figure out again), `value` only the sales
             change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value
             none, so no model or store text reaches a question; its strongest first, taken only from what it read for

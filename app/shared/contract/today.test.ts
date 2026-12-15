@@ -5,8 +5,9 @@
 //  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
 import { describe, expect, it } from 'vitest'
 import { OutputFormat } from '../protocol/index.ts'
-import { GAP_AREAS, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
-import { LEAD_KINDS, SHOPIFY_LEAD_KINDS } from './picks.ts'
+import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, WIRE_ITEMS_MAX, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { LEAD_KINDS } from './picks.ts'
+import { LEADS } from '../picks.ts'
 
 const REFUSED = ['maxLength', 'minLength', 'maxItems', 'minItems', 'pattern', 'format', 'minimum', 'maximum', '$schema', 'additionalItems']
 const keysOf = (v: unknown, out = new Set<string>()): Set<string> => {
@@ -61,16 +62,21 @@ describe('the wire schema', () => {
     expect(item.since).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
     const lead = (wire.properties as { leads: { items: { properties: Record<string, unknown> } } }).leads.items.properties
     expect(lead.value).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] })
-    expect(lead.kind).toMatchObject({ type: 'string', enum: [...SHOPIFY_LEAD_KINDS] })
+    expect(lead.kind).toMatchObject({ type: 'string', enum: [...LEAD_KINDS] })
     expect(JSON.stringify(wire)).not.toMatch(/"type":\[/)
   })
 
   it("tells the model prompt v2's terms only, while the server parses every tool's kinds, gaps and leads", () => {
+    // The title is prompt v2's (a renamed test is a declared removal). Prompt v3 names every tool's terms, so the wire
+    // now tells the model what the server parses, every kind, area, gap, lead kind and tool.
     const props = wire.properties as Record<string, { items: { enum?: string[]; properties: Record<string, { enum?: string[] }> } }>
-    expect(props.gaps!.items.enum).toEqual([...GAP_AREAS])
-    expect(props.items!.items.properties.key!.enum).toEqual([...PROBLEM_KEYS])
-    expect(props.items!.items.properties.area!.enum).toEqual(['Orders', 'Stock', 'Money'])
-    expect(props.leads!.items.properties.tool!.enum).toEqual(['shopify'])
+    expect(props.gaps!.items.enum).toEqual([...GAPS])
+    expect(props.items!.items.properties.key!.enum).toEqual([...KIND_KEYS])
+    expect(props.items!.items.properties.key!.enum!.slice(0, PROBLEM_KEYS.length)).toEqual([...PROBLEM_KEYS])
+    expect(props.items!.items.properties.area!.enum).toEqual([...AREAS])
+    expect(props.leads!.items.properties.kind!.enum).toEqual([...LEAD_KINDS])
+    expect(props.leads!.items.properties.tool!.enum).toEqual([...CHECK_TOOLS])
+    for (const k of LEAD_KINDS) expect(CHECK_TOOLS, k).toContain(LEADS[k].tool)
     const wider = {
       coverage: 'incomplete', gaps: ['orders', 'stripe:disputes'], leads: [{ kind: 'payout-next', tool: 'stripe', fact: 'A payout on Friday.', value: null }],
       items: [{ key: 'dispute-deadline', sev: SEVERITIES[0], area: 'Money', title: 't', sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }],
@@ -83,6 +89,7 @@ describe('the wire schema', () => {
     expect(item.items.properties.title.description).toBe('at most 120 characters; at least 1 character')
     expect(item.items.properties.found.description).toBe('at most 6 items')
     expect((wire.properties as { items: { description?: string } }).items.description).toBe('at most 10 items')
+    expect(WIRE_ITEMS_MAX).toBeLessThan(ITEMS_MAX)
     expect(item.items.properties.since).toMatchObject({ description: 'at most 40 characters' })
   })
 
@@ -119,13 +126,14 @@ describe('the wire schema', () => {
 
 describe('the largest valid result', () => {
   const s = (n: number) => 'a'.repeat(n)
-  const item = (i: number) => ({
-    key: PROBLEM_KEYS[i % PROBLEM_KEYS.length], sev: SEVERITIES[0], area: AREAS[0], title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
+  const longest = <T extends string>(xs: readonly T[]): T => xs.reduce((a, b) => (b.length > a.length ? b : a))
+  const item = () => ({
+    key: longest(KIND_KEYS), sev: SEVERITIES[0], area: longest(AREAS), title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
     costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
   })
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
-    const leads = LEAD_KINDS.slice(0, LEADS_MAX).map(kind => ({ kind, tool: 'shopify', fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
-    const big = { coverage: 'complete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: Array.from({ length: 10 }, (_, i) => item(i)), leads }
+    const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
+    const big = { coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: WIRE_ITEMS_MAX }, item), leads }
     expect(MorningCheckResultSchema.safeParse(big).success).toBe(true)
     expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(60 * 1024)
   })

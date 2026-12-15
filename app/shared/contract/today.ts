@@ -5,8 +5,8 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
-import { LEAD_KINDS, PicksSchema, SHOPIFY_LEAD_KINDS } from './picks.ts'
-import { AREAS, CHECK_TOOLS, GAPS, GAP_AREAS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, PROBLEM_KEYS, SEVERITIES, SHOPIFY_AREAS } from './today-kinds.ts'
+import { LEAD_KINDS, PicksSchema } from './picks.ts'
+import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, SEVERITIES } from './today-kinds.ts'
 
 export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
 export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './today-kinds.ts'
@@ -269,20 +269,18 @@ export function reduceSchema(node: Json): Json {
   return out
 }
 
-/** The most items prompt v2 is told a result holds (the server takes up to `ITEMS_MAX`). */
-const V2_ITEMS_MAX = 10
+/**
+ * The most items the model is told a result holds. The server takes up to `ITEMS_MAX`, but the largest result the wire
+ * allows must stay under the run's structured-output cap (STRUCTURED_OUTPUT_MAX_BYTES): ten items at every limit fit,
+ * fifteen don't.
+ */
+export const WIRE_ITEMS_MAX = 10
 
 /**
- * The result as prompt v2 is told it: Shopify's eight kinds, their three areas, the five store gaps by their bare names,
- * ten items and Shopify's leads. The server parses the wider `MorningCheckResultSchema`, so the model is told of other
- * tools' kinds only by a prompt that names them, which swaps this for that schema with its golden and evals.
+ * The result as prompt v3 is told it: every tool's kinds, areas, gaps and leads, as the server parses them, with the
+ * wire's item cap.
  */
-const MorningCheckResultV2Schema = z.strictObject({
-  coverage: MorningCheckResultSchema.shape.coverage,
-  gaps: z.array(z.enum(GAP_AREAS)).max(GAP_AREAS.length),
-  items: z.array(MorningCheckItemSchema.extend({ key: z.enum(PROBLEM_KEYS), area: z.enum(SHOPIFY_AREAS) })).max(V2_ITEMS_MAX),
-  leads: z.array(LeadShape.extend({ kind: z.enum(SHOPIFY_LEAD_KINDS), tool: z.enum(['shopify']) })).max(LEADS_MAX),
-})
+const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckItemSchema).max(WIRE_ITEMS_MAX) })
 
-/** The wire schema of the morning check's result (`outputFormat.schema`): prompt v2's. */
-export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckResultV2Schema, { target: 'draft-7', io: 'input' }) as Json)
+/** The wire schema of the morning check's result (`outputFormat.schema`): prompt v3's. */
+export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckWireResultSchema, { target: 'draft-7', io: 'input' }) as Json)
