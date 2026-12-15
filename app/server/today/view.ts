@@ -8,7 +8,7 @@ import type { CardCause } from './ids.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
-import type { CheckTool } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
 import { KIND_TOOLS } from './coverage.ts'
 
 export interface SlotFacts {
@@ -214,11 +214,11 @@ export function skippedToolsOf(cards: readonly Card[]): TodaySkippedTool[] {
 export const skippedToolOf = (cards: readonly Card[]): string | null => skippedToolsOf(cards)[0]?.tool ?? null
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
-export const CHECK_SOURCES: readonly { label: string; reads: readonly string[] }[] = [
-  { label: 'Orders', reads: ['orders_search', 'order_get'] },
-  { label: 'Stock', reads: ['products_search', 'inventory_levels_get'] },
-  { label: 'Returns', reads: ['returns_search'] },
-  { label: 'Refunds', reads: ['refunds_search'] },
+export const CHECK_SOURCES: readonly { label: string; unit: StoredGap; reads: readonly string[] }[] = [
+  { label: 'Orders', unit: 'orders', reads: ['orders_search', 'order_get'] },
+  { label: 'Stock', unit: 'inventory', reads: ['products_search', 'inventory_levels_get'] },
+  { label: 'Returns', unit: 'returns', reads: ['returns_search'] },
+  { label: 'Refunds', unit: 'refunds', reads: ['refunds_search'] },
 ]
 /** Each other tool's one source on the "Checking now" card: its tools' names differ by server, so it is read as one. */
 export const TOOL_SOURCE_LABELS: Readonly<Record<CheckTool, string>> = {
@@ -235,14 +235,14 @@ const APPS_TOOL = /^mcp__apps__(.+)$/
  */
 export interface ProgressPlan { owners: ReadonlyMap<string, CheckTool>; tools: readonly CheckTool[] }
 
-interface Source { tool: CheckTool; label: string; reads: readonly string[] | null }
+interface Source { tool: CheckTool; label: string; unit: StoredGap; reads: readonly string[] | null }
 
 /** The sources in reading order: the store's four while it is connected, then one per other connected tool, in `CHECK_TOOLS` order. */
 function sourcesOf(plan: ProgressPlan | undefined): Source[] {
   const store = plan === undefined || plan.tools.includes('shopify')
   return [
-    ...(store ? CHECK_SOURCES.map(s => ({ tool: 'shopify' as const, label: s.label, reads: s.reads })) : []),
-    ...KIND_TOOLS.filter(t => t !== 'shopify' && plan !== undefined && plan.tools.includes(t)).map(tool => ({ tool, label: TOOL_SOURCE_LABELS[tool], reads: null })),
+    ...(store ? CHECK_SOURCES.map(s => ({ tool: 'shopify' as const, label: s.label, unit: s.unit, reads: s.reads })) : []),
+    ...KIND_TOOLS.filter(t => t !== 'shopify' && plan !== undefined && plan.tools.includes(t)).map(tool => ({ tool, label: TOOL_SOURCE_LABELS[tool], unit: gapOf(unitsOf(tool)[0]!), reads: null })),
   ]
 }
 
@@ -277,16 +277,17 @@ export function progressOf(slots: readonly SlotFacts[], today: string, calls: re
 }
 
 /**
- * What a stopped run read, in words for `stoppedMeta`: the source it was reading when it stopped (null when it read
- * nothing, or when its turn finished and only its result failed), and the sources it read before that, first read first.
+ * What a stopped run read, as canonical read-unit keys (`StoredGap`, matching `today-scene.ts` `unitOf`) for
+ * `stoppedMeta`: the source it was reading when it stopped (null when it read nothing, or when its turn finished and
+ * only its result failed), and the sources it read before that, first read first.
  */
 export function stoppedStepsOf(calls: readonly CallFacts[], plan: ProgressPlan | undefined, finished: boolean): { failedStep: string | null; readAreas: string[] } {
   const sources = sourcesOf(plan)
   const steps = sourceSteps(calls, sources, plan)
-  const words = (i: number) => `${CHECK_TOOL_NAMES[sources[i]!.tool]} ${sources[i]!.label.toLowerCase()}`
+  const unit = (i: number) => sources[i]!.unit
   const order = [...new Set(steps)]
   const last = finished ? undefined : steps.at(-1)
-  return { failedStep: last === undefined ? null : words(last), readAreas: order.filter(i => i !== last).map(words) }
+  return { failedStep: last === undefined ? null : unit(last), readAreas: order.filter(i => i !== last).map(unit) }
 }
 
 /** Why a tool was skipped, in fixed words for its row (a `not_read` tool names the areas it couldn't read). */

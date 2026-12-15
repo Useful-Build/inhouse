@@ -72,12 +72,23 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const tools = await hubTools(ctx, slot)
   const shopify = tools.some(t => t.connector === SHOPIFY)
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
+  // When Shopify isn't listed as readable, distinguish paused (keep its figures and open cards, report it skipped) from
+  // disconnected (clear its figures). Fail loud if the hub can't answer, so the end retries.
+  const isShopifyPaused = async (): Promise<boolean> => {
+    if (shopify || ctx.connections.listAccounts === undefined) return false
+    const answer = plainAnswer(await ctx.connections.listAccounts({ kind: 'server', job: JOB, requestId: await hashId('mca_', slot.slot_key) }))
+    if (!answer.ok) throw new Error(`morning check: the hub's account list failed (${answer.error.code})`)
+    return answer.value.some(a => a.connector === SHOPIFY && a.status.paused)
+  }
   // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
   // the connections; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
   if (!shopify && !readableOf(connections!).some(c => isKindTool(c.logo))) return notConnected(ctx.db)
-  // The store's figures go when the store does, whatever this turn did; the check itself still runs on the other tools.
-  const storeOff: Pick<ResultOutput, 'noFigures'> & { statements: D1PreparedStatement[] } = shopify ? { statements: [] } : { statements: storeGone(ctx.db), noFigures: true }
+  const shopifyPaused = await isShopifyPaused()
+  // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
+  const storeOff: Pick<ResultOutput, 'noFigures'> & { statements: D1PreparedStatement[] } = shopify
+    ? { statements: [] }
+    : shopifyPaused ? { statements: [], noFigures: true } : { statements: storeGone(ctx.db), noFigures: true }
   const calls = (await ctx.db.prepare('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n').bind(ctx.turnId).all<CallFacts>()).results
   /** What the run read and couldn't, from the hub's lists and the turn's allowed calls. */
   const account = (conns: readonly BrandConnection[], gaps: readonly string[]) => {
@@ -85,7 +96,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     const owners = toolOwners(tools, readable)
     const read = toolsRead(calls, owners)
     const plan: ProgressPlan = { owners, tools: [...(shopify ? ['shopify' as const] : []), ...readable.flatMap(c => (isKindTool(c.logo) ? [c.logo] : []))] }
-    return { read, plan, skipped: skippedTools({ shopify, connections: conns, read, gaps }) }
+    return { read, plan, skipped: skippedTools({ shopify, shopifyPaused, connections: conns, read, gaps }) }
   }
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })

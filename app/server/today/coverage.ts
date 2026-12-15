@@ -88,11 +88,14 @@ const WHY_ORDER: readonly Unreadable[] = ['login_expired', 'paused', 'unavailabl
  * (`not_read`) when the turn made no allowed call to it or every unit it reads was a gap. A tool whose every brand-wide
  * connection is unreadable takes the hub's reason. A tool never connected (or only waiting on a first sign-in) isn't skipped.
  */
-export function skippedTools(input: { shopify: boolean; connections: readonly BrandConnection[]; read: ReadonlySet<CheckTool>; gaps: readonly string[] }): SkippedTool[] {
+export function skippedTools(input: { shopify: boolean; shopifyPaused?: boolean; connections: readonly BrandConnection[]; read: ReadonlySet<CheckTool>; gaps: readonly string[] }): SkippedTool[] {
   const gapped = new Set(input.gaps.map(unitOf))
   const unread = (tool: CheckTool) => !input.read.has(tool) || unitsOf(tool).every(u => gapped.has(u))
   return KIND_TOOLS.flatMap((tool): SkippedTool[] => {
-    if (tool === 'shopify') return input.shopify && unread(tool) ? [{ tool, reason: 'not_read' }] : []
+    if (tool === 'shopify') {
+      if (input.shopify) return unread(tool) ? [{ tool, reason: 'not_read' }] : []
+      return input.shopifyPaused ? [{ tool, reason: 'paused' }] : []
+    }
     const own = input.connections.filter(c => c.logo === tool)
     if (own.some(c => c.readable)) return unread(tool) ? [{ tool, reason: 'not_read' }] : []
     const why = WHY_ORDER.find(w => own.some(c => c.why === w))

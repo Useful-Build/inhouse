@@ -18,6 +18,7 @@ export type Area = (typeof AREAS)[number]
 /**
  * The tools the store check may read, by the vendor key a connection's verified address earns (its logo,
  * shared/known-logo.ts): a card's logos and a lead's tool come from this list, never from the model.
+ * Kept with no runtime imports (pinned equal to shared/logo-keys.ts CHECK_TOOLS by today-kinds.test.ts).
  */
 export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const
 export type CheckTool = (typeof CHECK_TOOLS)[number]

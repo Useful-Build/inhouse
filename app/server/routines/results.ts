@@ -54,8 +54,8 @@ export interface ResultContext {
   db: D1Database
   nowMs: number
   hub: Pick<ReadGateway, 'listTools'>
-  /** The brand's connections, for which tools by address the agent can read (the morning check's picks). */
-  connections: Pick<ConnectGateway, 'listConnections'>
+  /** The brand's connections and accounts, for which tools the agent can read and whether Shopify is paused. */
+  connections: Pick<ConnectGateway, 'listConnections'> & Partial<Pick<ConnectGateway, 'listAccounts'>>
   turnId: string
   /** The run's id: what a Today item keeps as its trace. */
   runId: string

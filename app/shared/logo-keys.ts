@@ -8,6 +8,13 @@ export const LOGO_KEYS = [
 ] as const
 export type LogoKey = typeof LOGO_KEYS[number]
 
+/**
+ * The tools the store check may read, by the vendor key a connection's verified address earns (shared/known-logo.ts):
+ * kept here with no imports so Today's first load and the hub can both read it without loading the full kinds table.
+ */
+export const CHECK_TOOLS = ['shopify', 'stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale', 'slack'] as const satisfies readonly LogoKey[]
+export type CheckTool = (typeof CHECK_TOOLS)[number]
+
 /** Keys whose only official square icon is a raster, kept as a PNG at 3x the largest tile's glyph; every other logo is an SVG. */
 const RASTER_LOGOS: readonly string[] = ['canva', 'mailchimp'] satisfies LogoKey[]
 

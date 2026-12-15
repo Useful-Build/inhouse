@@ -18,7 +18,7 @@ import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { checkStatus, MORNING_CHECK, storeDisconnected, todayKind, type CheckCause, type TodayKind } from './today'
-import { chipText, handledToday, listWords, sceneMeter, sceneOf, stillAsk, worthALook, type SceneInput } from './today-scene'
+import { chipText, handledToday, listWords, sceneMeter, sceneOf, stillAsk, stoppedAt, worthALook, type SceneInput } from './today-scene'
 import { dayCards } from './today-day'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -92,14 +92,30 @@ describe('sceneOf', () => {
 
   test("from the page's own derive functions: a disconnected store with no status card is paused, a status card picks its scene", () => {
     const pick = (ctx: Ctx) => sceneOf({ kind: todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 }), cause: checkStatus(ctx)?.cause ?? null, checking: false, handled: 0 })
-    const gone = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['stripe'] } })
+    const gone = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['slack'] } })
     expect(storeDisconnected(gone)).toBe(true)
     expect(pick(gone)).toBe('paused')
+    // A brand with no Shopify but a readable check tool (Stripe) stays clear after a clean check.
+    const stripeOnly = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['stripe'] } })
+    expect(storeDisconnected(stripeOnly)).toBe(false)
+    expect(pick(stripeOnly)).toBe('clear')
     expect(pick(ctxOf({ problems: [status('failed')] }))).toBe('failed')
     expect(pick(ctxOf({ problems: [status('not_run')] }))).toBe('failed')
     expect(pick(ctxOf({ problems: [status('off')] }))).toBe('paused')
     expect(pick(ctxOf({ problems: [status('not_connected')] }))).toBe('paused')
     expect(pick(ctxOf())).toBe('clear')
+  })
+
+  test('stoppedAt parses canonical server stoppedMeta keys into the failed step, read tools and unread tools', () => {
+    const ctx = ctxOf({
+      tools: { ...ctxOf().data.tools, connected: ['shopify', 'stripe'] },
+      todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'stripe:disputes', readAreas: ['orders'] } },
+    })
+    expect(stoppedAt(ctx)).toEqual({
+      failed: { tool: 'stripe', text: 'Stripe, while reading disputes' },
+      read: ['shopify'],
+      notRead: ['stripe'],
+    })
   })
 })
 
