@@ -2,6 +2,13 @@
 import { z } from 'zod'
 import { ClockTimeSchema, InstantSchema, StageIndexSchema } from './common.ts'
 
+/**
+ * The open question a run asked: whether it's the viewer's to answer, else who it waits on (a member's name, or `admins`
+ * for any Admin). Never the question or an answer.
+ */
+export const RoutineOpenQuestionSchema = z.object({ isSelf: z.boolean(), waitingOn: z.string().min(1).optional(), admins: z.literal(true).optional() })
+export type RoutineOpenQuestion = z.infer<typeof RoutineOpenQuestionSchema>
+
 export const RoutineDefSchema = z.strictObject({
   /** The agent's own id for the routine: stable, and what runRoutine, deleteRoutine and restoreRoutine take. */
   id: z.string(),
@@ -19,13 +26,22 @@ export const RoutineDefSchema = z.strictObject({
   need: StageIndexSchema,
   money: z.boolean().optional(),
   /**
-   * Its last run: when, and what it found ("found 6 things"). `summary`: a team routine's run in fixed words ("Sent 1
-   * notice"), only for a viewer who may read that run's chat; `privateTo` for any other viewer of a run that started.
+   * Its last run: when, what it found ("found 6 things") and what its steps did. `summary`: a team routine's run in
+   * fixed words ("Sent 1 notice"), only for a viewer who may read that run's chat; `privateTo` for any other viewer of
+   * a run that started. `tools` and `write` come from the last finished run's steps, only for a viewer who may read it:
+   * the tool keys its steps called (a built-in key, a connection's `mcp:<slug>`, or `slack`) and what it changed. A run
+   * waiting on an answer also says who it waits on, for everyone, never its question or answer.
    */
   last: z.object({
     at: InstantSchema, result: z.string(), summary: z.string().min(1).optional(),
     /** A run that started and only its maker reads: the maker's name, for "Private to Sam". */
     privateTo: z.string().min(1).optional(),
+    /** The tools its last finished run called, as the keys whose logos the row shows: a built-in key, `mcp:<slug>`, or `slack`. */
+    tools: z.array(z.string().min(1)).optional(),
+    /** What its last finished run changed: a post to Slack or another tool write; absent when it only read. */
+    write: z.enum(['slack', 'tools']).optional(),
+    /** Its last finished run's open question, who it waits on; never its words. */
+    openQuestion: RoutineOpenQuestionSchema.optional(),
   }).optional(),
   /** Made in a sample chat (the stuck orders chat): listed only from the stage it needs, since below it the chat couldn't make it. */
   inChat: z.boolean().optional(),

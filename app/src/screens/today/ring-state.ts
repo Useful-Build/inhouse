@@ -75,7 +75,12 @@ export function useRingDrag(ring: Pick<Ring, 'flipped' | 'dragTo' | 'release'>) 
       // Past the slop the stage keeps the pointer, so a drag that leaves it still ends with a release here.
       if (!p.moved) e.currentTarget.setPointerCapture(e.pointerId)
       p.moved = true
-      ring.dragTo(dx * DRAG_DEG_PER_PX)
+      // The stage scales with the frame: turn by the pointer's drag in the stage's own pixels, so a card-wide drag
+      // on screen still turns one card at any scale.
+      const stage = e.currentTarget
+      const onScreen = stage.getBoundingClientRect().width
+      const scale = onScreen > 0 ? stage.clientWidth / onScreen : 1
+      ring.dragTo(dx * scale * DRAG_DEG_PER_PX)
     },
     onPointerUp: end,
     onPointerLeave: end,
