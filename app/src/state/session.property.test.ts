@@ -25,7 +25,7 @@ import type { Attachment, ChatMessage, Instant, MessagePart } from '../agent/typ
 import { CHAT_TITLE_MAX } from '../agent/types'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
-import type { ChatEntry, ComposerDraft, LibraryView, QueuedMsg } from './store'
+import type { AttachedCard, ChatEntry, ComposerDraft, LibraryView, QueuedMsg } from './store'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const numRuns = runs('default')
@@ -83,7 +83,7 @@ function view(store: Store) {
   return {
     started: s.started,
     stash: Object.fromEntries(Object.entries(s.stash).filter(([, c]) => c.extras.length || Object.keys(c.hidden).length)), extras: s.extras, hidden: s.hidden, chatId: s.chatId,
-    todayDraft: s.todayDraft, atts: s.atts, drafts: s.drafts, modelSel: s.modelSel,
+    todayDraft: s.todayDraft, todayAbout: s.todayAbout, atts: s.atts, drafts: s.drafts, modelSel: s.modelSel,
     feedback: s.feedback, libraryView: s.libraryView, queued: s.queued,
   }
 }
@@ -178,6 +178,7 @@ interface Session {
   started: ChatEntry[]
   chats: Record<string, { extras: ChatMessage[]; hidden: Record<string, true> }>
   todayDraft: string
+  todayAbout: AttachedCard | null
   drafts: Record<string, ComposerDraft>
   modelSel: string | null
   feedback: Record<string, 'up' | 'down'>
@@ -197,10 +198,12 @@ async function validSession(): Promise<fc.Arbitrary<Session>> {
   // Chat ids are picked by slot, not with `chain`: a chain shrinks the started list alone and leaves ids that point at
   // chats no longer there, which makes a valid-looking counterexample that isn't valid.
   const slot = fc.nat()
+  const about: fc.Arbitrary<AttachedCard> = fc.record({ id: str, title: str, quote: str, task: fc.option(str, { nil: null }), question: str })
   return fc.record({
     list: fc.uniqueArray(started, { selector: c => c.id, maxLength: 3 }),
     chats: fc.array(fc.tuple(slot, adds), { maxLength: 6 }),
     todayDraft: str,
+    todayAbout: fc.option(about, { nil: null }),
     drafts: fc.array(fc.tuple(fc.option(slot, { nil: null }), draft), { maxLength: 6 }),
     modelSel: fc.constantFrom<string | null>(null, ...models),
     feedback: fc.dictionary(str, fc.constantFrom('up' as const, 'down' as const)),
@@ -215,6 +218,7 @@ async function validSession(): Promise<fc.Arbitrary<Session>> {
       started: r.list,
       chats: Object.fromEntries(r.chats.map(([n, c]) => [at(n), c])),
       todayDraft: r.todayDraft,
+      todayAbout: r.todayAbout,
       drafts: Object.fromEntries(r.drafts.map(([n, d]) => [n === null ? 'today' : at(n), d])),
       modelSel: r.modelSel,
       feedback: r.feedback,
@@ -232,6 +236,7 @@ function expectLoaded(session: Session, store: Store) {
   const s = store.useUi.getState()
   expect(s.started).toEqual(session.started.map(({ id, title, at }) => ({ id, title, at })))
   expect(s.todayDraft).toBe(session.todayDraft)
+  expect(s.todayAbout).toEqual(session.todayAbout)
   expect(s.libraryView).toBe(session.libraryView)
   expect(s.feedback).toEqual(session.feedback)
   expect(s.modelSel).toBe(session.modelSel)
@@ -263,6 +268,11 @@ function expectLoaded(session: Session, store: Store) {
 
 /** The same rules as the store's, written separately: a restored message has the shape of its role and part. */
 const strs = (o: object, keys: string[]) => keys.every(k => typeof (o as Record<string, unknown>)[k] === 'string')
+/** A restored attached Today card has its five known fields, with `task` a string or null. */
+function validAbout(a: unknown): a is AttachedCard {
+  return typeof a === 'object' && a !== null && !Array.isArray(a) && strs(a, ['id', 'title', 'quote', 'question'])
+    && ((a as AttachedCard).task === null || typeof (a as AttachedCard).task === 'string')
+}
 function validAtts(list: unknown): boolean {
   return Array.isArray(list) && list.every(a => typeof a === 'object' && a !== null && strs(a, ['name', 'meta', 'icon']))
 }
@@ -303,6 +313,7 @@ async function expectUsable(store: Store) {
   }
   const known = new Set([...chatIds, ...s.started.map(c => c.id)])
   expect(typeof s.todayDraft).toBe('string')
+  expect(s.todayAbout === null || (validAbout(s.todayAbout) && Object.keys(s.todayAbout).sort().join() === 'id,question,quote,task,title')).toBe(true)
   expect(['gallery', 'list']).toContain(s.libraryView)
   expect(s.modelSel === null || models.includes(s.modelSel)).toBe(true)
   for (const v of Object.values(s.feedback)) expect(['up', 'down']).toContain(v)
@@ -416,7 +427,7 @@ describe('session save and load', () => {
   // Records with the right keys and wrong contents: every restored field is still checked, deeply.
   const recordJunk = fc.oneof(
     fc.record({
-      started: fc.jsonValue(), chats: fc.jsonValue(), todayDraft: fc.jsonValue(), drafts: fc.jsonValue(), modelSel: fc.jsonValue(),
+      started: fc.jsonValue(), chats: fc.jsonValue(), todayDraft: fc.jsonValue(), todayAbout: fc.jsonValue(), drafts: fc.jsonValue(), modelSel: fc.jsonValue(),
       feedback: fc.jsonValue(), libraryView: fc.jsonValue(), answering: fc.jsonValue(), queued: fc.jsonValue(), extra: fc.jsonValue(),
     }, { requiredKeys: [] }).map(v => JSON.stringify(v)),
     fc.jsonValue().filter(v => !notRecord(v)).map(v => JSON.stringify(v)),
@@ -435,7 +446,7 @@ describe('session save and load', () => {
 
   test('a valid session with one field swapped for junk still loads, and the other fields are untouched', async () => {
     const valid = await validSession()
-    const fields = ['started', 'chats', 'todayDraft', 'drafts', 'modelSel', 'feedback', 'libraryView', 'answering', 'queued', 'questionSteps'] as const
+    const fields = ['started', 'chats', 'todayDraft', 'todayAbout', 'drafts', 'modelSel', 'feedback', 'libraryView', 'answering', 'queued', 'questionSteps'] as const
     await fc.assert(fc.asyncProperty(valid, fc.constantFrom(...fields), fc.jsonValue(), async (session, field, value) => {
       reset()
       const key = (await loadStore()).SESSION_KEY
@@ -446,6 +457,7 @@ describe('session save and load', () => {
       // These five don't depend on any other field.
       const s = store.useUi.getState()
       if (field !== 'todayDraft') expect(s.todayDraft).toBe(session.todayDraft)
+      if (field !== 'todayAbout') expect(s.todayAbout).toEqual(session.todayAbout)
       if (field !== 'libraryView') expect(s.libraryView).toBe(session.libraryView)
       if (field !== 'feedback') expect(s.feedback).toEqual(session.feedback)
       if (field !== 'modelSel') expect(s.modelSel).toBe(session.modelSel)
@@ -494,6 +506,58 @@ describe('session save and load', () => {
       }
       await expectUsable(store)
     }), params)
+  })
+
+  test('the attached Today card is kept with the draft, and a malformed one is dropped', async () => {
+    const base: AttachedCard = { id: 'p_1', title: 'A chargeback is due in 2 days', quote: 'Order #1042 is not received.', task: 'c_old', question: 'Help me answer the chargeback.' }
+    for (const task of [base.task, null]) {
+      reset()
+      const key = (await loadStore()).SESSION_KEY
+      reset()
+      storage.set(key, JSON.stringify({ todayDraft: base.question, todayAbout: { ...base, task } }))
+      const s = (await loadStore()).useUi.getState()
+      expect(s.todayAbout).toEqual({ ...base, task })
+      expect(s.todayDraft).toBe(base.question)
+    }
+    // Unknown fields don't ride along, and a valid card saved through a save comes back on the next page load.
+    reset()
+    const first = await loadStore()
+    first.useUi.setState({ todayDraft: 'How did it oversell?', todayAbout: { ...base, extra: 'gone' } as AttachedCard })
+    saveNow(first)
+    onPagehide = []
+    const second = (await loadStore()).useUi.getState()
+    expect(second.todayAbout).toEqual(base)
+    expect(second.todayDraft).toBe('How did it oversell?')
+  })
+
+  test('a malformed saved attached Today card is dropped and the draft kept', async () => {
+    const base: AttachedCard = { id: 'p_1', title: 'T', quote: 'Q', task: 'c_1', question: 'W?' }
+    const invalid = fc.oneof(
+      fc.jsonValue().filter(v => !validAbout(v)),
+      fc.record({ id: str, title: str, quote: str, question: str }).map(v => ({ ...v, task: 1 })),
+    )
+    await fc.assert(fc.asyncProperty(invalid, async bad => {
+      reset()
+      const key = (await loadStore()).SESSION_KEY
+      reset()
+      storage.set(key, JSON.stringify({ todayDraft: 'a draft', todayAbout: bad }))
+      const s = (await loadStore()).useUi.getState()
+      expect(s.todayAbout).toBeNull()
+      expect(s.todayDraft).toBe('a draft')
+    }), params)
+    // Missing or wrongly typed fields and non-objects are all dropped.
+    for (const bad of [
+      { ...base, id: 1 }, { ...base, title: null }, { ...base, quote: [] }, { ...base, question: {} }, { ...base, task: 2 },
+      { id: base.id, title: base.title, quote: base.quote, question: base.question }, [base], 'x', null,
+    ]) {
+      reset()
+      const key = (await loadStore()).SESSION_KEY
+      reset()
+      storage.set(key, JSON.stringify({ todayDraft: 'a draft', todayAbout: bad }))
+      const s = (await loadStore()).useUi.getState()
+      expect(s.todayAbout, JSON.stringify(bad)).toBeNull()
+      expect(s.todayDraft).toBe('a draft')
+    }
   })
 
   test('a save under another version key is ignored', async () => {

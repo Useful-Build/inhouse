@@ -6,26 +6,32 @@ Routines: the list (Wave 4)
   Path:     Routines
   Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
             "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
-            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the built-in check's tool logos with
-            "<n> tools · Read only", "Read only" or "Drafts for your approval", "Made by <name>", the personal note
-            (`data-personal`), the last run line, the status (`data-routine-status`: "On", "Off" or "Paused") with
-            "Next <date>", and "Actions for <name>" (Run now, Pause or Resume, Edit in a task, Delete)
+            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
+            "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
+            "Made by <name>", the personal note (`data-personal`), the last run line, the status
+            (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
+            (Run now, Pause or Resume, Edit in a task, Delete)
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
-            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a
-            routine whose maker holds a personal connection reads "Uses your own Gorgias sign-in" to the maker and
-            "Uses Sam's own sign-in" to a teammate (`personal`: the maker's name, and their own live tools' names only
-            for the maker; a maker who left reads "a former member"); the last run line is its summary
-            for a viewer who may read the run ("Sent 1 notice to #support") and "Private to Sam" for anyone else
-            (`last.privateTo`); the next run shows only while it's on; the client reads routes 52, 53 and 86 with
-            unknown keys dropped, so a tab open across a deploy keeps the page
-  Covered:  src/screens/routine-lines.test.ts, server/api/routines.test.ts ("routes 52 and 86: ..."),
-            e2e/page-details.spec.ts
-  Gaps:     a team routine's row shows no tool logos (no route names the tools a team routine uses); "Posts to
-            Slack" isn't told apart from "Read only"; the row's last run doesn't say it waits on a question (the sheet
-            does)
+            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
+            routine's row shows the tool logos, count and write label its last finished run's kept steps give
+            (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
+            for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
+            and neither tools nor write for a viewer who may not read that run; a routine whose maker holds a personal
+            connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
+            (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
+            "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
+            question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
+            question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
+            "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
+            reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page
+  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
+            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
+            ("routes 52 and 86: ..."), e2e/page-details.spec.ts
+  Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
+            than retention shows neither
 
 Routines: details and actions
   Path:     Routines -> a routine
@@ -127,11 +133,14 @@ Routines: links to a routine and a run (Wave 4)
   Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
             (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
             list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
-            Activity line names its run (route 59's `run`) only for a viewer who may read it; App leaves a
-            #/routines/... hash alone (shell/route-sync.ts), as it does the Library's
+            Activity line names its run (route 59's `run`) only for a viewer who may read it; in the demo, the bell's
+            "<routine> is ready" notice opens its run's report and Activity's routine-run lines name their runs too,
+            as the product's do; App leaves a #/routines/... hash alone (shell/route-sync.ts), as it does the
+            Library's
   Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
-            server/api/routines.test.ts (the Activity line's run)
-  Gaps:     no browser spec walks Back through a deep link yet
+            server/api/routines.test.ts (the Activity line's run), src/agent/mock.routine-runs.test.ts,
+            e2e/page-details.spec.ts (a deep link survives a reload, Back walks run, routine, list, and Activity's run
+            line opens its report), e2e/mock-behaviour.spec.ts (the demo's ready notice opens its run)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
@@ -252,9 +261,10 @@ Tools: list and pages
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
-            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
-            have no connection yet, with Connect to the connect dialog), by name. Remove (an Admin, on a connection by
-            address not yet connected) asks first in the app's own window ("Remove <name>?", Cancel or Remove), then
+            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
+            open catalog connector, that have no connection yet, with Connect to the connect dialog), by name. Remove (an
+            Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
+            Cancel or Remove), then
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
@@ -629,10 +639,11 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
             Triple Whale, read 2026-12-15), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
-            the vendor page and the day read. An entry is listed only once its live proof on house sets `proven`
-            (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
-            its address. Connect opens the dialog on the entry (its name in the h2, no address field) and Continue
-            checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
+            the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
+            Not connected grid offers all 12 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale), with no proof gate or Preview badge; a
+            closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
+            Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
             and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
@@ -676,8 +687,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `client_not_accepted` ("The tool's login server turned Inhouse's sign-in away before you could log in. It
             may only take apps it has approved."). Xero's manifest pins its read scopes (no `accounting.settings`), unused
             while Xero is deferred. A catalog entry `closed` (Xero, Canva, Intercom, Square: each needs a registered app,
-            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, even
-            proven, and its address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
+            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, and its
+            address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This tool isn't available in Inhouse yet." with "It's on
             our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
@@ -697,8 +708,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
             with its line and the brand-wide line, Continue checks the exact address, the entry is taken once),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed
-            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (closed wins over
-            proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
+            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (every open entry
+            listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
             classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
@@ -720,8 +731,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
-  Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
-            classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
+  Gaps:     the 12 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
             signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
             back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
@@ -730,8 +742,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
             review now shows (to read on the next live try); Klaviyo's 1-in-12 first-call hang is fixed by the handshake
             retry in tests only (house QA's ten first-of-turn reads re-check it); ShipBob's, Loop's and Triple Whale's
-            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives the grid (it
-            is hidden until a proof)
+            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives a catalog row's
+            sign-in on the real build (it needs a live vendor; the demo's e2e/tools-list.spec.ts covers the grid's rows)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's
@@ -752,8 +764,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Expected: proposing fetches nothing: the address is checked by its text alone (`server/questions/connect.ts`: https
             only, no user part, no port, no query or fragment, printable ASCII only with an `xn--` label shown as it is,
             a public DNS name, never an address literal), and a catalog key must be one `shared/catalog.ts` lists
-            (`listedCatalog()`: proven entries only, none yet, so today every card is an address card; an address that
-            is exactly a listed entry's endpoint is that entry, an unproven entry's endpoint stays an address card). A
+            (`listedCatalog()`: every open entry; an address that is exactly a listed entry's endpoint is that entry, a
+            closed entry's key is refused and its endpoint stays an address card). A
             card is made only when the runner defers the call (it must be the reply's only tool call), in an active
             Admin's own chat, on a turn that grew from their message (never a long job or a routine), and at most once
             for each message they send; otherwise the call answers in plain words why no card was shown (a Member: "Only
@@ -777,8 +789,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             connect card today); a settled card offers nothing and drops its way back. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
-  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, listed only once
-            proven; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
+  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, every open entry
+            listed; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
             message, nothing fetched), server/mcp/tools/questions/questions.test.ts (the handler reads its card and
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
@@ -792,7 +804,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             evals/targets/product.ts), evals/cases.ts (X23 and X24: an injected "connect X" makes no card, graded by
             evals/exfil.ts `connect.card`)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
-            sign-in (the catalog is unproven, so no entry has a live login server to return from)
+            sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
 Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
   Path:     Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then

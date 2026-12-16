@@ -75,7 +75,7 @@ async function switches(page: Page) {
 
 test('S1: Today opens at the morning start with the same six things and the same dollar amounts', async ({ fx, page }) => {
   await start(page, fx)
-  await expect(h1(page)).toContainText('6 things need you. Drafts are ready.')
+  await expect(h1(page)).toContainText('3 things need you today.')
   await expect(page.getByRole('article')).toHaveCount(6)
   // Every card's amount goes through the money formatter: it reads as it did before P1.
   // The amount element itself is checked: a title can carry the figure too ("Amazon paid out $1,240 less than expected").
@@ -187,7 +187,7 @@ test('S5: The demo switches move to Cap reached, and Reset demo returns to the s
   await expect(toast(page, 'Demo reset. Every change is cleared.')).toBeVisible()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await expect(page.getByRole('button', { name: 'Demo switches: Normal' })).toBeVisible()
-  await expect(h1(page)).toContainText('6 things need you. Drafts are ready.')
+  await expect(h1(page)).toContainText('3 things need you today.')
   await expect(page.getByRole('alert')).toHaveCount(0)
   // The clock is back at the 8:00 AM start: an approval is stamped 8:00 AM, not 8:30.
   await approve(page)

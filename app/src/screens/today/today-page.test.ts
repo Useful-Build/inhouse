@@ -43,7 +43,7 @@ beforeEach(() => {
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve)) })
 async function open(scenario?: Scenario, viewAs: 'admin' | 'member' = 'admin') {
   if (scenario) { await scenesReady; act(() => demo!.setDemo({ scenario, viewAs })) }
-  act(() => useUi.setState({ page: 'today', phone: false, todayDraft: '', chatId: null }))
+  act(() => useUi.setState({ page: 'today', phone: false, todayDraft: '', todayAbout: null, chatId: null }))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Today))))
   // The scenes load on demand.

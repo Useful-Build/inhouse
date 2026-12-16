@@ -10,9 +10,9 @@
 //  - at most one card for each message the person sends, however many resumes follow it;
 //  - an address only when it is a plain https address of a public name: no user part, no port, no query or fragment, no
 //    character outside printable ASCII (an `xn--` label is shown as it is, never decoded);
-//  - a one-click catalog card only for an entry proven live (shared/catalog.ts `listedCatalog`, the grid's own rule): an
-//    entry not yet proven is no tool Inhouse lists, so its key is refused and its endpoint is an address like any other
-//    (the connect page's review then shows what really starts on).
+//  - a one-click catalog card only for a listed entry (shared/catalog.ts `listedCatalog`, the grid's own rule): its key
+//    or its exact endpoint makes a catalog card. A closed entry isn't listed, so its key is refused and its endpoint is
+//    an address like any other (the connect page then refuses it `not_approved`).
 import { z } from 'zod'
 import { catalogEntry, catalogEntryFor, listedCatalog, slugOfName } from '../../shared/catalog.ts'
 import type { CatalogEntry } from '../../shared/catalog.ts'
@@ -27,11 +27,9 @@ export const NOT_NOW = 'Not now'
 export const CONNECT_OPTIONS: readonly string[] = [CONNECT, NOT_NOW]
 export const REASON_MAX_CHARS = 300
 
-/** What `catalogKey` says to the agent: the listed tools' keys, or that none is listed yet and an address is the way. */
+/** What `catalogKey` says to the agent: the listed tools' keys. */
 export function catalogKeyWords(listed: readonly CatalogEntry[]): string {
-  return listed.length === 0
-    ? 'No tool is listed by key yet: leave this out, and propose the tool\'s own `https://` address with `reason` instead.'
-    : `A tool Inhouse lists, by its key: ${listed.map(e => `\`${e.key}\` (${e.name})`).join(', ')}. Leave out \`address\` and \`reason\` with it. For any other tool, propose its address.`
+  return `A tool Inhouse lists, by its key: ${listed.map(e => `\`${e.key}\` (${e.name})`).join(', ')}. Leave out \`address\` and \`reason\` with it. For any other tool, propose its address.`
 }
 
 /**
@@ -57,9 +55,7 @@ export type ProposalRefusal = 'unknown_tool' | 'not_ascii' | 'not_https' | 'user
 
 /** What the agent reads when its proposal is refused: what was wrong, and that no card was shown. */
 export const PROPOSAL_REFUSAL_TEXT: Record<ProposalRefusal, string> = {
-  unknown_tool: listedCatalog().length === 0
-    ? "No card was shown: Inhouse lists no tool by key yet. Propose the tool's own https address with a reason."
-    : `No card was shown: that isn't a tool Inhouse lists. The keys are ${listedCatalog().map(e => e.key).join(', ')}. For any other tool, propose its own address with a reason.`,
+  unknown_tool: `No card was shown: that isn't a tool Inhouse lists. The keys are ${listedCatalog().map(e => e.key).join(', ')}. For any other tool, propose its own address with a reason.`,
   not_ascii: "No card was shown: the address has a character that isn't plain ASCII. Give it in plain letters (a name in another script in its xn-- form).",
   not_https: 'No card was shown: only an https address can be proposed.',
   userinfo: 'No card was shown: the address has a name or password in it (before an @). Inhouse never proposes one; give the plain address.',
@@ -117,9 +113,9 @@ export function proposedAddress(raw: string): { ok: { address: string; host: str
 export interface CheckedProposal { proposal: ConnectProposal; name: string; question: string }
 
 /**
- * The proposal a valid input makes. A catalog key must be one of the listed (proven) entries'; an address that is exactly
- * a listed entry's endpoint is that entry (its card, its one click). Any other address, an unproven entry's endpoint
- * included, is a tool Inhouse doesn't know. `listed` is `listedCatalog()`; a test passes its own.
+ * The proposal a valid input makes. A catalog key must be one of the listed entries'; an address that is exactly a listed
+ * entry's endpoint is that entry (its card, its one click). Any other address, a closed entry's endpoint or one not in
+ * `listed` included, is a tool Inhouse doesn't know. `listed` is `listedCatalog()`; a test passes its own.
  */
 export function proposalOf(input: ConnectProposeInput, listed: readonly CatalogEntry[] = listedCatalog()): { ok: CheckedProposal } | { refused: ProposalRefusal } {
   if (input.catalogKey !== undefined) {

@@ -87,6 +87,19 @@ describe('the demo: a routine\'s runs', () => {
     expect(traces()).toEqual(['draft'])
   })
 
+  test("the bell's routine notice opens its run, and Activity's routine lines name their runs", () => {
+    const agent = fresh()
+    agent.setDemo({ scenario: 'Normal' })
+    const ready = agent.listNotifications().find(n => n.text === 'Your weekly numbers report is ready.')
+    expect(ready?.link).toEqual({ to: 'page', page: 'routines', run: { routineId: WEEKLY, chatId: 'rc_weekly-numbers-report-0' } })
+    const { today, earlier } = agent.read().activity
+    expect(today.find(l => l.text.startsWith('Morning check'))?.run).toEqual({ routineId: MORNING, chatId: 'rc_morning-check-0' })
+    expect(today.find(l => l.text.startsWith('Monday reorder list'))?.run).toEqual({ routineId: routineIdOf('Monday reorder list'), chatId: 'rc_monday-reorder-list-0' })
+    expect(today.find(l => l.text.startsWith('Amazon payout check'))?.run).toEqual({ routineId: PAYOUT, chatId: 'rc_amazon-payout-check-0' })
+    expect(earlier.find(l => l.text === 'Saved the weekly numbers report')?.run).toEqual({ routineId: WEEKLY, chatId: 'rc_weekly-numbers-report-0' })
+    expect(earlier.find(l => l.text.startsWith('Refund of'))).not.toHaveProperty('run')
+  })
+
   test('an unknown or deleted routine rejects as not found', async () => {
     const agent = fresh()
     agent.setDemo({ scenario: 'Normal' })
@@ -162,6 +175,11 @@ describe('the demo: a routine\'s runs', () => {
     expect(await lines('Held orders check')).toEqual([['plain', 'Drafted 1 approval'], ['quiet', '3 quiet runs · Nothing to report'], ['plain', 'Sent 1 notice to #ops-alerts']])
     expect(await lines('Refund ticket watch')).toEqual([['waiting', 'Waiting on Dana to answer a question'], ['private', 'Finished · Private to Dana']])
     expect(await lines('Weekly numbers report')).toEqual([['plain', 'Saved 3 files']])
+    // The rows show what the sample's last run called, including the routine that posted to Slack.
+    const byName = (name: string) => agent.read().routines.find(r => r.name === name)!
+    expect(byName('Amazon payout check').last).toMatchObject({ tools: ['amazon', 'xero', 'slack'], write: 'slack' })
+    expect(byName('Weekly numbers report').last).toMatchObject({ tools: ['shopify', 'meta-ads'] })
+    expect(byName('Refund ticket watch').last).toMatchObject({ openQuestion: { isSelf: false, waitingOn: 'Dana Kim' } })
   })
 
   test('a run opens with the files it saved: a picture, and ones the preview shows', async () => {

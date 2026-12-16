@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, lastRunLine, morningReadTools, STAGE_TAGS, stageLocked, toolDetail, userName } from '../state/derive'
+import { flags, lastRunLine, morningReadTools, STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import type { Instant } from '../agent/types'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -22,7 +22,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, listWords, manages, personLabel, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
+import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -138,14 +138,25 @@ function SectionHead({ id, title, note }: { id: string; title: string; note: str
 const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: RoutineDef, now: number) => {
   const own = runs.find(x => x.routine === r.id)
   if (own) return lastRunLine(own, now)
-  if (!r.last) return undefined
-  // A run only its maker reads says so; one the viewer reads gives its summary ("Sent 1 notice to #support").
-  const words = r.last.privateTo ? `Private to ${personLabel(r.last.privateTo)}` : r.last.summary ?? r.last.result
-  return lastRunLine({ at: r.last.at, result: words }, now)
+  return r.last ? lastRowWords(r.last, now) : undefined
 }
 
-/** The tools a built-in check reads (the connected ones), for its row's logos. */
-const readsOf = (ctx: Ctx, r: RoutineDef): string[] => (r.builtIn ? morningReadTools(ctx) : [])
+/** The tools a routine uses, for its row's logos and count: a built-in check's connected ones, else its last run's. */
+const toolsOf = (ctx: Ctx, r: RoutineDef): { keys: string[]; names: string[]; logos: string[] } => {
+  const keys: string[] = []
+  const names: string[] = []
+  const logos: string[] = []
+  for (const key of r.builtIn ? morningReadTools(ctx) : r.last?.tools ?? []) {
+    const d = ctx.data.tools.details[key]
+    const name = key === 'slack' ? 'Slack' : d?.name
+    if (name === undefined) continue
+    const logo = key === 'slack' ? 'slack' : d === undefined ? null : d.connection === undefined ? key : d.connection.logo ?? null
+    keys.push(key)
+    names.push(name)
+    if (logo !== null) logos.push(logo)
+  }
+  return { keys, names, logos }
+}
 
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {
   const { r, locked } = it
@@ -153,8 +164,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   const next = rowNextRun(it, paused, () => fmtWeekdayAt(r.next, display()))
   const me = userName(ctx)
   const personal = personalNote(r, me)
-  const reads = readsOf(ctx, r)
-  const readNames = reads.map(k => toolDetail(ctx.data, k).name)
+  const { keys: reads, names: readNames, logos } = toolsOf(ctx, r)
   const last = keepUnitsTogether(lastOf(ctx.agent.routineRuns, r, nowOf()) || 'Not run yet')
   return (
     <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
@@ -180,9 +190,9 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
             </Tooltip>
             {scheduleChip(r)}
           </Badge>
-          {reads.length > 0 && (
+          {logos.length > 0 && (
             <span role="img" aria-label={`Reads ${listWords(readNames)}`} className="flex items-center">
-              {reads.slice(0, 7).map((k, i) => <LogoTile key={k} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-card')} />)}
+              {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-card')} />)}
             </span>
           )}
           <span>{reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'} · ` : ''}{doesWord(r)}</span>
