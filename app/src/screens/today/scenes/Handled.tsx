@@ -26,7 +26,8 @@ export function Handled({ handled, back, next, d, onShow }: {
   const rows = [...handled, ...back].sort((a, b) => b.at.ms - a.at.ms)
   const all = rows.length
   return (
-    <div className="px-11 py-2">
+    // The switch above pulls up 8px, so 16px here leaves the board's 8px gap above the slab.
+    <div className="px-11 pt-4 pb-2">
       <Slab label="What you handled today" data-scene="handled" data-scene-card="handled" className="mx-auto max-w-180 animate-step-in px-6 pt-5.5 pb-3.5 motion-reduce:animate-none">
         <div className="flex items-center gap-4">
           <span aria-hidden="true" className="grid size-12 flex-none place-items-center rounded-full bg-brand-tint text-brand-text"><Icon name="check" size={22} weight={500} /></span>
