@@ -2,8 +2,9 @@
 // Streamable HTTP (POST with a JSON answer only), answered from the hub's `ReadGateway` service binding. The egress's
 // dispatch checks the run token against the grant's `mcp` route first (so `/hub/` closes exactly when `mcp` does) and
 // hands this handler the grant; the hub sees only the run's ids from that grant, never anything from the request body.
-// Every hub tool is listed read only and without `_meta`, so none is loaded upfront: the model finds them through
-// tool search. Specs read 2026-11-21: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
+// Every hub tool is listed read only and without `_meta`, so none is loaded upfront and the model finds them through
+// tool search, except the few search tools `HUB_PRELOAD_READS` marks (hub-preload.ts).
+// Specs read 2026-11-21: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
 // `tools/call`, `isError`, protocol vs tool execution errors), .../basic/transports (POST, 202 for a notification,
 // `MCP-Protocol-Version`, `Origin`); https://code.claude.com/docs/en/agent-sdk/tool-search (tool search is on by
 // default; a tool not marked `alwaysLoad` is deferred).
@@ -51,7 +52,8 @@ import { readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
-import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
+import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
 
@@ -109,6 +111,8 @@ export interface HubRouteDeps {
   turnCache?: HubTurnCache
   /** The store check's per-connection read budget (read-budget.ts). Absent: no call is budgeted. */
   readBudget?: ReadBudget
+  /** `HUB_PRELOAD_READS`: the main search tools are listed as always loaded (hub-preload.ts). Absent: no listed tool has `_meta`. */
+  preloadReads?: true
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -226,6 +230,7 @@ export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unkno
   return {
     hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}),
     ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
+    ...(HUB_PRELOAD_READS ? { preloadReads: true as const } : {}),
   }
 }
 
@@ -343,12 +348,13 @@ const isId = (v: unknown): v is Id => typeof v === 'string' || (typeof v === 'nu
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
- * A `tools/list` entry: read only, and no `_meta` at all (never `anthropic/alwaysLoad`). A tool that isn't the brand's
- * own: our line naming the connection, then the server's description as quoted text (escaped as JSON).
+ * A `tools/list` entry: read only, and no `_meta` unless `preload` (hub-preload.ts decides, `HUB_PRELOAD_READS`): the
+ * only `_meta` is our own `anthropic/alwaysLoad`, never a word from the hub or a connection. A tool that isn't the
+ * brand's own: our line naming the connection, then the server's description as quoted text (escaped as JSON).
  */
-export function listedTool(t: ToolInfo) {
+export function listedTool(t: ToolInfo, preload = false) {
   const description = trustOf(t) === 'own' ? t.description : outsideDescription(connectionName(t), t.description)
-  return { name: t.name, description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }
+  return { name: t.name, description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true }, ...(preload ? { _meta: PRELOAD_META } : {}) }
 }
 
 /** Our words before a connection tool's description. The quoted text after it is the server's, stored as confirmed. */
@@ -589,9 +595,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if ('failed' in listed) return listed.failed
       for (const t of listed.tools) knownTools.add(t.name)
       // Each entry with the connection whose text it carries, as a call's answer names it (the brand's own: none).
+      const preload = deps.preloadReads ? preloadNames(listed.tools.map(t => ({ ...t, trust: trustOf(t) })), t => JSON.stringify(listedTool(t)).length) : new Set<string>()
       const entries = listed.tools.map(t => {
         const accountId = trustOf(t) !== 'own' ? connectionOf(t) : undefined
-        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }), description: t.description }
+        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }, preload.has(t.name)), description: t.description }
       })
       const response = rpcResult(id, { tools: entries.map(e => e.entry) })
       listCaptures.set(response, { id, entries })
