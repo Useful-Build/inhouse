@@ -145,7 +145,7 @@ describe('the demo: a routine\'s runs', () => {
     const normal = morning('Normal')
     expect(normal).toMatchObject({ builtIn: true, by: 'Inhouse', drafts: false })
     expect(plain(scheduleChip(normal))).toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
-    expect(plain(scheduleChip(morning('Quiet day')))).toBe('Every weekday at 6:00 AM')
+    expect(plain(scheduleChip(morning('Quiet day')))).toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
     // The newest run listed is the one the routine's row says ran last.
     for (const scenario of ['Normal', 'Busy morning', 'Partly checked', 'Quiet day', 'Check failed', 'All handled', 'Store disconnected'] as const) {
       const r = morning(scenario)

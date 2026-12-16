@@ -183,7 +183,7 @@ describe('what each person gets', () => {
     const checking = await said('Checking now')
     for (const w of ['Reading your connected tools', '2 of 5 tools', 'Sign-in expired, skipped', '1 found so far', 'The cards from yesterday stay until this ends.']) expect(checking).toContain(w)
     const stopped = await said('Check failed')
-    for (const w of ['The 6:00 AM check stopped early.', '6:03 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
+    for (const w of ['The 7:30 AM check stopped early.', '7:33 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
     expect(await said('Store disconnected')).toContain('Disconnected yesterday at 4:12 PM.')
   })
 })

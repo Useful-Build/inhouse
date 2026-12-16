@@ -35,7 +35,8 @@ How the browser layers work, for every screen below:
 What the demo's routines and checks show, and the unit test that proves each (`src/agent/mock.routine-runs.test.ts`
 unless named):
 
-- The built-in morning check: four times a day in Normal, its runs per scenario, each with a report.
+- The built-in morning check: four times a day (7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM) in every Today scene, its
+  runs per scenario, each with a report; its demo duration (1m 58s) and tool count (6) match its trace.
 - Team routines: a run that drafted an approval (Held orders check), a run that saved files with a picture (Weekly
   numbers report), quiet runs that fold, and a run private to its maker that waits on a question (Refund ticket watch).
 - Today's findings open the report of the run that found them; Busy morning's tools and picks agree with its Tools page

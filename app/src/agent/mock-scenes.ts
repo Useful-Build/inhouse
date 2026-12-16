@@ -35,17 +35,17 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   }
   /** The problems with a draft: they wait in Approvals whatever Today shows. */
   const drafts = DATA.problems.filter(p => hasDraft(p))
-  /** The morning check's last run, yesterday at 6:01 AM: what a scenario whose check hasn't finished today shows. */
-  const yesterdaysCheck = withMorningLast({ at: sampleAt('the morning check yesterday', '-1d 06:01'), result: 'found 6 things' })
+  /** The morning check's last run, yesterday at 7:30 AM: what a scenario whose check hasn't finished today shows. */
+  const yesterdaysCheck = withMorningLast({ at: sampleAt('the morning check yesterday', '-1d 07:30'), result: 'found 6 things' })
   /** The busy morning's tools: Normal's, and the ones its other findings came from. */
   const more = Object.entries(scenes['Busy morning'].tools).map(([k, t]): [string, ToolDetail] => [k, { ...t, since: sampleAt(`the Busy morning scenario's ${t.name}`, t.since) }])
   const busyTools: AgentData['tools'] = { ...DATA.tools, connected: [...DATA.tools.connected, ...more.map(([k]) => k)], details: { ...DATA.tools.details, ...Object.fromEntries(more) }, readDone: DATA.tools.readDone + more.length }
   const busyProblems = [...drafts, ...busyFindings]
-  /** This morning's one check a day, as the scenes but Normal's and Busy morning's have it. */
-  const thisMorning = withMorningLast({ at: sampleAt('the morning check today', '0d 06:00'), result: 'found 6 things' })
+  /** The day's first check, at 7:30 AM, as the scenes but Normal's and Busy morning's have it. */
+  const thisMorning = withMorningLast({ at: sampleAt('the morning check today', '0d 07:30'), result: 'found 6 things' })
   const busyDay: AgentData = { ...normal, chat: WITHOUT_ACTION_CHATS, problems: busyProblems, tools: busyTools, routines: thisMorning,
     todayScene: { ...normal.todayScene, picks: picksOf('the Busy morning scenario', scenes['Busy morning'].picks, { tools: busyTools, problems: busyProblems }) } }
-  /** The busy morning's store check runs four times today: two have, the later of which found one card and moved one to Now. */
+  /** The busy morning's store check runs four times today: the 7:30 AM check found one card and moved one to Now. */
   const checks = scenes['Busy morning'].check
   const clockOf = (hhmm: string) => {
     const [hour, minute] = hhmm.split(':').map(Number)
@@ -57,19 +57,19 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   for (const id of [...Object.keys(checks.found), ...checks.movedToNow]) busy(id, "the Busy morning scenario's check")
   const busyMorning: AgentData = {
     ...busyDay,
-    routines: withMorningLast({ at: lastAt, result: 'found 6 things' }).map(r => (r.id === MORNING_CHECK ? { ...r, times: checks.times.map(clockOf), next: nextAt } : r)),
+    routines: withMorningLast({ at: lastAt, result: 'found 6 things' }, nextAt).map(r => (r.id === MORNING_CHECK ? { ...r, times: checks.times.map(clockOf) } : r)),
     todayCheck: { lastAt, nextAt, newAt: Object.fromEntries(Object.entries(checks.found).map(([id, v]) => [id, sampleAt("the Busy morning scenario's check", v)])), escalatedIds: [...checks.movedToNow] },
   }
   /** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */
   const partly = scenes['Partly checked']
-  const partlyAt = sampleAt('the Partly checked scenario', '0d 06:03')
+  const partlyAt = sampleAt('the Partly checked scenario', '0d 07:33')
   const partlyCard: Problem = {
     id: `p_check_${demoDateOf(partlyAt)}_incomplete_demo0000000000000000000`, sev: partly.card.sev, area: 'Orders', title: partly.card.title, sub: partly.card.sub, logos: [partly.skippedTool],
     cost: { minor: 0, currency: 'USD' }, costNote: '', next: partly.card.next, doneText: 'Nothing done yet', found: [], sources: [],
     draft: { title: partly.card.next, lines: [], cta: 'Approve' }, draftedAt: partlyAt,
   }
   const partlyChecked: AgentData = { ...busyDay, problems: [...drafts, ...busyFindings.filter(p => !p.logos.includes(partly.skippedTool)), partlyCard],
-    routines: withMorningLast({ at: sampleAt('the Partly checked scenario', '0d 06:00'), result: 'found 5 things' }),
+    routines: withMorningLast({ at: sampleAt('the Partly checked scenario', '0d 07:30'), result: 'found 5 things' }),
     todayScene: { ...busyDay.todayScene, skippedTool: partly.skippedTool, skippedTools: [skippedOf('the Partly checked scenario', partly.skipped)] } }
   const handledReasons = ['done', 'snoozed', 'dismissed'] as const
   const handled = scenes['All handled'].handled.map(([id, reason, when], i) => {
@@ -99,7 +99,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   const data: Partial<Record<Scenario, AgentData>> = {
     Normal: normal,
     'Quiet day': { ...QUIET_DAY,
-      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), skippedTools: [skippedOf('the Quiet day scenario', scenes['Quiet day'].skipped)], durationMs: scenes['Quiet day'].tookMinutes * 60_000, picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, QUIET_DAY) } },
+      todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), skippedTools: [skippedOf('the Quiet day scenario', scenes['Quiet day'].skipped)], durationMs: scenes['Quiet day'].tookSeconds * 1000, picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, QUIET_DAY) } },
     // The last full check's cards still open, beside the status card, and how far the stopped check got.
     'Check failed': { ...CHECK_FAILED, todayScene: { ...normal.todayScene, previous: scenes['Check failed'].previous.map(id => busy(id, "the Check failed scenario's open cards")),
       stoppedMeta: { failedStep: scenes['Check failed'].stopped.failedStep, readAreas: [...scenes['Check failed'].stopped.readAreas] } } },

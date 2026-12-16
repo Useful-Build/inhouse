@@ -29,7 +29,7 @@ const HINT = {
   paused: 'The ideas come back when an Admin resumes the agent.',
 }
 /** The tags a tool's question card may carry beside its logo (shared/picks.ts `TOOL_NAMES`). */
-const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Gorgias|ShipBob|Loop|Triple Whale|Slack)$/
+const TOOL_TAG = /^(Shopify|Stripe|Klaviyo|Gorgias|ShipBob|Loop|Triple Whale|Slack|Larkdesk)$/
 /** Shopify's topics, when it is the only tool (shared/picks.ts `LEADS` and `STARTERS`). */
 const STORE_TOPIC = /^(Stock|Orders|Sales|Refunds|Customers)$/
 /** Card `i` of `n` at rest: `d` steps from the middle, 206px apart, dropping 12px and turning 1.8deg per step. */
@@ -372,7 +372,9 @@ test('the tools menu lists a tool that needs attention: an Admin reconnects it, 
   await expect(row).toContainText('Reconnect')
   await shot(page, 'new-task-tools-attention-admin')
   await row.click()
-  await expect(page).toHaveURL(/#\/tools\/gorgias$/)
+  // The demo has no sign-in to start: Reconnect tries the tool page's own start and says the demo isn't connected.
+  await expect(page.locator('[data-toast]').filter({ hasText: "Reconnect isn't connected in this demo." })).toBeVisible()
+  await expect(page).toHaveURL(/#\/chats\/new$/)
 
   await page.getByRole('button', { name: /^Demo switches:/ }).click()
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
@@ -381,7 +383,7 @@ test('the tools menu lists a tool that needs attention: an Admin reconnects it, 
   await page.goto('/?demo#/chats/new')
   await trigger.click()
   const asMember = page.getByRole('menu').locator('[data-attention-row="gorgias"]')
-  await expect(asMember).toContainText('Ask an admin to reconnect it.')
+  await expect(asMember).toContainText('Ask Sam to reconnect it.')
   await expect(asMember).not.toHaveRole('menuitem')
   await expect(asMember).not.toContainText('Reconnect')
   await shot(page, 'new-task-tools-attention-member')

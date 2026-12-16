@@ -30,10 +30,12 @@ const fake = vi.hoisted(() => ({
   listed: null as string[] | null,
   /** The page's live notice listeners, by list. */
   changed: new Map<string, Set<() => void>>(),
+  /** The people the page reads for the Admins a Member is told to ask. */
+  data: { people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } },
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me,
+    subscribe: () => () => undefined, me: () => fake.me, read: () => fake.data,
     onChanged: (lists: string[], fn: () => void) => {
       for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
       return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
@@ -176,7 +178,7 @@ describe('who sees it', () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     await act(async () => root.unmount()); root = createRoot(host)
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(page().querySelector('input')).toBeNull()
     expect(fake.detect).not.toHaveBeenCalled()
   })
@@ -1822,7 +1824,7 @@ describe("a catalog row's Connect", () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     useUi.setState({ connectEntry: 'klaviyo' })
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(fake.detect).not.toHaveBeenCalled()
   })
 })

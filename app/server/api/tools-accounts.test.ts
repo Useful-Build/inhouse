@@ -116,6 +116,20 @@ describe('route D writes its line and nothing else', () => {
     expect(await row()).toBeNull()
   })
 
+  it('route C reads who paused a tool and when from its audit line, and a resume clears it', async () => {
+    const p = await anAdmin()
+    const mid = (p as { memberId: string }).memberId
+    const connectedAt = { iso: new Date(T - 60_000).toISOString(), ms: T - 60_000 }
+    const paused = await handlers(hub({ connectedAt }).gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))
+    expect(paused.status).toBe(200)
+    const read = async (gate: ToolsGateway) => ((await (await handlers(gate, stores).listTools(call(stores, p, 'GET', '/api/tools', {}))).json()) as { details: Record<string, { paused: boolean; pausedBy?: string; pausedAt?: { ms: number } }> }).details.shopify!
+    expect(await read(hub({ paused: true, connectedAt }).gateway)).toMatchObject({ paused: true, pausedBy: mid, pausedAt: { ms: T } })
+    const resumed = await handlers(hub({ paused: true, connectedAt }).gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: false }))
+    expect(resumed.status).toBe(200)
+    const after = await read(hub({ paused: false, connectedAt }).gateway)
+    expect([after.paused, after.pausedBy, after.pausedAt]).toEqual([false, undefined, undefined])
+  })
+
   it('a repeat (the hub already paused) writes no line', async () => {
     const p = await anAdmin()
     const before = await lastLineId(db)

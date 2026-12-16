@@ -56,7 +56,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 - The connect dialog's buttons read "Check the address" and "Continue to <Vendor>"; Klaviyo's consent button is "Approve".
 - A connect stops at a vendor sign-in form: ask Wasim to sign in to the vendor in Aside, then run it again. A vendor already connected is reported as a failed `SKIPPED` check: disconnect it on house first to test the connect. A vendor that signs in through a popup (not the same tab) can't be clicked through: report that connect as blocked. The consent button is found by its usual names (Allow, Authorize, Approve, Accept, Continue); a vendor that words it differently needs the flow fixed after its first run.
 - live-qa films only the flow's own tab. `routine-from-chat.js` checks the second Routines tab without filming it.
-- Logos are `<img alt="">`, so a check tells a logo from initials, not the right logo from a wrong one: judge which logo from the stills. The demo's invented vendors (Larkdesk, Ledgerline) have no logo, so their initials are expected.
+- Logos are `<img alt="">`, so a check tells a logo from initials, not the right logo from a wrong one: judge which logo from the stills. The demo's invented vendors (Larkdesk, Ledgerline, Tidewell) have no logo, so their initials are expected.
 - What a flow creates in Inhouse (chats, routines, files) carries a `QA` name. A vendor connection keeps its vendor's name.
 
 ## Charter

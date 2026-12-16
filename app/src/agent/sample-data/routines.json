@@ -22,7 +22,7 @@
       "drafts": false,
       "last": { "at": "0d 07:30", "result": "found 6 things" },
       "runs": [
-        { "at": "0d 07:30", "outcome": "done", "result": "found 6 things", "durationMs": 184000, "trace": "morning" },
+        { "at": "0d 07:30", "outcome": "done", "result": "found 6 things", "durationMs": 118000, "trace": "morning" },
         { "at": "-3d 06:00", "outcome": "done", "result": "found 3 things", "trace": "morning" },
         { "at": "-4d 06:00", "outcome": "done", "result": "found 4 things", "trace": "morning" }
       ]

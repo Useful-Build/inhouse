@@ -58,7 +58,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const show = async (c: Partial<NonNullable<ToolDetail['connection']>>) => {
   const connection = { id: ID, state: 'live' as const, path: 'none' as const, trusted: false, changed: 0, ...c }
   const detail: ToolDetail = { name: 'Kestrel Desk', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: ID, connection }
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: ID, detail, connection }))))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: ID, detail, connection, admins: ['Sam'] }))))
   await act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 }
 const status = () => host.querySelector('[data-tool-status]')
@@ -85,7 +85,7 @@ describe("a connection whose tools are left out of the agent's list", () => {
     await show({ leftOut: true })
     expect(status()?.textContent).toBe('Too many tools')
     expect(notice()!.textContent).toContain(WHY)
-    expect(notice()!.textContent).toContain('Ask an admin.')
+    expect(notice()!.textContent).toContain('Ask Sam.')
     expect(notice()!.querySelector('button')).toBeNull()
   })
 

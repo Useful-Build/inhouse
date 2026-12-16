@@ -73,6 +73,10 @@ export const ToolDetailSchema = z.object({
   revokeFailed: z.boolean().optional(),
   /** An Admin paused it: still connected, not read. */
   paused: z.boolean().optional(),
+  /** The member id of who paused it, from the latest tools.pause audit line while it is paused. */
+  pausedBy: z.string().optional(),
+  /** When they paused it, from the same audit line. Absent: no pause line records it (an older server). */
+  pausedAt: InstantSchema.optional(),
   /** Its first login failed and it was never connected (so it isn't in `connected`): when, from the hub's error. */
   loginFailedAt: InstantSchema.optional(),
   /**

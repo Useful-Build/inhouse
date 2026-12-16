@@ -250,10 +250,13 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             `skippedTool`), Checking now (`progress`), Quiet day (`receipt` and picks), All handled (`handled`), First
             day, Check failed (yesterday's cards in `previous`), Store disconnected, Couldn't load, and for New Task
             Normal (picks), First check due (no picks: the starter set), Shopify only
-            (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Normal's morning check runs at 7:30 AM every day
-            and at 11:30 AM, 2:00 PM and 6:00 PM on weekdays (four dots in the header); Busy morning keeps the board's
-            times, and the other scenes keep one check a day at 6:00 AM. A demo finding's Open check report opens the
-            report of the run that found it (`runChatId`). Routine schedules read in 12-hour
+            (topics) and Tools unreadable; New Task's paused state is the demo's Pause. Every demo Today scene uses the
+            four-check schedule (7:30 AM every day, and 11:30 AM, 2:00 PM and 6:00 PM on weekdays; four dots in the
+            header when the day has checks to come): Normal's check at 7:30 AM, and Quiet day, All handled, Partly
+            checked, Check failed, Busy morning and Checking now at their 7:30 AM slots (Busy morning's 7:30 AM check
+            found one more card and moved one to Now; its other cards are kept from yesterday's check). The demo's
+            Morning check run and its report match its trace: 1 minute 58 seconds and 6 tools. A demo finding's Open
+            check report opens the report of the run that found it (`runChatId`). Routine schedules read in 12-hour
             time ("Every Monday, 8:00 AM"), never the board's 24-hour. The scenes' data (`sample-data/today-scenes.json`,
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
             initial JS nothing; until it lands a scenario of its own reads as still loading
@@ -420,8 +423,9 @@ Today: the day's picks (morning check v2)
             (the logo Tools shows: Stripe, Klaviyo, Slack); a failed connection list throws so the end is retried. The
             demo's picks are built the same way from each scenario's sample leads (`today-scenes.json` `picks`), for
             the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify,
-            ShipBob and Gorgias, so its repeat customers lead stands in the middle beside a ShipBob and a Gorgias
-            starter). A lead whose Today area has a card from
+            ShipBob and Gorgias, and its readable custom connection Larkdesk with its saved line, so its repeat customers
+            lead stands in the middle beside a ShipBob and a Gorgias starter and Larkdesk's one question fills the
+            fourth card; Quiet day's Worth a look starts with its sell-out soon lead). A lead whose Today area has a card from
             the run (or whose area the run couldn't read) is left out; a starter of such an area is asked after its
             tool's other questions. Later sets are what Shuffle deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
             serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no

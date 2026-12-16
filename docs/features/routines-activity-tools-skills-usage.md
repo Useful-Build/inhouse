@@ -258,7 +258,8 @@ Tools: list and pages
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
             neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,
-            `src/agent/http/client.test.ts`); a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
+            `src/agent/http/client.test.ts`); a paused tool carries who paused it and when (`pausedBy`, `pausedAt`) from
+            its newest `tools.pause` audit line, and its page tells an Admin "Access is paused. Resume it and you can ask
             about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
@@ -330,7 +331,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
             new sign-in details", "Confirm the new details"
   Expected: the entry shows to an Admin alone (`me().can.editTechnical`), in the demo too; a Member who opens the
-            link is told "Ask an admin to connect tools." and gets no field. An Admin runs every step (routes 160 to
+            link is told "Ask Sam to connect tools." (the active Admins by first name; "Ask an admin" when none is known) and gets no field. An Admin runs every step (routes 160 to
             171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
             (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
             address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
@@ -902,7 +903,7 @@ only)
             tool's row saying why in the review's own sentence; `[data-not-stored]` under the groups when the server
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
             still being set up has no tabs: its page is the Overview
-  Expected: a known address (Slack or an exact catalog endpoint) wears its vendor logo on the row and the page; any
+  Expected: a known address (Slack, GitHub, Gmail, Google Drive, Firecrawl or an exact catalog endpoint) wears its vendor logo on the row and the page; any
             other address wears the tool's own icon once the hub has one (an icon its server hands over inside its
             handshake, kept from the connection's own list with no fetch, as GitHub's does; else its server's declared
             icon, its site's favicon, or its sign-in's host's favicon unless that host is a shared sign-in service;
@@ -917,7 +918,8 @@ only)
             given there, never on this page). "Needs a new key" (the key was refused on use) and "Sign in again" (the
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
-            connect dialog, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
+            connect dialog, and a Member reads "Ask Sam." (the active Admins by first name; "Ask an admin" when none is
+            known) and gets no button. A new key or sign-in keeps every tool's
             level: the connection is Connected again at once, with no review, the prompt names it from the next turn (the
             sign-in's return and the key route copy it, as a confirm does), and the tool list the new login's own check
             read is stored with it, so a tool the new login adds (Slack's private search after a sign-in under its
@@ -1092,7 +1094,8 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             and the page's one notice reads "Your Inhouse agent isn't using <name>'s tools" / "<name> offers more tools
             than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in
             Permissions and your agent can use the rest."; an Admin's "Choose tools" opens the Permissions tab, a Member
-            reads "Ask an admin." with no button. A lost login, a refused key or an unavailable tool speaks over it; a
+            reads "Ask Sam." (the active Admins by first name; "Ask an admin" when none is known) with no button. A lost
+            login, a refused key or an unavailable tool speaks over it; a
             tool still being set up never says it. The demo's Tidewell shows the state on sample data.
   Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
             memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
@@ -1112,7 +1115,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
   Expected: Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
-            ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask an admin to
+            ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
