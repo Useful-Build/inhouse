@@ -78,6 +78,9 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
   await expect(page.locator('main')).not.toContainText('I can work in Shopify')
+  await composerTools(page).click()
+  await expect(page.getByRole('menu').locator('[data-attention-row="shopify"]')).toContainText('Paused by Sam on Nov 16')
+  await page.keyboard.press('Escape')
   await shot(page, 'tool-paused-composer')
 })
 

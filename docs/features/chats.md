@@ -649,8 +649,9 @@ Chat: New Task's ideas (the card fan)
             tools read. The sales change says its direction and a whole percent from the fact's two figures ("Why did
             sales drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420."), never "100.0% change"; a
             fact without two figures keeps its words and the question's percent is rounded. A tool connected by address
-            gets its own card from the name and "What it's for" line an Admin saved, from the check's picks and, before
-            the first check, from its description (the same line). The routine stays last. Hover lifts a card 14px and straightens it, the
+            gets its own card from the name and "What it's for" line an Admin saved, from the check's picks (in the demo
+            too: Normal, Quiet day and Busy morning include Larkdesk's card from its saved line) and, before the first
+            check, from its description (the same line). The routine stays last. Hover lifts a card 14px and straightens it, the
             arrow turns primary. Click, Enter or Space puts the question in the composer, focused, the caret at the end
             ("In the composer. Edit it, then send."; the routine: "... Send it and we set up the routine together.");
             clearing the composer puts the first hint back, and words typed after it keep it;
@@ -676,9 +677,7 @@ Chat: New Task's ideas (the card fan)
             this build's ("The ideas come back when the connection does.", "... when the agent can answer again."); no
             spec drives the spending-limit or connection-lost fade (no demo scenario shows those notices on a blank
             New Task); Today's no-card scenes read the same picks in their own build. No lead kind joins two tools yet
-            (the server's leads each read one), so no card carries `also` and no spec shows two logos; the demo's
-            picks leave out its tools connected by address (the server's include them), so no demo scenario shows a
-            custom tool's card
+            (the server's leads each read one), so no card carries `also` and no spec shows two logos
 
 Chat: New Task's composer
   Path:     New Task with no messages -> composer
@@ -697,18 +696,24 @@ Chat: the tools menu's tools that need attention
             src/components/ToolsAttention.tsx (the rows)
   Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
             data's order, greyed (its tile in grey, its name in `text-foreground-3`) with a plain reason in the warning
-            text colour: "Sign-in expired Dec 12" (the day when the data has it), "Paused by an admin", "Its key stopped
+            text colour: "Sign-in expired Dec 12" (the day when the data has it), "Paused by Sam on Dec 14" from the
+            tool's pause line (`pausedBy`, `pausedAt`; "Paused by an admin" when the server has none), "Its key stopped
             working" or "Not answering right now"; a lost login wins over a pause. A tool still being connected isn't
-            listed. An Admin's row is the fix ("Reconnect" opens the tool's page, where its sign-in or key is renewed;
-            "Resume" resumes it in place, the row saying "Resuming", then the toast "Your Inhouse agent can read <tool>
-            again."); a Member's row is text only, "Ask an admin to reconnect it." or "... to resume it.", with nothing
-            to press. A tool that isn't answering has no action for anyone. While any tool needs attention the trigger's
-            label (and its name) reads "1 needs attention" or "N need attention" instead of "5 of 6 tools connected"
-  Covered:  src/components/tools-attention.test.ts (which tools and why, both roles' rows, Resume and Reconnect),
-            e2e/new-task-fan.spec.ts (an Admin reconnects Gorgias, a Member is told who can), e2e/data-states.spec.ts
-            (a paused and a disconnected tool's trigger)
-  Gaps:     the reason can't name who paused a tool or when ("Paused by Sam on Dec 14"): the tool data holds neither;
-            Reconnect opens the tool's page rather than its sign-in at once
+            listed. An Admin's row is the fix ("Resume" resumes it in place, the row saying "Resuming", then the toast
+            "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
+            its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
+            its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
+            refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
+            names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
+            ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
+            for anyone. While any tool needs attention the trigger's label (and its name) reads "1 needs attention" or
+            "N need attention" instead of "5 of 6 tools connected"
+  Covered:  src/components/tools-attention.test.ts (which tools and why, who paused it and when, both roles' rows,
+            Resume and Reconnect), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
+            reconnects Gorgias through its own start, a Member is told which Admin can), e2e/data-states.spec.ts (a
+            paused tool's trigger and "Paused by Sam on Nov 16")
+  Gaps:     the demo has no sign-in to start, so Reconnect there says it isn't connected in the demo; a tool paused
+            before the audit line existed, or paused outside Tools, reads "Paused by an admin"
 
 Chat: composer files
   Path:     composer -> paste or drop files

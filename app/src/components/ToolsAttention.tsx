@@ -1,6 +1,6 @@
 // The tools menu's NEEDS ATTENTION section, under the tools read now (tools-attention.ts says which and why). An Admin's
-// row is the fix: Resume puts the tool back here at once, Reconnect opens the tool's page, where its sign-in or key is
-// renewed. A Member's row is greyed text with who can fix it, and no button the server would refuse them.
+// row is the fix: Resume puts the tool back here at once, Reconnect starts the tool's own sign-in (as its page does).
+// A Member's row is greyed text with who can fix it, and no button the server would refuse them.
 import { useId, useState } from 'react'
 import type { ToolDetail } from '../agent/types'
 import { agent } from '../agent'
@@ -13,7 +13,7 @@ import { FIX_WORDS, askOf, type AttentionTool } from './tools-attention'
 /** A row's tile, greyed since the tool isn't read: its colour goes, never its contrast. */
 const GREY = 'grayscale'
 
-export function ToolsAttention({ rows, admin, detail }: { rows: readonly AttentionTool[]; admin: boolean; detail: (key: string) => ToolDetail }) {
+export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: readonly AttentionTool[]; admin: boolean; detail: (key: string) => ToolDetail; admins?: readonly string[] }) {
   const head = useId()
   const go = useUi(s => s.go)
   const showToast = useUi(s => s.showToast)
@@ -21,8 +21,24 @@ export function ToolsAttention({ rows, admin, detail }: { rows: readonly Attenti
   const [resuming, setResuming] = useState<string | null>(null)
   if (rows.length === 0) return null
 
+  const reconnect = async (t: AttentionTool) => {
+    const d = detail(t.key)
+    if (d.connection === undefined) {
+      const { connectTool } = await import('../screens/tools/reconnect')
+      await connectTool(t.key, 'Reconnect', text => showToast(text, { icon: 'info', ms: 4000 }))
+      return
+    }
+    const { reconnectConnection } = await import('../screens/tools/reconnect')
+    const r = await reconnectConnection(d.connection)
+    if (r.kind === 'needs-app') {
+      const { rememberNeedsApp } = await import('../screens/tools/connect/pending')
+      rememberNeedsApp(r.slug)
+      go('connect', { connectKey: r.slug })
+    } else if (r.kind === 'refused' || r.kind === 'failed') showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+  }
+
   const fix = (t: AttentionTool) => {
-    if (t.fix === 'reconnect') { go('app', { appKey: t.key }); return }
+    if (t.fix === 'reconnect') { void reconnect(t); return }
     if (resuming !== null) return
     setResuming(t.key)
     // A refused save has told the person already (every code has its notice); this only keeps it from going unhandled.
@@ -33,7 +49,7 @@ export function ToolsAttention({ rows, admin, detail }: { rows: readonly Attenti
     <span className="min-w-0 flex-1">
       <span className="block text-base font-medium text-foreground-3">{t.name}</span>
       <span className="block text-xs text-warning-text">{resuming === t.key ? 'Resuming' : t.why}</span>
-      {!admin && askOf(t.fix) !== null && <span className="mt-0.5 block text-xs text-muted-foreground">{askOf(t.fix)}</span>}
+      {!admin && askOf(t.fix, admins) !== null && <span className="mt-0.5 block text-xs text-muted-foreground">{askOf(t.fix, admins)}</span>}
     </span>
   )
 

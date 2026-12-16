@@ -226,7 +226,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = dataFor(this.demo.scenario)
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
+    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -273,11 +273,17 @@ export class MockAgentCore {
     const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
+    const details = Object.fromEntries(Object.entries({ ...base.tools.details, ...this.addedTools })
+      .filter(([k]) => !this.removedTools.includes(k))
+      .map(([k, d]) => {
+        if (this.state.toolPaused[k] !== true) return [k, d]
+        const pause = this.server.toolPauses[k]
+        return [k, { ...d, paused: true, ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: pause.at }) }]
+      }))
     return {
       ...base,
       problems: this.slackPosts(base.problems),
-      ...(Object.keys(this.addedTools).length === 0 && this.removedTools.length === 0 ? {} : { tools: { ...base.tools, details: Object.fromEntries(
-        Object.entries({ ...base.tools.details, ...this.addedTools }).filter(([k]) => !this.removedTools.includes(k))) } }),
+      tools: { ...base.tools, details },
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // When the person last opened each sample chat, as the demo's server keeps it.
       ...(Object.keys(chatsOpened).length === 0 ? {} : { chat: { ...base.chat, chats: base.chat.chats.map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),

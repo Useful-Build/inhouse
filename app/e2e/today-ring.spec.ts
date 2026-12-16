@@ -54,9 +54,9 @@ for (const theme of ['dark', 'light'] as const) {
     await open(page, fx, theme)
     await expect(page.locator('[data-today-date]')).toHaveText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}$/)
     await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.6 things need you today\.$/)
-    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 2:00\sPM\.$/)
-    // A dot per check of the day: two done, two to come.
-    expect(await page.locator('[data-check-dots] [data-check]').evaluateAll(els => els.map(e => e.getAttribute('data-check')))).toEqual(['run', 'run', 'next', 'next'])
+    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
+    // A dot per check of the day: one done, three to come.
+    expect(await page.locator('[data-check-dots] [data-check]').evaluateAll(els => els.map(e => e.getAttribute('data-check')))).toEqual(['run', 'next', 'next', 'next'])
     // The switch: everything to do, nothing handled yet.
     await expect(page.getByRole('tab', { name: /^To do/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
@@ -146,7 +146,7 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await page.keyboard.press('Enter')
   const back = page.locator('[data-ring-back]')
   await expect(back.getByRole('button', { name: 'Back to the card' })).toBeFocused()
-  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Dec 2', 'Reply due', 'Dec 16, 11:59 PM', 'Carrier status', 'Delivered Nov 28', 'First found at the 6:00 AM check.', 'Read only, nothing was changed.'])
+  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Dec 2', 'Reply due', 'Dec 16, 11:59 PM', 'Carrier status', 'Delivered Nov 28', 'First found yesterday.', 'Read only, nothing was changed.'])
     await expect(back).toContainText(text)
   // The check's report for everyone, its steps for an admin.
   await expect(back.getByRole('link', { name: 'Open check report' })).toHaveAttribute('href', /^#\/routines\/routine-morning-check\/runs\//)
@@ -245,7 +245,7 @@ for (const theme of ['dark', 'light'] as const) {
     const notice = page.locator('[data-tool-notice=stripe]')
     await expect(notice.getByRole('status')).toHaveText(/^Stripe wasn't read at \d{1,2}:\d\d\s[AP]M, so payment checks were skipped\.$/)
     // The check's own line stays: the rest of it ran.
-    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 6:00\sAM\. Next tomorrow at 6:00\sAM\.$/)
+    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
     await expect(ringCards(page)).toHaveCount(5)
     await expect(h1(page)).toContainText('5 things need you today.')
     await expect(page.locator('[data-today-stake]')).toHaveText('$5,366.58')

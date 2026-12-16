@@ -3,7 +3,8 @@ import { agent } from '../../../agent'
 import type { ConnectionDetail } from '../../../agent/types'
 import { signInHost } from './flow'
 import { leaveFor } from './leave'
-import { forgetDialogReturn, rememberPending } from './pending'
+import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberPending } from './pending'
+import { needsClient } from './words'
 
 /**
  * Where the browser goes to sign in. It goes only to the host the connection named (its own authorize address) and only over https;
@@ -22,4 +23,21 @@ export async function leaveToSignIn(c: ConnectionDetail, onLeave?: () => void): 
   rememberPending(c.id)
   leaveFor(s.authorizeUrl)
   return 'left'
+}
+
+/** Why a sign-in started from a tool page or the tools menu didn't leave, or that it did. */
+export type SignInAgainResult = 'left' | 'refused' | 'failed' | 'needs-app'
+
+/**
+ * One more try at a connection's sign-in, as a tool page's "Sign in again" or the tools menu's Reconnect starts it: leaves
+ * for the guarded sign-in page on success, or says which way it stopped. `dialog`: its return opens the connect dialog.
+ */
+export async function startSignInAgain(c: ConnectionDetail, dialog = false): Promise<SignInAgainResult> {
+  try {
+    return await leaveToSignIn(c, dialog ? () => rememberDialogReturn(c.slug) : undefined)
+  } catch (e) {
+    forgetPending()
+    forgetDialogReturn()
+    return needsClient(e) ? 'needs-app' : 'failed'
+  }
 }

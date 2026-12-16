@@ -35,7 +35,7 @@ import {
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
 import { forgetChatConnect, forgetDialogReturn, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberDialogReturn, takeNeedsApp, takeReturnRefusal, type ChatConnect, type ReturnRefusal } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
+import { NO_SIGNIN_NOW, adminNames, askAdmins, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
 import { returnNoticeOf } from './return-words'
 import { lostOf } from '../page/states'
 
@@ -61,7 +61,7 @@ const FAILED_PLAIN: Notice = { title: "We couldn't start the sign-in", text: 'So
 export function ConnectTool() {
   const connectKey = useUi(s => s.connectKey)
   const go = useUi(s => s.go)
-  const me = useSyncExternalStore(agent.subscribe, agent.me)
+  const me = useSyncExternalStore(agent.subscribe, agent.me), data = useSyncExternalStore(agent.subscribe, agent.read)
   const openChat = useUi(s => s.openChat)
   const newChat = useUi(s => s.newChat)
   // A catalog row's Connect: the entry the dialog opens on, taken once (a later open of the dialog is a plain one).
@@ -561,7 +561,7 @@ export function ConnectTool() {
   if (!manage) {
     return (
       <ConnectWindow label="Connect a tool" onClose={close}>
-        <Head mark={<IconMark icon="add_link" />} title="Connect a tool" sub="Ask an admin to connect tools." />
+        <Head mark={<IconMark icon="add_link" />} title="Connect a tool" sub={askAdmins(adminNames(data.people.members), 'connect tools')} />
         <Button variant="outline" size="lg" className="mt-6 w-full" onClick={close}>Close</Button>
       </ConnectWindow>
     )

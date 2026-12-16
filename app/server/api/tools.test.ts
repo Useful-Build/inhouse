@@ -15,7 +15,7 @@ import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import { CONNECT_STATE_TTL_MS, buildToolsData, failureReason, toolsConnectionsOf, toolsHandlers } from './tools.ts'
 import type { AccountSummary, ConnectionView, HubError } from '../../hub/index/contract.ts'
-import type { ConnectorAccountRow, RuntimeConnection, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
+import type { ConnectorAccountRow, RuntimeConnection, ToolPause, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const inst = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -93,6 +93,24 @@ describe('route C: the merge', () => {
     expect(d.details.shopify).toMatchObject({ paused: true, revokeFailed: true })
     const slack = buildToolsData({ accounts: [acct(SLACK, { paused: true, connectedAt: inst(NOW - 2 * MIN) })], rows: [], nowMs: NOW })
     expect(slack.channels.map(c => c.key)).toEqual(['slack'])
+  })
+  it('a paused tool carries who paused it and when from its newest pause line, and never when it is not paused', () => {
+    const at = NOW - 5 * MIN
+    const paused = buildToolsData({
+      accounts: [acct('shopify:store', { paused: true, connectedAt: inst(NOW - 60 * MIN) })], rows: [], nowMs: NOW,
+      pauses: { 'shopify:store': { by: 'm_admin1', atMs: at } },
+    })
+    expect(paused.details.shopify).toMatchObject({ paused: true, pausedBy: 'm_admin1', pausedAt: inst(at) })
+    const running = buildToolsData({
+      accounts: [acct('shopify:store', { paused: false, connectedAt: inst(NOW - 60 * MIN) })], rows: [], nowMs: NOW,
+      pauses: { 'shopify:store': { by: 'm_admin1', atMs: at } },
+    })
+    expect([running.details.shopify!.pausedBy, running.details.shopify!.pausedAt]).toEqual([undefined, undefined])
+    const conn = buildToolsData({
+      accounts: [], rows: [], nowMs: NOW, pauses: { 'mcp:desk': { by: 'm_admin1', atMs: at } },
+      connections: [{ id: 'mcp:desk', name: 'Desk', about: '', state: 'live', path: 'key', trusted: false, paused: true, changed: 0, owner: null }],
+    })
+    expect(conn.details['mcp:desk']).toMatchObject({ paused: true, pausedBy: 'm_admin1', pausedAt: inst(at) })
   })
   it('a failed tool with a fresh connecting row is in connected (failed) AND in beingConnected: a reconnect is in progress', () => {
     const d = buildToolsData({
@@ -265,6 +283,8 @@ interface FakeOpts {
   connections?: RuntimeConnection[] | { code: string } | { throws: Error }
   /** The order route C's reads start and end in. */
   order?: string[]
+  /** The newest pause lines by account id (route C's pausedBy/pausedAt). */
+  pauses?: Record<string, ToolPause>
 }
 
 function fake(o: FakeOpts = {}) {
@@ -297,6 +317,7 @@ function fake(o: FakeOpts = {}) {
       list: async () => o.rows ?? [],
       enabledOperations: async () => o.enabled ?? [],
       recordPause: async (at, target, line) => { lines.push({ at, target, line }) },
+      lastPauses: async () => o.pauses ?? {},
       recordDisconnect: async (at, accountId, connector, line) => {
         if (failNext) { failNext = false; throw new Error('D1 batch failed') }
         rowWrites.push({ accountId, connector })
@@ -438,12 +459,12 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     const deps: ToolsDeps = {
       ...f,
       gateway: { ...f.gateway, listAccounts: held('accounts', f.gateway.listAccounts) },
-      accounts: { ...f.accounts, list: held('rows', f.accounts.list), enabledOperations: held('enabled', f.accounts.enabledOperations) },
+      accounts: { ...f.accounts, list: held('rows', f.accounts.list), enabledOperations: held('enabled', f.accounts.enabledOperations), lastPauses: held('pauses', f.accounts.lastPauses) },
       connections: { ...f.connections, sync: held('sync', f.connections.sync) },
     }
     const answer = toolsHandlers(() => deps).listTools(ctx(admin, 'GET', '/api/tools', {}))
     // Nothing has answered yet: a read that waited on another would not have started.
-    await vi.waitFor(() => expect([...started].sort()).toEqual(['accounts', 'enabled', 'rows', 'sync']))
+    await vi.waitFor(() => expect([...started].sort()).toEqual(['accounts', 'enabled', 'pauses', 'rows', 'sync']))
     release()
     expect(await (await answer).json()).toEqual(at_once)
   })
@@ -537,6 +558,12 @@ describe('route C handler', () => {
     expect((await down.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).status).toBe(503)
     const bad = fake({ hubFails: { code: 'internal', message: 'm' } })
     expect((await bad.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).status).toBe(500)
+  })
+  it('route C exposes who paused a paused tool and when from its audit line', async () => {
+    const at = NOW - 5 * MIN
+    const f = fake({ shopify: { paused: true }, pauses: { 'shopify:store': { by: 'm_admin1', atMs: at } } })
+    const body = (await (await f.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).json()) as { details: Record<string, { pausedBy?: string; pausedAt?: { ms: number } }> }
+    expect(body.details.shopify).toMatchObject({ pausedBy: 'm_admin1', pausedAt: { ms: at } })
   })
   // The product's tool page offers drafting only for a tool the agent may act on.
   it('a tool acts only while one of its write operations is enabled; none is the default', async () => {

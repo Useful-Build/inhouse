@@ -46,8 +46,13 @@ export class MockAgentRecords extends MockAgentCore {
   }
   setToolPaused(key: string, paused: boolean) {
     const toolPaused = { ...this.state.toolPaused }
-    if (paused) toolPaused[key] = true; else delete toolPaused[key]
-    return this.write({ toolPaused })
+    const toolPauses = { ...this.server.toolPauses }
+    if (paused) {
+      toolPaused[key] = true
+      const { by, at } = this.stamp()
+      toolPauses[key] = { by, at }
+    } else { delete toolPaused[key]; delete toolPauses[key] }
+    return this.write({ toolPaused }, { ...this.server, toolPauses })
   }
   /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
