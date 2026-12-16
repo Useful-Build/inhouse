@@ -17,6 +17,7 @@ it.each([
   ['a header after a dotted key', `${YA29}x-shopify-access-token: supersecretvalue`, [], 'supersecretvalue'],
   ['a header after a JWT', 'eyJaaaa.eyJbbbb.ccccx-api-key: supersecretvalue', [], 'supersecretvalue'],
   ['a header ending a key', `${GHP}access-token: supersecretvalue`, [], 'supersecretvalue'],
+  ['a header with a letters-only value after a JWT', 'eyJaaaa.eyJbbbb.ccccQx_7fX-Api-Key: correcthorsebattery', [], 'correcthorsebattery'],
   ['a cursor name after a bearer token', 'Bearer abcdef1234567890/page_token=MySecretValue123', [], 'MySecretValue123'],
   ['a cursor name after a known value', 'mysecret/page_token=MySecretValue123', ['mysecret/page_token'], 'MySecretValue123'],
 ] as const)('a key glued to %s: its value still goes', (_name, text, known, value) => {

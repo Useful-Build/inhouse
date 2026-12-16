@@ -696,6 +696,7 @@ const HOSTILE_UNITS = [
   // A key glued to a name read only as itself, its tail read again as that name.
   'ghp_aaaaaaaaapass=v ',
   'xstate=code_verifier=',
+  'Qx_7fX-Api-Key: ',
   'Cookie: a',
   'aaaa-',
   'A',
