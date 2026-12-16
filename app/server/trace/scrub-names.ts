@@ -28,16 +28,6 @@ export function credentialKind(name: string): NameKind | null {
   return n === 'pass' || CREDENTIAL_END.test(n) ? 'credential' : null
 }
 
-/**
- * Whether a name ends in one only read as itself (`pass`, `code`, `state`, `code_verifier`) without being it: then the
- * same name read from inside, ending at the same separator, reads a secret the whole name doesn't (`...Apass=`).
- * Every other kind is read by how the name ends, so a name read from inside it reads the same.
- */
-export const endsInExactName = (name: string): boolean => {
-  const n = norm(name)
-  return n !== 'pass' && n !== 'codeverifier' && !isCodeOrState(n) && /(?:pass|code|state|codeverifier)$/.test(n)
-}
-
 // `code` and `state` are also an order's discount code, an error code and a US state, so their values go only in an
 // OAuth context: a sibling only OAuth uses (`redirect_uri`, `client_id`, `grant_type`, a PKCE field...), an authorize,
 // callback or token path before the query, or `code` and `state` together as a callback carries them. In a query
