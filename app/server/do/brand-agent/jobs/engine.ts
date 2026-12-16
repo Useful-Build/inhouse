@@ -25,7 +25,7 @@ import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { MAX_IDLE, MAX_INFRA_RETRIES, PERSON_MESSAGE_ENDS_JOB, idle, judge, promotable } from './rules.ts'
+import { MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
 import type { EndCause } from './rules.ts'
 import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
@@ -446,6 +446,15 @@ export class JobEngine {
     return { done: true }
   }
 
+  /** Whether the turn's last output is text without the done line: a note about what comes next, not the answer. */
+  private endsOnNote(t: TurnRow): boolean {
+    const last = this.h.sql.exec<{ json: string }>(
+      "SELECT json FROM events WHERE turn_id = ? AND json_extract(json, '$.type') IN ('part', 'step') ORDER BY seq DESC LIMIT 1", t.turn_id).toArray()[0]
+    if (!last) return false
+    const e = JSON.parse(last.json) as { type: string; part: { type: string; text: string } }
+    return e.type === 'part' && e.part.type === 'text' && !endsWithDoneLine(e.part.text)
+  }
+
   /**
    * The last turn's stored end, judged once per step (`judged_n`), in one synchronous step: `go`, `ended` (it ended the
    * job) or `wait` (that turn isn't final yet). A turn that deferred and was resumed is judged by its resume (the resume
@@ -468,7 +477,16 @@ export class JobEngine {
       this.endJob(job.job_id, 'time')
       return 'ended'
     }
-    const v = judge(t)
+    const v = judge(t, t.outcome === 'done' && this.endsOnNote(t))
+    if (v === 'unfinished') {
+      // The turn ended on a note, not the answer: it carries on, unless that has happened `MAX_UNFINISHED` times in a row.
+      if (job.text_ends >= MAX_UNFINISHED) {
+        this.endJob(job.job_id, 'done')
+        return 'ended'
+      }
+      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', text_ends = text_ends + 1, infra_retries = 0 WHERE job_id = ?", n, job.job_id)
+      return 'go'
+    }
     if (v === 'done' || typeof v === 'object') {
       if (v === 'done') this.endJob(job.job_id, 'done')
       else this.endJob(job.job_id, v.end, undefined, v.cause)
@@ -481,7 +499,7 @@ export class JobEngine {
         this.endJob(job.job_id, 'stuck')
         return 'ended'
       }
-      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', idle_steps = ?, infra_retries = 0 WHERE job_id = ?", n, idleSteps, job.job_id)
+      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', idle_steps = ?, text_ends = 0, infra_retries = 0 WHERE job_id = ?", n, idleSteps, job.job_id)
       return 'go'
     }
     if (v === 'retry') {

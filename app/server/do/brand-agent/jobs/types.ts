@@ -79,6 +79,8 @@ export interface JobRow {
   deadline_ms: number
   infra_retries: number
   idle_steps: number
+  /** Turns in a row that ended on text without the done line (rules.ts `MAX_UNFINISHED`). */
+  text_ends: number
   progress_json: string | null
   ended_at_ms: number | null
   cost_micro: number | null

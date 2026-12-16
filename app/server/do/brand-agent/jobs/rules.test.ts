@@ -3,7 +3,7 @@
 // (inactivity must fail); a person's stop that raced the cut carries on; the recover rule keeps a mirror error, a
 // non-job turn, a fresh session or a changed checkpoint resumable, or refuses either crash path.
 import { describe, expect, it } from 'vitest'
-import { idle, judge, promotable, recoverable } from './rules.ts'
+import { endsWithDoneLine, idle, judge, promotable, recoverable } from './rules.ts'
 import type { TurnEnd } from './rules.ts'
 
 const end = (o: Partial<TurnEnd>): TurnEnd => ({
@@ -47,6 +47,27 @@ describe('judge: N3\'s table', () => {
     ['a wait given up', { outcome: 'done', abandoned: 'session_damaged' }, { end: 'cancelled' }],
   ]
   for (const [name, o, want] of cases) it(name, () => expect(judge(end(o))).toEqual(want))
+})
+
+describe('a turn that ends done on a note, not the answer', () => {
+  it('carries on; a stop or a wait given up still ends the job, and no other end changes', () => {
+    expect(judge(end({ outcome: 'done' }), true)).toBe('unfinished')
+    expect(judge(end({ outcome: 'done', person_stop: 1 }), true)).toEqual({ end: 'cancelled' })
+    expect(judge(end({ outcome: 'done', abandoned: 'session_damaged' }), true)).toEqual({ end: 'cancelled' })
+    expect(judge(end({ outcome: 'failed', failure: 'sdk_error' }), true)).toEqual({ end: 'failed' })
+    expect(judge(end({ outcome: 'done' }), false)).toBe('done')
+  })
+  const lines: [string, boolean][] = [
+    ['Here is the plan.\nTask complete.', true],
+    ['Here is the plan.\n\n**Task complete.**\n', true],
+    ['task complete', true],
+    ['All set. TASK COMPLETE!', false],
+    ['Task complete.\nOne more thing: I will check the orders next.', false],
+    ['I will pull the inventory next.', false],
+    ['The task is not complete yet.', false],
+    ['', false],
+  ]
+  for (const [text, want] of lines) it(JSON.stringify(text), () => expect(endsWithDoneLine(text)).toBe(want))
 })
 
 describe('promotable', () => {
