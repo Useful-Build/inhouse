@@ -61,14 +61,14 @@ export function TodayHeader({ date, greeting, headline, status, approvals, right
   const go = useUi(s => s.go)
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
-    <header data-today-header className="relative mx-auto box-border w-full max-w-today-header flex-none px-11 pt-8">
+    <header data-today-header className="relative mx-auto box-border w-full max-w-today-header flex-none px-11">
       <div className="flex items-end justify-between gap-8">
         <div className="min-w-0">
           <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
           <h1 className="m-0 mt-2 text-today-display leading-heading font-medium tracking-today">
             {greeting}<span className="block text-muted-foreground">{headline}</span>
           </h1>
-          <div data-today-status className="mt-3.5 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <div data-today-status className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
             {status?.kind === 'line' && (
               <span data-check-line="" className="inline-flex items-center gap-2.25">
                 {status.checks && status.checks.length > 0 ? <CheckDots checks={status.checks} /> : <span aria-hidden="true" className={cn('size-1.75 flex-none rounded-full ring-3', DOT[status.tone])} />}

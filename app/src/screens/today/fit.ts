@@ -1,0 +1,84 @@
+// Today's ring fit: how much the ring scales to fit the room between the header and the composer. The maths is pure;
+// the hook measures the laid-out middle once on mount and on every resize, and writes the scale on the frame's style.
+import { useLayoutEffect, useRef } from 'react'
+
+/** The readable floor for a card's 13.5px rows. Below it the ring stops shrinking and the middle scrolls. */
+export const TODAY_SCALE_MIN = 0.76
+/** The scale written to CSS, rounded down to this step so rounding can never overflow the row. */
+export const TODAY_SCALE_STEP = 0.005
+
+export interface FitScaleInput {
+  /** The middle's content height (its client height less padding). */
+  avail: number
+  /** The middle's laid-out height at scale 1. */
+  natural: number
+  /** The part of `natural` that doesn't scale: the switch, a list gate and the hint line. */
+  fixed: number
+  min?: number
+}
+
+export interface FitScale {
+  /** Between `min` and 1. */
+  scale: number
+  /** True when even `min` doesn't fit, so the middle scrolls. */
+  scroll: boolean
+}
+
+/** The ring's scale for the room available: 1 when the content fits, down to `min` when it doesn't. */
+export function fitScale({ avail, natural, fixed, min = TODAY_SCALE_MIN }: FitScaleInput): FitScale {
+  const scalable = natural - fixed
+  if (!(scalable > 0)) return { scale: 1, scroll: avail < natural }
+  if (avail >= natural) return { scale: 1, scroll: false }
+  const atMin = fixed + scalable * min
+  if (avail < atMin) return { scale: min, scroll: true }
+  return { scale: (avail - fixed) / scalable, scroll: false }
+}
+
+/**
+ * Fits the ring to `[data-today-middle]` with one ResizeObserver, writing `--today-scale` and the ring wrapper's natural
+ * height (`--today-fit-height`) straight on the frame. The scale is rounded down to 0.005 at the source, and the
+ * wrapper's negative margin reads the same variable, so a resize never re-renders React and never feeds back through
+ * the observer (the middle's own box doesn't change with the margin).
+ */
+export function useTodayFit(shown: string, composing: boolean) {
+  const frame = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = frame.current
+    const middle = el?.querySelector<HTMLElement>('[data-today-middle]')
+    if (!el || !middle) return
+    const measure = () => {
+      const ring = middle.querySelector<HTMLElement>('[data-today-ring]')
+      const inner = middle.firstElementChild instanceof HTMLElement ? middle.firstElementChild : null
+      if (!ring || !inner) {
+        el.style.removeProperty('--today-scale')
+        el.style.removeProperty('--today-fit-height')
+        return
+      }
+      // jsdom has no layout; in a browser the stage has its fixed height from the first layout.
+      const scalable = ring.offsetHeight
+      if (scalable <= 0) return
+      const css = getComputedStyle(middle)
+      const padTop = parseFloat(css.paddingTop)
+      const padBottom = parseFloat(css.paddingBottom)
+      if (!Number.isFinite(padTop) || !Number.isFinite(padBottom)) throw new Error('Today fit: the middle needs pixel padding.')
+      const avail = middle.clientHeight - padTop - padBottom
+      if (!(avail > 0)) return
+      // offsetHeight ignores the transform scale; the wrapper's own margin-bottom is the room the current scale frees.
+      const margin = parseFloat(getComputedStyle(ring).marginBottom)
+      if (!Number.isFinite(margin)) throw new Error('Today fit: the ring wrapper needs a pixel margin-bottom.')
+      const natural = inner.offsetHeight - margin
+      const fixed = natural - scalable
+      const { scale } = fitScale({ avail, natural, fixed })
+      const rounded = Math.max(TODAY_SCALE_MIN, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
+      const nextScale = String(rounded)
+      const nextHeight = `${scalable}px`
+      if (el.style.getPropertyValue('--today-fit-height') !== nextHeight) el.style.setProperty('--today-fit-height', nextHeight)
+      if (el.style.getPropertyValue('--today-scale') !== nextScale) el.style.setProperty('--today-scale', nextScale)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(middle)
+    return () => observer.disconnect()
+  }, [shown, composing])
+  return frame
+}

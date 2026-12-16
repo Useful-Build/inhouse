@@ -38,6 +38,7 @@ import { COLUMN, FinishSetup, NoCardsContent } from './today/NoCards'
 import { LIST_WORDS } from './today/lists'
 import { stakeNote, stakeOf } from './today/ring'
 import { useRing } from './today/ring-state'
+import { useTodayFit } from './today/fit'
 import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
 import { HandledDock, TodayRing, TodoDock, type DockAction } from './today/TodayRing'
@@ -297,9 +298,10 @@ function DeskToday() {
   const front = live[todoRing.front]
   const frontHandled = handled[handledRing.front]
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
+  const frameRef = useTodayFit(shown, composing)
   return (
     // The middle scrolls on its own when a state is taller than the room it has, so the composer never leaves the foot.
-    <div data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
+    <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
       <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pb-1">
         <div className="my-auto w-full">
@@ -325,7 +327,7 @@ function DeskToday() {
         </div>
       </div>
       {/* Toasts stack above the composer (data-bottom-dock). */}
-      <div data-bottom-dock className="relative flex-none px-8 pt-0.5 pb-5.5">
+      <div data-bottom-dock className="relative flex-none px-8 pt-0.5">
         <div className={COLUMN}>{composer}</div>
       </div>
     </div>

@@ -31,7 +31,11 @@ Today: the page frame and header (Today and New Task redesign)
             live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
-            window and scrolls on its own; the composer is docked at the foot in every state (cards, scenes, loading,
+            window. The frame is a size container: the header's top air, the status row's top margin and the composer dock's
+            bottom air ease down with the frame's own height from their board values at 1440 x 900 to short-window floors,
+            and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
+            header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
+            lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -45,9 +49,10 @@ Today: the page frame and header (Today and New Task redesign)
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
-            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/real/list-states.spec.ts,
+            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
+            and scroll below its floor), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
-            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/shell/asks-count.test.ts
+            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
