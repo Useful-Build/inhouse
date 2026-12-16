@@ -266,7 +266,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return this.core.modelRoom(turnId, worstMicro)
   }
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
-    return this.core.renewModelCall(turnId, callId, usage)
+    return this.core.renewModelCallHeld(turnId, callId, usage)
   }
   async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer> {
     return this.core.releaseModelCall(turnId, callId, end)

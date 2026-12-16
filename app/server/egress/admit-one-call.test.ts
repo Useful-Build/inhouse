@@ -8,7 +8,9 @@
 //  5. a call whose real input passes its held input isn't logged;
 //  6. with the switch off, anything differs from the checks as before;
 //  7. a stream cut on the loose byte bound is booked at that bound after it told its real input (several times what it
-//     could cost), or under its usage.
+//     could cost), or under its usage;
+//  8. a call granted beside its extend (`unheld`) waits for the ledger before its request goes out, or keeps running
+//     after the ledger refused it.
 import { describe, expect, it } from 'vitest'
 import { handleEgress } from './index.ts'
 import { egressRequest, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
@@ -297,7 +299,7 @@ describe('on the real gate and the ledger fake (failure 2)', () => {
     await settle()
     const h = await oneCall()
     h.rpc.admitModelAnswer = ask => admitModel(partsOf(a), { ...ask, tokenHash: hashOf(a, turnId) })
-    h.rpc.renewModelCall = async (t, c, u) => a.core.renewModelCall(t, c, u)
+    h.rpc.renewModelCall = async (t, c, u) => a.core.renewModelCallHeld(t, c, u)
     h.rpc.releaseModelCall = async (t, c, end) => a.core.releaseModelCall(t, c, end)
     h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 180_000 }) : Response.json({ type: 'message', usage: { input_tokens: 180_000, output_tokens: 5 } }))
     return { h, turnId }
@@ -338,5 +340,85 @@ describe('on the real gate and the ledger fake (failure 2)', () => {
     expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
     expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
     expect(a.usage.spent + a.usage.monthReserved).toBeLessThanOrEqual(10_000_000)
+  }))
+})
+
+describe('a call granted beside its extend (failure 8)', () => {
+  const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+    if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+    return r
+  }
+  /** The egress over the harness's BrandAgent, $10 cap, nothing spent, the ledger's extends held until `out()`. */
+  async function riding(a: AgentHarness): Promise<{ h: Harness; turnId: string; out: () => void; renews: string[] }> {
+    a.usage.capMicro = 10_000_000
+    a.usage.ceilings = { [SONNET]: 14_680_000 }
+    a.usage.unitMicro = 50_000
+    const turnId = ok(await a.submit('c1', 'key-egress1')).turnId
+    await settle()
+    let out!: () => void
+    const through = new Promise<void>(r => { out = r })
+    const extend = a.usage.extend.bind(a.usage)
+    a.usage.extend = async (...x) => { await through; return extend(...x) }
+    const h = await oneCall()
+    h.rpc.admitModelAnswer = ask => admitModel(partsOf(a), { ...ask, tokenHash: hashOf(a, turnId) })
+    const renews: string[] = []
+    h.rpc.renewModelCall = async (t, c, u) => { renews.push(c); return a.core.renewModelCallHeld(t, c, u) }
+    h.rpc.releaseModelCall = async (t, c, end) => a.core.releaseModelCall(t, c, end)
+    return { h, turnId, out, renews }
+  }
+  const callRow = (a: AgentHarness, turnId: string) =>
+    a.sql.exec<{ state: string; micro: number | null; ride: string | null }>('SELECT state, micro, ride FROM model_calls WHERE turn_id = ?', turnId).one()
+
+  it('the usual ask over the start hold: its request goes out before the ledger answers its extend, then it\'s held and runs whole', () => inAgent(async a => {
+    const { h, turnId, out, renews } = await riding(a)
+    const res = call(h)
+    await settle()
+    // Sent upstream while the extend is still out, with a renew beside it; no room read before it.
+    expect(paths(h)).toEqual(['/v1/messages'])
+    expect(renews).toHaveLength(1)
+    expect(a.usage.calls.filter(c => c.method === 'extend' || c.method === 'headroom')).toEqual([])
+    out()
+    expect((await res).status).toBe(200)
+    await Promise.all(h.waits)
+    await settle()
+    expect(a.usage.calls.filter(c => c.method === 'extend').length).toBe(1)
+    expect(callRow(a, turnId)).toMatchObject({ state: 'done', ride: 'held' })
+  }))
+
+  it('the renew sent beside the request fails (the BrandAgent reset): the request is stopped at once and booked cut, never run unheld', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => {
+      if (ask.call.kind !== 'bytes') throw new Error('not counted here')
+      return { granted: true, grant, worst: ask.call.worst, unheld: true }
+    }
+    h.rpc.renewModelCall = async () => { throw new Error('the BrandAgent reset') }
+    h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const res = call(h)
+    await settle()
+    expect(h.upstreamCalls[0]!.signal.aborted).toBe(true)
+    expect((await res).status).toBe(504)
+    await Promise.all(h.waits)
+    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([expect.objectContaining({ cut: true })])
+  })
+
+  it('its extend refused while the request is out: the renew answers gone, the request is stopped, and the call is booked once, cut at its worst case', () => inAgent(async a => {
+    const { h, turnId, out } = await riding(a)
+    h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const res = call(h)
+    await settle()
+    expect(paths(h)).toEqual(['/v1/messages'])
+    const worst = (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk & { call: { worst: { micro: number } } }).call.worst.micro
+    // Another turn spends the brand's room while the request is out.
+    a.usage.spent = 9_800_000
+    out()
+    expect((await res).status).toBe(504)
+    await Promise.all(h.waits)
+    expect(h.upstreamCalls[0]!.signal.aborted).toBe(true)
+    expect(callRow(a, turnId)).toEqual({ state: 'cut', micro: worst, ride: 'refused' })
+    // The egress's own close found it closed: booked once, by the gate.
+    const callId = (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk).callId
+    expect(a.usage.closed.get(`${turnId} ${callId}`)).toBe(worst)
+    expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
   }))
 })

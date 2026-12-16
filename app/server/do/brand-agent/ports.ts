@@ -131,8 +131,11 @@ export interface UsageLedgerPort {
   openJob(input: OpenJobInput): Promise<void>
   /** Fence new holds. Existing holds still settle or release. */
   closeJob(jobId: string): Promise<void>
-  /** The turn's start hold, idempotent by turn id. */
-  reserve(t: ReserveInput): Promise<{ reservedMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
+  /**
+   * The turn's start hold, idempotent by turn id: the turn's hold now, and the room it leaves (what `headroom` would
+   * answer next, read in the same transaction), so the turn's first model call needs no read of its own.
+   */
+  reserve(t: ReserveInput): Promise<{ reservedMicro: number; roomMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
   /**
@@ -414,7 +417,10 @@ export interface BrandAgentRpc {
    * clamps the call's `max_tokens` to fit; admission still decides on the clamped worst case.
    */
   modelRoom(turnId: string, worstMicro: number): Promise<number | null>
-  /** Confirms a grant (the first renew) and extends its 60 s lease with the running usage. */
+  /**
+   * Confirms a grant (the first renew) and extends its 60 s lease with the running usage. Answered once the ledger holds
+   * the call's money: a call granted `unheld` (it rides beside its extend) hears `gone` when that extend was refused.
+   */
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer>
   /** Closes the call's slot; `cut`: the stream ended early (priced at its admitted worst case). */
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer>
@@ -550,15 +556,16 @@ export interface ModelAdmitAsk {
 /**
  * `token`: the run token refused (401). `wrongModel`: not one of the turn's models (403). `searchOff`: the turn can't search
  * the web (400). `count`: count the call and ask again with its counted worst case. `granted`: admitted and confirmed (its
- * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked). `gone`: closed before
- * it started. A refusal or `busy` as `AdmitAnswer`.
+ * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked); `unheld` when its extend
+ * is still out (it rides, gate.ts): the egress sends a renew beside its request and stops it when that answers `gone`.
+ * `gone`: closed before it started. A refusal or `busy` as `AdmitAnswer`.
  */
 export type ModelAdmitAnswer =
   | { token: TokenRefusal }
   | { wrongModel: true }
   | { searchOff: true }
   | { count: true; grant: RunGrant }
-  | { granted: true; grant: RunGrant; worst: ModelCallWorst }
+  | { granted: true; grant: RunGrant; worst: ModelCallWorst; unheld?: true }
   | { gone: true }
   | Exclude<AdmitAnswer, { granted: true }>
 

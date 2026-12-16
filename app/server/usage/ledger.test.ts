@@ -73,7 +73,8 @@ describe('job budget', () => {
 
   it('closes once even when the reply is lost, and still books a late settle', async () => {
     await ledger.openJob(open)
-    expect(await ledger.reserve(jobTurn('next'))).toEqual({ reservedMicro: 250_000 })
+    // Its room is the job's: $1.00 less the root's hold and its own.
+    expect(await ledger.reserve(jobTurn('next'))).toEqual({ reservedMicro: 250_000, roomMicro: 500_000 })
     let nowMs = NOV + 1
     const lossy = lossyDb()
     const retry = createUsageLedger({ db: lossy.db, now: () => nowMs })
@@ -94,7 +95,8 @@ describe('job budget', () => {
     await ledger.openJob(open)
     await setSetting('s:job_cap', '$8.00')
     const dec = Date.UTC(2026, 11, 1)
-    expect(await ledger.reserve(jobTurn('dec', dec))).toEqual({ reservedMicro: 250_000 })
+    // The saved $1.00 less the root's $0.60 and its own hold.
+    expect(await ledger.reserve(jobTurn('dec', dec))).toEqual({ reservedMicro: 250_000, roomMicro: 150_000 })
     expect(await ledger.extend('dec', 'call', 200_000)).toEqual({ refused: 'job_budget', ledgerHold: 250_000 })
     await ledger.settle('dec', 250_000, dec)
     expect(await monthRow(MONTH)).toMatchObject({ reserved_micro: 0, spent_micro: 600_000 })
@@ -130,7 +132,8 @@ describe('reserve at the cap boundary (failure 1)', () => {
   beforeEach(() => resetUsage('$1.00'))
 
   it('cap $1.00, $0 spent: four $0.25 holds fit, the fifth is budget_busy, never cap_reached', async () => {
-    for (const t of ['t1', 't2', 't3', 't4']) expect(await ledger.reserve(turnIn(t))).toEqual({ reservedMicro: 250_000 })
+    // Each answers the room it leaves: what's left under the cap after every hold.
+    for (const [t, room] of [['t1', 750_000], ['t2', 500_000], ['t3', 250_000], ['t4', 0]] as const) expect(await ledger.reserve(turnIn(t))).toEqual({ reservedMicro: 250_000, roomMicro: room })
     expect(await ledger.reserve(turnIn('t5'))).toEqual({ refused: 'budget_busy' })
     expect(await monthRow()).toMatchObject({ cap_micro: 1_000_000, reserved_micro: 1_000_000, spent_micro: 0 })
     expect(await turnRow('t5')).toBeNull()
@@ -157,8 +160,8 @@ describe('extend refusals (failure 2) and a close freeing room (failure 3)', () 
   it('cap $60, spent $45, five holds of $2.78: the sixth turn\'s $2.53 extend is held, not cap_reached', async () => {
     await resetUsage('$60')
     await otherHolds(5, 2_780_000, 45_000_000)
-    expect(await ledger.reserve(turnIn('t6'))).toEqual({ reservedMicro: 250_000 })
-    // $2.53 rounds up to $2.55; free = 60 - 45 - 13.90 - 0.25 = $0.85.
+    // $2.53 rounds up to $2.55; free = 60 - 45 - 13.90 - 0.25 = $0.85, the room the reserve answers.
+    expect(await ledger.reserve(turnIn('t6'))).toEqual({ reservedMicro: 250_000, roomMicro: 850_000 })
     expect(await ledger.extend('t6', 'c1', 2_530_000)).toEqual({ refused: 'held', ledgerHold: 250_000 })
     expect(await monthRow()).toMatchObject({ reserved_micro: 14_150_000, spent_micro: 45_000_000 })
   })
@@ -245,7 +248,8 @@ describe('a lost reply, retried, counts once (failure 4)', () => {
       await expect(f()).rejects.toThrow()
       return f()
     }
-    expect(await retry(() => l.reserve(turnIn('t1')))).toEqual({ reservedMicro: 250_000 })
+    // Its room under a $20 cap is the Sonnet ceiling's: $14.68 less its hold, in whole $0.05 units.
+    expect(await retry(() => l.reserve(turnIn('t1')))).toEqual({ reservedMicro: 250_000, roomMicro: 14_400_000 })
     expect(await retry(() => l.extend('t1', 'c1', 1_000_000))).toEqual({ ok: true, ledgerHold: 1_250_000 })
     expect(await monthRow()).toMatchObject({ reserved_micro: 1_250_000 })
     expect(await retry(() => l.close('t1', 'c1', 400_000, 400_000))).toEqual({ ledgerHold: 400_000 })
@@ -269,7 +273,7 @@ describe('a changed cap applies at once (failure 5)', () => {
     expect(await ledger.reserve(turnIn('t3'))).toEqual({ refused: 'cap_reached' })
     expect(await ledger.extend('t2', 'c1', 100_000)).toEqual({ refused: 'cap_reached', ledgerHold: 250_000 })
     await setSetting('s:cap', '$5')
-    expect(await ledger.reserve(turnIn('t3'))).toEqual({ reservedMicro: 250_000 })
+    expect(await ledger.reserve(turnIn('t3'))).toEqual({ reservedMicro: 250_000, roomMicro: 3_000_000 })
     expect(await ledger.extend('t2', 'c1', 100_000)).toEqual({ ok: true, ledgerHold: 350_000 })
     expect(await monthRow()).toMatchObject({ cap_micro: 5_000_000, spent_micro: 1_500_000, reserved_micro: 600_000 })
   })
@@ -400,7 +404,7 @@ describe('boundaries and guards (review round 1)', () => {
     expect(await ledger.reserve(turnIn('t1'))).toEqual({ refused: 'budget_busy' })
     await resetUsage('$1')
     await otherHolds(0, 0, 750_000)
-    expect(await ledger.reserve(turnIn('t1'))).toEqual({ reservedMicro: 250_000 })
+    expect(await ledger.reserve(turnIn('t1'))).toEqual({ reservedMicro: 250_000, roomMicro: 0 })
   })
 
   it('(b) an extend to exactly the ceiling passes; one micro over is turn_budget (Sonnet 5.5, $14.68)', async () => {

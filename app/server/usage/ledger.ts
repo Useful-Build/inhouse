@@ -60,6 +60,27 @@ const jobDelta = (turnId: string, s: string, deltaSql: string, ...params: Val[])
 /** The model's ceiling as SQL over `usage_turns.model` (NULL for a model with none, so its extends never pass). */
 const CEILING_SQL = `(CASE model ${Object.entries(TURN_CEILING_MICRO).map(([m, c]) => `WHEN '${m.replaceAll("'", "''")}' THEN ${c}`).join(' ')} END)`
 
+/** What `headroom` reads: the month, the turn and its job (the job's columns null for a turn with none). */
+type RoomRow = {
+  cap_micro: number; spent_micro: number; month_reserved: number; reserved_micro: number; final: number; ceiling: number | null
+  job_id: string | null; budget_micro: number | null; job_spent_micro: number | null; job_reserved_micro: number | null; job_state: JobBudget['state'] | null
+}
+/** `RoomRow` for one turn (bound: its id), with the cap read from settings as it is now (extend refreshes it the same way). */
+const ROOM_SQL = `SELECT ${CAP_MICRO_SQL} AS cap_micro, m.spent_micro, m.reserved_micro AS month_reserved, t.reserved_micro, t.final,
+    ${CEILING_SQL} AS ceiling, t.job_id, j.budget_micro, j.spent_micro AS job_spent_micro, j.reserved_micro AS job_reserved_micro, j.state AS job_state
+  FROM usage_turns t JOIN usage_months m ON m.month = t.month LEFT JOIN usage_jobs j ON j.job_id = t.job_id
+  WHERE t.turn_id = ?`
+/** The largest need `extend` would grant now (`headroom`): under the cap after every hold, the ceiling and the job, in whole units. */
+const roomOf = (t: RoomRow): number => {
+  if (t.final || t.ceiling === null) return 0
+  let room = Math.min(t.cap_micro - t.spent_micro - t.month_reserved, t.ceiling - t.reserved_micro)
+  if (t.job_id !== null) {
+    if (t.job_state === null || t.budget_micro === null || t.job_spent_micro === null || t.job_reserved_micro === null) throw new Error(`usage: no job row for ${t.job_id}`)
+    room = t.job_state === 'closed' ? 0 : Math.min(room, t.budget_micro - t.job_spent_micro - t.job_reserved_micro)
+  }
+  return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
+}
+
 const amount = (what: string, v: number) => {
   if (!Number.isSafeInteger(v) || v < 0) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
   return v
@@ -142,7 +163,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       // A zone passed in is the stored value as the start read it: the same `zoneOf` as the ledger's own read.
       const month = monthOf(t.nowMs, t.timeZone === undefined ? await tzNow() : zoneOf(t.timeZone))
       const s = stamp()
-      const [, , , , turnResult, monthResult, jobResult] = await batch([
+      const [, , , , turnResult, monthResult, jobResult, roomResult] = await batch([
         // (1) The month row, its cap refreshed from settings in this transaction.
         q(`INSERT INTO usage_months (month, cap_micro) VALUES (?, ${CAP_MICRO_SQL})
            ON CONFLICT (month) DO UPDATE SET cap_micro = excluded.cap_micro`, month),
@@ -161,11 +182,15 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         q('SELECT reserved_micro, job_id FROM usage_turns WHERE turn_id = ?', turnId),
         q('SELECT cap_micro, spent_micro FROM usage_months WHERE month = ?', month),
         q('SELECT budget_micro, spent_micro, state FROM usage_jobs WHERE job_id = ?', jobId),
+        // (4) The room the hold leaves, as `headroom` would answer it next.
+        q(ROOM_SQL, turnId),
       ])
       const turn = row<{ reserved_micro: number; job_id: string | null }>(turnResult)
       if (turn) {
         if (jobId !== null && turn.job_id !== jobId) throw new Error('usage: turn reserved for a different job')
-        return { reservedMicro: turn.reserved_micro }
+        const room = row<RoomRow>(roomResult)
+        if (!room) throw new Error('usage: the turn row has no month after its reserve')
+        return { reservedMicro: turn.reserved_micro, roomMicro: roomOf(room) }
       }
       if (jobId !== null && jobSpentOut(jobId, row<JobBudget>(jobResult), START_HOLD_MICRO)) return { refused: 'job_budget' }
       const m = row<{ cap_micro: number; spent_micro: number }>(monthResult)
@@ -218,21 +243,11 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
 
     async headroom(turnIdIn) {
       const turnId = id('turn id', turnIdIn)
-      // The same pools `extend` checks, with the cap read from settings as it is now (extend refreshes it the same way).
-      const t = await db.prepare(`SELECT ${CAP_MICRO_SQL} AS cap_micro, m.spent_micro, m.reserved_micro AS month_reserved, t.reserved_micro, t.final,
-            ${CEILING_SQL} AS ceiling, t.job_id, j.budget_micro, j.spent_micro AS job_spent_micro, j.reserved_micro AS job_reserved_micro, j.state AS job_state
-          FROM usage_turns t JOIN usage_months m ON m.month = t.month LEFT JOIN usage_jobs j ON j.job_id = t.job_id
-          WHERE t.turn_id = ?`).bind(turnId).first<{ cap_micro: number; spent_micro: number; month_reserved: number; reserved_micro: number; final: number;
-            ceiling: number | null; job_id: string | null; budget_micro: number | null; job_spent_micro: number | null; job_reserved_micro: number | null; job_state: JobBudget['state'] | null }>()
+      // The same pools `extend` checks.
+      const t = await db.prepare(ROOM_SQL).bind(turnId).first<RoomRow>()
         .catch((err: unknown) => { throw new StoreUnavailableError('usage ledger', err) })
       if (!t) throw new Error('usage: headroom for a turn that holds nothing')
-      if (t.final || t.ceiling === null) return 0
-      let room = Math.min(t.cap_micro - t.spent_micro - t.month_reserved, t.ceiling - t.reserved_micro)
-      if (t.job_id !== null) {
-        if (t.job_state === null || t.budget_micro === null || t.job_spent_micro === null || t.job_reserved_micro === null) throw new Error(`usage: no job row for ${t.job_id}`)
-        room = t.job_state === 'closed' ? 0 : Math.min(room, t.budget_micro - t.job_spent_micro - t.job_reserved_micro)
-      }
-      return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
+      return roomOf(t)
     },
 
     async close(turnIdIn, callIdIn, actualIn, holdIn) {
