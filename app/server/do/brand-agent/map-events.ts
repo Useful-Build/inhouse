@@ -240,19 +240,29 @@ function cutHelperSummary(text: string): string {
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
 const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
-/** The Agent SDK frames a helper's result for the model: the tools it used in a tag, then a hand-back notice that ends
- *  with these words, then the report itself. Only the report is the helper's finding. */
+/** The Agent SDK frames a helper's result for the model: the tools it used in a leading tag, then a hand-back line at
+ *  column 0 that ends with these words, then the report, every line of it indented. Only the report is the finding. */
+const TOOLS_OPEN = '<tools-used-before-summary>'
+const TOOLS_CLOSE = '</tools-used-before-summary>'
 const HAND_BACK = '[Subagent hand-back]'
 const REPORT_FOLLOWS = 'The report follows:'
 
-/** A helper result's own report: after the SDK's hand-back frame when it has one (nothing, if the frame never says
- *  where the report starts), else the result without its tools-used tag. */
+/** A helper result's own report: its leading tools-used tags dropped (nothing when one never closes: a summary stored
+ *  before the frame was read, cut short), then, at the first hand-back line at column 0 (the report's own lines are
+ *  indented, so a marker inside it never counts), what follows that line's "The report follows:" (nothing without it). */
 function helperReport(text: string): string {
-  const frame = text.indexOf(HAND_BACK)
-  // A summary stored before this was read is the frame's own start, cut short: its tag may never close.
-  if (frame < 0) return text.replace(/<tools-used-before-summary>(?:[\s\S]*?<\/tools-used-before-summary>|[\s\S]*)/g, ' ')
-  const follows = text.indexOf(REPORT_FOLLOWS, frame)
-  return follows < 0 ? '' : text.slice(follows + REPORT_FOLLOWS.length)
+  let rest = text.trimStart()
+  while (rest.startsWith(TOOLS_OPEN)) {
+    const end = rest.indexOf(TOOLS_CLOSE)
+    if (end < 0) return ''
+    rest = rest.slice(end + TOOLS_CLOSE.length).trimStart()
+  }
+  const frame = rest.startsWith(HAND_BACK) ? 0 : rest.indexOf(`\n${HAND_BACK}`) + 1
+  if (frame === 0 && !rest.startsWith(HAND_BACK)) return rest
+  const lineEnd = rest.indexOf('\n', frame)
+  const header = rest.slice(frame, lineEnd < 0 ? undefined : lineEnd)
+  const follows = header.indexOf(REPORT_FOLLOWS)
+  return follows < 0 ? '' : rest.slice(frame + follows + REPORT_FOLLOWS.length)
 }
 
 /**
@@ -270,7 +280,9 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
-  return sentence === '' ? null : cutHelperSummary(sentence)
+  // A finding that still carries a frame marker would read differently once replayed: it gives none, live or stored.
+  if (sentence === '' || sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null
+  return cutHelperSummary(sentence)
 }
 
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */

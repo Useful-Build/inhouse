@@ -265,7 +265,7 @@ Tools: list and pages
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
-            answers, so a connected one never reads Connect for a moment), by name. Until that read answers the sections
+            answers, nor while the custom tools couldn't be read, so a connected one never reads Connect), by name. Until that read answers the sections
             wait on skeleton rows; a failed read says "Couldn't load your tools." with Retry. Remove (an
             Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
             Cancel or Remove), then

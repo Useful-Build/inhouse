@@ -149,6 +149,8 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
     // Before the tools read answers, nothing is offered: a connected tool would read Connect for a moment.
     expect(list({}, { listed: [notion], read: false }).notConnected).toEqual([])
+    // Nor while the connections by address couldn't be read: which catalog tools are connected isn't known.
+    expect(list({ connectionsUnreadable: true }, { listed: [notion] }).notConnected).toEqual([])
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
   })
 })
