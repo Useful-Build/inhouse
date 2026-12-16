@@ -693,6 +693,9 @@ const HOSTILE_UNITS = [
   'password: ',
   // A credential name taken, its own letters read again for a glued key.
   'x-sk-aaaa-xoxb-aaaaaaaa-eyJa.b-token=v ',
+  // A key glued to a name read only as itself, its tail read again as that name.
+  'ghp_aaaaaaaaapass=v ',
+  'xstate=code_verifier=',
   'Cookie: a',
   'aaaa-',
   'A',

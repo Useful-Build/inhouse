@@ -31,7 +31,7 @@
 
 import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, MARKER_START, merged, needleIndex, needleReach } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
-import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
+import { credentialKind, endsInExactName, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
 import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 export { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
@@ -382,7 +382,9 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
     if (m.groups!.name === undefined) continue
     // A name read again from inside its run ends at the same separator and reads the same value: only another pattern
     // starting there may read past sooner (`...AKIA...sk-proj-...set-cookie: `), so only those are tried, then the
-    // search goes on past the name.
+    // search goes on past the name. Not when the name wasn't taken and ends in one read only as itself: its tail may be
+    // that name (`ghp_...pass=`), so the search goes on from the next character.
+    if (best !== m && endsInExactName(m.groups!.name)) continue
     const after = m.index + m[0].length
     for (; p < Math.min(after, end, bestStart); p++) {
       scanner.afterHitKeys.lastIndex = p
