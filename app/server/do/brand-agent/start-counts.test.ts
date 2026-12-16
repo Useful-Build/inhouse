@@ -32,7 +32,7 @@ const HASH = 'a'.repeat(64)
 /** D1 round trips of the start: the settings (models, web search), the prompt (operations, connections, acting member), the time line's facts, the skills. */
 const READS = 9
 /** Of those, the ones that start while no other is in flight: the longest chain of reads that wait on each other. */
-const IN_A_ROW = 3
+const IN_A_ROW = 2
 /** Waves of awaited steps: the model check and the prompt together, then reserve, mint and place. */
 const ROUNDS = 4
 
