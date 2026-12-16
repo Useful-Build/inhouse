@@ -1,6 +1,7 @@
 // "How your Inhouse agent worked it out": a run's steps as plain sentences for the Activity sheet. A brand operator reads what
 // the agent did, never how: no timings, costs, token counts or model names (DESIGN.md, "Who it's for").
 import type { Trace, TraceStep } from '../../agent/types'
+import { plainStepWords } from '../../../shared/step-words'
 import { isWrite, splitStep } from '../chat/step-data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -8,10 +9,12 @@ const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 /** Ends it as a sentence: one full stop, unless it already ends on a mark. */
 export const sentence = (s: string) => { const t = s.trim(); return t === '' ? '' : /[.!?]$/.test(t) ? cap1(t) : `${cap1(t)}.` }
 
-/** The product's live step labels say what's happening ("Searching memory"); a finished run says what it did. */
+/** The product's live step labels say what's happening ("Checking what it remembers"); a finished run says what it did. */
 const PAST: Readonly<Record<string, string>> = {
-  asking: 'Asked', finding: 'Found', forgetting: 'Forgot', planning: 'Planned', reading: 'Read', running: 'Ran',
-  saving: 'Saved', searching: 'Searched', updating: 'Updated', using: 'Used', waiting: 'Waited', checking: 'Checked', hand: 'Handed',
+  asking: 'Asked', bringing: 'Brought', checking: 'Checked', finding: 'Found', following: 'Followed', forgetting: 'Forgot',
+  getting: 'Got', hand: 'Handed', looking: 'Looked', making: 'Made', opening: 'Opened', picking: 'Picked', planning: 'Planned',
+  reading: 'Read', remembering: 'Remembered', running: 'Ran', saving: 'Saved', searching: 'Searched', updating: 'Updated',
+  using: 'Used', waiting: 'Waited', working: 'Worked',
 }
 const toPast = (label: string) => {
   const [first, ...rest] = label.split(' ')
@@ -31,7 +34,7 @@ function plainStep(s: TraceStep): string | null {
   if (s.kind === 'model' && !/\s/.test(s.label.trim())) return null
   if (s.kind === 'answer' && s.label.trim().toLowerCase() === 'answer') return null
   // "Waiting for ShipBob (rate limit)": the reason in brackets is mechanics.
-  const label = toPast(s.label.replace(/\s*\([^)]*\)\s*$/, '').trim())
+  const label = toPast(plainStepWords(s.label.replace(/\s*\([^)]*\)\s*$/, '').trim()))
   if (label === '') return null
   const { tool, text } = splitStep(label)
   if (tool === null) return sentence(s.kind === 'tool' && !saysDone(label) ? `Looked at ${label}` : label)

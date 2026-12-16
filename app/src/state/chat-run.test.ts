@@ -421,7 +421,7 @@ describe('the start-up window and the turn end (U-01)', () => {
       seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], null, r !== undefined && r.runId !== null)))
     }
     expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
-    expect(seen.has('Starting'), 'before the first step').toBe(true)
+    expect(seen.has('Getting started'), 'before the first step').toBe(true)
   })
 })
 

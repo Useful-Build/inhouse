@@ -55,8 +55,8 @@ describe('tool calls', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'mcp__apps__shopify_orders_search', label: 'Reading Shopify', toolUseId: 'tu_ok', outcome: 'ok' },
-        { atMs: T + 2_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Asking to change Shopify', toolUseId: 'tu_err', outcome: 'error', errorText: 'The store said no: tag too long' },
+        { atMs: T + 1_000, tool: 'mcp__apps__shopify_orders_search', label: 'Looking at your Shopify', toolUseId: 'tu_ok', outcome: 'ok' },
+        { atMs: T + 2_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Getting a change ready in Shopify', toolUseId: 'tu_err', outcome: 'error', errorText: 'The store said no: tag too long' },
         { atMs: T + 3_000, tool: 'WebFetch', label: 'Reading a web page', toolUseId: 'tu_deny' },
         { atMs: T + 4_000, tool: 'Read', label: 'Reading a file' },
       ],
@@ -79,7 +79,7 @@ describe('tool calls', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'Agent', label: 'Asking a helper', toolUseId: 'tu_agent', outcome: 'ok' },
+        { atMs: T + 1_000, tool: 'Agent', label: 'Bringing in helpers', toolUseId: 'tu_agent', outcome: 'ok' },
         { atMs: T + 1_500, tool: 'WebSearch', label: 'Searching the web', toolUseId: 'tu_inner', parentToolUseId: 'tu_agent', outcome: 'ok' },
         { atMs: T + 1_600, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_orphan', parentToolUseId: 'tu_elsewhere', outcome: 'ok' },
       ],
@@ -98,7 +98,7 @@ describe('approvals and waits', () => {
   it('a write that waited for a person is an approval span under its call, from the ask to the decision', () => {
     const spans = buildTurnSpans({
       ...base,
-      steps: [{ atMs: T + 1_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Asking to change Shopify', toolUseId: 'tu_w', outcome: 'ok' }],
+      steps: [{ atMs: T + 1_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Getting a change ready in Shopify', toolUseId: 'tu_w', outcome: 'ok' }],
       approvals: [
         { actionId: 'ac_1', toolUseId: 'tu_w', verdict: 'ask', state: 'sent', createdAtMs: T + 1_100, decidedAtMs: T + 61_100 },
         { actionId: 'ac_2', toolUseId: 'tu_w', verdict: 'run', state: 'sent', createdAtMs: T + 1_200 },
@@ -194,7 +194,7 @@ describe('the timing record (numbers only)', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'Bash', label: 'Running a command', toolUseId: 'tu_timed', outcome: 'ok', ms: 450, auditMs: 20 },
+        { atMs: T + 1_000, tool: 'Bash', label: 'Working it out', toolUseId: 'tu_timed', outcome: 'ok', ms: 450, auditMs: 20 },
         { atMs: T + 2_000, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_untimed', outcome: 'ok' },
       ],
     })
