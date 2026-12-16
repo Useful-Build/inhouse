@@ -340,8 +340,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   useEffect(() => {
     if (composerFocus === seenFocus.current) return
     seenFocus.current = composerFocus
-    if (!composerFocus || !inputRef.current) return
-    focusAtEnd(inputRef.current)
+    if (composerFocus && inputRef.current) focusAtEnd(inputRef.current)
   }, [composerFocus])
 
   // No field-sizing: measure the field (its CSS max-height caps it at 8 lines), again when the window resizes or rotates.
