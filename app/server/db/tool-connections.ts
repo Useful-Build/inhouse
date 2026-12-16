@@ -339,11 +339,19 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
  * `connector_accounts`, so the same name added again starts with no card, no grant, no disconnect and no connect date of
  * the removed one.
  */
-const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => [
-  ...withdrawForRemovedConnection(accountId, at, when),
-  ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
-  stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
-]
+const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => {
+  const withdrawn = withdrawForRemovedConnection(accountId, at, when)
+  return [
+    ...withdrawn.stmts,
+    ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
+    stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
+    stmt(`SELECT id, rev FROM outbox_actions WHERE account_id = ? AND stamp = ? AND state = 'withdrawn' ORDER BY id`, accountId, withdrawn.stamp),
+  ]
+}
+
+/** The actions `endsWith` withdrew, read from the last statement of its batch. */
+const withdrawnOf = (results: readonly D1Result[]): { id: string; rev: number }[] =>
+  results.at(-1)!.results as { id: string; rev: number }[]
 
 /** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
 const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
@@ -731,18 +739,18 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     /**
      * Route 171: the hub removed it. One batch: the `removed` tombstone at the hub's tombstone `generation` and the
      * `connection.removed` line, guarded on it; with no row (the hub prepared it and the copy never got it), the line alone.
+     * Returns the waiting and approved actions it withdrew, read in the same batch.
      */
-    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
+    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string; rev: number }[]> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)])
-        return
+        return withdrawnOf(await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
       }
       const stamp = writeStamp(at.requestId)
-      await runBatch(db, [
+      return withdrawnOf(await runBatch(db, [
         ...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp),
         ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
-      ])
+      ]))
     },
   }
 }

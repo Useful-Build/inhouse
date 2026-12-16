@@ -715,6 +715,10 @@ describe('a server that lists its tools to anyone but signs in for calls', () =>
     expect(value(await detect(rig(world({ prm: prm({ authorization_servers: [] }) })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
     expect(value(await detect(rig(world({ prm: { resource: endpoint } })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
   })
+
+  it('stays open when its resource metadata body is not a JSON object', async () => {
+    expect(value(await detect(rig(world({ prm: [1] })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
+  })
 })
 
 describe('the catalog\'s servers, replayed from their metadata as read on the day (shared/catalog.ts)', () => {

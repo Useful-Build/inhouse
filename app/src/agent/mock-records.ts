@@ -94,9 +94,9 @@ export class MockAgentRecords extends MockAgentCore {
         this.persistActions()
         const marked = membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING])
         if (marked.includes(id)) await this.setSetting(MEMBERS_APPROVE_SETTING, marked.filter(m => m !== id).join('\n') || null)
-        // The open Approvals list reads again, as route 171's change to it tells the product's.
+        // The open Approvals list reads again, as route 171's change to it tells the product's; the bell's waiting notices follow.
         this.approvalsListeners.forEach(l => l())
-        return r
+        return this.asksChanged(r)
       }),
     }
   })()
