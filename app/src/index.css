@@ -792,8 +792,6 @@
   --animate-mark-2: m2 4.62s var(--ease-in-out) infinite;
   --animate-mark-3: m3 4.62s var(--ease-in-out) infinite;
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
-  --animate-mark-breathe: ih-breathe 1.4s var(--ease-in-out) infinite;  /* Starting: the dots wait in a row */
-  --animate-mark-pen: ih-pen 1.3s var(--ease-in-out) infinite;  /* Writing: a short stroke draws itself */
   --animate-spark: ih-spark 2.6s cubic-bezier(.45, 0, .55, 1) infinite;  /* a working helper's spark twinkles */
   --animate-edge-light: ih-edge 4.4s linear infinite;  /* a working task's row: one lap of its edge light (EDGE_LAP_MS) */
 }
@@ -941,25 +939,150 @@
 @utility agent-dot-2 { top: 10.5px; left: 10.5px; width: 3px; height: 3px; }
 @utility agent-dot-3 { top: 9.5px; left: 17.5px; width: 5px; height: 5px; }
 @utility goo { filter: url(#goo); }
-/* The status line's other marks: Starting's three dots in a row, Writing's stroke (the middle dot drawn long). */
-@utility agent-wait-dot { top: 10px; width: 4px; height: 4px; }
-@utility agent-wait-dot-1 { left: 3px; }
-@utility agent-wait-dot-2 { left: 10px; }
-@utility agent-wait-dot-3 { left: 17px; }
-@utility agent-pen { top: 11px; left: 3px; width: 18px; height: 2px; transform-origin: left; }
-/* The working line's text: a light highlight sweeps across muted text. Plain muted text for reduced motion. */
+/* The working line (src/screens/chat/WorkDots.tsx): three dots in a 24-unit box, one move per state (`data-mark`). A
+ * change of state plays the seam first: for .6s the row folds into its middle dot and splits again while the move is
+ * hidden, and the move's own animation waits for it (--seam). A state's styles with no animation are its first frame (its
+ * last for done and stopped), so a shot that stops the animations always catches the same picture. */
+.work-dots {
+  --seam: 0s;
+  overflow: visible; fill: currentColor;
+  &[data-seam] { --seam: .6s; }
+  circle { transform-box: fill-box; transform-origin: center; }
+  circle:nth-of-type(1) { --lag: 0s; }
+  circle:nth-of-type(2) { --lag: 1s; }
+  circle:nth-of-type(3) { --lag: 2s; }
+  line, path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+}
+.work-dots-row { visibility: hidden; }
+.work-dots[data-seam] {
+  .work-dots-row { animation: wd-shown .6s; }
+  .work-dots-row circle:nth-of-type(1) { --fold: 7px; animation: wd-fold .6s ease-in-out; }
+  .work-dots-row circle:nth-of-type(3) { --fold: -7px; animation: wd-fold .6s ease-in-out; }
+  .work-dots-move { animation: wd-hidden .6s; }
+}
+@keyframes wd-shown { from, to { visibility: visible; } }
+@keyframes wd-hidden { from, to { visibility: hidden; } }
+@keyframes wd-fold { 50% { transform: translateX(var(--fold)); } }
+
+/* Starting: they rise in a wave. */
+.work-dots[data-mark='starting'] .work-dots-move circle {
+  opacity: .45; animation: wd-rise 1.3s ease-in-out calc(var(--seam) + var(--lag) * .16) infinite;
+}
+@keyframes wd-rise { 0%, 62%, 100% { transform: translateY(0); opacity: .45; } 28% { transform: translateY(-3.2px); opacity: 1; } }
+
+/* Thinking: they orbit, melt into one (the `goo` filter) and part. */
+.work-dots[data-mark='thinking'] {
+  .goo > g, circle { transform-box: view-box; transform-origin: 12px 12px; }
+  .goo > g { animation: scene-turn 3s linear var(--seam) infinite; }
+  .goo circle { transform: rotate(var(--at)) translateX(5px); animation: wd-melt 1.6s ease-in-out var(--seam) infinite; }
+  .goo circle:nth-of-type(1) { --at: 0deg; }
+  .goo circle:nth-of-type(2) { --at: 120deg; }
+  .goo circle:nth-of-type(3) { --at: 240deg; }
+}
+@keyframes wd-melt { 50% { transform: rotate(var(--at)) translateX(1.2px); } }
+
+/* Reading: they pulse left to right over a short underline that scans. */
+.work-dots[data-mark='reading'] .work-dots-move {
+  circle { opacity: .35; transform: scale(.8); animation: wd-pulse 1.5s linear calc(var(--seam) + var(--lag) * .25) infinite; }
+  rect { opacity: .5; animation: wd-scan 1.5s linear var(--seam) infinite; }
+}
+@keyframes wd-pulse { 0%, 40%, 100% { opacity: .35; transform: scale(.8); } 18% { opacity: 1; transform: scale(1.25); } }
+@keyframes wd-scan { to { transform: translateX(14px); } }
+
+/* Working it out: the outer two juggle over and under the middle one. */
+.work-dots[data-mark='working'] .work-dots-move {
+  circle:nth-of-type(1) { --x: 7px; --y: -4.5px; animation: wd-juggle 1.8s ease-in-out var(--seam) infinite; }
+  circle:nth-of-type(2) { animation: wd-duck 1.8s ease-in-out var(--seam) infinite; }
+  circle:nth-of-type(3) { --x: -7px; --y: 4.5px; animation: wd-juggle 1.8s ease-in-out var(--seam) infinite; }
+}
+@keyframes wd-juggle {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(var(--x), var(--y)); }
+  50% { transform: translate(calc(var(--x) * 2), 0); }
+  75% { transform: translate(var(--x), calc(var(--y) * -1)); }
+}
+@keyframes wd-duck { 0%, 50%, 100% { transform: scale(1); } 25%, 75% { transform: scale(.7); } }
+
+/* Searching: one circles the other two. */
+.work-dots[data-mark='searching'] .work-dots-move circle:nth-of-type(3) {
+  transform-box: view-box; transform-origin: 12px 12px; animation: scene-turn 1.6s cubic-bezier(.45, .05, .55, .95) var(--seam) infinite;
+}
+
+/* Writing: a dot draws into a short stroke and back. */
+.work-dots[data-mark='writing'] line { stroke-width: 4; stroke-dasharray: 0 100; animation: wd-write 1.5s ease-in-out var(--seam) infinite; }
+@keyframes wd-write {
+  0% { stroke-dasharray: 0 100; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 100 0; stroke-dashoffset: 0; }
+  100% { stroke-dasharray: 0 100; stroke-dashoffset: -100; }
+}
+
+/* Waiting on the person: still, and the last one nudges every 3s. */
+.work-dots[data-mark='waiting'] .work-dots-move circle:nth-of-type(3) { animation: wd-nudge 3s ease-in-out var(--seam) infinite; }
+@keyframes wd-nudge { 0%, 76%, 92%, 100% { transform: translateY(0); } 84% { transform: translateY(-3.4px); } 96% { transform: translateY(-1px); } }
+
+/* Held by a notice: dim, the middle one breathes. */
+.work-dots[data-mark='held'] .work-dots-move {
+  opacity: .55;
+  circle:nth-of-type(2) { opacity: .35; animation: wd-breathe 3.6s ease-in-out var(--seam) infinite; }
+}
+@keyframes wd-breathe { 50% { opacity: .8; } }
+
+/* Done: they fold into one and draw a small check, once. */
+.work-dots[data-mark='done'] .work-dots-move {
+  circle { opacity: 0; }
+  circle:nth-of-type(1) { --fold: 7px; animation: wd-join 1.54s ease-in var(--seam) backwards; }
+  circle:nth-of-type(2) { animation: wd-burst 1.54s var(--seam) backwards; }
+  circle:nth-of-type(3) { --fold: -7px; animation: wd-join 1.54s ease-in var(--seam) backwards; }
+  path { stroke-width: 2.4; stroke-dasharray: 100; animation: wd-check 1.54s ease-out var(--seam) backwards; }
+}
+@keyframes wd-join { 0% { transform: translateX(0); opacity: 1; } 40% { transform: translateX(var(--fold)); opacity: 1; } 54.5%, 100% { transform: translateX(var(--fold)); opacity: 0; } }
+@keyframes wd-burst { 0%, 40% { transform: scale(1); opacity: 1; } 51% { transform: scale(1.4); } 62%, 100% { transform: scale(.4); opacity: 0; } }
+/* Not drawn until the dots have joined: a round cap shows as a dot even on a stroke of no length. */
+@keyframes wd-check { 0%, 54.4% { visibility: hidden; stroke-dashoffset: 100; } 54.5% { visibility: visible; stroke-dashoffset: 100; } 100% { stroke-dashoffset: 0; } }
+
+/* Stopped: they drop and sit low, the middle one amber, once. */
+.work-dots[data-mark='stopped'] .work-dots-move {
+  circle { cy: 16.5px; animation: wd-drop 1s cubic-bezier(.5, 0, .5, 1) calc(var(--seam) + var(--lag) * .08) backwards; }
+  circle:nth-of-type(2) { fill: var(--warning); }
+}
+@keyframes wd-drop { 0% { transform: translateY(-5px); } 67%, 100% { transform: translateY(0); } 83% { transform: translateY(-1.2px); } }
+
+.work-dots[data-still] * { animation: none !important; }
+/* Reduced motion: the dots sit still in a row. Done keeps its check and stopped its amber dot, which are still already. */
+@media (prefers-reduced-motion: reduce) {
+  .work-dots * { animation: none !important; }
+  .work-dots:not([data-mark='done'], [data-mark='stopped']) {
+    .work-dots-row { visibility: visible; }
+    .work-dots-move { display: none; }
+  }
+}
+
+/* The working line's words: a soft highlight passes over muted text in 1.8s, then rests. New words roll up from below
+ * (`data-rolled`) as the old ones (`words-out`) leave above. Plain muted text for reduced motion. */
 @utility shimmer-text {
-  background-image: linear-gradient(100deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
-  background-size: 250% 100%;
+  color: var(--muted-foreground);
+  background-image: linear-gradient(100deg, var(--muted-foreground) 38%, var(--foreground) 50%, var(--muted-foreground) 62%);
+  background-size: 300% 100%;
   background-clip: text;
   -webkit-background-clip: text;
-  color: transparent;
-  animation: ih-shimmer 2.2s linear infinite;
-  @media (prefers-reduced-motion: reduce) { background-image: none; animation: none; color: var(--muted-foreground); }
+  -webkit-text-fill-color: transparent;
+  --shimmer-pass: ih-shimmer 2.6s cubic-bezier(.4, 0, .2, 1) infinite;
+  animation: var(--shimmer-pass);
+  &[data-rolled] { animation: ih-words-in .5s cubic-bezier(.2, .8, .2, 1), var(--shimmer-pass); }
+  @media (prefers-reduced-motion: reduce) { &, &[data-rolled] { background-image: none; -webkit-text-fill-color: currentColor; animation: none; } }
 }
-@keyframes ih-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@keyframes ih-breathe { 0%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
-@keyframes ih-pen { 0% { transform: scaleX(.15); } 60% { transform: scaleX(1); } 100% { transform: scaleX(.15); } }
+@utility words-out {
+  position: absolute; inset: 0; pointer-events: none;
+  &::before {
+    content: attr(data-was); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-style: normal; font-weight: var(--font-weight-medium); color: var(--muted-foreground);
+    opacity: 0; animation: ih-words-out .5s cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-reduced-motion: reduce) { display: none; }
+}
+@keyframes ih-shimmer { 0% { background-position: 100% 0; } 69%, 100% { background-position: 0 0; } }
+@keyframes ih-words-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes ih-words-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-14px); } }
 @keyframes ih-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes ih-spark { 0%, 100% { transform: scale(.72) rotate(0); opacity: .55; } 50% { transform: scale(1.05) rotate(90deg); opacity: 1; } }
 @keyframes m1{0%{transform:translate(8px,0) scale(1.067)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(2.2px,0) scale(1)}16.88%{transform:translate(4.6px,.5px) scale(1.022)}17.53%{transform:translate(2.4px,-.2px) scale(.733)}21%{transform:translate(.1px,.1px) scale(.822)}23.16%{transform:translate(-.2px,1.2px) scale(.956)}29.22%{transform:translate(6.9px,5.6px) scale(1.111)}35.06%{transform:translate(16px,1.1px) scale(1.022)}37.45%{transform:translate(16.4px,.2px) scale(.867)}42.64%{transform:translate(13px,.1px) scale(.756)}46.1%{transform:translate(13px,.1px) scale(.756)}49.78%{transform:translate(8.7px,.1px) scale(.644)}52.16%{transform:translate(8.7px,.1px) scale(.644)}56.06%{transform:translate(7.1px,-.6px) scale(.978)}56.71%{transform:translate(8.2px,-.1px) scale(1.489)}60.17%{transform:translate(8px,0) scale(0)}61.26%{transform:translate(8px,0) scale(0)}62.77%{transform:translate(8px,0) scale(.578)}66.23%{transform:translate(8px,0) scale(1.178)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(4.1px,0) scale(1.022)}80.09%{transform:translate(8.1px,0) scale(1.422)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(3.6px,0) scale(.889)}94.59%{transform:translate(8.1px,0) scale(1.044)}98.27%{transform:translate(8px,0) scale(.267)}100%{transform:translate(8px,0) scale(1.067)}}

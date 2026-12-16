@@ -5,8 +5,15 @@ import { LOGO_KEYS, type LogoKey } from './logo-keys.ts'
 
 export { LOGO_KEYS, logoSrc, type LogoKey } from './logo-keys.ts'
 
-/** Known addresses that aren't catalog entries: Slack (a built connector) and GitHub's own server (connected by address). */
-const KNOWN_ENDPOINTS: Readonly<Record<string, LogoKey>> = { 'https://mcp.slack.com/mcp': 'slack', 'https://api.githubcopilot.com/mcp/': 'github' }
+/**
+ * Known addresses that aren't catalog entries: Slack (a built connector), GitHub's own server, Google Workspace's Gmail
+ * and Drive servers, and Firecrawl's hosted server, connected by address.
+ */
+const KNOWN_ENDPOINTS: Readonly<Record<string, LogoKey>> = {
+  'https://mcp.slack.com/mcp': 'slack', 'https://api.githubcopilot.com/mcp/': 'github',
+  'https://gmailmcp.googleapis.com/mcp/v1': 'gmail', 'https://drivemcp.googleapis.com/mcp/v1': 'google-drive',
+  'https://mcp.firecrawl.dev/v2/mcp': 'firecrawl', 'https://mcp.firecrawl.dev/v2/mcp-oauth': 'firecrawl',
+}
 
 /**
  * The logo key for this MCP endpoint, or null (an unknown custom address: the page shows initials). Exact match on the

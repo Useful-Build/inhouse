@@ -18,7 +18,7 @@ const atWhen = (at: Instant, now: number, d: Display): string => {
   return days === 0 ? `at ${fmtTime(at, d)}` : days === 1 ? `yesterday at ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)} at ${fmtTime(at, d)}`
 }
 
-export function sceneHead(ctx: Ctx, i: { scene: SceneName; head: TodayHead; now: number; d: Display }): { headline: string; status: HeaderStatus | null } {
+export function sceneHead(ctx: Ctx, i: { scene: SceneName; head: TodayHead; now: number; d: Display; admin: boolean }): { headline: string; status: HeaderStatus | null } {
   const { scene, head, now, d } = i
   const checked = checkedLine(ctx, now, d)
   const dots = checkDots(ctx, now, d)
@@ -49,7 +49,7 @@ export function sceneHead(ctx: Ctx, i: { scene: SceneName; head: TodayHead; now:
         const today = daysBefore(at, now, d) === 0
         return { headline: today ? `${stopped[1]} stopped early.` : head.headline, status: line(`Stopped ${today ? fmtTime(at, d) : atWhen(at, now, d)}.${full}`, 'warning', today ? dots : undefined) }
       }
-      const text = status.cause === 'incomplete' ? toolNotices(ctx, d, false)[0]?.text ?? `${title}.` : `${title}.`
+      const text = status.cause === 'incomplete' ? toolNotices(ctx, d, i.admin)[0]?.text ?? `${title}.` : `${title}.`
       return { headline: head.headline, status: line(text, 'warning') }
     }
     case 'paused': {

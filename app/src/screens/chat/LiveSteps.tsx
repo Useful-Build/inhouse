@@ -1,7 +1,7 @@
 // The chat's status line while a turn is live (its words, its place and the "Quiet line" look): one line under the turn's
-// newest item, never inside a bubble. Its mark says the state (status.ts): Starting's dots wait in a row, Thinking and a
-// step move as one, Writing draws a short stroke; always the same muted grey, in light and dark. A step shows the logo of
-// the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A quiet "· 12s" says how long
+// newest item, never inside a bubble. Its dots say the state (WorkDots.tsx): each state, and each kind of step, has its own
+// move, always in the same muted grey, in light and dark. New words roll up into the old ones' place. A step shows the logo
+// of the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A quiet "· 12s" says how long
 // the task has run (task-clock.ts), from its first second to its end, through every state and card. When the answer's words come as the model writes them, they take the line's
 // place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
@@ -9,20 +9,16 @@
 // While a helper works the line names the turn's helpers and opens to a row per helper (HelpersLine.tsx, loaded the first
 // time a helper works: the usual line shows until it's in).
 import { Suspense, useEffect, useState } from 'react'
-import { cn } from '@/lib/utils'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
-import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
 import { useKeptOpen } from '../../ui/agent/view-memory'
 import { HelpersLine } from './helpers-part'
 import type { StatusLook } from './status'
 import { elapsedText } from '../../lib/format'
-import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, moveOf } from './step-data'
 import type { HelperFrame, LiveStep } from './view'
-
-/** The mark's one colour in every state. */
-const MARK_COLOR = 'var(--foreground-3)'
+import { useChanges, WorkDots } from './WorkDots'
 
 /**
  * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
@@ -44,47 +40,31 @@ export function StatusLine({ line, start, steps, frames, turnId, onToggle, class
 function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
   const last = steps?.at(-1)
-  // The logo only while the line says that step's words (not a notice, not a state).
-  const row = line.kind === 'step' && last && last.label === line.text ? mapLiveStepsToTraceRows(ctx.data, [last], { outcome: 'running', keys: readingTools(ctx) })[0] : undefined
+  // The step the line says now: none under a notice or a state, or for a job's own line, which no tool is behind.
+  const step = line.kind === 'step' && last?.label === line.text ? last : undefined
+  const row = step && mapLiveStepsToTraceRows(ctx.data, [step], { outcome: 'running', keys: readingTools(ctx) })[0]
+  const words = row ? row.title : line.text
+  const { n, was } = useChanges(words)
   return (
     <div data-thinking data-status={line.kind} aria-hidden="true" className={className}>
-      <Trace className="gap-1.5">
+      {/* The line takes the column's width, so the old words have room to leave in when the new ones are shorter. */}
+      <Trace className="gap-1.5 *:has-[>[data-slot=trace-line]]:w-full">
         <div className="flex min-w-0 items-center gap-2.5">
-          {line.kind === 'starting' || line.kind === 'held' || line.kind === 'waiting' ? <WaitMark /> : line.kind === 'writing' ? <PenMark /> : <AgentMark live color={MARK_COLOR} />}
-          <TraceLine status="running" className="text-base">
+          <WorkDots state={line.kind !== 'step' ? line.kind : step ? moveOf(step.tool) : 'thinking'} />
+          <TraceLine status="running" className="flex-1 text-md">
             {/* The tool the step uses: its logo, or the neutral tool glyph when it has none; nothing for a step that uses no tool. */}
             {row?.tool != null && <StepToolTile logo={row.logo} icon={KIND_ICON.tool} size="sm" iconSize={13} />}
-            <TraceTitle>{row ? row.title : line.text}</TraceTitle>
-            {/* The task's time: the same clock through every state, so a new state never starts it again. */}
-            {start !== null && <Elapsed start={start} />}
+            <span className="relative flex min-w-0 flex-1 items-center gap-2">
+              {/* The old words, drawn by CSS: they're only on their way out, so nothing finds or reads them twice. */}
+              {was !== null && <i key={`was-${n}`} data-was={was} className="words-out" />}
+              <TraceTitle key={n} data-rolled={n > 0 || undefined} className="shimmer-text font-medium">{words}</TraceTitle>
+              {/* The task's time: the same clock through every state, so a new state never starts it again. */}
+              {start !== null && <Elapsed start={start} />}
+            </span>
           </TraceLine>
         </div>
       </Trace>
     </div>
-  )
-}
-
-/** Starting (and a notice that holds the turn): the three dots wait in a row, breathing in turn. */
-function WaitMark() {
-  // The delay inline: the animation utility's shorthand would reset a class's delay.
-  const dot = (at: string, delay: string) => (
-    <i className={cn('absolute agent-wait-dot rounded-full bg-current opacity-35 animate-mark-breathe motion-reduce:animate-none motion-reduce:opacity-100', at)} style={{ animationDelay: delay }} />
-  )
-  return (
-    <span aria-hidden="true" data-mark="wait" className="relative inline-block size-6 flex-none" style={{ color: MARK_COLOR }}>
-      {dot('agent-wait-dot-1', '0s')}
-      {dot('agent-wait-dot-2', '.2s')}
-      {dot('agent-wait-dot-3', '.4s')}
-    </span>
-  )
-}
-
-/** Writing: the dots settle into a short stroke that draws itself. */
-function PenMark() {
-  return (
-    <span aria-hidden="true" data-mark="pen" className="relative inline-block size-6 flex-none" style={{ color: MARK_COLOR }}>
-      <i className="absolute agent-pen rounded-full bg-current animate-mark-pen motion-reduce:animate-none" />
-    </span>
   )
 }
 

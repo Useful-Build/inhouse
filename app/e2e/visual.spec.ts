@@ -177,9 +177,9 @@ for (const theme of THEMES) {
   })
 }
 
-// The chat's status line while a turn runs (the "Quiet line"): the mark and the words stay neutral and shimmer, and the
+// The chat's status line while a turn runs (the "Quiet line"): the dots and the words stay neutral and move, and the
 // step's tool logo keeps its brand colour. Taken on the third step of the demo's "run out before Black Friday" answer, on
-// the paused page clock so the turn holds. `animations: 'disabled'` puts the shimmer and the mark at their first frame. The
+// the paused page clock so the turn holds. `animations: 'disabled'` puts the words and the dots at their first frame. The
 // line's own shot (not the page), so a change elsewhere in the chat never moves it. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-status-line`, async ({ page }, info) => {
@@ -207,7 +207,7 @@ for (const theme of THEMES) {
         await page.clock.runFor(50)
         return live()
       }, { intervals: [25], timeout: 15_000, message: 'the third step shows as the status line' }).toBe(true)
-      await expect(line.locator('svg, img').first()).toBeVisible()
+      await expect(line.locator('img, svg:not([data-mark])').first(), 'the tool\'s logo').toBeVisible()
       await expect(line).toHaveScreenshot(`${theme}-chat-status-line.png`)
     } finally {
       // A paused page clock holds the context's teardown (the CSP guard closes it), so it runs again before the test ends.

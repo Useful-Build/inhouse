@@ -4,6 +4,7 @@
 // (an upsert). Every change and its audit line go in one batch, the line guarded on the row this write stamped (the
 // audit writer's rule), so a line is written exactly when its change applied. No token, code or verifier is stored.
 // The ToolsAccounts adapter reads `list` and calls `recordPause` and `recordDisconnect` with its own audit lines.
+import { parseStoredAuditArgs } from '../../shared/contract/audit.ts'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -121,6 +122,25 @@ export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountSto
     /** A pause or resume is the hub's (SignIn `paused`); here only its audit line, unguarded (no row changes). */
     async recordPause(accountId: string, line: AuditArgs, at: At): Promise<void> {
       await runBatch(db, [hook(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: line, target: { kind: 'connector', id: accountId }, requestId: at.requestId }, null))])
+    },
+
+    /**
+     * Who paused each connector account and when, from its newest `tools.pause` audit line, for accounts whose newest line
+     * is a pause. A later resume leaves the account out.
+     */
+    async lastPauses(): Promise<Record<string, { by: string; atMs: number }>> {
+      const rows = await all<{ target_id: string; actor_id: string; at_ms: number; args_json: string }>(db, stmt(
+        `SELECT target_id, actor_id, at_ms, args_json FROM audit_log
+         WHERE id IN (SELECT MAX(id) FROM audit_log WHERE action = 'tools.pause' AND target_kind = 'connector' GROUP BY target_id)`,
+      ))
+      const out: Record<string, { by: string; atMs: number }> = {}
+      for (const r of rows) {
+        const { args, unreadable } = parseStoredAuditArgs('tools.pause', r.args_json)
+        if (unreadable) { console.error({ event: 'audit_line_unreadable', id: r.target_id, action: 'tools.pause' }); continue }
+        if (args.action !== 'tools.pause' || !args.paused) continue
+        out[r.target_id] = { by: r.actor_id, atMs: r.at_ms }
+      }
+      return out
     },
 
     /**

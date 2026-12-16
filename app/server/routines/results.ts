@@ -55,7 +55,7 @@ export interface ResultContext {
   nowMs: number
   hub: Pick<ReadGateway, 'listTools'>
   /** The brand's connections and accounts, for which tools the agent can read and whether Shopify is paused. */
-  connections: Pick<ConnectGateway, 'listConnections'> & Partial<Pick<ConnectGateway, 'listAccounts'>>
+  connections: Pick<ConnectGateway, 'listConnections' | 'listAccounts'>
   turnId: string
   /** The run's id: what a Today item keeps as its trace. */
   runId: string

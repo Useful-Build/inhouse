@@ -13,6 +13,7 @@ import { focusAtEnd } from '../lib/focus-field'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
+import { adminNames } from '../lib/admins'
 import { openAnswering, openChatKey, toolsScope, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, SwitchLook } from '../ui'
@@ -432,7 +433,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         )
       })}
       </DropdownMenuGroup>
-      <ToolsAttention rows={attention} admin={me?.can.editTechnical === true} detail={k => toolDetail(data, k)} />
+      <ToolsAttention rows={attention} admin={me?.can.editTechnical === true} detail={k => toolDetail(data, k)} admins={adminNames(data.people.members)} />
       <DropdownMenuSeparator className="mx-1.5 my-1" />
       <DropdownMenuItem className="px-2.5 py-2 text-sm font-strong" onSelect={() => go('apps')}>Manage tools →</DropdownMenuItem>
     </>

@@ -22,9 +22,8 @@ import { Button, DetailList, EmptyState, Icon, IconButton, Page, PageHeader, Pag
 import { Confirm, TAP } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
-import { leaveToSignIn } from '../connect/signin'
-import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberNeedsApp } from '../connect/pending'
-import { needsClient } from '../connect/words'
+import { startSignInAgain } from '../connect/signin'
+import { rememberNeedsApp } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -47,7 +46,7 @@ const TABS: readonly (readonly [Tab, string])[] = [['overview', 'Overview'], ['p
 type Connection = NonNullable<ToolDetail['connection']>
 
 
-export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; detail: ToolDetail; connection: Connection }) {
+export function McpToolPage({ toolKey, detail, connection, admins = [] }: { toolKey: string; detail: ToolDetail; connection: Connection; admins?: readonly string[] }) {
   const go = useUi(s => s.go)
   const newChat = useUi(s => s.newChat)
   const showToast = useUi(s => s.showToast)
@@ -120,7 +119,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   const status = statusOf(who, connection, paused)
   const attention = needsAttention(connection)
-  const notice = noticeOf(who, connection, name)
+  const notice = noticeOf(who, connection, name, admins)
   const setup = settingUp(who, connection, name, snap !== null && firstConnect(snap.tools))
   const loginHost = conn?.destinations != null ? signInHost(conn.destinations) : null
   const lost = lostOf(connection.state)
@@ -171,16 +170,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   async function signInAgain(toDialog = false): Promise<void> {
     if (conn === null) return
     setSigningIn(true)
-    try {
-      if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
-    } catch (e) {
-      forgetPending(); forgetDialogReturn()
-      if (!alive.current) return
-      setSigningIn(false)
-      // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
-      if (needsClient(e)) { rememberNeedsApp(conn.slug); goConnect(); return }
-      showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
-    }
+    const r = await startSignInAgain(conn, toDialog)
+    if (!alive.current) return
+    if (r === 'left') return
+    setSigningIn(false)
+    // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
+    if (r === 'needs-app') { rememberNeedsApp(conn.slug); goConnect(); return }
+    showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
   }
 
   // Both stable: the Permissions rows are memoised on them.

@@ -13,7 +13,7 @@
       "text": "Morning check: read {read} tools, found {found} things",
       "who": "Read only",
       "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
-      "result": "Read {readNames}. Found {found} things that need you and updated Today at 7:33 AM. Nothing was changed in any tool.",
+      "result": "Read {readNames}. Found {found} things that need you and updated Today at 7:32 AM. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning"
     },

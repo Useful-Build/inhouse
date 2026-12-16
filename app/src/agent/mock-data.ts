@@ -303,13 +303,12 @@ const CAP_REACHED: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, usage: usa
 /** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
 export const MORNING_CHECK = routineIdOf('Morning check')
 /**
- * The routines as the scenarios with their own morning check have them: it runs once a day, every weekday at 6:00 AM, and
- * last ran as given. Normal's runs four times a day (routines.json), so the demo shows both.
+ * The routines as the scenarios with their own morning check have them: the same four-check schedule as Normal's
+ * (7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM), last ran as given and next at 11:30 AM.
  */
-export const withMorningLast = (last?: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => {
+export const withMorningLast = (last?: RoutineDef['last'], next?: RoutineDef['next']): RoutineDef[] => DATA.routines.map(r => {
   if (r.id !== MORNING_CHECK) return r
-  const { times: _times, moreDaysMask: _mask, last: _last, ...once } = r
-  return { ...once, day: 'Weekdays', time: { hour: 6, minute: 0 }, next: sampleAt('the once a day check', '+1d 06:00'), ...(last ? { last } : {}) }
+  return { ...r, ...(last ? { last } : {}), next: next ?? sampleAt('the next morning check', '0d 11:30') }
 })
 /**
  * A quiet day: this morning's check found nothing, so nothing is drafted or waiting, and Today
@@ -320,7 +319,7 @@ export const QUIET_DAY: AgentData = {
   chat: WITHOUT_ACTION_CHATS,
   problems: [],
   todaySummary: quietDaySummary,
-  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
+  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 07:30'), result: scenarios['Quiet day'].checkResult }),
 }
 /** The status card's id, as the server makes it (server/today/ids.ts `cardId`): Today reads the cause from it. */
 const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`

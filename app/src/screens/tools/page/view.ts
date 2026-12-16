@@ -5,6 +5,7 @@ import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 import type { ConnectionDetail, ConnectionToolsAnswer } from '../../../../shared/contract/connections'
 import { catalogEntryFor } from '../../../../shared/catalog'
 import { connectReasonText } from '../../../../shared/connect-reasons'
+import { askAdmins } from '../../../lib/admins'
 import { STATE, isLeftOut } from './states'
 
 /**
@@ -89,11 +90,11 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
 
 /**
  * The one notice the page shows, or null when all is well (a connected tool says nothing). Words: what stopped, what it means for
- * the agent, what to do; no dates the page doesn't hold.
+ * the agent, what to do; no dates the page doesn't hold. `admins`: the active Admins' first names, so a Member is told who to ask.
  */
-export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut'>, name: string): Notice | null {
+export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut'>, name: string, admins: readonly string[] = []): Notice | null {
   const askFor = (action: string): Pick<Notice, 'ask' | 'action' | 'who'> =>
-    who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: 'Ask an admin.' }
+    who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: askAdmins(admins) }
   const lost = STATE[c.state].lost
   if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
   if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
@@ -105,7 +106,7 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
       icon: 'tune',
       title: `Your Inhouse agent isn't using ${name}'s tools`,
       text: `${name} offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest.`,
-      ...(who === 'admin' ? { ask: 'permissions' as const, action: 'Choose tools', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin.' }),
+      ...(who === 'admin' ? { ask: 'permissions' as const, action: 'Choose tools', who: null } : { ask: 'none' as const, action: null, who: askAdmins(admins) }),
     }
   }
   if (c.state === 'live' && c.changed > 0) {
@@ -114,7 +115,7 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
       icon: 'block',
       title: `${n === 1 ? 'One tool is' : `${n} tools are`} waiting for a check`,
       text: `Your Inhouse agent won't use ${plural(n, 'it', 'them')} until Inhouse reads ${name}'s tools again. That happens on its own, or an admin can review ${plural(n, 'it', 'them')} now. Everything else works as before.`,
-      ...(who === 'admin' ? { ask: 'admin' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin to review it.' }),
+      ...(who === 'admin' ? { ask: 'admin' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: askAdmins(admins, 'review it') }),
     }
   }
   return null

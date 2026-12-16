@@ -262,7 +262,7 @@ function DeskToday() {
   let status: HeaderStatus | null
   let { headline } = v.head
   if (scene) {
-    const head = sceneHead(ctx, { scene: scene.scene, head: v.head, now, d })
+    const head = sceneHead(ctx, { scene: scene.scene, head: v.head, now, d, admin: v.admin })
     ;({ status, headline } = head)
   } else {
     status = v.line?.amber && notices.length === 0

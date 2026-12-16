@@ -115,6 +115,29 @@ describe('To do and Handled today', () => {
   })
 })
 
+describe('card backs', () => {
+  test('legacy prose reads as one sentence, and a cross-tool card shows every found row', async () => {
+    await open('Normal')
+    await press('Ridge 30L Pack runs out in 9 days')
+    await press(/^How I found this/, q('article[data-front]')!)
+    const legacy = q('article[data-front] [data-ring-back]')!
+    expect(legacy.querySelector('dl')).toBeNull()
+    expect(legacy.textContent).toContain('At the current rate the Ridge 30L sells out on Wed, Nov 25. Kestrel Supply needs 14 days to deliver')
+    // A legacy citation number stays hidden, and each source row names its record only when it has one.
+    expect(legacy.textContent).not.toMatch(/Shopify · Stock · \d/)
+    close()
+    await open('Busy morning')
+    await press(UNSHIPPED)
+    await press(/^How I found this/, q('article[data-front]')!)
+    const cross = q('article[data-front] [data-ring-back]')!
+    const rows = [...cross.querySelectorAll('dl > div')].map(r => r.textContent)
+    expect(rows).toHaveLength(4)
+    expect(rows.at(-1)).toContain('5 more')
+    expect(rows.at(-1)).toContain('$716.44')
+    expect(cross.textContent).not.toMatch(/Shopify · Orders · 1/)
+  })
+})
+
 describe("the list of the day's handled cards", () => {
   test('undoing keeps the list with Redo and a banner, until it is shown', async () => {
     await open('Busy morning')
@@ -183,7 +206,7 @@ describe('what each person gets', () => {
     const checking = await said('Checking now')
     for (const w of ['Reading your connected tools', '2 of 5 tools', 'Sign-in expired, skipped', '1 found so far', 'The cards from yesterday stay until this ends.']) expect(checking).toContain(w)
     const stopped = await said('Check failed')
-    for (const w of ['The 6:00 AM check stopped early.', '6:03 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
+    for (const w of ['The 7:30 AM check stopped early.', '7:33 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
     expect(await said('Store disconnected')).toContain('Disconnected yesterday at 4:12 PM.')
   })
 })
