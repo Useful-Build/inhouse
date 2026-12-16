@@ -118,6 +118,8 @@ export function scenarioStart(request: MessagesRequest, routes: readonly Scenari
 export const scenarioOf = (request: MessagesRequest): string => scenarioStart(request).scenario
 
 let scripted: ScriptedModel | undefined
+/** The fixed line the scripted model gives a connection's about draft (route 178). */
+const ABOUT_DRAFT_ANSWER = 'Tools and records from the connected app: find them, see what changed and make changes when needed.'
 
 /**
  * The scripted model (test build only; `@scripted-model` is the off switch in every other build). It answers
@@ -134,6 +136,14 @@ export function scriptedUpstream(): ModelUpstream {
     let body = init.body
     try {
       const request = JSON.parse(init.body) as MessagesRequest
+      // A drafted connection about line (route 178) is not a turn and takes no scenario.
+      if ('job' in init.meta && init.meta.job === 'about_draft') {
+        return Response.json({
+          type: 'message', role: 'assistant', model: request.model, stop_reason: 'end_turn', stop_sequence: null,
+          content: [{ type: 'text', text: ABOUT_DRAFT_ANSWER }],
+          usage: { input_tokens: 10, output_tokens: 5 },
+        })
+      }
       const at = scenarioStart(request)
       scenario = at.scenario
       // A resumed session's prompt: its turns count from that prompt, not from the session's first one.
