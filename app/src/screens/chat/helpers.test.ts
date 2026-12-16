@@ -134,6 +134,14 @@ describe('a reopened turn, from its saved trace', () => {
     expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 })).toBe("2 helpers looked into it · 1 couldn't finish")
     expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 }, true)).toBe('Stopped · 2 helpers')
   })
+  it("has each helper's own steps when the trace links them, none when it doesn't", () => {
+    const own = (label: string, detail: string, by?: string) => ({ label, kind: 'tool' as const, startMs: 4000, endMs: 4000, depth: 1, detail, ...(by ? { by } : {}) })
+    const linked = { ...trace, steps: [...trace.steps, own('Looking at your Shopify', 'mcp__apps__shopify_orders_search', 'toolu_A'), own('Reading a file', 'Read'), own('Working it out', 'Bash', 'toolu_A')] }
+    expect(helpersOfTrace(linked).map(h => h.steps.map(s => [s.label, s.tool]))).toEqual([
+      [['Looking at your Shopify', 'mcp__apps__shopify_orders_search'], ['Working it out', 'Bash']], [], [],
+    ])
+    expect(helpersOfTrace(trace).every(h => h.steps.length === 0)).toBe(true)
+  })
   it("takes a done helper's finding from its end frame, and says Done when it has none", () => {
     const frames: HelperFrame[] = [
       { ms: 0, ev: { type: 'helper.started', turnId: 't', helperId: 'a', name: 'A', work: 'reading' } },

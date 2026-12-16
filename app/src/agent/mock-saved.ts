@@ -325,12 +325,13 @@ export type Script = {
  * A helper a demo turn started, as the server keeps it with the trace: its start and its end (`helper.ended.ms`) in ms
  * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
  */
-export type HelperRun = { startMs: number; helper: TraceHelper }
+export type HelperRun = { startMs: number; helper: TraceHelper; /** Its own steps. Absent on a run saved before they were kept. */ steps?: { ms: number; tool: string }[] }
 export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[]; outcome?: TraceOutcome }
 
 /** The contract's HELPER_SUMMARY_MAX_CHARS, written here so the demo's entry loads no contract module that builds zod. */
 const HELPER_FINDING_MAX = 140
 const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
+  && (x.steps === undefined || (isArr(x.steps) && x.steps.every(s => isRec(s) && typeof s.ms === 'number' && str(s.tool))))
   && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
   && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number'
     && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')

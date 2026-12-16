@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
 import type { Refusal } from './ports.ts'
 import { MEMBER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 
@@ -97,6 +98,27 @@ describe('helpers in the chat events', () => {
       { id: 'toolu_B', name: 'Compare last 4 weeks', work: 'files', ended: { ms: at(6), outcome: 'failed' } },
       { id: 'toolu_C', name: 'Pull Klaviyo flows', work: 'reading' },
     ])
+  }))
+
+  it("links each helper's steps to it in the trace, and no other step", () => inAgent(async h => {
+    const a = ok(await h.submit('c-help5', 'key-help05'))
+    await settle()
+    h.push(a.turnId,
+      ev.started(),
+      assistant(null, agentCall('toolu_A', 'Read refund reasons', 'researcher'), agentCall('toolu_B', 'Compare last 4 weeks', 'analyst')),
+      assistant('toolu_A', { type: 'tool_use', id: 'toolu_R', name: 'WebSearch', input: {} }),
+      assistant('toolu_B', { type: 'tool_use', id: 'toolu_S', name: 'Read', input: {} }),
+      assistant('toolu_gone', { type: 'tool_use', id: 'toolu_U', name: 'Glob', input: {} }),
+      assistant(null, { type: 'tool_use', id: 'toolu_V', name: 'Grep', input: {} }),
+      results(null, { tool_use_id: 'toolu_A', content: 'Done.' }),
+      ...fullAnswer('done', 2).slice(1),
+    )
+    await settle()
+    const trace = h.core.readTrace(a.turnId, { owner: MEMBER })!
+    expect(trace.steps.filter(s => s.kind === 'tool' && s.helper === undefined).map(s => [s.detail, s.by])).toEqual([
+      ['WebSearch', 'toolu_A'], ['Read', 'toolu_B'], ['Glob', undefined], ['Grep', undefined],
+    ])
+    expect(stepsSummaryOf(trace).helpers).toEqual({ count: 2, failed: 0, crew: [{ tool: 'WebSearch', end: 'done' }, { tool: 'Read', end: 'stopped' }] })
   }))
 
   it('keeps a cleaned, cut finding on a done helper, scrubbed of known secrets; no finding for a failed or cut result', () => inAgent(async h => {

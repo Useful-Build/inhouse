@@ -166,6 +166,11 @@ describe("the steps row's characters", () => {
     expect(stack()).toEqual([['home', 'done', true], ['talk', 'stopped', true]])
   })
 
+  test('from history, the ones its summary names, in start order', async () => {
+    await show({ counted: { count: 3, failed: 1, crew: [{ tool: 'mcp__apps__shopify_orders_search', end: 'done' }, { tool: 'mcp__apps__klaviyo_flows_search', end: 'failed' }, { end: 'stopped' }] } })
+    expect(stack()).toEqual([['store', 'done', true], ['talk', 'stopped', true], ['home', 'stopped', true]])
+  })
+
   test('from history, one per helper its summary counts', async () => {
     await show({ counted: { count: 3, failed: 1 } })
     expect(stack().map(s => s[1])).toEqual(['done', 'done', 'stopped'])

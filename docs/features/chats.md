@@ -287,7 +287,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             summary carry the turn's end outcome (a stopped turn says "Stopped · 3 helpers" and a failed turn's
             unfinished helpers read Didn't finish) and the summary its helper counts ("3 helpers looked into it · 1
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
-            its turns' helpers with their run, so a reload's trace has them and its finding too).
+            its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
+            made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
+            keeps its characters, folded and open, and its rows open to their steps.
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
@@ -303,9 +305,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion)
-  Gaps:     a turn opened after it ended shows the Inhouse helper for every helper and its rows don't open: the saved
-            trace doesn't say which helper made a step. Its folded characters come from counts, so the ones that didn't
-            finish stand last, and on a stopped turn all of them droop.
+  Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."

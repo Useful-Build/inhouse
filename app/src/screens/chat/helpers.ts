@@ -13,8 +13,8 @@ import type { HelperFrame } from './view'
 export interface HelperStep { id: string; label: string; tool?: string }
 export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
 /**
- * A helper the turn started: its name and what it does, its steps in order (none on a reopened turn: the saved trace doesn't
- * say which helper made a step), and its life by the frames' times: working from
+ * A helper the turn started: its name and what it does, its steps in order (none when a saved trace
+ * doesn't say which helper made a step), and its life by the frames' times: working from
  * its start, then done or failed by its `Agent` call's result, or stopped (failed, on a failed turn) when the turn ended
  * first.
  */
@@ -63,11 +63,12 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
  * the run's start: only how long each took is shown.
  */
 export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs' | 'outcome'>): HelperInfo[] {
+  const stepsBy = (id: string) => trace.steps.flatMap((s, i): HelperStep[] => (s.by === id ? [{ id: `${i}`, label: s.label, ...(s.detail === '' ? {} : { tool: s.detail }) }] : []))
   return trace.steps.flatMap((s): HelperInfo[] => {
     const h = s.helper
     if (h === undefined) return []
     const base = {
-      id: h.id, name: h.name, work: h.work, startMs: s.startMs, steps: [],
+      id: h.id, name: h.name, work: h.work, startMs: s.startMs, steps: stepsBy(h.id),
       ...(h.ended?.summary === undefined ? {} : { summary: h.ended.summary }),
     }
     if (h.ended === undefined) {

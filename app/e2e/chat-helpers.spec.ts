@@ -115,5 +115,12 @@ test('a stop turns every helper still working to Stopped, and the steps row says
   await page.reload()
   await advanceUntil(page, async () => (await steps.count()) > 0, 'the stored steps row shows')
   await expect(steps.locator('[data-steps-label]')).toHaveText('Stopped · 3 helpers')
-  expect(await faces(steps.locator('[data-crew]'))).toEqual(['home stopped', 'home stopped', 'home stopped'])
+  // Each keeps its character, and its row opens to its steps.
+  const crew = await faces(steps.locator('[data-crew]'))
+  expect(crew.slice(0, 2)).toEqual(['store stopped', 'talk stopped'])
+  await steps.locator('[data-steps-label]').click()
+  await expect(steps.locator('[data-helper]')).toHaveCount(3)
+  expect(await faces(steps.locator('[data-helper]'))).toEqual(crew)
+  await steps.locator('[data-helper]').first().getByRole('button').click()
+  await expect(steps.locator('[data-helper]').first().locator('[data-helper-step-state]')).toContainText(['Looking at your Shopify'])
 })

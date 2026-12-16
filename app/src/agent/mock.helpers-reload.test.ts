@@ -44,7 +44,10 @@ describe("a reopened task keeps its helpers", () => {
     // The chat read as a tab that didn't see the turn reads it (route 24): the steps summary counts the helpers.
     const answer = (await first.getChat('help-reload')).messages.find(m => m.role === 'agent' && m.part.type === 'text' && m.part.text.startsWith('Refunds are up'))
     if (answer?.role !== 'agent') throw new Error('the answer is missing')
-    expect(answer.steps?.helpers).toEqual({ count: 3, failed: 1 })
+    expect(answer.steps?.helpers).toEqual({
+      count: 3, failed: 1,
+      crew: [{ tool: 'mcp__apps__shopify_orders_search', end: 'done' }, { tool: 'mcp__apps__klaviyo_flows_search', end: 'failed' }, { tool: 'Bash', end: 'done' }],
+    })
     // The demo keeps a run's steps across a reload (its chat lives in memory only): the trace still names its helpers.
     const again = await load()
     const trace = (await again.getTrace(answer.trace))!
@@ -56,6 +59,9 @@ describe("a reopened task keeps its helpers", () => {
     ])
     expect(helpers.map(h => h.ended?.summary ?? null)).toEqual([
       'Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.', null, null,
+    ])
+    expect(helpers.map(h => trace.steps.filter(s => s.by === h.id).map(s => s.detail))).toEqual([
+      ['mcp__apps__shopify_orders_search', 'mcp__inhouse__history_search'], ['mcp__apps__klaviyo_flows_search'], ['Bash', 'Read', 'Write'],
     ])
     for (const s of trace.steps) {
       if (s.helper?.ended === undefined) continue

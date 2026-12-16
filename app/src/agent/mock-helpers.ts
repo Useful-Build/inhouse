@@ -25,7 +25,11 @@ export async function playHelpers(turnId: string, plan: Script['helpers'], o: {
         o.step('Agent')
         o.emit({ type: 'helper.started', turnId, helperId: id(beat.start), name: h.name, work: h.work })
         kept.push({ startMs: o.now(), helper: { id: id(beat.start), name: h.name, work: h.work } })
-      } else if ('step' in beat) o.step(beat.tool, id(beat.step))
+      } else if ('step' in beat) {
+        o.step(beat.tool, id(beat.step))
+        const k = kept.findIndex(x => x.helper.id === id(beat.step))
+        if (k >= 0) kept[k] = { ...kept[k]!, steps: [...(kept[k]!.steps ?? []), { ms: o.now(), tool: beat.tool }] }
+      }
       else {
         const ended = { ms: o.now(), outcome: beat.outcome, ...(beat.summary === undefined ? {} : { summary: beat.summary }) }
         o.emit({ type: 'helper.ended', turnId, helperId: id(beat.end), outcome: beat.outcome, ...(beat.summary === undefined ? {} : { summary: beat.summary }) })

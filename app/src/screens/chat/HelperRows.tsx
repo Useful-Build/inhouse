@@ -5,6 +5,7 @@
 // in while the list is open fades up (`animate-step-in`); with reduced motion nothing moves.
 import { useEffect, useId, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { firstTool } from '../../../shared/steps-summary'
 import type { AgentData } from '../../agent/types'
 import { frames } from '../../state/frame-clock'
 import { useCtx, useUi } from '../../state/store'
@@ -20,9 +21,7 @@ import { useChanges } from './WorkDots'
 
 /** A helper's character: picked by the tool its first step called, posed by how it's going. */
 export function crewFace(data: AgentData, h: HelperInfo): { kind: CrewKind; state: FaceState } {
-  // Picking a tool comes before the first step that uses one, so it names none.
-  const first = h.steps.find(s => s.tool !== 'ToolSearch')
-  return { kind: crewOf(data, first?.tool), state: isWorking(h) ? (h.steps.length === 0 ? 'thinking' : 'working') : h.state === 'done' ? 'done' : 'stopped' }
+  return { kind: crewOf(data, firstTool(h.steps.map(s => s.tool))), state: isWorking(h) ? (h.steps.length === 0 ? 'thinking' : 'working') : h.state === 'done' ? 'done' : 'stopped' }
 }
 
 /** The browser's clock, a tick each second while `on`: a working helper's seconds (on the frames' clock). */

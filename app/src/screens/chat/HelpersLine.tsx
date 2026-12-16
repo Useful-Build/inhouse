@@ -9,6 +9,7 @@ import type { StepsSummary } from '../../../shared/contract/trace'
 import { useCtx } from '../../state/store'
 import { Icon } from '../../ui'
 import { TraceLine, TraceTitle } from '../../ui/agent'
+import { crewOf } from './crew'
 import { HelperFace } from './HelperFace'
 import { HelperRows, crewFace } from './HelperRows'
 import { helpersAsked, helpersCounted, helpersOf, helpersSettled, isWorking, stoppedTurn } from './helpers'
@@ -52,12 +53,13 @@ export function HelpersLine({ frames, state, writing, clock, closed, onToggle, c
 }
 
 /**
- * The steps row's characters, overlapping and still, in place of its dots. A turn from history has only its summary's
- * counts, which name no tool: the Inhouse helper for each, the ones that didn't finish last.
+ * The steps row's characters, overlapping and still, in place of its dots. A turn from history has its
+ * summary's `crew`; one from a server that sent only counts shows the Inhouse helper for each, the ones that didn't finish last.
  */
 export function CrewStack({ frames, counted, stopped }: { frames: readonly HelperFrame[]; counted: StepsSummary['helpers']; stopped: boolean }) {
   const ctx = useCtx()
   const faces = frames.length > 0 ? helpersOf(frames).map(h => crewFace(ctx.data, h))
+    : counted?.crew !== undefined ? counted.crew.map(c => ({ kind: crewOf(ctx.data, c.tool), state: c.end === 'done' ? 'done' : 'stopped' } as const))
     : Array.from({ length: counted?.count ?? 0 }, (_, i) => ({ kind: 'home', state: stopped || i >= counted!.count - counted!.failed ? 'stopped' : 'done' } as const))
   return (
     <span data-crew aria-hidden="true" className="flex flex-none -space-x-1.25">
