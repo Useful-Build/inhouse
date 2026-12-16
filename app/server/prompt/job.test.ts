@@ -3,7 +3,8 @@
 // and ask whether to go on (a job would stall); a text is too long for a turn's input; an em dash in model-facing copy.
 import { describe, expect, it } from 'vitest'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
-import { JOB_DONE_LINE } from '../do/brand-agent/jobs/rules.ts'
+import { JOB_DONE_LINE, endsWithDoneLine } from '../do/brand-agent/jobs/rules.ts'
+import { JOB_CHAIN_DONE, JOB_RUN_DONE, SOAK_DONE } from '../../test/scripted-model/scenarios/jobs.ts'
 import { JOB_NOTE_PREFIX, JOB_TEXTS } from './job.ts'
 
 const texts = [JOB_TEXTS.carryOn(1), JOB_TEXTS.carryOn(7), JOB_TEXTS.afterCutOff(1), JOB_TEXTS.afterCutOff(3)]
@@ -25,6 +26,10 @@ describe('the job texts', () => {
       expect(t).toContain(`end it with the line "${JOB_DONE_LINE}" on its own`)
       expect(t).toContain('never end a turn on a note about what you will do next')
     }
+  })
+  it('the scripted jobs\' final answers end with that line, so no scripted job is carried on past its answer', () => {
+    expect(JOB_DONE_LINE).toBe('Task complete.')
+    for (const done of [JOB_RUN_DONE, JOB_CHAIN_DONE, SOAK_DONE]) expect(endsWithDoneLine(done), done).toBe(true)
   })
   it('after a cut-off, the agent checks its files before relying on them (N4: files since the last saved step may be lost)', () => {
     expect(JOB_TEXTS.afterCutOff(1)).toContain('files written since your last saved step may be missing: check the files')

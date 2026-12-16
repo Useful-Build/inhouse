@@ -1,5 +1,7 @@
-import { JOB_DONE_LINE } from '../../../server/do/brand-agent/jobs/rules.ts'
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
+
+// The engine's `JOB_DONE_LINE` (checked in server/prompt/job.test.ts): the runner's typecheck can't reach server code from here.
+const JOB_DONE_LINE = 'Task complete.'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 
