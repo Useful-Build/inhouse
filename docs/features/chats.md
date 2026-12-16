@@ -252,7 +252,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first sentence of its result, markdown stripped, known secrets
+            server sent one (plain text only, the first sentence of its report, inside the Agent SDK's hand-back frame and
+            never the frame or its tools-used tag, markdown stripped, known secrets
             scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for

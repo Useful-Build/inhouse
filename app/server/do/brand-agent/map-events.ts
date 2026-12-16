@@ -240,22 +240,49 @@ function cutHelperSummary(text: string): string {
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
 const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+/** The Agent SDK frames a helper's result for the model: the tools it used in a leading tag, then a hand-back line at
+ *  column 0 that ends with these words, then the report, every line of it indented. Only the report is the finding. */
+const TOOLS_OPEN = '<tools-used-before-summary>'
+const TOOLS_CLOSE = '</tools-used-before-summary>'
+const HAND_BACK = '[Subagent hand-back]'
+const REPORT_FOLLOWS = 'The report follows:'
+
+/** A helper result's own report: its leading tools-used tags dropped (nothing when one never closes: a summary stored
+ *  before the frame was read, cut short), then, at the first hand-back line at column 0 (the report's own lines are
+ *  indented, so a marker inside it never counts), what follows that line's "The report follows:" (nothing without it). */
+function helperReport(text: string): string {
+  let rest = text.trimStart()
+  while (rest.startsWith(TOOLS_OPEN)) {
+    const end = rest.indexOf(TOOLS_CLOSE)
+    if (end < 0) return ''
+    rest = rest.slice(end + TOOLS_CLOSE.length).trimStart()
+  }
+  const frame = rest.startsWith(HAND_BACK) ? 0 : rest.indexOf(`\n${HAND_BACK}`) + 1
+  if (frame === 0 && !rest.startsWith(HAND_BACK)) return rest
+  const lineEnd = rest.indexOf('\n', frame)
+  const header = rest.slice(frame, lineEnd < 0 ? undefined : lineEnd)
+  const follows = header.indexOf(REPORT_FOLLOWS)
+  return follows < 0 ? '' : rest.slice(frame + follows + REPORT_FOLLOWS.length)
+}
 
 /**
- * A helper's one-line finding from its `Agent` call result: the first sentence, markdown stripped, spaces and control
+ * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first sentence, markdown stripped, spaces and control
  * marks made one, known secrets scrubbed, then cut to `HELPER_SUMMARY_MAX_CHARS` at a word boundary. Null when nothing
  * is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
   // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
   // back together, so the flat text is scrubbed again before the sentence is picked.
-  const bounded = capUtf8(scrubSecrets(text, known), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
   const plain = helperMarkdown(bounded)
   const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
-  if (flat === '') return null
+  // A cut summary from before the frame was read can leave only its ellipsis.
+  if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
-  return sentence === '' ? null : cutHelperSummary(sentence)
+  // A finding that still carries a frame marker would read differently once replayed: it gives none, live or stored.
+  if (sentence === '' || sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null
+  return cutHelperSummary(sentence)
 }
 
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */

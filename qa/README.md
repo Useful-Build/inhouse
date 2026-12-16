@@ -29,8 +29,10 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | `preview` | `preview/look-and-feel.js` | Every main screen at 1440 and 1100 px: no raw markdown or overflow; stills to judge layout (the one raw-markdown check) |
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
+| | `house/library-previews.js` | PDF and deck cards in Library draw their previews (an image that loaded), with no CSP or blob error in the console. Read-only
+| | `house/tools-catalog.js` | Tools lists all 12 open catalog connectors with logos (connected ones under Connected), never a Connect for a closed entry; a catalog entry's Connect dialog opens and is closed without continuing; the first frames never offer Connect for a connected tool. Read-only
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
-| | `house/chat-working-notes.js` | A note before the tools wears the answer card's look while live, never turning quiet mid-turn, and folds into the steps; the status line names both helpers, and the steps row says "Worked for Ns · 2 helpers" |
+| | `house/chat-helpers-crew.js` | A turn with two helpers: the status line counts them ("Inhouse asked 2 helpers to look into this", "1 of 2 helpers have reported back"), a row per helper with its own character, each row says what it found (never the SDK's hand-back frame or a tools-used tag) or "Done", and the finished steps row says "2 helpers looked into it" with the crew; survives a reload
 | | `house/chat-read.js@Notion`, `@PayPal` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo. Not `@Stripe`: its generic read asks by design since a GET can return a card's number (#1954) |
 | | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
@@ -38,7 +40,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | | `house/chat-unread-dot.js` | A task that finishes while I'm on Tools gets the not-read dot (the row says "Finished, not read yet"), opening it clears it, a reload keeps it read; Stop is red while the agent works |
 | | `house/new-task-refresh.js` | A reload of New Task shows its own frame (title and composer) from the first frames, never the Library's skeleton; title, 12px, line, 26px, composer (film at 100 ms) |
-| | `house/today-composer.js` | Presses inside Today's open composer off the field (the strip beside the tools, the line over them) keep it open on every frame; New Task's composer is as wide as Today's; a question sent from Today opens the task it starts (one QA question) |
+| | `house/today-composer.js` | Today arrives with its composer at rest (a pill), and the Model menu keeps it at rest; a field click opens it; presses inside the open box off the field (the strip beside the tools, the line over them) keep it open on every frame; a press outside rests it; New Task's composer is as wide as Today's; a question sent from Today opens the task it starts (one QA question)
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
 | | `house/chat-file-no-nudge.js` | A CSV made from the store's real orders is saved with no "shall I go ahead?" in plain text, and opens with rows |

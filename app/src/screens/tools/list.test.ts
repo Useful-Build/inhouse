@@ -20,7 +20,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
     tools: { ...empty, ...tools },
     view: k => ({ state: opts.states?.[k] ?? 'connected', listLine: `line of ${k}` }),
     failedAt: k => opts.failed?.[k] ?? null,
@@ -147,6 +147,10 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(byLine('docs').map(r => [r.kind, r.key])).toEqual([['catalog', 'notion']])
     // Without the connect dialog (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
+    // Before the tools read answers, nothing is offered: a connected tool would read Connect for a moment.
+    expect(list({}, { listed: [notion], read: false }).notConnected).toEqual([])
+    // Nor while the connections by address couldn't be read: which catalog tools are connected isn't known.
+    expect(list({ connectionsUnreadable: true }, { listed: [notion] }).notConnected).toEqual([])
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
   })
 })

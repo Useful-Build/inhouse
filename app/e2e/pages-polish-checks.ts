@@ -87,9 +87,14 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page).toHaveURL(/#\/chats\/new$/)
         await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that [a-z]/)
       }
-      // Tools: the list opens with its headings, never an empty frame.
+      // Tools: the list opens with its headings, never an empty frame; while it's read, its skeleton (no Connect offered
+      // before it's known which tools are connected).
       await go(page, '#/tools')
-      await expect(page.getByRole('heading', { name: firstDay ? /^Not connected/ : /^Connected/ })).toBeVisible()
+      if (firstDay) await expect(page.getByRole('heading', { name: /^Not connected/ })).toBeVisible()
+      else {
+        await expect(main.locator('[data-list-loading]')).toBeVisible()
+        await expect(main.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
+      }
       await expect(page.getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')

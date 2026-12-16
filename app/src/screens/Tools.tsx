@@ -33,6 +33,8 @@ import { NotConnectedRow } from './tools/NotConnectedRow'
 import { listedCatalog } from '../../shared/catalog'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { LoadError } from '../ui/retry'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
 
 const AMBER_DOT = 'bg-warning'
 const GREY_DOT = 'bg-faint'
@@ -78,7 +80,7 @@ export function Tools() {
   const byAddress = manage
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({
-    who, byAddress, tools, hit, listed: listedCatalog(), locked: need => stageLocked(ctx, need),
+    who, byAddress, tools, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
     failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
   })
@@ -127,6 +129,8 @@ export function Tools() {
         <div data-connections-unreadable className="mb-4.5"><LoadError what="your custom tools" onRetry={retryTools} busy={retrying} /></div>
       )}
 
+      {/* Until the tools read answers, which tools are connected isn't known: rows wait, and a failed read offers Retry. */}
+      <ListGate {...gateOf(data, 'tools')} what="your tools" rows={6}>
       {needle && connected.length + notConnected.length === 0 && (
         <EmptyState variant="inline">No tools match "{query.trim()}".</EmptyState>
       )}
@@ -167,6 +171,7 @@ export function Tools() {
         })}
       </CardGrid>
       </>}
+      </ListGate>
       {removing !== null && (
         <Confirm label={`Remove ${removing.name}`} title={`Remove ${removing.name}?`} action="Remove" onCancel={() => setRemoving(null)} onConfirm={() => { void remove(removing) }}>
           It wasn't finished, so your Inhouse agent never used it. Removing it deletes the setup. You can connect it again any time.
