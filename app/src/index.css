@@ -707,7 +707,7 @@
  * composer composes its own 0.94 lift on top. */
 [data-today-ring] {
   scale: calc(var(--today-scale, 1) * var(--today-lift-scale, 1));
-  margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px));
+  margin-bottom: calc((var(--today-scale, 1) * var(--today-lift-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px));
 }
 [data-today-ring][data-composing] {
   --today-lift-scale: .94;

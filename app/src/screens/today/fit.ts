@@ -7,6 +7,11 @@ export const TODAY_SCALE_MIN = 0.76
 /** The scale written to CSS, rounded down to this step so rounding can never overflow the row. */
 export const TODAY_SCALE_STEP = 0.005
 
+// Mirrors the open composer's lift and the hint's set height in index.css, so fitting ignores their transitions.
+const LIFT_SCALE = 0.94
+const LIFT_MARGIN_REM = 2.125
+const HINT_REM = 2
+
 export interface FitScaleInput {
   /** The middle's content height (its client height less padding). */
   avail: number
@@ -40,7 +45,7 @@ export function fitScale({ avail, natural, fixed, min = TODAY_SCALE_MIN }: FitSc
  * wrapper's negative margin reads the same variable, so a resize never re-renders React and never feeds back through
  * the observer (the middle's own box doesn't change with the margin).
  */
-export function useTodayFit(shown: string, composing: boolean) {
+export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
   const frame = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = frame.current
@@ -62,15 +67,23 @@ export function useTodayFit(shown: string, composing: boolean) {
       const padBottom = parseFloat(css.paddingBottom)
       if (!Number.isFinite(padTop) || !Number.isFinite(padBottom)) throw new Error('Today fit: the middle needs pixel padding.')
       // Fractional boxes here: rounding to whole pixels could make a scale just above a 0.005 step overflow.
-      const avail = middle.getBoundingClientRect().height - padTop - padBottom
+      const avail = Math.min(middle.clientHeight, middle.getBoundingClientRect().height) - padTop - padBottom
       if (!(avail > 0)) return
       // The wrapper's transform doesn't change inner's own box; its margin-bottom is the room the current scale frees.
       const margin = parseFloat(getComputedStyle(ring).marginBottom)
       if (!Number.isFinite(margin)) throw new Error('Today fit: the ring wrapper needs a pixel margin-bottom.')
-      const natural = inner.getBoundingClientRect().height - margin
-      const fixed = natural - scalable
-      const { scale } = fitScale({ avail, natural, fixed })
-      const rounded = Math.max(TODAY_SCALE_MIN, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+      if (!Number.isFinite(rem)) throw new Error('Today fit: the root needs a pixel font size.')
+      const hint = middle.querySelector<HTMLElement>('[data-ring-hint]')
+      const hintNow = hint?.getBoundingClientRect().height ?? 0
+      const hintSettled = hint ? (composing ? 0 : HINT_REM * rem) : 0
+      const natural = inner.getBoundingClientRect().height - margin - hintNow + hintSettled
+      // The open composer scales and lifts the ring; fitting the lifted ring keeps the two scales from compounding.
+      const liftScale = composing ? LIFT_SCALE : 1
+      const fixed = natural - scalable + (composing ? -LIFT_MARGIN_REM * rem : 0)
+      const min = TODAY_SCALE_MIN / liftScale
+      const { scale } = fitScale({ avail, natural: fixed + scalable * liftScale, fixed, min })
+      const rounded = Math.max(min, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
       const nextScale = String(rounded)
       const nextHeight = `${scalable}px`
       if (el.style.getPropertyValue('--today-fit-height') !== nextHeight) el.style.setProperty('--today-fit-height', nextHeight)
@@ -80,6 +93,6 @@ export function useTodayFit(shown: string, composing: boolean) {
     const observer = new ResizeObserver(measure)
     observer.observe(middle)
     return () => observer.disconnect()
-  }, [shown, composing])
+  }, [shown, composing, gate])
   return frame
 }

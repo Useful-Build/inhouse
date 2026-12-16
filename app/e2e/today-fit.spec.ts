@@ -6,7 +6,7 @@
 //  - the floor at 1280 x 620 didn't hold and scroll, or focusing a dock button didn't bring it into view;
 //  - drag or the pointer tilt stopped tracking the pointer once the ring was scaled down;
 //  - the open composer didn't compose its 0.94 lift with the fit scale or the dock fell under the open box;
-//  - the handled list touched the switch, or the handled list card didn't fit;
+//  - the handled list touched the switch, kept a fit scale, or the composer left the foot;
 //  - the header's date or right side sat more than 44px from main's edges at 1920, or moved off centre;
 //  - the Paused pill overlapped the money, ring or band dots on any of the three window sizes.
 import type { Locator, Page } from '@playwright/test'
@@ -123,7 +123,6 @@ test('Opening the composer at 1280 x 800 composes its lift with the fit scale an
   await expect(frontCard(page)).toBeVisible()
   await expect.poll(() => scaleOf(page)).toBeLessThan(1)
   await atRest(page)
-  const fitAtRest = await scaleOf(page)
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).click()
   await expect(composer(page)).toHaveAttribute('data-composer-flex', 'open')
   const ring = page.locator('[data-today-ring]')
@@ -132,9 +131,27 @@ test('Opening the composer at 1280 x 800 composes its lift with the fit scale an
   await expect.poll(async () => Math.abs((await ringScale()) - (await scaleOf(page)) * 0.94)).toBeLessThan(0.01)
   await atRest(page)
   const fitOpen = await scaleOf(page)
-  expect(fitOpen).toBeLessThanOrEqual(fitAtRest)
+  expect(fitOpen).toBeGreaterThanOrEqual(MIN_SCALE / 0.94)
+  expect(fitOpen * 0.94).toBeGreaterThanOrEqual(MIN_SCALE)
   expect(Math.abs((await ringScale()) - fitOpen * 0.94)).toBeLessThan(0.01)
   expect(await hint(page).evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(0)
+  const actions = await box(dock(page))
+  const pill = await box(composer(page))
+  expect(actions.y + actions.height).toBeLessThanOrEqual(pill.y + 0.5)
+  const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+})
+
+test('Opening the composer at 1280 x 720 keeps the combined ring scale above its floor', async ({ fx, page }) => {
+  await open(page, fx, 'Busy morning', { width: 1280, height: 720 })
+  await expect(frontCard(page)).toBeVisible()
+  await page.getByRole('textbox', { name: 'Ask Inhouse' }).click()
+  await expect(composer(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect.poll(async () => (await box(composer(page))).height).toBeCloseTo(110, 0)
+  await atRest(page)
+  const ringScale = await page.locator('[data-today-ring]').evaluate(el => parseFloat(getComputedStyle(el).scale))
+  expect(ringScale).toBeGreaterThanOrEqual(MIN_SCALE - 0.001)
+  expect(Math.abs(ringScale - (await scaleOf(page)) * 0.94)).toBeLessThan(0.01)
   const actions = await box(dock(page))
   const pill = await box(composer(page))
   expect(actions.y + actions.height).toBeLessThanOrEqual(pill.y + 0.5)
@@ -150,8 +167,14 @@ test('The day\'s handled list keeps a gap below the switch and fits a short wind
   const slab = await box(page.locator('[data-scene-card=handled]'))
   expect(slab.y - (sw.y + sw.height)).toBeGreaterThanOrEqual(7)
   expect(slab.y - (sw.y + sw.height)).toBeLessThanOrEqual(9)
-  const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
-  expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+  expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale'))).toBe('')
+  const docked = page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')
+  await expect(docked).toBeVisible()
+  const pill = await box(composer(page))
+  const foot = await box(frame(page))
+  const footGap = foot.y + foot.height - (pill.y + pill.height)
+  expect(footGap).toBeGreaterThanOrEqual(0)
+  expect(footGap).toBeLessThan(40)
 })
 
 test('The header sits 44px from the page\'s edges on a wide screen with the sidebar open and collapsed', async ({ fx, page }) => {

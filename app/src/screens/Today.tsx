@@ -298,7 +298,7 @@ function DeskToday() {
   const front = live[todoRing.front]
   const frontHandled = handled[handledRing.front]
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
-  const frameRef = useTodayFit(shown, composing)
+  const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
   return (
     // The middle scrolls on its own when a state is taller than the room it has, so the composer never leaves the foot.
     <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
