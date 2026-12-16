@@ -234,11 +234,13 @@ Tools: list and pages
             (`[data-not-connected=<key>]`, its status `[data-row-status]`) with an Admin's buttons "Continue, <name>",
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
             first words) and "Remove, <name>"
-  Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
-            login or key was lost) and the Slack channel row, whose line is "Talk to your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+  Expected: each list row shows only its logo, name and status, on desktop and phone, for connected and not-connected
+            rows; the search still matches a tool's description, and a tool's own page keeps its full description
+            under the title. Connected holds every tool that has worked (built-in, and by address once it has been
+            live, amber where a login or key was lost) and the Slack channel row, searched as "Talk to your agent and
+            get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
-            so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now;
-            the search reads the channel row by the line it shows.
+            so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now.
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
             connecting" (an Admin's Continue opens the connect dialog at it), one signed in and waiting for its tools to be
@@ -270,7 +272,8 @@ Tools: list and pages
             once in plain words, and one another admin already removed reads the list again so its row leaves; only a
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
-  Covered:  e2e/tools-list.spec.ts, e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
+  Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
+            e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
@@ -343,12 +346,13 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
             an Admin's own click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer trust ticked
             as in the product. A tool connected with no "What it's for" line gets one drafted on Connected
-            (`[data-about-draft]`, route 178: a small model writes one sentence from the stored tools' names and
-            descriptions, capped, as data it's told not to follow; its answer must pass the line's own schema and carry
-            no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
+            (`[data-about-draft]`, route 178: Sonnet 5.5 writes one sentence from the stored tools' names and
+            descriptions, capped, as data it's told not to follow; its answer is cleaned of symbols the line can't
+            hold, cut at a word past 160 characters, and keeps abbreviations such as e.g. and U.S., and must pass the
+            line's own schema and carry no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
             "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
             saved until the Admin leaves by a button (Done, Try it in a task or Review each tool), which saves the field
-            first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
+            first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
@@ -591,11 +595,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
             draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
-            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, what the model reads and its caps,
-            the output check with a property, no link or bare address, a failed, refused or slow model as `unavailable` with
-            a refused answer's body cancelled, nothing written),
+            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.5 and the request body,
+            what the model reads and its caps, forgiving cleanup and word-boundary cutting, abbreviations, the output
+            check with a property, no link or bare address, refusal and failure logs with no text, a failed, refused
+            or slow model as `unavailable` with a refused answer's body cancelled, nothing written),
             src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
-  Gaps:     no e2e drives the drafted line (the test build's scripted model answers its own scenario, not a draft), and a
+  Gaps:     no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
             draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
             after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
             remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
@@ -614,7 +619,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
-  Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name, one line and Connect;
+  Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
             <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
             see."
@@ -863,7 +868,7 @@ only)
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
             (<description>)"), never on the page, in a log or audit line, or to the model; no toast
   Selector: rows `[data-mcp-row]` (the vendor's logo tile when its exact address is a known one (Slack, or a catalog
-            entry with a file in `public/logos`), else a tile of two letters; name, what it's for, the status: under Not
+            entry with a file in `public/logos`), else a tile of two letters; name and status: under Not
             connected "Finish connecting" or "Needs review" for an Admin ("Waiting on an admin" for a Member), see
             "Tools: list and pages"; under Connected: Connected, "Sign in again", "Needs a new key", "Unavailable"
             with an amber dot where someone must act); the page: h1 (the name, with the same mark at xl), the status tag

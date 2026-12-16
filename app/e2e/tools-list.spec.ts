@@ -29,9 +29,10 @@ async function asMember(page: Page) {
 test('Tools has two sections: Connected holds the Slack channel beside the tools, Not connected says where each one stands', async ({ page }) => {
   await start(page)
   await expect(headings(page)).toHaveText([/^Connected/, /^Not connected/])
-  // The channel sits with the tools, and its line says what it's for.
+  // The channel sits with the tools; its row shows only its name and status.
   const slack = main(page).locator('[data-channel-row]')
-  await expect(slack).toContainText('Talk to your agent and get notices')
+  await expect(slack).toContainText('Slack')
+  await expect(slack).not.toContainText('Talk to your agent and get notices')
   // The count is the tools only (the composer's), not the channel row.
   await expect(headings(page).first()).toHaveText('Connected · 8')
   await expect(slack).toContainText('Connected Nov 2')
@@ -65,6 +66,10 @@ test('the search filters both sections, and a section with nothing left has no h
   await expect(headings(page)).toHaveText([/^Not connected/])
   await expect(page.locator('[data-not-connected]')).toHaveCount(1)
   await search.fill('lark')
+  await expect(headings(page)).toHaveText(['Connected · 1'])
+  await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toBeVisible()
+  // A description still matches, though the row no longer shows it.
+  await search.fill('helpdesk')
   await expect(headings(page)).toHaveText(['Connected · 1'])
   await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toBeVisible()
   await search.fill('nothing like it')
