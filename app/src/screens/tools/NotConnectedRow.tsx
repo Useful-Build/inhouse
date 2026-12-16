@@ -1,6 +1,6 @@
-// One row under Not connected on the Tools list: the tool's mark and name, its one status (or what it's for, on a tool only
-// offered), and an Admin's buttons: the one that finishes, retries or starts it, and Remove on an unfinished connection.
-// The name opens the tool's page when it has one; with no buttons the row ends in the same chevron as a Connected row.
+// One row under Not connected on the Tools list: the tool's mark and name, its one status, and an Admin's buttons: the
+// one that finishes, retries or starts it, and Remove on an unfinished connection. The name opens the tool's page when
+// it has one; with no buttons the row ends in the same chevron as a Connected row.
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { intent } from '../../lib/intent'
@@ -12,10 +12,8 @@ import type { NotConnectedRow as Row } from './list'
 
 const NAME = 'text-md font-strong wrap-anywhere'
 
-export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAction, onRemove, busy, removing, tap }: {
+export function NotConnectedRow({ row, logo, icon, personal, onOpen, onAction, onRemove, busy, removing, tap }: {
   row: Row
-  /** What it's for: the line under a tool only offered to connect. */
-  desc: string
   /** A connection's vendor logo (`ToolMark`); a built-in or catalog tool's tile is its key. */
   logo?: string | undefined
   /** Where a connection's own icon loads from (`iconOf`), shown when it has no logo. */
@@ -30,7 +28,7 @@ export function NotConnectedRow({ row, desc, logo, icon, personal, onOpen, onAct
   tap: string | undefined
 }) {
   const failed = row.reason !== null
-  const line = row.status === null ? desc : row.reason === null ? row.status : `${row.status} · ${row.reason}`
+  const line = row.status === null ? '' : row.reason === null ? row.status : `${row.status} · ${row.reason}`
   const buttons = row.action !== null || row.remove
   const body = (
     <>

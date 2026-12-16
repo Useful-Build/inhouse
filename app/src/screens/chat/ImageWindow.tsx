@@ -35,7 +35,7 @@ export default function ImageWindow({ fileId, name, src, svg, onClose }: { fileI
     try { await downloadSaved(fileId, name) } finally { setBusy(false) }
   }
   return (
-    <Window onClose={onClose} label={`Image: ${name}`} size="xl">
+    <Window onClose={onClose} label={`Image: ${name}`} size="xl" layer="confirm">
       <div className="flex flex-wrap items-center gap-2.5 border-b border-divider py-3 pr-3.5 pl-5.5">
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{name}</span>
         <Segmented label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['actual', 'Actual size']]} />
