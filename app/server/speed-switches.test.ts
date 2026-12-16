@@ -20,8 +20,8 @@ describe('the speed switches', () => {
 })
 
 describe('HUB_PRELOAD_READS', () => {
-  it('ships off, so no listed tool carries _meta until the paid eval has measured it', async () => {
+  it('ships on, so the main search tools are listed as loaded up front', async () => {
     const { HUB_PRELOAD_READS } = await import('./speed-switches.ts')
-    expect(HUB_PRELOAD_READS).toBe(false)
+    expect(HUB_PRELOAD_READS).toBe(true)
   })
 })

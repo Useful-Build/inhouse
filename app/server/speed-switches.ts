@@ -59,8 +59,9 @@ export function runnerKeepWarm(value: string | undefined): RunnerKeepWarm {
 
 /**
  * The tool hub marks each connected app's main search tools as loaded up front (server/egress/hub-preload.ts), so a tool
- * turn skips the model call that tool search costs. Off: no listed tool carries `_meta`, as before. Unlike the switches
- * above it ships off until the paid eval has measured the saved call against the added prompt (turning it on is this
- * one-line change). Reads only: the `apps` server lists nothing else, and no permission, approval or egress check reads it.
+ * turn skips the model call that tool search costs. On: the fleet's eval run on main and the house check judge it against
+ * the committed baselines (first words on a tool turn, model calls per tool turn, tokens per turn, tool choice); turning it
+ * off again is this one-line change. Reads only: the `apps` server lists nothing else, and no permission, approval or
+ * egress check reads it.
  */
-export const HUB_PRELOAD_READS: boolean = false
+export const HUB_PRELOAD_READS: boolean = true
