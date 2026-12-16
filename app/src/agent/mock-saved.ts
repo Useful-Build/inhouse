@@ -9,7 +9,7 @@ import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import type { HelperWork } from '../../shared/contract/runs'
-import type { TraceHelper } from '../../shared/contract/trace'
+import type { TraceHelper, TraceOutcome } from '../../shared/contract/trace'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -323,7 +323,7 @@ export type Script = {
  * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
  */
 export type HelperRun = { startMs: number; helper: TraceHelper }
-export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
+export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[]; outcome?: TraceOutcome }
 
 /** The contract's HELPER_SUMMARY_MAX_CHARS, written here so the demo's entry loads no contract module that builds zod. */
 const HELPER_FINDING_MAX = 140
@@ -351,12 +351,15 @@ export interface MockRun {
 /** What `scriptNextTurn` can make the next turn do (a test hook: the real target scripts the same through its scripted model). */
 export type ScriptedTurn = 'turnBudget' | 'maxTurns' | 'capReached' | 'budgetBusyThenStart' | 'budgetBusyThenFail' | 'sessionDamaged' | 'crash'
 
+const TRACE_OUTCOMES: readonly TraceOutcome[] = ['done', 'interrupted', 'stopped', 'failed', 'cancelled']
+
 export const loadRunInfo = (): Map<string, RunInfo> => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
     return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
       && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))
+      && (e[1].outcome === undefined || TRACE_OUTCOMES.includes(e[1].outcome as TraceOutcome))
       && (e[1].helpers === undefined || (isArr(e[1].helpers) && e[1].helpers.every(isHelperRun)))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)

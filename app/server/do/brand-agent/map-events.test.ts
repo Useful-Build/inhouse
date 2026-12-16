@@ -8,6 +8,7 @@ import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
+import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
 
@@ -249,6 +250,33 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     const out = helperSummary(`Header had ${KNOWN} in it. More detail.`, [KNOWN])!
     expect(out).toBe('Header had [secret:known] in it.')
     expect(out).not.toContain(KNOWN)
+  })
+  it('strips a link whose label holds a scrub marker, leaving no address', () => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const out = helperSummary(`[See ${KNOWN}](https://example.test/private)`, [KNOWN])!
+    expect(out).toBe('See [secret:known]')
+    expect(out).not.toContain('example.test')
+  })
+  it('scrubs a known secret split by markdown before taking its first sentence', () => {
+    const KNOWN = 'top! secretvalue-9f8e7d6c5b'
+    const out = helperSummary('Leaked top! **secretvalue-9f8e7d6c5b** here. More.', [KNOWN])!
+    expect(out).toBe('Leaked [secret:known] here.')
+    expect(out).not.toContain('top!')
+    expect(out).not.toContain('secretvalue')
+  })
+  const adversarial = () => {
+    const size = 256 * 1024
+    return [
+      `# a${' '.repeat(size - 4)}x`,
+      '['.repeat(size),
+      ' _a'.repeat(Math.ceil(size / 3)).slice(0, size),
+    ]
+  }
+  it('handles 256 KiB adversarial markdown without failing', () => {
+    for (const input of adversarial()) expect(() => helperSummary(input)).not.toThrow()
+  })
+  it.runIf(DEEP)('finishes 256 KiB adversarial markdown under 200 ms', () => {
+    for (const input of adversarial()) expect(timed(() => helperSummary(input))).toBeLessThan(200)
   })
   it(`cuts a long finding to ${HELPER_SUMMARY_MAX_CHARS} characters at a word boundary, with an ellipsis`, () => {
     const long = `${'word '.repeat(40)}end.`

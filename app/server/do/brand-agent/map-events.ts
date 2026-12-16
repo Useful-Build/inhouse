@@ -186,21 +186,30 @@ function helperMarkdownOnce(text: string): string {
   for (const line of lines) {
     if (/^[ \t]{0,3}(?:```|~~~)/.test(line)) { fenced = !fenced; continue }
     if (fenced) continue
-    const h = /^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)
-    if (h !== null) { headings.push(h[1] ?? ''); continue }
+    const mark = /^[ \t]{0,3}#{1,6}[ \t]+/.exec(line)
+    if (mark !== null) {
+      let heading = line.slice(mark[0].length).trimEnd()
+      if (heading.endsWith('#')) {
+        let start = heading.length
+        while (start > 0 && heading[start - 1] === '#') start--
+        if (start > 0 && (heading[start - 1] === ' ' || heading[start - 1] === '\t')) heading = heading.slice(0, start).trimEnd()
+      }
+      headings.push(heading)
+      continue
+    }
     body.push(line)
   }
   return (body.join('\n').trim() === '' ? headings.join('\n') : body.join('\n'))
     .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
     .replace(/^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+/gm, '')
     .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '')
-    // A scrub marker is never a link label: leave `[secret:…]` whole.
-    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)([^\]]*)\]\[[^\]]*\]/g, '$1')
+    // A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
+    .replace(/!\[((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\[[^[\]]*\]/g, '$1')
     .replace(/`+([^`]*)`+/g, '$1')
     .replace(/\*\*|__|~~/g, '')
-    .replace(/(^|[\s([{])_(?=\S)(.+?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')
+    .replace(/(^|[\s([{])_(?=\S)([^_\n]*?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')
     .replace(/\*/g, '')
     .replace(/`/g, '')
 }
@@ -229,18 +238,24 @@ function cutHelperSummary(text: string): string {
   return `${out.trimEnd()}…`
 }
 
+/** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
+const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+
 /**
  * A helper's one-line finding from its `Agent` call result: the first sentence, markdown stripped, spaces and control
  * marks made one, known secrets scrubbed, then cut to `HELPER_SUMMARY_MAX_CHARS` at a word boundary. Null when nothing
  * is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
-  const plain = helperMarkdown(scrubSecrets(text, known))
+  // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
+  // back together, so the flat text is scrubbed again before the sentence is picked.
+  const bounded = capUtf8(scrubSecrets(text, known), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  const plain = helperMarkdown(bounded)
   const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
   if (flat === '') return null
-  const sentence = /^(.+?[.!?])(?=\s|$)/.exec(flat)?.[1] ?? flat
-  const clean = scrubSecrets(sentence, known)
-  return clean === '' ? null : cutHelperSummary(clean)
+  const clean = scrubSecrets(flat, known)
+  const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
+  return sentence === '' ? null : cutHelperSummary(sentence)
 }
 
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */

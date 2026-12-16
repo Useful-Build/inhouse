@@ -63,4 +63,24 @@ describe("a reopened task keeps its helpers", () => {
       expect(s.helper.ended.ms).toBeLessThanOrEqual(trace.durationMs)
     }
   })
+
+  test('a stopped helper turn reopens as stopped, with its helpers', async () => {
+    const first = await load()
+    await first.createChat({ id: 'help-stop', title: 'Refunds' })
+    const sent = await first.send('help-stop', { clientTurnKey: 'help-stop-key-01', text: 'Use helpers to find why refunds are up', model: 'sonnet' })
+    await vi.advanceTimersByTimeAsync(4_000)
+    await first.stop(sent.turnId)
+    await vi.advanceTimersByTimeAsync(100)
+
+    const page = await first.getChat('help-stop')
+    const answer = page.messages.find(m => m.role === 'agent')
+    if (answer?.role !== 'agent') throw new Error('the note is missing')
+    expect(answer.steps?.outcome).toBe('stopped')
+    expect(answer.steps?.helpers?.count).toBeGreaterThan(0)
+
+    const again = await load()
+    const trace = (await again.getTrace(answer.trace))!
+    expect(trace.outcome).toBe('stopped')
+    expect(trace.steps.some(s => s.helper !== undefined)).toBe(true)
+  })
 })

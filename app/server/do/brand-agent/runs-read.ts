@@ -193,7 +193,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         const step = helpers.get(rec.helperEnded)
         if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) {
           // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding.
-          const summary = rec.summary === undefined ? null : helperSummary(rec.summary, known)
+          const summary = rec.outcome === 'done' && typeof rec.summary === 'string' ? helperSummary(rec.summary, known) : null
           step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome, ...(summary === null ? {} : { summary }) } }
         }
       } else if (rec.io !== undefined) {
