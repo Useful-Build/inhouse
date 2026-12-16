@@ -245,7 +245,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             characters), `[data-steps-label]`
   Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
             one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
-            finds it closed for the rest of the turn, and either keeps the reader's place. The sentence: "Inhouse asked 3
+            finds it closed for the rest of the turn, even after a held notice or a waiting card takes the line and the run
+            steps on, and either keeps the reader's place. The sentence: "Inhouse asked 3
             helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
             "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
             and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
@@ -290,7 +291,11 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
             its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
             made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
-            keeps its characters, folded and open, and its rows open to their steps.
+            keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
+            shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
+            says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
+            opened steps list says "Thought" for a model call, never the model's id (an older trace labels it by id), and
+            reads a run of rows with the same plain words and no tool logo as one ("Used one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
@@ -303,7 +308,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
+            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
             e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
