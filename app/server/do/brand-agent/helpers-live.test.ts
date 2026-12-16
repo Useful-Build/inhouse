@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
 import type { Refusal } from './ports.ts'
 import { MEMBER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 
@@ -41,14 +42,14 @@ describe('helpers in the chat events', () => {
     const T = a.turnId
     const shown = h.events(a.runId).filter(e => e.type === 'step' || e.type.startsWith('helper.')).map(({ seq: _, ...e }) => e)
     expect(shown).toEqual([
-      { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Asking a helper', tool: 'Agent' },
+      { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Bringing in helpers', tool: 'Agent' },
       { type: 'helper.started', turnId: T, helperId: 'toolu_A', name: 'Read refund reasons', work: 'reading' },
-      { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Asking a helper', tool: 'Agent' },
+      { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Bringing in helpers', tool: 'Agent' },
       { type: 'helper.started', turnId: T, helperId: 'toolu_B', name: 'Compare last 4 weeks', work: 'files' },
-      { type: 'step', turnId: T, stepId: `${T}.s2`, label: 'Searching past tasks', tool: 'mcp__inhouse__history_search', helper: 'toolu_A' },
+      { type: 'step', turnId: T, stepId: `${T}.s2`, label: 'Looking at past tasks', tool: 'mcp__inhouse__history_search', helper: 'toolu_A' },
       { type: 'step', turnId: T, stepId: `${T}.s3`, label: 'Reading a file', tool: 'Read', helper: 'toolu_B' },
-      // The helper's own call answered: no end. Its Agent call answered: its end.
-      { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'done' },
+      // The helper's own call answered: no end. Its Agent call answered: its end (the done one with its finding).
+      { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'done', summary: 'Refunds are mostly sizing.' },
       { type: 'helper.ended', turnId: T, helperId: 'toolu_B', outcome: 'failed' },
     ])
   }))
@@ -93,9 +94,59 @@ describe('helpers in the chat events', () => {
     const start = h.sql.exec<{ ms: number }>('SELECT COALESCE(started_at_ms, created_at_ms) AS ms FROM turns WHERE turn_id = ?', a.turnId).one().ms
     const at = (s: number) => T0 + s * SEC - start
     expect(trace.steps.filter(s => s.helper !== undefined).map(s => s.helper)).toEqual([
-      { id: 'toolu_A', name: 'Read refund reasons', work: 'reading', ended: { ms: at(4), outcome: 'done' } },
+      { id: 'toolu_A', name: 'Read refund reasons', work: 'reading', ended: { ms: at(4), outcome: 'done', summary: 'Refunds are mostly sizing.' } },
       { id: 'toolu_B', name: 'Compare last 4 weeks', work: 'files', ended: { ms: at(6), outcome: 'failed' } },
       { id: 'toolu_C', name: 'Pull Klaviyo flows', work: 'reading' },
     ])
   }))
+
+  it("links each helper's steps to it in the trace, and no other step", () => inAgent(async h => {
+    const a = ok(await h.submit('c-help5', 'key-help05'))
+    await settle()
+    h.push(a.turnId,
+      ev.started(),
+      assistant(null, agentCall('toolu_A', 'Read refund reasons', 'researcher'), agentCall('toolu_B', 'Compare last 4 weeks', 'analyst')),
+      assistant('toolu_A', { type: 'tool_use', id: 'toolu_R', name: 'WebSearch', input: {} }),
+      assistant('toolu_B', { type: 'tool_use', id: 'toolu_S', name: 'Read', input: {} }),
+      assistant('toolu_gone', { type: 'tool_use', id: 'toolu_U', name: 'Glob', input: {} }),
+      assistant(null, { type: 'tool_use', id: 'toolu_V', name: 'Grep', input: {} }),
+      results(null, { tool_use_id: 'toolu_A', content: 'Done.' }),
+      ...fullAnswer('done', 2).slice(1),
+    )
+    await settle()
+    const trace = h.core.readTrace(a.turnId, { owner: MEMBER })!
+    expect(trace.steps.filter(s => s.kind === 'tool' && s.helper === undefined).map(s => [s.detail, s.by])).toEqual([
+      ['WebSearch', 'toolu_A'], ['Read', 'toolu_B'], ['Glob', undefined], ['Grep', undefined],
+    ])
+    expect(stepsSummaryOf(trace).helpers).toEqual({ count: 2, failed: 0, crew: [{ tool: 'WebSearch', end: 'done' }, { tool: 'Read', end: 'stopped' }] })
+  }))
+
+  it('keeps a cleaned, cut finding on a done helper, scrubbed of known secrets; no finding for a failed or cut result', () => inAgent(async h => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const a = ok(await h.submit('c-help4', 'key-help04'))
+    await settle()
+    h.push(a.turnId,
+      ev.started(),
+      assistant(null,
+        agentCall('toolu_A', 'Read refund reasons', 'researcher'),
+        agentCall('toolu_B', 'Pull Klaviyo flows', 'researcher'),
+        agentCall('toolu_C', 'Compare last 4 weeks', 'analyst'),
+      ),
+      results(null,
+        { tool_use_id: 'toolu_A', content: `## Refunds\n\n**Refunds** are mostly [sizing](https://example.test/sizing), key ${KNOWN}. More detail.` },
+        { tool_use_id: 'toolu_B', is_error: true, content: 'Refunds are mostly sizing.' },
+      ),
+      { type: 'sdk', truncated: true, message: { type: 'user', toolResults: [{ id: 'toolu_C', isError: false }] } },
+      ...fullAnswer('done', 2).slice(1),
+    )
+    await settle()
+    const ends = h.events(a.runId).filter(e => e.type === 'helper.ended').map(({ seq: _, ...e }) => e)
+    expect(ends).toEqual([
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_A', outcome: 'done', summary: 'Refunds are mostly sizing, key [secret:known].' },
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_B', outcome: 'failed' },
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_C', outcome: 'done' },
+    ])
+    const helpers = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.flatMap(s => (s.helper === undefined ? [] : [s.helper]))
+    expect(helpers.map(x => x.ended?.summary ?? null)).toEqual(['Refunds are mostly sizing, key [secret:known].', null, null])
+  }, { knownSecrets: ['wrk-secret-value-9f8e7d6c5b'] }))
 })

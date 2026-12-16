@@ -6,8 +6,9 @@ import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
 import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
+import { plainStepWords } from '../../../shared/step-words'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -19,6 +20,22 @@ const checkDepthOrder = (rows: readonly TraceRow[]) => {
     checkDepthOrder(r.children)
   }
 }
+
+// The move comes from the raw tool only. Ways it can fail: a script moves like a read because it sits on the `apps` server, a
+// proposed change whose name ends in `_read` moves like a read, or a tool nobody listed throws or claims a read.
+describe('moveOf', () => {
+  test.each([
+    ['mcp__apps__code_run', 'working'], ['Bash', 'working'], ['Skill', 'working'], ['Agent', 'working'], ['TodoWrite', 'working'],
+    ['mcp__inhouse__memory_save', 'working'], ['SomethingNew', 'working'], ['toString', 'working'], ['', 'working'], [undefined, 'working'],
+    ['Read', 'reading'], ['WebFetch', 'reading'], ['mcp__apps__shopify_orders_search', 'reading'], ['mcp__apps__kestreldesk_tickets_list', 'reading'],
+    ['mcp__inhouse__history_read', 'reading'], ['mcp__inhouse__library_get', 'reading'],
+    ['Glob', 'searching'], ['Grep', 'searching'], ['WebSearch', 'searching'], ['mcp__inhouse__memory_search', 'searching'], ['mcp__inhouse__memory_list', 'searching'],
+    ['mcp__inhouse__library_search', 'searching'], ['mcp__inhouse__history_search', 'searching'],
+    ['Write', 'writing'], ['Edit', 'writing'], ['mcp__actions__shopify_order_tag_add', 'writing'], ['mcp__actions__desk_mark_read', 'writing'],
+  ])('%s: %s', (tool, move) => {
+    expect(moveOf(tool)).toBe(move)
+  })
+})
 
 describe('isWrite', () => {
   test.each([
@@ -62,10 +79,10 @@ describe('mapLiveStepsToTraceRows', () => {
   })
   test("a step the server keyed to a connector gets that connector's logo, even when its words name none (U-13)", () => {
     const rows = mapLiveStepsToTraceRows(data, [{ id: 's', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify' }])
-    expect(rows[0]).toMatchObject({ tool: 'shopify', title: 'Asking to change Shopify' })
+    expect(rows[0]).toMatchObject({ tool: 'shopify', title: 'Getting a change ready in Shopify' })
     // A key the brand doesn't have, or one with no logo (a connection by address), draws no logo.
-    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'stripe' }])[0]).toMatchObject({ tool: null })
-    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'mcp:kestrel' }])[0]).toMatchObject({ tool: null })
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'stripe' }])[0]).toMatchObject({ tool: null, title: 'Using one of your tools' })
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'mcp:kestrel' }])[0]).toMatchObject({ tool: null, title: 'Using one of your tools' })
   })
   test('marks the last row error when failed, and clears running on stopped/interrupted/cancelled', () => {
     const failed = mapLiveStepsToTraceRows(data, live, { outcome: 'failed' })
@@ -176,10 +193,13 @@ describe('a script step and the tools connected by address', () => {
     expect(rows[0]).toMatchObject({ icon: 'code', title: SCRIPT_STEP, tool: null })
     expect(rows[1]).toMatchObject({ icon: KIND_ICON.tool, tool: 'shopify' })
     expect(ICON_NAMES as readonly string[]).toContain('code')
+    // A script step stored before the words changed keeps its code icon and reads in the new words.
+    const old = flatten(mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Running a script')] }))
+    expect(old[0]).toMatchObject({ icon: 'code', title: SCRIPT_STEP, tool: null })
   })
   test("the ticket chat's script step is listed as a script and its window says what it asked for and got back (CH-37: the demo's browser check)", () => {
     const sample = (tracesJson as unknown as { traces: Record<string, { steps: { label: string; kind: TraceStepKind; detail: string }[] }> }).traces
-    const found = Object.values(sample).flatMap(t => t.steps).filter(x => x.label === SCRIPT_STEP && x.detail.includes("Maya Lin's open ticket"))
+    const found = Object.values(sample).flatMap(t => t.steps).filter(x => plainStepWords(x.label) === SCRIPT_STEP && x.detail.includes("Maya Lin's open ticket"))
     expect(found).toHaveLength(1)
     expect(isScriptStep({ ...step(found[0]!.label), kind: found[0]!.kind })).toBe(true)
     const plain = plainStepDetail(found[0]!)
@@ -193,6 +213,7 @@ describe('a script step and the tools connected by address', () => {
     expect(isScriptStep(step(SCRIPT_STEP, 0, 1, 'model'))).toBe(false)
     expect(isScriptStep(step(SCRIPT_STEP, 0, 1, 'fail'))).toBe(false)
     expect(isScriptStep(step('Running a command'))).toBe(false)
+    expect(isScriptStep(step('Running a script'))).toBe(true)
   })
   test('a step that names a tool connected by address shows no logo, in a finished trace and a live one', () => {
     // Kestrel Desk's address earned no logo: its steps are its own (named, counted as read), no image, and a done row keeps
@@ -220,16 +241,16 @@ describe('a script step and the tools connected by address', () => {
     expect(toolOfCall(withAddress, 'mcp__apps__code_run')).toBeNull()
     expect(toolOfCall(withAddress, 'WebSearch')).toBeNull()
     const live = (s: { label: string; tool?: string; app?: string }) => mapLiveStepsToTraceRows(withAddress, [s])[0]
-    expect(live({ label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' })).toMatchObject({ tool: 'shopify', logo: 'shopify' })
-    expect(live({ label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' })).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp', title: 'Using Mailchimp' })
-    expect(live({ label: 'Using a tool', tool: 'mcp__apps__kestreldesk_tickets_list' })).toMatchObject({ tool: 'mcp:kestreldesk', logo: null })
+    expect(live({ label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' })).toMatchObject({ tool: 'shopify', logo: 'shopify', title: 'Looking at your Shopify' })
+    expect(live({ label: 'Using one of your tools', tool: 'mcp__apps__mailchimp_audiences_list' })).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp', title: 'Using Mailchimp' })
+    expect(live({ label: 'Using one of your tools', tool: 'mcp__apps__kestreldesk_tickets_list' })).toMatchObject({ tool: 'mcp:kestreldesk', logo: null })
     // A step that uses no tool (thinking, writing, a web search) has none.
     expect(live({ label: 'Searching the web', tool: 'WebSearch' })).toMatchObject({ tool: null, logo: null })
     expect(live({ label: 'Thinking' })).toMatchObject({ tool: null, logo: null })
     // The finished list and the sources row read the same mapping.
     const [done] = mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Mailchimp · audiences')] })
     expect(done).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp' })
-    expect(live({ label: 'Using a tool', tool: 'mcp__apps__k2desk_tickets_list' })).toMatchObject({ tool: 'mcp:k2desk', logo: 'onepassword' })
+    expect(live({ label: 'Using one of your tools', tool: 'mcp__apps__k2desk_tickets_list' })).toMatchObject({ tool: 'mcp:k2desk', logo: 'onepassword' })
     const table: MessagePart = { type: 'table', table: { title: '', summary: '', rows: [], sources: ['Mailchimp · Audiences', 'Kestrel Desk · Tickets'] } }
     expect(sourcesOf(withAddress, [table], null).map(x => [x.tool, x.logo])).toEqual([['mcp:mailchimp', 'mailchimp'], ['mcp:kestreldesk', null]])
   })
@@ -252,14 +273,14 @@ describe('a script step and the tools connected by address', () => {
     // Nor by its raw name: a connection named Task isn't the agent's helper.
     expect(live('Asking a helper', 'Task')).toMatchObject({ tool: null, logo: null })
     // Its own calls still name it.
-    expect(live('Using a tool', 'mcp__apps__web_pages_read')).toMatchObject({ tool: 'mcp:web', logo: null })
+    expect(live('Using one of your tools', 'mcp__apps__web_pages_read')).toMatchObject({ tool: 'mcp:web', logo: null })
   })
   test('a step keeps the logo its live line showed once the turn is over: the stored step keeps its call', () => {
     const calls = [
       { label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' },
-      { label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' },
-      { label: 'Using a tool', tool: 'mcp__actions__kestreldesk_ticket_close' },
-      { label: 'Using a tool', tool: 'mcp__apps__notion_pages_search' },
+      { label: 'Using one of your tools', tool: 'mcp__apps__mailchimp_audiences_list' },
+      { label: 'Using one of your tools', tool: 'mcp__actions__kestreldesk_ticket_close' },
+      { label: 'Using one of your tools', tool: 'mcp__apps__notion_pages_search' },
       { label: 'Searching the web', tool: 'WebSearch' },
     ]
     const live = flatten(mapLiveStepsToTraceRows(withAddress, calls, { outcome: 'done' }))
@@ -269,8 +290,8 @@ describe('a script step and the tools connected by address', () => {
     expect(done.map(r => [r.tool, r.logo])).toEqual(live.map(r => [r.tool, r.logo]))
     expect(done.map(r => r.logo)).toEqual(['shopify', 'mailchimp', null, null, null])
     // A call to a tool this reader doesn't have (Notion) matches none, live and finished: the plain words, no tool.
-    expect(live[3]).toMatchObject({ tool: null, logo: null, title: 'Using a tool' })
-    expect(done[3]).toMatchObject({ tool: null, logo: null, title: 'Using a tool', icon: KIND_ICON.tool })
+    expect(live[3]).toMatchObject({ tool: null, logo: null, title: 'Using one of your tools' })
+    expect(done[3]).toMatchObject({ tool: null, logo: null, title: 'Using one of your tools', icon: KIND_ICON.tool })
     // And stepsShown draws the same rows from the stored trace as it did from the live steps.
     expect(flatten(stepsShown(withAddress, stored, undefined).tree).map(r => r.logo)).toEqual(flatten(stepsShown(withAddress, null, calls).tree).map(r => r.logo))
   })
@@ -285,29 +306,30 @@ describe('a call to a tool connected by address names the tool', () => {
   } } } as unknown as AgentData
   const calls = [
     { label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' },
-    { label: 'Using a tool', tool: 'mcp__apps__notion_pages_search' },
-    { label: 'Using a tool', tool: 'mcp__apps__notion_pages_read' },
-    { label: 'Using a tool', tool: 'mcp__actions__kestreldesk_ticket_close' },
-    { label: 'Using a tool', tool: 'mcp__apps__linear_issues_list' },
+    { label: 'Using one of your tools', tool: 'mcp__apps__notion_pages_search' },
+    { label: 'Using one of your tools', tool: 'mcp__apps__notion_pages_read' },
+    { label: 'Using one of your tools', tool: 'mcp__actions__kestreldesk_ticket_close' },
+    { label: 'Using one of your tools', tool: 'mcp__apps__linear_issues_list' },
     { label: 'Searching the web', tool: 'WebSearch' },
   ]
   const stored: Trace = { ...trace(), steps: [step('Run', 0, 600, 'root', 0), ...calls.map((c, i) => step(c.label, i * 100, i * 100 + 50, 'tool', 1, c.tool)), step('Thinking', 0, 10, 'model', 1, 'claude · 10 in')] }
 
   test('the server\'s words are the ones the client replaces', () => {
     expect(GENERIC_STEP).toBe(GENERIC_LABEL)
+    expect(spokenStatus(data, 'Using a tool', calls.slice(0, 2))).toBe('Using Notion')
   })
   test('"Using Notion" live and once finished, with or without a logo; a tool this reader has no record of keeps "Using a tool"', () => {
-    const titles = ['Reading Shopify', 'Using Notion', 'Using Notion', 'Using Kestrel Desk', 'Using a tool', 'Searching the web']
+    const titles = ['Looking at your Shopify', 'Using Notion', 'Using Notion', 'Using Kestrel Desk', 'Using one of your tools', 'Searching the web']
     expect(flatten(mapLiveStepsToTraceRows(data, calls, { outcome: 'done' })).map(r => r.title)).toEqual(titles)
     expect(flatten(mapTraceToTraceRows(data, stored)).filter(r => r.kind === 'tool').map(r => r.title)).toEqual(titles)
     // The raw label is kept as the server sent it.
     expect(flatten(mapTraceToTraceRows(data, stored)).filter(r => r.kind === 'tool').map(r => r.label)).toEqual(calls.map(c => c.label))
   })
   test('a screen reader hears the same words as the visible line, and only for the newest step', () => {
-    expect(spokenStatus(data, 'Using a tool', calls.slice(0, 2))).toBe('Using Notion')
-    expect(spokenStatus(data, 'Using a tool', calls.slice(0, 5))).toBe('Using a tool')
+    expect(spokenStatus(data, 'Using one of your tools', calls.slice(0, 2))).toBe('Using Notion')
+    expect(spokenStatus(data, 'Using one of your tools', calls.slice(0, 5))).toBe('Using one of your tools')
     expect(spokenStatus(data, 'Thinking…', calls.slice(0, 2))).toBe('Thinking…')
-    expect(spokenStatus(data, 'Using a tool', undefined)).toBe('Using a tool')
+    expect(spokenStatus(data, 'Using one of your tools', undefined)).toBe('Using one of your tools')
   })
   test('Details counts each tool used once, by its kept call when the label names none', () => {
     // Shopify, Notion (twice) and Kestrel Desk; Linear is no tool of this reader's and its label names none; the web and thinking use none.

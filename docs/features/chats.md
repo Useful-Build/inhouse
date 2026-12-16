@@ -59,26 +59,40 @@ Chat: its title in the top bar
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line, its state in `data-status`: `starting`, `thinking`, `step`, `writing`,
-            `held`, `waiting`), `[data-elapsed]` (its task clock, "· 12s"), `[data-live-words]` (the answer's words as
-            they're written),
+            `held`, `waiting`), `svg[data-mark]` (its dots, their move in `data-mark`: those states, or a step's
+            `reading`, `working`, `searching`, `writing`; `data-seam` once they changed move), `[data-elapsed]` (its task
+            clock, "· 12s"), `[data-live-words]` (the answer's words as they're written),
             `[data-queued]` (chips), composer `[data-composer-send]`
-  Expected: the "Quiet line" look: one muted mark in every state, light and dark, a tool's logo in its own colours, and
-            a quiet task clock beside it ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
+  Expected: the "Quiet line" look: the same three muted dots in every state, light and dark (`WorkDots.tsx`), no logo of
+            ours and no glow, then a tool's logo in its own colours, the words (15px, medium, a soft highlight that passes
+            and rests) and a quiet task clock. The dots say the state by how they move: Starting rises in a wave,
+            Thinking orbits and melts into one, a step that reads pulses over a scanning underline, one that works
+            something out juggles, one that searches circles, Writing (and a step that writes a file or proposes a
+            change) draws a short stroke, a wait on a person sits still and nudges every 3s, a notice's hold is dim and
+            breathes. A step's move comes from the tool it called (`moveOf` in `step-data.ts`), never from its words, and
+            a tool the app doesn't know works it out. On a change of move the dots fold into the middle one and split
+            into the next (.6s); two steps with the same move carry on without it. New words roll up from below as the
+            old ones leave above (.5s). With reduced motion the dots sit still in a row and the words change in place.
+            Once the turn ends the steps row starts with the same dots: they fold into a small grey check, once, when the
+            turn ends in front of the reader, and the check is already there for a turn from history or a row drawn
+            again; a turn that was stopped, cut off or failed shows them low with the middle one amber, seen live or
+            opened later (its stored outcome). Opened, each finished step reads in the past ("Looked at your Shopify",
+            `past-words.ts`) after its tool's logo or a check.
+            The clock ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
             reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
-            approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
+            OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
             to the card's heading on that frame; a read already out at the press, answering at the same revision, never
             brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
             "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
-            answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
+            answer" under it; the click on an answer shows the pick on its own frame, and the line says Getting started until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
-            timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
-            mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
-            first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
+            timer) the line says Getting started; then the run's own states: Thinking while a model call has no words yet, a
+            step's words (below), Writing your answer as the answer's first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
             stored answer), set as an answer but inert (no link of any kind, `#/` included, no picture loaded, and the
             block is `inert`: a code fence's scroll box and Copy take no focus and are no tab stop; a ` ```mermaid `
             fence is the diagram's box, "Drawing diagram…", never its source as code) until their stored part, checked by
@@ -92,15 +106,20 @@ Chat: status line while it works (U-01, U-13, U-18)
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
-            (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
-            tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
-            screen reader hears, from the call the step keeps); a step that uses any connected tool shows
+            (a built-in connector's read says "Looking at your Shopify" with its logo; the server's "Using one of your
+            tools" for a call to a tool connected by address names it, "Using Notion", in the line, the steps list, the
+            trace window and what a screen reader hears, from the call the step keeps); every step label uses the plain
+            words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
+            a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
+            and so on); old labels kept in past traces read the same way through the one alias map in that pack-free
+            file, with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
+            ready in {Tool}"; a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
             a web or memory search) shows none, and a connection's name ("Web", "Memory") never claims one by its words;
             the steps list and the sources row use the same mapping, the steps list also once the turn is over (a stored
-            step keeps its call), and a row with no logo keeps its status mark; what the steps line and the sources pill
+            step keeps its call), and a finished row with no logo has a check; what the steps line and the sources pill
             open to loads on demand (`StepsLists.tsx`, outside Today's first load): at idle once the shell has painted and
             on the header's hover or focus, and a header opens only once it's loaded, so its list never shows empty and
             the header never changes size (a failed load says "Couldn't load this list. Try again." in a toast and
@@ -110,7 +129,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
             says Send and the sidebar row's edge light goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
-  Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
+  Covered:  src/screens/chat/LiveSteps.test.ts (each state's move, a step's from its tool; the seam on a change of move and
+            never on the first; the old words only drawn by CSS), src/screens/chat/step-data.test.ts (`moveOf`),
+            src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past),
+            src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
@@ -122,7 +144,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             question's wait and the resumed turn; from the click on an answer to the whole reply, on every frame the
             line or the start of the reply, live or stored, no blank frame allowed), src/screens/chat/live-render-counts.test.ts (count
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
-            e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
+            e2e/chat-writing.spec.ts (the dots' move and seam at each state, the check at the end; the demo's Stop while
+            the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
             words, a lost frame, a stored event dropping them, the block a part takes over), src/screens/chat/markdown-links.test.ts (live words
             inert, a mermaid fence as the waiting box), src/screens/chat/live-to-stored.test.ts (a block's note, first
@@ -136,15 +159,18 @@ Chat: status line while it works (U-01, U-13, U-18)
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
             e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
-            e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
-            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
-            to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
+            shared/step-words.test.ts (every old label reads as its new plain words, the two templated labels, the
+            labels that stay), e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started`
+            and `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a
+            call to a tool connected by address names the tool", old stored labels read new before the script and generic
+            checks, a script step keeps its icon, also the trace window's "Tools used", one per tool),
+            src/overlays/TraceWindow.test.ts (a stored trace step reads in the new words),
             build-support/no-invented-status.test.ts, e2e/visual.spec.ts (`chat-status-line`: the line on a step with its
             tool's logo in its own colours, light and dark, 1440)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
             the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
             is sent: no line shows between
-            Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
+            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a
             reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
             first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
@@ -208,52 +234,79 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
 
-Chat: helpers in the thread (#1797, version A with the spark)
+Chat: helpers in the thread (#1797, the helper crew #1985)
   Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
             parallel", e.g. "Use helpers to find why refunds are up")
-  Selector: `[data-thinking][data-status="helpers"]` (the status line while a helper works: an `aria-expanded` button),
-            `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the value: `working`, `done`, `failed`,
-            `stopped`), `[data-helper-name]`, `[data-helper-step]`, `[data-steps-label]` (the steps row once the turn ends)
-  Expected: while any helper works, the status line keeps the agent's mark and the task clock and adds a chevron; it is
-            a toggle, closed by default, and opening it keeps the reader's place (and stays open across the line's
-            remounts in the turn). Closed: "3 helpers: Read refund reasons, Pull Klaviyo flows, Compare last 4 weeks"
-            (start order, cut with an ellipsis). Open: "3 helpers working", then "2 of 3 helpers working" as they
-            finish ("1 helper working" alone), and a row per helper under the status text (34px in, 9px apart; a helper
-            that starts while it is open fades up): a 22px glyph box (a twinkling spark while it works, a check when
-            done, a warning when it didn't finish, a stop when stopped), the helper's name (the main agent's own short
-            description of it, shown only as text, cleaned and cut to 80 characters by the server) with its kind word,
-            "reading" or "working on files" (never its internal name), and a second line: its newest step's words (with
-            the running shimmer) and "· 7s", or "Done · 15s", "Didn't finish" or "Stopped". When every helper has
-            ended the line goes back to the run's own words. At the turn's end the steps row says "Worked for 46s · 3
-            helpers", plus ", 1 didn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper
-            still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
-            their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
-            don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
+  Selector: `[data-thinking][data-status="helpers"]` (the status line of a turn with helpers), `[data-helpers-head]` (its
+            sentence, an `aria-expanded` button), `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the
+            value: `working`, `done`, `failed`, `stopped`), `[data-helper-name]`, `[data-helper-step]` (its line),
+            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `svg[data-face][data-state]` (a
+            character: its job, and `thinking`, `working`, `done` or `stopped`), `[data-crew]` (the steps row's
+            characters), `[data-steps-label]`
+  Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
+            one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
+            finds it closed for the rest of the turn, and either keeps the reader's place. The sentence: "Inhouse asked 3
+            helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
+            "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
+            and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
+            A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
+            text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
+            with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
+            server sent one (plain text only, the first sentence of its result, markdown stripped, known secrets
+            scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
+            which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
+            when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
+            a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
+            off.
+            The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
+            first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
+            Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
+            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. It thinks
+            before its first step, then works; done and stopped play once when they happen in view, then hold, and only
+            hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
+            still pose and nothing rolls or fades up.
+            As the answer's words start, the rows fold into the steps row, the same row the turn ends with: the
+            characters overlapped and still (28px) in place of the dots, then "3 helpers looked into it" plus " · 1
+            couldn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
+            reads Stopped, or Didn't finish on a failed turn). It opens to the same rows in their final states above the
+            usual steps. So the characters show in one place at a time.
+            Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
             gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
-            the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
+            the call answers, with `summary` on a done result that has text and wasn't cut by the runner's cap; no
+            runner or runner protocol change, and nothing about what a helper may do. The view
             keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
             are worked out from them in their own chunk, outside Today's first load. A chat opened after the turn ended
             (a reload, another tab) draws the same steps row: the server keeps each helper's name and kind with its
-            `Agent` step's trace record and its end as a record of its own, so the trace's step carries `helper` (name,
-            kind, how and when it ended) and the stored answer's steps summary its helper counts ("Worked for 46s · 3
-            helpers, 1 didn't finish" in the first frame); opening the row lists the rows in their final states (the demo
-            keeps its turns' helpers with their run, so a reload's trace has them too).
-  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
-            server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
+            `Agent` step's trace record and its end (with its finding) as a record of its own, so the trace's step
+            carries `helper` (name, kind, how and when it ended, its finding), the trace and the stored answer's steps
+            summary carry the turn's end outcome (a stopped turn says "Stopped · 3 helpers" and a failed turn's
+            unfinished helpers read Didn't finish) and the summary its helper counts ("3 helpers looked into it · 1
+            couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
+            its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
+            made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
+            keeps its characters, folded and open, and its rows open to their steps.
+  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
+            first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
-            the helpers kept with the trace), shared/contract/trace.test.ts (a step's helper),
-            src/agent/mock.helpers-reload.test.ts (the demo's summary and trace after a reload),
-            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
-            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words; a working helper's seconds with the browser's clock ahead, behind and on a replay), src/state/frame-clock.test.ts,
-            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
-  Gaps:     a stopped or failed turn opened after it ended (a reload, another tab) says "Worked for 46s · 3 helpers"
-            and its unfinished helpers read Stopped: the saved trace doesn't say how the turn ended, so it never says
-            "Stopped · 3 helpers" or Didn't finish for them.
+            the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
+            server/do/brand-agent/runs-read.test.ts (a stopped or failed turn's outcome on its trace and summary),
+            shared/contract/trace.test.ts (a step's helper and finding), shared/contract/runs.test.ts (the frames' caps
+            and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
+            src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
+            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
+            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
+            character and its state through a helper's life, Try again and a draft, the opened steps, the folded
+            characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
+            e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
+            row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
+            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
+  Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
@@ -633,8 +686,9 @@ Chat: New Task's ideas (the card fan)
             tools read. The sales change says its direction and a whole percent from the fact's two figures ("Why did
             sales drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420."), never "100.0% change"; a
             fact without two figures keeps its words and the question's percent is rounded. A tool connected by address
-            gets its own card from the name and "What it's for" line an Admin saved, from the check's picks and, before
-            the first check, from its description (the same line). The routine stays last. Hover lifts a card 14px and straightens it, the
+            gets its own card from the name and "What it's for" line an Admin saved, from the check's picks (in the demo
+            too: Normal, Quiet day and Busy morning include Larkdesk's card from its saved line) and, before the first
+            check, from its description (the same line). The routine stays last. Hover lifts a card 14px and straightens it, the
             arrow turns primary. Click, Enter or Space puts the question in the composer, focused, the caret at the end
             ("In the composer. Edit it, then send."; the routine: "... Send it and we set up the routine together.");
             clearing the composer puts the first hint back, and words typed after it keep it;
@@ -660,9 +714,7 @@ Chat: New Task's ideas (the card fan)
             this build's ("The ideas come back when the connection does.", "... when the agent can answer again."); no
             spec drives the spending-limit or connection-lost fade (no demo scenario shows those notices on a blank
             New Task); Today's no-card scenes read the same picks in their own build. No lead kind joins two tools yet
-            (the server's leads each read one), so no card carries `also` and no spec shows two logos; the demo's
-            picks leave out its tools connected by address (the server's include them), so no demo scenario shows a
-            custom tool's card
+            (the server's leads each read one), so no card carries `also` and no spec shows two logos
 
 Chat: New Task's composer
   Path:     New Task with no messages -> composer
@@ -681,18 +733,24 @@ Chat: the tools menu's tools that need attention
             src/components/ToolsAttention.tsx (the rows)
   Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
             data's order, greyed (its tile in grey, its name in `text-foreground-3`) with a plain reason in the warning
-            text colour: "Sign-in expired Dec 12" (the day when the data has it), "Paused by an admin", "Its key stopped
+            text colour: "Sign-in expired Dec 12" (the day when the data has it), "Paused by Sam on Dec 14" from the
+            tool's pause line (`pausedBy`, `pausedAt`; "Paused by an admin" when the server has none), "Its key stopped
             working" or "Not answering right now"; a lost login wins over a pause. A tool still being connected isn't
-            listed. An Admin's row is the fix ("Reconnect" opens the tool's page, where its sign-in or key is renewed;
-            "Resume" resumes it in place, the row saying "Resuming", then the toast "Your Inhouse agent can read <tool>
-            again."); a Member's row is text only, "Ask an admin to reconnect it." or "... to resume it.", with nothing
-            to press. A tool that isn't answering has no action for anyone. While any tool needs attention the trigger's
-            label (and its name) reads "1 needs attention" or "N need attention" instead of "5 of 6 tools connected"
-  Covered:  src/components/tools-attention.test.ts (which tools and why, both roles' rows, Resume and Reconnect),
-            e2e/new-task-fan.spec.ts (an Admin reconnects Gorgias, a Member is told who can), e2e/data-states.spec.ts
-            (a paused and a disconnected tool's trigger)
-  Gaps:     the reason can't name who paused a tool or when ("Paused by Sam on Dec 14"): the tool data holds neither;
-            Reconnect opens the tool's page rather than its sign-in at once
+            listed. An Admin's row is the fix ("Resume" resumes it in place, the row saying "Resuming", then the toast
+            "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
+            its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
+            its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
+            refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
+            names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
+            ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
+            for anyone. While any tool needs attention the trigger's label (and its name) reads "1 needs attention" or
+            "N need attention" instead of "5 of 6 tools connected"
+  Covered:  src/components/tools-attention.test.ts (which tools and why, who paused it and when, both roles' rows,
+            Resume and Reconnect), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
+            reconnects Gorgias through its own start, a Member is told which Admin can), e2e/data-states.spec.ts (a
+            paused tool's trigger and "Paused by Sam on Nov 16")
+  Gaps:     the demo has no sign-in to start, so Reconnect there says it isn't connected in the demo; a tool paused
+            before the audit line existed, or paused outside Tools, reads "Paused by an admin"
 
 Chat: composer files
   Path:     composer -> paste or drop files
@@ -1099,7 +1157,7 @@ Chat: steps, sources and the answer's own cards
             not "checked") that opens, in place, nested `Trace` rows with tool logos or kind icons and durations, ending
             with Details and `[data-steps-meta]` (the mode only, such as "Smart"; the duration is on the row), the list growing from zero and
             never drawn at full height before its opening animation starts; while streaming, `[data-thinking]` is one
-            `Trace` row under the newest item with `AgentMark` and the newest step's words, shimmering (U-02); the card
+            `Trace` row under the newest item with its dots (`WorkDots`) and the newest step's words, shimmering (U-02); the card
             ends with one quiet Sources pill ("{N} sources", chevron) that opens a list of internal tool records (no
             links, no numbered chips, and no pill when the answer cites nothing); a draft to approve is its own card
             after the answer's card, built on the Confirmation pattern (`Item` with the brand-tint `bg-draft-sheet`, the

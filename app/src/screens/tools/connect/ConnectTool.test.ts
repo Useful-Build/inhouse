@@ -26,14 +26,14 @@ const fake = vi.hoisted(() => ({
   questions: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
   demo: null as object | null,
-  /** Catalog keys to treat as proven (listed); null: the catalog as it is. */
-  listed: null as string[] | null,
   /** The page's live notice listeners, by list. */
   changed: new Map<string, Set<() => void>>(),
+  /** The people the page reads for the Admins a Member is told to ask. */
+  data: { people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } },
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me,
+    subscribe: () => () => undefined, me: () => fake.me, read: () => fake.data,
     onChanged: (lists: string[], fn: () => void) => {
       for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
       return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
@@ -43,11 +43,6 @@ vi.mock('../../../agent', () => ({
   get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
-// The grid lists proven entries only: a test proves some, and the real rule picks and orders them.
-vi.mock('../../../../shared/catalog', async importOriginal => {
-  const real = await importOriginal<typeof import('../../../../shared/catalog')>()
-  return { ...real, listedCatalog: () => real.listedCatalog(fake.listed === null ? real.CATALOG : real.CATALOG.map(e => (fake.listed!.includes(e.key) ? { ...e, proven: '2026-12-09' } : e))) }
-})
 // A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
@@ -104,7 +99,6 @@ beforeEach(() => {
   // No draft unless a test gives one: the field stays empty, as when the model fails.
   fake.draftAbout.mockReset().mockRejectedValue(new AgentError('unavailable', 'No draft.'))
   fake.me = { name: 'Sam', can: { editTechnical: true } }
-  fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
   useUi.setState({ connectKey: '', connectEntry: '', page: 'connect' })
   sessionStorage.clear()
@@ -176,7 +170,7 @@ describe('who sees it', () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     await act(async () => root.unmount()); root = createRoot(host)
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(page().querySelector('input')).toBeNull()
     expect(fake.detect).not.toHaveBeenCalled()
   })
@@ -1822,7 +1816,7 @@ describe("a catalog row's Connect", () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     useUi.setState({ connectEntry: 'klaviyo' })
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(fake.detect).not.toHaveBeenCalled()
   })
 })

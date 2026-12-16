@@ -80,6 +80,8 @@ describe('the one notice', () => {
   test('a Member is told who to ask', () => {
     expect(noticeOf('member', conn('needs_key', 'key'), name)).toMatchObject({ ask: 'none', action: null, who: 'Ask an admin.' })
     expect(noticeOf('member', conn('sign_in_again', 'signin'), name)).toMatchObject({ ask: 'none', action: null, who: 'Ask an admin.' })
+    expect(noticeOf('member', conn('needs_key', 'key'), name, ['Sam'])).toMatchObject({ ask: 'none', action: null, who: 'Ask Sam.' })
+    expect(noticeOf('member', conn('sign_in_again', 'signin'), name, ['Sam', 'Dana'])).toMatchObject({ ask: 'none', action: null, who: 'Ask Sam or Dana.' })
   })
   test('"Tools changed" holds back only what changed, counts it, and says who checks it; an Admin gets "Review the change"', () => {
     const one = noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk')!
@@ -87,6 +89,7 @@ describe('the one notice', () => {
     expect(one.text).toContain("Your Inhouse agent won't use it until Inhouse reads Kestrel Desk's tools again. That happens on its own, or an admin can review it now.")
     expect(one.text).toContain('Everything else works as before')
     expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin to review it.' })
+    expect(noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk', ['Sam', 'Dana', 'Priya'])).toMatchObject({ who: 'Ask Sam, Dana or Priya to review it.' })
     expect(noticeOf('member', conn('live', 'signin', 3), 'Kestrel Desk')!.title).toBe('3 tools are waiting for a check')
     expect(noticeOf('admin', conn('live', 'signin', 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'Review the change' })
   })
@@ -111,6 +114,7 @@ describe('the one notice', () => {
     const left = (state: State, changed = 0) => ({ ...conn(state, 'signin', changed), leftOut: true as const })
     expect(noticeOf('admin', left('live', 2), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'permissions', action: 'Choose tools', who: null })
     expect(noticeOf('member', left('live'), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'none', action: null, who: 'Ask an admin.' })
+    expect(noticeOf('member', left('live'), name, ['Sam'])).toMatchObject({ who: 'Ask Sam.' })
     expect(noticeOf('admin', left('sign_in_again'), name)?.title).toBe("Ledgerline's sign-in ended")
     for (const state of ['waiting_signin', 'waiting_key', 'needs_review'] as const) expect(noticeOf('admin', left(state), name), state).toBeNull()
   })

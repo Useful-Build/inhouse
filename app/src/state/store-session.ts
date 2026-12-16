@@ -7,7 +7,7 @@ import { shownClock, shownDateTimeIn, shownTimeOn } from '../agent/upgrade-times
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
 import { openChatKey, without, composerKey, own } from './store-types'
-import type { ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
+import type { AttachedCard, ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
 import { demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
@@ -32,6 +32,8 @@ interface SavedSession {
   /** Every chat's additions, the open one's too, by chat id. */
   chats: Record<string, ChatAdds>
   todayDraft: string
+  /** The card attached to Today's composer, kept with its draft. */
+  todayAbout: AttachedCard | null
   /** The composers' drafts by composerKey(); 'today' holds only Today's files (its text is `todayDraft`). */
   drafts: Record<string, ComposerDraft>
   modelSel: string | null
@@ -52,6 +54,9 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isAtt = (v: unknown): v is Attachment => isRec(v) && isStr(v.name) && isStr(v.meta) && isStr(v.icon)
 const isAtts = (v: unknown): v is Attachment[] => Array.isArray(v) && v.every(isAtt)
+const isAbout = (v: unknown): v is AttachedCard => isRec(v) && isStr(v.id) && isStr(v.title) && isStr(v.quote) && isStr(v.question) && (v.task === null || isStr(v.task))
+/** The saved attached card, rebuilt from its five known fields; a malformed one is dropped. */
+const aboutOf = (v: unknown): AttachedCard | null => (isAbout(v) ? { id: v.id, title: v.title, quote: v.quote, task: v.task, question: v.question } : null)
 const isRow = (r: unknown) => isRec(r) && ['order', 'age', 'why', 'value'].every(k => isStr(r[k]))
 const isTable = (t: unknown) => isRec(t) && isStr(t.title) && isStr(t.summary) && (t.icon === undefined || isStr(t.icon))
   && Array.isArray(t.rows) && t.rows.every(isRow) && Array.isArray(t.sources) && t.sources.every(isStr)
@@ -128,7 +133,7 @@ const SIGNED_OUT_KEY = 'inhouse.ui.signedOut'
 let loadedAt = 0
 /** The product: the member the session this page read was saved for (`owner` moves on to whoever signs in). */
 let loadedFor: string | null = null
-const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'gallery', answering: [], queued: {}, questionSteps: {} }
+const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', todayAbout: null, drafts: {}, modelSel: null, feedback: {}, libraryView: 'gallery', answering: [], queued: {}, questionSteps: {} }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** A record key by key: this tab's value where it changed it since `was`, else the stored one. Keys are own keys only. */
@@ -159,6 +164,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
     started: mergeList(was.started, mine.started, theirs.started, c => c.id),
     chats: mergeRecord(was.chats, mine.chats, theirs.chats),
     todayDraft: value('todayDraft'),
+    todayAbout: value('todayAbout'),
     drafts: mergeRecord(was.drafts, mine.drafts, theirs.drafts),
     modelSel: value('modelSel'),
     feedback: mergeRecord(was.feedback, mine.feedback, theirs.feedback),
@@ -172,7 +178,8 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 /**
  * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
  * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
- * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words.
+ * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words;
+ * the card attached on Today only its id, task and question.
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const chats = Object.entries(isRec(v.chats) ? v.chats : {}).flatMap(([id, c]) => {
@@ -183,7 +190,9 @@ function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
     [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
   const drafts = Object.entries(isRec(v.drafts) ? v.drafts : {}).flatMap(([k, d]) => (isRec(d) && isStr(d.text) && d.text ? [[k, { text: d.text, atts: [] }]] : []))
-  return { ...v, started, answering: [], chats: Object.fromEntries(chats), drafts: Object.fromEntries(drafts), queued: Object.fromEntries(queued) }
+  // The attached card keeps which card and the question only: its title and facts come back from the live card.
+  const about = isRec(v.todayAbout) ? { id: v.todayAbout.id, title: '', quote: '', task: v.todayAbout.task, question: v.todayAbout.question } : null
+  return { ...v, started, answering: [], chats: Object.fromEntries(chats), drafts: Object.fromEntries(drafts), queued: Object.fromEntries(queued), todayAbout: about }
 }
 /** The member a stored session (unread JSON) belongs to. */
 const memberOf = (stored: unknown) => (isRec(stored) ? stored.member : undefined)
@@ -283,7 +292,7 @@ export function afterChatsRead(then: (listed: Set<string>) => void): void {
   check()
 }
 
-const OWN_FIELDS = ['started', 'drafts', 'todayDraft', 'chatDraft', 'atts', 'replyTo', 'modelSel', 'feedback', 'libraryView', 'queued', 'stash', 'extras', 'hidden', 'questionSteps'] as const
+const OWN_FIELDS = ['started', 'drafts', 'todayDraft', 'todayAbout', 'chatDraft', 'atts', 'replyTo', 'modelSel', 'feedback', 'libraryView', 'queued', 'stash', 'extras', 'hidden', 'questionSteps'] as const
 /** The person's own fields as a store starts with none saved: what another member's session put there goes. */
 export function ownFieldsEmpty(): Partial<UiState> {
   const fresh = initialUi()
@@ -338,6 +347,7 @@ function readSession(): SavedSession | null {
   return {
     started, chats, drafts,
     todayDraft: isStr(raw.todayDraft) ? raw.todayDraft : '',
+    todayAbout: aboutOf(raw.todayAbout),
     // The choice is the person's, kept in this browser like a draft. The product reads its models after the app starts, so with none
     // known yet the saved id can't be checked and is kept; `activeMode` falls back to the default for one the team can't use, and
     // a send names the mode it resolved, never the raw id.
@@ -375,14 +385,14 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
     ui: {
       // The open chat by its id, so a scenario switch never moves the open chat under its saved additions.
       chatId: open, started: saved.started, stash, extras: here?.extras ?? [], hidden: here?.hidden ?? {},
-      todayDraft: saved.todayDraft, atts: today?.atts ?? [], drafts,
+      todayDraft: saved.todayDraft, todayAbout: saved.todayAbout, atts: today?.atts ?? [], drafts,
       modelSel: saved.modelSel, feedback: saved.feedback, libraryView: saved.libraryView, queued: saved.queued,
       questionSteps: saved.questionSteps,
     },
   }
 }
 
-const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued', 'questionSteps'] as const
+const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'todayAbout', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued', 'questionSteps'] as const
 /** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
 /** A question shown before its send answered has a local id (store.ts `runAsk`): the stable one replaces it then. */
@@ -419,7 +429,7 @@ export function sessionOf(s: UiState): SavedSession {
     const list = [...(product ? [] : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
     if (list.length) queued[id] = list
   }
-  const session = { started: s.started, chats, todayDraft: s.todayDraft, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued, questionSteps: s.questionSteps }
+  const session = { started: s.started, chats, todayDraft: s.todayDraft, todayAbout: s.todayAbout, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued, questionSteps: s.questionSteps }
   return product ? withoutContent(session) : session
 }
 // ---------- end phase 1 memory ----------

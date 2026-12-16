@@ -42,9 +42,9 @@ const ctxOf = (over: Partial<AgentData> = {}): Ctx => ({
     routines: [morning()], problems: [], ...over,
   },
 })
-const headOf = (ctx: Ctx, kind: TodayKind, scene: SceneName) => {
+const headOf = (ctx: Ctx, kind: TodayKind, scene: SceneName, admin = false) => {
   const head = todayHead(ctx, { kind, cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
-  return sceneHead(ctx, { scene, head, now: NOW, d: D })
+  return sceneHead(ctx, { scene, head, now: NOW, d: D, admin })
 }
 
 describe("each scene's header", () => {
@@ -73,6 +73,16 @@ describe("each scene's header", () => {
     expect(headOf(lost, 'check-failed', 'paused')).toEqual({ headline: "Shopify isn't connected.", status: { kind: 'line', text: t('Disconnected yesterday at 4:12~PM.'), tone: 'warning' } })
     const off = headOf(ctxOf({ problems: [status('off', 'The store check is off')] }), 'check-failed', 'paused')
     expect(off.status).toEqual({ kind: 'line', text: 'The store check is off.', tone: 'warning' })
+  })
+
+  test('an incomplete check names an expired tool by role, with the reconnect wording', () => {
+    const skipped = { tool: 'stripe', name: 'Stripe', reason: 'login_expired' as const, areaNote: 'Needs someone to sign in again', at: SIX_AM }
+    const ctx = ctxOf({
+      problems: [status('incomplete', "The 6:00 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud")],
+      todayScene: { ...NO_TODAY_SCENE, skippedTools: [skipped] },
+    })
+    expect(headOf(ctx, 'check-failed', 'failed', true).status).toEqual({ kind: 'line', text: t('Stripe needs reconnecting, so payment checks were skipped at 6:00~AM.'), tone: 'warning' })
+    expect(headOf(ctx, 'check-failed', 'failed', false).status).toEqual({ kind: 'line', text: t("Stripe wasn't read at 6:00~AM. Ask an admin to reconnect Stripe."), tone: 'warning' })
   })
 
   test('day one and the load error have their status lines (failure 4)', () => {

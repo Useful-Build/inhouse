@@ -7,6 +7,9 @@
 //  - Ask Inhouse on a card sent at once instead of attaching the card and putting its one short question in the field;
 //  - a send from Today's box stayed on Today instead of opening the task it started;
 //  - a press on the open box's own ground (a gap, beside the tools, a disabled Send) blurred the field, so it flickered;
+//  - a focus request left by another page opened Today on arrival, or an unsent Ask Inhouse came back without its card;
+//  - Attach, the model picker or Dictate opened a resting pill, flickered through open, or the rest chip or timer were
+//    missing or the field click didn't open it;
 //  - a blank New Task's box ever closed or was wider than Today's, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
 import type { Locator, Page } from '@playwright/test'
@@ -27,6 +30,78 @@ async function open(page: Page, fx: Fx, theme: 'dark' | 'light', hash = '#/today
 const box = (page: Page) => page.locator('[data-composer]')
 const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 const tools = (page: Page) => box(page).getByRole('button', { name: /^Tools read in this task/ })
+const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
+const ringStage = (page: Page) => page.locator('[data-ring-stage]')
+const ringHint = (page: Page) => page.locator('[data-ring-hint]')
+const restNote = (page: Page) => box(page).locator('[data-composer-rest-note]')
+const modelPicker = (page: Page) => box(page).getByRole('button', { name: /^Model/ })
+
+/** Records every `data-composer-flex` change on Today's composer during one control flow. */
+async function watchQuiet(page: Page) {
+  await box(page).evaluate(el => {
+    const seen: string[] = []
+    ;(window as unknown as { seenQuietFlex: string[] }).seenQuietFlex = seen
+    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
+  })
+}
+const seenQuietFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenQuietFlex: string[] }).seenQuietFlex)
+
+/** The pill at rest during a quiet control flow: 56px high, the hint line live and never a frame open. */
+async function expectQuietRest(page: Page) {
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  expect(await height(page)).toBe(56)
+  await expect(ringHint(page)).toHaveJSProperty('inert', false)
+  expect(await seenQuietFlex(page), 'never flickered open').toEqual([])
+}
+
+async function uploadFiles(page: Page, names: string[]) {
+  await box(page).getByRole('button', { name: 'Attach' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: /Upload files/ }).click()
+  await box(page).locator('input[type=file]').setInputFiles(names.map(name => ({ name, mimeType: 'text/csv', buffer: Buffer.from('sku,qty\nmug,12\n') })))
+  // The menu fades out after the pick; a press on Attach before it's gone lands on the closing menu and dismisses it.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}
+
+/** Records every `data-composer-flex` value Today's composer takes on a navigation, so a brief open can't slip through. */
+async function watchArrival(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { seenArrivalFlex: string[]; arrivalWatching?: boolean; watchArrival?: boolean }
+    w.seenArrivalFlex = []
+    w.watchArrival = true
+    if (w.arrivalWatching) return
+    w.arrivalWatching = true
+    new MutationObserver(() => {
+      if (!w.watchArrival) return
+      const el = document.querySelector('[data-today-frame] [data-composer]')
+      if (el) w.seenArrivalFlex.push(el.getAttribute('data-composer-flex') ?? '')
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-composer-flex'], subtree: true, childList: true })
+  })
+}
+const seenArrivalFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenArrivalFlex: string[] }).seenArrivalFlex)
+
+/** Picks a New Task card (a focus request on its composer), then clears the field. */
+async function leaveFocusRequest(page: Page) {
+  await side(page).getByRole('button', { name: 'New Task' }).click()
+  await expect(page).toHaveURL(/#\/chats\/new$/)
+  const card = page.locator('main [data-pick-fan] [data-pick-card]').first()
+  await expect(card).toBeVisible()
+  await card.click()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  await expect(field).toBeFocused()
+  await field.fill('')
+}
+
+/** Today arrived at rest: no open state on the way, the field not focused, the h1 focused and the ring not lifted. */
+async function expectTodayAtRest(page: Page) {
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  expect(await seenArrivalFlex(page), 'never open on arrival').not.toContain('open')
+  await expect(todayField(page)).not.toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  expect(await ringStage(page).evaluate(el => getComputedStyle(el.parentElement!).scale)).not.toBe('0.94')
+}
 /** A card's Ask Inhouse: the dock's, with the card turned to the front of Today's ring. */
 async function askAbout(page: Page, title: string) {
   await turnTo(page, title)
@@ -150,6 +225,132 @@ test('A press anywhere inside the open box keeps it open: the gap over the bar, 
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
 })
 
+test('Today arrives at rest after a focus request from another page, by the sidebar, Approvals and browser Back', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await watchArrival(page)
+  await leaveFocusRequest(page)
+  await nav(page).getByRole('button', { name: 'Today', exact: true }).click()
+  await expectTodayAtRest(page)
+
+  // Through Approvals, then back to Today by the sidebar.
+  await leaveFocusRequest(page)
+  await nav(page).getByRole('button', { name: /^Approvals/ }).click()
+  await expect(page).toHaveURL(/#\/approvals$/)
+  await watchArrival(page)
+  await nav(page).getByRole('button', { name: 'Today', exact: true }).click()
+  await expectTodayAtRest(page)
+
+  // Back from Approvals: Today again, still at rest.
+  await nav(page).getByRole('button', { name: /^Approvals/ }).click()
+  await expect(page).toHaveURL(/#\/approvals$/)
+  await watchArrival(page)
+  await page.goBack()
+  await expectTodayAtRest(page)
+})
+
+test('At rest, Attach and its files stay in the pill as one compact chip; the field click opens the full row', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await atRest(page)
+  await watchQuiet(page)
+  // The menu and picking files keep the pill at rest, with one chip in the field's slot: the count, or the name for one.
+  await uploadFiles(page, ['orders.csv', 'stock.csv'])
+  await expect(restNote(page)).toContainText('2 files')
+  await expect(restNote(page).getByRole('button', { name: 'Remove all files' })).toBeVisible()
+  await expect(todayField(page)).not.toHaveAttribute('placeholder')
+  await expect(box(page).locator('[data-slot=attachment]')).toHaveCount(0)
+  await expectQuietRest(page)
+
+  // Removing all from the rest chip leaves the pill at rest with the placeholder back.
+  await restNote(page).getByRole('button', { name: 'Remove all files' }).click()
+  await expect(restNote(page)).toHaveCount(0)
+  await expect(todayField(page)).toHaveAttribute('placeholder', 'Ask about orders, stock, refunds or sales')
+  await expectQuietRest(page)
+
+  // One file shows its name; the field click then opens the box with the full chip row.
+  await uploadFiles(page, ['orders.csv'])
+  await expect(restNote(page)).toContainText('orders.csv')
+  await expectQuietRest(page)
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(restNote(page)).toHaveCount(0)
+  await expect(box(page).getByRole('button', { name: 'Remove orders.csv' })).toBeVisible()
+})
+
+test('At rest, a rejected file dismisses alone and the accepted files show again', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await uploadFiles(page, ['orders.csv'])
+  await expect(restNote(page)).toContainText('orders.csv')
+  const longName = `${'a'.repeat(201)}.csv`
+  await uploadFiles(page, [longName])
+  await expect(restNote(page)).toContainText(longName)
+  await expect(restNote(page).getByRole('button', { name: `Dismiss ${longName}` })).toBeVisible()
+  await restNote(page).getByRole('button', { name: `Dismiss ${longName}` }).click()
+  // The accepted file is still there, with its own remove.
+  await expect(restNote(page)).toContainText('orders.csv')
+  await expect(restNote(page).getByRole('button', { name: 'Remove orders.csv' })).toBeVisible()
+  await expect(box(page).locator('[data-slot=attachment]')).toHaveCount(0)
+  await restNote(page).getByRole('button', { name: 'Remove orders.csv' }).click()
+  await expect(restNote(page)).toHaveCount(0)
+  await expect(todayField(page)).toHaveAttribute('placeholder', 'Ask about orders, stock, refunds or sales')
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+})
+
+test('Closing Attach from an open empty box keeps it open, by Escape and by choosing an item', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  // Watch every value from here: closing a menu must never collapse the box.
+  await box(page).evaluate(el => {
+    const seen: string[] = []
+    ;(window as unknown as { seenMenuFlex: string[] }).seenMenuFlex = seen
+    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
+  })
+  const attach = box(page).getByRole('button', { name: 'Attach' })
+  await attach.click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(attach).toBeFocused()
+
+  // Choosing an item closes the menu back onto the trigger, still open.
+  await attach.click()
+  await page.getByRole('menuitem', { name: /From Google Drive/ }).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(attach).toBeFocused()
+  expect(await page.evaluate(() => (window as unknown as { seenMenuFlex: string[] }).seenMenuFlex)).toEqual([])
+})
+
+test('At rest, the model picker by pointer and by keyboard keeps the pill collapsed and updates the label', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await atRest(page)
+  await watchQuiet(page)
+  // Pointer: opening the menu and picking another model closes it back onto the trigger, still at rest.
+  await expect(modelPicker(page)).toHaveAccessibleName('Model: Smart')
+  await modelPicker(page).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  await page.getByRole('menuitemradio', { name: /Fast/ }).click()
+  await expect(modelPicker(page)).toHaveAccessibleName('Model: Fast')
+  await expectQuietRest(page)
+
+  // Keyboard: focus on the trigger, Enter, an arrow, Enter picks another model and leaves the pill at rest.
+  await modelPicker(page).focus()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(modelPicker(page)).not.toHaveAccessibleName('Model: Fast')
+  await expect(modelPicker(page)).toHaveAccessibleName(/^Model: /)
+  await expectQuietRest(page)
+
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+})
+
 test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
   await open(page, fx, 'light')
   const today = (await box(page).boundingBox())!.width
@@ -213,6 +414,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true }).click()
     await expect(todayField(page)).toHaveValue('')
     await expect(chip).toHaveCount(0)
+    await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
   })
 }
 

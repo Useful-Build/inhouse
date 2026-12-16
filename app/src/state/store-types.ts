@@ -188,6 +188,8 @@ export interface UiState {
 
   // composer
   todayDraft: string
+  /** The card attached to Today's composer by Ask Inhouse, kept with the draft across leaving Today and a reload. */
+  todayAbout: AttachedCard | null
   chatDraft: string
   atts: Attachment[]
   /** Chosen model id, or null for the agent data's default. */
@@ -371,6 +373,15 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // A new chat isn't kept, like its messages (see stashed()).
 
 export interface ComposerDraft { text: string; atts: Attachment[] }
+/** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
+export interface AttachedCard {
+  id: string
+  title: string
+  quote: string
+  task: string | null
+  /** The question Ask Inhouse put in the field, so its unedited text can be told from words the person typed. */
+  question: string
+}
 /**
  * A question of a card of several, answered before the last one is (ComposerQuestion.tsx): its option by index (the
  * agent's words aren't saved), or the person's own words.

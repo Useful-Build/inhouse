@@ -68,6 +68,9 @@ export type ToolsAuditArgs =
   | { action: 'tools.pause'; accountId: string; paused: boolean }
   | { action: 'tools.disconnect'; accountId: string; revoked: boolean }
 
+/** Who paused a tool and when, from its newest `tools.pause` audit line. */
+export interface ToolPause { by: string; atMs: number }
+
 /** The D1 side. Implemented over the stores by `tools-accounts.ts` (the connector-account store owns the table). */
 export interface ToolsAccounts {
   list(): Promise<ConnectorAccountRow[]>
@@ -75,6 +78,8 @@ export interface ToolsAccounts {
   enabledOperations(): Promise<readonly string[]>
   /** The audit line for a pause that changed something, target kind `connector`. */
   recordPause(at: At, accountId: string, line: ToolsAuditArgs): Promise<void>
+  /** Each currently paused connector account's newest pause line: who paused it and when. */
+  lastPauses(): Promise<Readonly<Record<string, ToolPause>>>
   /**
    * Route E's write in one batch: the row's `last_state = 'disconnected'`, `disconnected_by`, `disconnected_at_ms`,
    * `rev + 1` (an upsert: the row may not exist yet), and the audit line.
@@ -196,7 +201,7 @@ const SLACK_CHANNEL_NEED: StageIndex = 1
  * hub returned its account and says it's configured; every key in the lists names such an account. No timestamp is
  * invented: a time the hub and the row can't give is never replaced by the clock.
  */
-export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true }): ToolsData {
+export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true; pauses?: Readonly<Record<string, ToolPause>> }): ToolsData {
   const { nowMs } = input
   // An operation key starts with its connector (`shopify.order.tag_add`). None given: none enabled, the N2 default.
   const acting = new Set((input.enabled ?? []).map(op => op.split('.')[0]))
@@ -254,6 +259,8 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     if (connectedBy !== null) d.connectedBy = connectedBy
     if (s.revokeFailedAt !== null) d.revokeFailed = true
     if (isConnected) d.paused = s.paused
+    const pause = isConnected && s.paused ? input.pauses?.[e.accountId] : undefined
+    if (pause !== undefined) { d.pausedBy = pause.by; d.pausedAt = instant(pause.atMs) }
     if (acting.has(e.key)) d.acts = true
     details[e.key] = d
   }
@@ -269,8 +276,10 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   // its left-out mark can't clear and isn't shown: "Access paused" says all there is. Never in
   // `connected` (no connect date), `catalog` or `channels`.
   for (const c of input.connections ?? []) {
+    const pause = c.paused ? input.pauses?.[c.id] : undefined
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
+      ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: instant(pause.atMs) }),
       connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
         ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut && !c.paused ? { leftOut: true as const } : {}) },
@@ -329,8 +338,8 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   const listTools: Handler = async c => {
     const deps = resolve(c)
     // The connections' copy is synced when the Tools page loads, beside the other reads.
-    const [hub, rows, enabled, connections] = await Promise.all([
-      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
+    const [hub, rows, enabled, pauses, connections] = await Promise.all([
+      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), deps.accounts.lastPauses(), syncedConnections(deps, c),
     ])
     if (!hub.ok) return hubFailure(hub.error)
     if (connections !== null) {
@@ -346,7 +355,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     const me = c.principal.kind === 'person' ? c.principal.memberId : null
     const visible = connections?.filter(x => x.owner === null || x.owner === me)
     if (visible !== undefined) deps.connections.askIcons?.(c, visible)
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, pauses, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }
 
   /**

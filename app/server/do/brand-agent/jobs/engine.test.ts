@@ -763,7 +763,7 @@ describe('progress, the stored job and an older object', () => {
       sys({ subtype: 'task_notification', task_id: 'tk1', status: 'completed', output_file: 'o', summary: 's' }))
     await settle()
     expect(jobEvents(h).filter(e => e.type === 'job.progress')).toEqual([
-      { type: 'job.progress', jobId, label: 'Asking a helper', helpers: 1 },
+      { type: 'job.progress', jobId, label: 'Bringing in helpers', helpers: 1 },
       { type: 'job.progress', jobId, label: 'Reading a web page', helpers: 1 },
       { type: 'job.progress', jobId, label: 'A helper finished', helpers: 0 },
     ])

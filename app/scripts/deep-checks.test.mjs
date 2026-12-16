@@ -142,10 +142,11 @@ describe('the deep-only tests check (CH-28)', () => {
   // run, not only the nightly. Pinned by hand, like EXPECTED: move both with the tests.
   it('the real tree: the deep-only timed tests, by file', () => {
     const tests = scan(APP, 'DEEP')
-    expect(tests).toHaveLength(14)
+    expect(tests).toHaveLength(15)
     const byFile = {}
     for (const t of tests) byFile[t.file] = (byFile[t.file] ?? 0) + 1
     expect(byFile).toEqual({
+      'server/do/brand-agent/map-events.test.ts': 1,
       'server/do/brand-agent/typed-links.test.ts': 1,
       'server/trace/scrub.differential.test.ts': 1,
       'server/trace/scrub.test.ts': 1,

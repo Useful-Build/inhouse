@@ -187,11 +187,12 @@ test('Mock: the weekly report notification opens the chat that holds the report'
   await start(page)
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /weekly numbers report is ready/ }).click()
-  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/numbers')
-  await expect(log(page).getByText('$61,840')).toBeVisible()
-  // It opens the report; it doesn't ask a new question.
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0')
+  const sheet = page.getByRole('dialog', { name: 'Weekly numbers report' })
+  await expect(sheet.getByText('$61,840')).toBeVisible()
+  // It opens the run's report; it doesn't ask a new question.
+  await expect(sheet.getByRole('textbox')).toHaveCount(0)
   await expect(stop(page)).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: "Summarize this week's numbers", exact: true })).toHaveCount(0)
   await shot(page, 'mock-weekly-report-notification')
 })
 

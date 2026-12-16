@@ -2,20 +2,32 @@
 // attention: paused, signed out, a key refused or not answering. Each says why in a plain line, and what the person
 // looking can do: an Admin fixes it from the row, a Member is told who can. Pure, so a test pins every rule.
 import { fmtDay } from '../lib/format'
-import { toolState, type Ctx } from '../state/derive'
+import { askAdmins } from '../lib/admins'
+import { byName, firstName, toolState, type Ctx } from '../state/derive'
 import { display } from '../state/display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
+import type { AgentData, ToolDetail } from '../agent/types'
 
 export interface AttentionTool {
   key: string
   name: string
-  /** Why it isn't read: "Sign-in expired Dec 12", "Paused by an admin". */
+  /** Why it isn't read: "Sign-in expired Dec 12", "Paused by Sam on Dec 14", "Paused by an admin". */
   why: string
   /** What fixes it: an Admin resumes a pause, or signs in again (a new key too) on the tool's page. Null: nothing to do but wait. */
   fix: 'resume' | 'reconnect' | null
 }
 
-const WHY = { paused: 'Paused by an admin', login: 'Sign-in expired', key: 'Its key stopped working', down: 'Not answering right now' } as const
+const WHY = { login: 'Sign-in expired', key: 'Its key stopped working', down: 'Not answering right now' } as const
+
+/**
+ * "Paused by Sam on Dec 14" from the tool's pause line; "Paused by an admin" when the server has none (an older server or
+ * no audit line) or the person who paused it has left the team.
+ */
+export function pausedWhy(detail: ToolDetail | undefined, data: AgentData): string {
+  const by = detail?.pausedBy
+  if (by !== undefined && detail?.pausedAt !== undefined && data.people.members.some(m => m.id === by)) return `Paused by ${firstName(byName(data, by))} on ${fmtDay(detail.pausedAt, display())}`
+  return 'Paused by an admin'
+}
 
 /**
  * The connected tools the agent can't read now, in the data's order (the built-in tools, then the tools connected by
@@ -32,7 +44,7 @@ export function toolsNeedingAttention(ctx: Ctx): AttentionTool[] {
     if (state === 'disconnected') {
       const since = connection[key]?.since
       out.push({ key, name, why: since ? `${WHY.login} ${fmtDay(since, display())}` : WHY.login, fix: 'reconnect' })
-    } else if (state === 'paused') out.push({ key, name, why: WHY.paused, fix: 'resume' })
+    } else if (state === 'paused') out.push({ key, name, why: pausedWhy(details[key], ctx.data), fix: 'resume' })
   }
   for (const key of Object.keys(details)) {
     const d = details[key]!
@@ -40,7 +52,7 @@ export function toolsNeedingAttention(ctx: Ctx): AttentionTool[] {
     if (connected.includes(key) || c === undefined || !connectionWorked(c.state)) continue
     const lost = lostOf(c.state)
     if (lost !== null) out.push({ key, name: d.name, why: WHY[lost], fix: lost === 'down' ? null : 'reconnect' })
-    else if (d.paused === true) out.push({ key, name: d.name, why: WHY.paused, fix: 'resume' })
+    else if (d.paused === true) out.push({ key, name: d.name, why: pausedWhy(d, ctx.data), fix: 'resume' })
   }
   return out
 }
@@ -52,8 +64,8 @@ export const attentionLabel = (n: number): string => `${n} ${n === 1 ? 'needs' :
 export const FIX_WORDS = { resume: 'Resume', reconnect: 'Reconnect' } as const
 
 /** What a Member reads under the reason, in place of the Admin's action; null when no one can fix it from here. */
-export function askOf(fix: AttentionTool['fix']): string | null {
-  if (fix === 'resume') return 'Ask an admin to resume it.'
-  if (fix === 'reconnect') return 'Ask an admin to reconnect it.'
+export function askOf(fix: AttentionTool['fix'], admins: readonly string[] = []): string | null {
+  if (fix === 'resume') return askAdmins(admins, 'resume it')
+  if (fix === 'reconnect') return askAdmins(admins, 'reconnect it')
   return null
 }

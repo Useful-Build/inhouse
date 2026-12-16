@@ -40,8 +40,8 @@ import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
-import { filesOfTurns } from './chat/view'
-import { liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
+import { filesOfTurns, helpersBack } from './chat/view'
+import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
@@ -286,6 +286,11 @@ function Thread() {
   const onToggleLong = () => holdView(viewport.current)
   // The live turn's helpers, for the status line (it names them while one works).
   const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
+  // Once they all reported back and the answer's words take the line's place, they fold into the steps row early: it's the
+  // row the turn's end draws in the same place.
+  const helpersFold = (keep: string) => view?.live != null && !helpersTurn(line) && helpersBack(liveHelpers.frames)
+    ? <StepsLine trace={null} traceId={view.live} live={view.turnSteps[view.live] ?? []} frames={liveHelpers.frames} workedMs={undefined} keep={keep} onToggle={onToggleLong} />
+    : null
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -652,7 +657,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards}
+                    {!endsTurn ? helpersFold(`steps:${rowKeys[k]}`) : <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} cut={endedAs === 'stopped' || endedAs === 'interrupted' || endedAs === 'failed'} fresh={live !== undefined && seenNow.ids.has(traceId)} notes={layout?.folded} cards={layout?.cards}
                       frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
@@ -724,7 +729,7 @@ function Thread() {
                 // its first stored part makes keeps every element: the model marker, and a live note as its stored part.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {pendingMark ? [marker(pendingMark)] : undefined}
-                  {null}
+                  {helpersFold(`steps:${pendingKey}`)}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
                   {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} />}
                 </ThreadRow>,

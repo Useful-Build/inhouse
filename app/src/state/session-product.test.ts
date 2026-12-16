@@ -100,12 +100,15 @@ const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY)
 function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(s).not.toBeNull()
   // A view choice another tab's save left out merges as missing (read back as its default).
-  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'questionSteps', 'started', 'todayDraft'])
+  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'questionSteps', 'started', 'todayAbout', 'todayDraft'])
   expect(Object.keys(s!).filter(k => !allowed.has(k))).toEqual([])
   expect(s!.member).toBe(member)
   for (const c of s!.started as object[]) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'title'])
   for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) expect(Object.keys(q).sort()).toEqual(['id', 'model', 'text'])
   for (const d of Object.values(s!.drafts as Record<string, { atts: unknown[] }>)) expect(d.atts).toEqual([])
+  // The attached card: which card and the question, never its title or facts.
+  const about = s!.todayAbout as Record<string, unknown> | null | undefined
+  if (about) expect([about.title, about.quote]).toEqual(['', ''])
   expect(s!.answering).toEqual([])
   // An option by its place, never the agent's words.
   for (const list of Object.values((s!.questionSteps ?? {}) as Record<string, unknown[]>)) for (const a of list) {

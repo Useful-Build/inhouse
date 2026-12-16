@@ -81,7 +81,7 @@ for (const theme of THEMES) {
     await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
-      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
+      && !['Getting started', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       // The third note's words all shown (they come a few at a time, on the same paused clock).
       && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
     await expect.poll(async () => {
@@ -125,7 +125,7 @@ for (const theme of THEMES) {
     const log = page.getByRole('log', { name: 'Conversation' })
     const table = log.getByRole('region', { name: 'Table: Open purchase orders' })
     const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
-      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
+      && (await page.locator('[data-thinking]').count()) === 1 && !['Getting started', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
     await expect.poll(async () => {
       if (await live()) return true
@@ -177,9 +177,9 @@ for (const theme of THEMES) {
   })
 }
 
-// The chat's status line while a turn runs (the "Quiet line"): the mark and the words stay neutral and shimmer, and the
+// The chat's status line while a turn runs (the "Quiet line"): the dots and the words stay neutral and move, and the
 // step's tool logo keeps its brand colour. Taken on the third step of the demo's "run out before Black Friday" answer, on
-// the paused page clock so the turn holds. `animations: 'disabled'` puts the shimmer and the mark at their first frame. The
+// the paused page clock so the turn holds. `animations: 'disabled'` puts the words and the dots at their first frame. The
 // line's own shot (not the page), so a change elsewhere in the chat never moves it. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-status-line`, async ({ page }, info) => {
@@ -207,10 +207,46 @@ for (const theme of THEMES) {
         await page.clock.runFor(50)
         return live()
       }, { intervals: [25], timeout: 15_000, message: 'the third step shows as the status line' }).toBe(true)
-      await expect(line.locator('svg, img').first()).toBeVisible()
+      await expect(line.locator('img, svg:not([data-mark])').first(), 'the tool\'s logo').toBeVisible()
       await expect(line).toHaveScreenshot(`${theme}-chat-status-line.png`)
     } finally {
       // A paused page clock holds the context's teardown (the CSP guard closes it), so it runs again before the test ends.
+      await page.clock.resume()
+    }
+  })
+}
+
+// The helpers while they work, on the demo's helpers script (three helpers, the second doesn't finish): the line's
+// sentence over a row per helper, each with its own character, a working row and the row that didn't finish with Try
+// again. The line's own shot on the paused page clock, `animations: 'disabled'` so every character and the dots hold
+// their first frame. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · chat-helpers`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/chats/new')
+    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    try {
+      await field.fill('Use helpers to find why refunds are up')
+      await page.locator('[data-composer] [data-composer-send]').click()
+      const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-thinking][data-status="helpers"]')
+      const rows = line.locator('[data-helper]')
+      const ready = async () => (await rows.count()) === 3 && (await rows.nth(1).getAttribute('data-helper')) === 'failed'
+      await expect.poll(async () => {
+        if (await ready()) return true
+        await page.clock.runFor(200)
+        return ready()
+      }, { intervals: [25], timeout: 20_000, message: 'the second helper ends' }).toBe(true)
+      await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
+      await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
+    } finally {
       await page.clock.resume()
     }
   })

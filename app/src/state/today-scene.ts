@@ -103,13 +103,18 @@ export interface StoppedAt { failed: { tool: string; text: string } | null; read
 export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const meta = ctx.data.todayScene.stoppedMeta
   if (!meta) return null
-  const unit = (g: string) => { const u = unitOf(g); return u && unitParts(u as UnitKey) }
-  const step = meta.failedStep === null ? null : unit(meta.failedStep)
-  const read = [...new Set(meta.readAreas.flatMap(a => unit(a)?.tool ?? []))]
+  // A key is a read unit (`shopify:orders` or another tool's unit), or a bare tool for a multi-area tool read as one.
+  const stepOf = (g: string): { tool: string; area: string | null } | null => {
+    const u = unitOf(g)
+    if (u) return unitParts(u as UnitKey)
+    return (CHECK_TOOLS as readonly string[]).includes(g) ? { tool: g, area: null } : null
+  }
+  const step = meta.failedStep === null ? null : stepOf(meta.failedStep)
+  const read = [...new Set(meta.readAreas.flatMap(a => stepOf(a)?.tool ?? []))]
   if (step === null && read.length === 0) return null
   const readable = vendorTools(ctx).readable.map(t => t.vendor)
   const notRead = CHECK_TOOLS.filter(t => !read.includes(t) && (t === step?.tool || readable.includes(t)))
-  return { failed: step && { tool: step.tool, text: `${toolName(ctx, step.tool)}, while reading ${step.area}` }, read, notRead }
+  return { failed: step && { tool: step.tool, text: step.area === null ? toolName(ctx, step.tool) : `${toolName(ctx, step.tool)}, while reading ${step.area}` }, read, notRead }
 }
 
 // ---------- checks paused ----------

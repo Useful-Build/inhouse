@@ -14,12 +14,12 @@ import type { ToolConnectionDetail } from '../../shared/contract/tools'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Ctx } from '../state/derive'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { askOf, attentionLabel, toolsNeedingAttention, type AttentionTool } from './tools-attention'
+import { askOf, attentionLabel, pausedWhy, toolsNeedingAttention, type AttentionTool } from './tools-attention'
 import { ToolsAttention } from './ToolsAttention'
 
-const fake = vi.hoisted(() => ({ paused: vi.fn(async () => undefined), go: vi.fn(), toasts: [] as string[] }))
+const fake = vi.hoisted(() => ({ paused: vi.fn(async () => undefined), connect: vi.fn(async () => ({ authorizeUrl: '/tools/klaviyo?connected=1' })), go: vi.fn(), toasts: [] as string[] }))
 vi.mock('../agent', () => ({
-  agent: { setToolPaused: fake.paused, subscribe: () => () => undefined, me: () => null },
+  agent: { setToolPaused: fake.paused, connectTool: fake.connect, subscribe: () => () => undefined, me: () => null },
   connectionIconSrc: (id: string, hash: string) => `/icons/${id}/${hash}`,
 }))
 vi.mock('../state/store', () => {
@@ -36,7 +36,7 @@ const byAddress = (slug: string, name: string, state: ToolConnectionDetail['stat
 const ctxOf = (tools: Partial<ToolsData>, toolPaused: Record<string, boolean> = {}): Ctx => ({
   S: 1,
   agent: { toolPaused } as Ctx['agent'],
-  data: { status: 'ready', todayScene: NO_TODAY_SCENE, tools: { connected: [], connection: {}, details: {}, beingConnected: [], ...tools } } as unknown as AgentData,
+  data: { status: 'ready', todayScene: NO_TODAY_SCENE, tools: { connected: [], connection: {}, details: {}, beingConnected: [], ...tools }, people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } } as unknown as AgentData,
 })
 
 describe('which tools need attention, and why (failures 1 and 2)', () => {
@@ -74,6 +74,21 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
   test('none when every connected tool reads', () => {
     expect(toolsNeedingAttention(ctxOf({ connected: ['shopify'], details: { shopify: tool('Shopify') } }))).toEqual([])
   })
+
+  test('a paused tool says who paused it and when from its pause line, and falls back when it has none', () => {
+    const at: Instant = { iso: '2026-12-14T12:00:00.000Z', ms: Date.parse('2026-12-14T12:00:00.000Z') }
+    const paused = ctxOf({
+      connected: ['shopify', 'klaviyo'],
+      details: { shopify: tool('Shopify', { pausedBy: 'm_sam', pausedAt: at }), klaviyo: tool('Klaviyo') },
+    }, { shopify: true, klaviyo: true })
+    expect(toolsNeedingAttention(paused).map(r => [r.key, r.why])).toEqual([
+      ['shopify', 'Paused by Sam on Dec 14'],
+      ['klaviyo', 'Paused by an admin'],
+    ])
+    expect(pausedWhy(undefined, paused.data)).toBe('Paused by an admin')
+    // Someone who has left the team is never shortened to an initial.
+    expect(pausedWhy(tool('Shopify', { pausedBy: 'm_gone', pausedAt: at }), paused.data)).toBe('Paused by an admin')
+  })
 })
 
 test('the trigger counts them in words that agree (failure 5)', () => {
@@ -81,6 +96,9 @@ test('the trigger counts them in words that agree (failure 5)', () => {
   expect(attentionLabel(2)).toBe('2 need attention')
   expect(askOf('reconnect')).toBe('Ask an admin to reconnect it.')
   expect(askOf('resume')).toBe('Ask an admin to resume it.')
+  expect(askOf('reconnect', ['Sam'])).toBe('Ask Sam to reconnect it.')
+  expect(askOf('reconnect', ['Sam', 'Dana'])).toBe('Ask Sam or Dana to reconnect it.')
+  expect(askOf('resume', ['Sam', 'Dana', 'Priya'])).toBe('Ask Sam, Dana or Priya to resume it.')
   expect(askOf(null)).toBeNull()
 })
 
@@ -89,7 +107,7 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
   let root: ReturnType<typeof createRoot>
   beforeEach(() => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-    fake.paused.mockClear(); fake.go.mockClear(); fake.toasts.length = 0
+    fake.paused.mockClear(); fake.connect.mockClear(); fake.go.mockClear(); fake.toasts.length = 0
   })
   afterEach(() => { act(() => root.unmount()); host.remove() })
 
@@ -99,9 +117,9 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
     { key: 'mcp:ledger', name: 'Ledger', why: 'Not answering right now', fix: null },
   ]
   const detail = (k: string) => tool(ROWS.find(r => r.key === k)!.name)
-  const draw = (admin: boolean) => act(() => root.render(createElement(DropdownMenu, { open: true, modal: false },
+  const draw = (admin: boolean, admins: readonly string[] = []) => act(() => root.render(createElement(DropdownMenu, { open: true, modal: false },
     createElement(DropdownMenuTrigger, null, 'Tools'),
-    createElement(DropdownMenuContent, null, createElement(ToolsAttention, { rows: ROWS, admin, detail })))))
+    createElement(DropdownMenuContent, null, createElement(ToolsAttention, { rows: ROWS, admin, detail, admins })))))
   const row = (key: string) => document.querySelector<HTMLElement>(`[data-attention-row="${key}"]`)!
 
   test('a Member reads each reason and who can fix it, with no button to press', () => {
@@ -125,7 +143,16 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
     await act(async () => { row('gorgias').click() })
     expect(fake.paused).toHaveBeenCalledWith('gorgias', false)
     expect(fake.toasts).toEqual(['Your Inhouse agent can read Gorgias again.'])
-    act(() => { row('klaviyo').click() })
-    expect(fake.go).toHaveBeenCalledWith('app', { appKey: 'klaviyo' })
+    await act(async () => { row('klaviyo').click() })
+    await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledWith('klaviyo'))
+    expect(fake.toasts).toEqual(['Your Inhouse agent can read Gorgias again.', "Reconnect isn't connected in this demo."])
+    expect(fake.go).not.toHaveBeenCalled()
+  })
+
+  test('a Member is told which Admins to ask', () => {
+    draw(false, ['Sam', 'Dana'])
+    expect(row('klaviyo').textContent).toBe('KlaviyoSign-in expired Dec 12Ask Sam or Dana to reconnect it.')
+    expect(row('gorgias').textContent).toBe('GorgiasPaused by an adminAsk Sam or Dana to resume it.')
+    expect(row('mcp:ledger').textContent).toBe('LedgerNot answering right now')
   })
 })

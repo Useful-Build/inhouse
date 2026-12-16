@@ -411,7 +411,8 @@ Trace window
   Expected: nested `Trace` rows from `mapTraceToTraceRows`; the plain view shows the question, time, and expanded
             `plainIo` prose only (never mounts `CodeBlock`, raw `detail`, `io`, model ids, or token words); Technical
             shows tokens, a slim duration bar per row aligned to ticks/playhead (D2), and expands each row into a
-            `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied`/`failed` badges; a tool
+            `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied`/`failed` badges; a timed
+            tool call keeps the runner's measured length on its step (clamped to the trace's length); a tool
             step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
             step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
             step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too; a write whose own answer is `failed` or
@@ -424,8 +425,8 @@ Trace window
             2×, 5×, the replay ends on the full result, Restart, Stop and show everything),
             src/overlays/TraceWindow.test.ts (the failed tool step in stock-over-limit, Plain and Technical),
             server/do/brand-agent/runs-read.test.ts (pairing, failed writes, the cap stub, a hook denial, a deferred
-            call, error text scrubbed at write and at read)
-  Gaps:     a product tool step is timed only at its call, so its own duration reads 0; a write tool's result over the
+            call, error text scrubbed at write and at read, a tool call's measured length)
+  Gaps:     a write tool's result over the
             runner's cap shows no outcome (its state was in the dropped part); a `code_run` script's proposed writes
             aren't paired
 

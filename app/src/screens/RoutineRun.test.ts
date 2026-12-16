@@ -14,8 +14,18 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
-const fake = vi.hoisted(() => ({ routineRunChat: vi.fn(), go: vi.fn() }))
-vi.mock('../agent', () => ({ agent: { routineRunChat: fake.routineRunChat } }))
+const fake = vi.hoisted(() => ({
+  routineRunChat: vi.fn(), go: vi.fn(),
+  filePreviewUrl: (id: string) => `/api/library/${id}/preview`,
+  fileDownloadUrl: (id: string) => `/api/library/${id}/download`,
+}))
+vi.mock('../agent', () => ({
+  agent: {
+    routineRunChat: fake.routineRunChat,
+    filePreviewUrl: fake.filePreviewUrl,
+    fileDownloadUrl: fake.fileDownloadUrl,
+  },
+}))
 // The chat's part renderer is the chat's own (its tests are in chat/): here a part is its words.
 vi.mock('./chat/Parts', () => ({
   AgentPart: ({ part }: { part: { type: string; text?: string } }) => createElement('p', { 'data-part': part.type }, part.text ?? part.type),
@@ -138,5 +148,33 @@ describe('RoutineRun: files and approvals', () => {
     expect(approval.textContent).toContain('Approved')
     act(() => [...approval.querySelectorAll('button')].find(b => b.textContent?.includes('Open in Approvals'))!.click())
     expect(fake.go).toHaveBeenCalledWith('approvals')
+  })
+
+  test('a saved picture enlarges inline with no Open and no preview hint; Open stays for documents', async () => {
+    const SVG = { ...FILE, fileId: 'f_BBBBBBBBBBBBBBBBBBBBBB', name: 'refunds-by-product.svg', contentType: 'image/svg+xml', bytes: 2020 }
+    const PDF = { ...FILE, fileId: 'f_CCCCCCCCCCCCCCCCCCCCCC', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341 }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the picture.')]), files: [SVG] })
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    const picture = host.querySelector('[data-run-file]')!
+    expect([...picture.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge refunds-by-product.svg', 'Download refunds-by-product.svg'])
+    expect(host.textContent).not.toContain('Open one to preview it')
+
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved both.')]), files: [SVG, PDF] })
+    act(() => root.unmount()); root = createRoot(host)
+    const previews: unknown[] = []
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    const rows = [...host.querySelectorAll('[data-run-file]')]
+    expect([...rows[1]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open weekly-summary.pdf', 'Download weekly-summary.pdf'])
+    expect(host.textContent).toContain('Open one to preview it')
+    act(() => rows[1]!.querySelector<HTMLButtonElement>('button')!.click())
+    expect(previews).toEqual([PDF])
   })
 })

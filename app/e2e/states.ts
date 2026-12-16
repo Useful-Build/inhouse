@@ -412,7 +412,7 @@ export const STATES: UiState[] = [
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
     act: async page => {
       await page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button').click()
-      await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
+      await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Worked through your data')
     },
   },
   page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),

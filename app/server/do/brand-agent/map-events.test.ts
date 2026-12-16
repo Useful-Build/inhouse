@@ -4,10 +4,11 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
-import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
-import { HELPER_NAME_MAX_CHARS } from '../../../shared/contract/runs.ts'
+import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
+import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
 
@@ -44,24 +45,24 @@ describe('mapSdkMessage (failure 3)', () => {
     const msg = { type: 'assistant', message: { content: [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_search', input: {} }, { type: 'tool_use', id: 'tu2', name: 'Mystery', input: {} }, { type: 'thinking', thinking: 'x' }] } }
     expect(mapSdkMessage(msg, false)).toEqual([
       { kind: 'text', text: 'Looking.' },
-      { kind: 'step', label: 'Searching memory', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
-      { kind: 'step', label: 'Using a tool', tool: 'Mystery', toolUseId: 'tu2' },
+      { kind: 'step', label: 'Checking what it remembers', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
+      { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
   it('a script is its own step ("Running a script"): code_run on the apps server; every other tool, and a lookalike name, stays "Using a tool"', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
     const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
-    expect(label('mcp__apps__code_run')).toBe('Running a script')
-    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using a tool')
+    expect(label('mcp__apps__code_run')).toBe('Working through your data')
+    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
   })
   it('a built-in connector\'s tool names that connector and carries its key (U-13): a read and a proposed change', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
-    expect(mapSdkMessage(calling('mcp__apps__shopify_orders_search'), false)).toEqual([{ kind: 'step', label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_search', app: 'shopify', toolUseId: 'tu' }])
-    expect(mapSdkMessage(calling('mcp__apps__slack_search_public'), false)).toEqual([{ kind: 'step', label: 'Reading Slack', tool: 'mcp__apps__slack_search_public', app: 'slack', toolUseId: 'tu' }])
-    expect(mapSdkMessage(calling('mcp__actions__shopify_order_tag_add'), false)).toEqual([{ kind: 'step', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__apps__shopify_orders_search'), false)).toEqual([{ kind: 'step', label: 'Looking at your Shopify', tool: 'mcp__apps__shopify_orders_search', app: 'shopify', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__apps__slack_search_public'), false)).toEqual([{ kind: 'step', label: 'Looking at your Slack', tool: 'mcp__apps__slack_search_public', app: 'slack', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__actions__shopify_order_tag_add'), false)).toEqual([{ kind: 'step', label: 'Getting a change ready in Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify', toolUseId: 'tu' }])
     // A connection by address, a bare prefix and another server's tool keep the plain words and no key.
     for (const other of ['mcp__apps__kestreldesk_tickets_search', 'mcp__apps__shopify_', 'mcp__apps__shopify', 'mcp__inhouse__shopify_orders_search', 'mcp__apps__mcp_tool_call']) {
-      expect(mapSdkMessage(calling(other), false), other).toEqual([{ kind: 'step', label: 'Using a tool', tool: other, toolUseId: 'tu' }])
+      expect(mapSdkMessage(calling(other), false), other).toEqual([{ kind: 'step', label: 'Using one of your tools', tool: other, toolUseId: 'tu' }])
     }
   })
   it('the shared code_run name is the invocations table\'s', () => {
@@ -75,7 +76,7 @@ describe('mapSdkMessage (failure 3)', () => {
     const agent = (id: unknown, input: unknown, name = 'Agent', parent: string | null = null) =>
       ({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name, input }] } })
     expect(mapSdkMessage(agent('toolu_01A', { description: 'Read refund reasons', subagent_type: 'researcher', prompt: 'p' }), false)).toEqual([{
-      kind: 'step', label: 'Asking a helper', tool: 'Agent', toolUseId: 'toolu_01A',
+      kind: 'step', label: 'Bringing in helpers', tool: 'Agent', toolUseId: 'toolu_01A',
       startsHelper: { helperId: 'toolu_01A', name: 'Read refund reasons', work: 'reading' },
     }])
     // `Task`, the tool's older name, and the analyst's work word.
@@ -229,5 +230,66 @@ describe("helperName: the main agent's words for a helper, as the chat shows the
     expect(cut.endsWith('…')).toBe(true)
     expect([...cut.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
     expect(helperName('a'.repeat(HELPER_NAME_MAX_CHARS))).toBe('a'.repeat(HELPER_NAME_MAX_CHARS))
+  })
+})
+
+describe("helperSummary: a helper's one-line finding from its Agent result", () => {
+  it('takes the first sentence and strips headings, emphasis, list marks, links and code fences', () => {
+    expect(helperSummary('Refunds are mostly sizing. More detail follows.')).toBe('Refunds are mostly sizing.')
+    expect(helperSummary('## Refunds\n\n**Refunds** are mostly [sizing](https://example.test/sizing) in *M* and _L_.\n\n- 61% named fit.'))
+      .toBe('Refunds are mostly sizing in M and L.')
+    expect(helperSummary('```json\n{"refunds": 12}\n```\n# Finding\n\n- **Refunds** are up.')).toBe('Refunds are up.')
+    expect(helperSummary('# Refunds are mostly sizing.')).toBe('Refunds are mostly sizing.')
+    expect(helperSummary('Refunds\tare\n\n  mostly   sizing.')).toBe('Refunds are mostly sizing.')
+  })
+  it('returns null for empty, whitespace-only or markdown-only text', () => {
+    for (const empty of ['', '   \n\t', '```\ncode only\n```', '# ', '---']) expect(helperSummary(empty), JSON.stringify(empty)).toBeNull()
+  })
+  it('scrubs known secrets before cutting and never returns the secret', () => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const out = helperSummary(`Header had ${KNOWN} in it. More detail.`, [KNOWN])!
+    expect(out).toBe('Header had [secret:known] in it.')
+    expect(out).not.toContain(KNOWN)
+  })
+  it('strips a link whose label holds a scrub marker, leaving no address', () => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const out = helperSummary(`[See ${KNOWN}](https://example.test/private)`, [KNOWN])!
+    expect(out).toBe('See [secret:known]')
+    expect(out).not.toContain('example.test')
+  })
+  it('scrubs a known secret split by markdown before taking its first sentence', () => {
+    const KNOWN = 'top! secretvalue-9f8e7d6c5b'
+    const out = helperSummary('Leaked top! **secretvalue-9f8e7d6c5b** here. More.', [KNOWN])!
+    expect(out).toBe('Leaked [secret:known] here.')
+    expect(out).not.toContain('top!')
+    expect(out).not.toContain('secretvalue')
+  })
+  const adversarial = () => {
+    const size = 256 * 1024
+    return [
+      `# a${' '.repeat(size - 4)}x`,
+      '['.repeat(size),
+      ' _a'.repeat(Math.ceil(size / 3)).slice(0, size),
+    ]
+  }
+  it('handles 256 KiB adversarial markdown without failing', () => {
+    for (const input of adversarial()) expect(() => helperSummary(input)).not.toThrow()
+  })
+  it.runIf(DEEP)('finishes 256 KiB adversarial markdown under 200 ms', () => {
+    for (const input of adversarial()) expect(timed(() => helperSummary(input))).toBeLessThan(200)
+  })
+  it(`cuts a long finding to ${HELPER_SUMMARY_MAX_CHARS} characters at a word boundary, with an ellipsis`, () => {
+    const long = `${'word '.repeat(40)}end.`
+    const cut = helperSummary(long)!
+    expect(cut.length).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(cut.slice(0, -1).endsWith(' ')).toBe(false)
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true)
+    // A single long word is cut at a whole code point, still within the cap.
+    const one = helperSummary(`${'🙂'.repeat(100)}.`)!
+    expect(one.length).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
+    expect(one.endsWith('…')).toBe(true)
+    expect([...one.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
+    expect(helperSummary('a'.repeat(HELPER_SUMMARY_MAX_CHARS))).toBe('a'.repeat(HELPER_SUMMARY_MAX_CHARS))
   })
 })

@@ -5,6 +5,7 @@
 //  - Undo stops after one card, or the keys also undo while someone types;
 //  - undoing a row of the day's list loses the list, or "Show it" shows nothing;
 //  - opening the composer marks a card asked, or sending its question doesn't;
+//  - a card restored without its words stays attached when Today can't load, leaving its question unsendable;
 //  - a member gets an admin's button.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -43,7 +44,7 @@ beforeEach(() => {
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve)) })
 async function open(scenario?: Scenario, viewAs: 'admin' | 'member' = 'admin') {
   if (scenario) { await scenesReady; act(() => demo!.setDemo({ scenario, viewAs })) }
-  act(() => useUi.setState({ page: 'today', phone: false, todayDraft: '', chatId: null }))
+  act(() => useUi.setState({ page: 'today', phone: false, todayDraft: '', todayAbout: null, chatId: null }))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Today))))
   // The scenes load on demand.
@@ -115,6 +116,29 @@ describe('To do and Handled today', () => {
   })
 })
 
+describe('card backs', () => {
+  test('legacy prose reads as one sentence, and a cross-tool card shows every found row', async () => {
+    await open('Normal')
+    await press('Ridge 30L Pack runs out in 9 days')
+    await press(/^How I found this/, q('article[data-front]')!)
+    const legacy = q('article[data-front] [data-ring-back]')!
+    expect(legacy.querySelector('dl')).toBeNull()
+    expect(legacy.textContent).toContain('At the current rate the Ridge 30L sells out on Wed, Nov 25. Kestrel Supply needs 14 days to deliver')
+    // A legacy citation number stays hidden, and each source row names its record only when it has one.
+    expect(legacy.textContent).not.toMatch(/Shopify · Stock · \d/)
+    close()
+    await open('Busy morning')
+    await press(UNSHIPPED)
+    await press(/^How I found this/, q('article[data-front]')!)
+    const cross = q('article[data-front] [data-ring-back]')!
+    const rows = [...cross.querySelectorAll('dl > div')].map(r => r.textContent)
+    expect(rows).toHaveLength(4)
+    expect(rows.at(-1)).toContain('5 more')
+    expect(rows.at(-1)).toContain('$716.44')
+    expect(cross.textContent).not.toMatch(/Shopify · Orders · 1/)
+  })
+})
+
 describe("the list of the day's handled cards", () => {
   test('undoing keeps the list with Redo and a banner, until it is shown', async () => {
     await open('Busy morning')
@@ -161,6 +185,15 @@ describe('Ask Inhouse', () => {
     await press('Open task')
     expect(useUi.getState()).toMatchObject({ page: 'chats', chatId })
   })
+
+  test("a card restored without its words, when Today can't load, leaves its question as a plain draft that sends", async () => {
+    await open("Couldn't load")
+    const question = 'What should I do about this?'
+    act(() => useUi.setState({ todayDraft: question, todayAbout: { id: 'p_restored', title: '', quote: '', task: null, question } }))
+    await flush()
+    expect(useUi.getState()).toMatchObject({ todayAbout: null, todayDraft: question })
+    expect(q<HTMLButtonElement>('[data-composer-send]')?.disabled).toBe(false)
+  })
 })
 
 describe('what each person gets', () => {
@@ -183,7 +216,7 @@ describe('what each person gets', () => {
     const checking = await said('Checking now')
     for (const w of ['Reading your connected tools', '2 of 5 tools', 'Sign-in expired, skipped', '1 found so far', 'The cards from yesterday stay until this ends.']) expect(checking).toContain(w)
     const stopped = await said('Check failed')
-    for (const w of ['The 6:00 AM check stopped early.', '6:03 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
+    for (const w of ['The 7:30 AM check stopped early.', '7:33 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
     expect(await said('Store disconnected')).toContain('Disconnected yesterday at 4:12 PM.')
   })
 })

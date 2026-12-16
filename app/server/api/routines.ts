@@ -22,6 +22,7 @@ import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
 import { mayReadRunChat } from '../routines/run-access.ts'
+import { runCallSummary } from '../routines/run-tools.ts'
 import { FORMER } from '../activity/render.ts'
 
 /** A question's `asked_of` for a routine whose creator is no longer an active member: any Admin answers it. */
@@ -59,6 +60,10 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
   const lastReadable = r.last_creator_id !== null && r.last_creator_personal !== null
     && mayReadRunChat({ turn_id: r.last_turn_id, creator_id: r.last_creator_id, creator_personal: r.last_creator_personal }, viewer.memberId)
+  // The last finished run's steps name its tools and write, only for a viewer who may read it.
+  const calls = ended && lastReadable && r.last_tools_json !== null
+    ? runCallSummary(stringList(r.last_tools_json, 'last_tools_json'), new Set(stringList(r.connection_slugs_json, 'connection_slugs_json')), r.last_slack_post === 1)
+    : null
   return {
     id: r.id,
     name: r.name,
@@ -78,6 +83,9 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
         ...(r.last_turn_id !== null && !lastReadable ? { privateTo: r.creator_name ?? FORMER } : {}),
+        ...(calls !== null && calls.tools.length > 0 ? { tools: calls.tools } : {}),
+        ...(calls !== null && calls.write !== undefined ? { write: calls.write } : {}),
+        ...(r.last_ask_of !== null ? { openQuestion: openQuestion(r.last_ask_of, r.last_ask_name, viewer) } : {}),
       },
     } : {}),
     // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
@@ -89,12 +97,15 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   }
 }
 
-/** The creator's own connections' names, as `EXTRA_COLUMNS` reads them (a JSON array of strings). */
-function personalTools(json: string): string[] {
-  const names: unknown = JSON.parse(json)
-  if (!Array.isArray(names) || !names.every(n => typeof n === 'string')) throw new Error('routineDef: personal_tools_json is not a list of names')
-  return names
+/** A JSON array of strings from a routine row; anything else is a broken row and throws. */
+function stringList(json: string, what: string): string[] {
+  const list: unknown = JSON.parse(json)
+  if (!Array.isArray(list) || !list.every(n => typeof n === 'string')) throw new Error(`routineDef: ${what} is not a list of strings`)
+  return list
 }
+
+/** The creator's own connections' names, as `EXTRA_COLUMNS` reads them (a JSON array of strings). */
+const personalTools = (json: string): string[] => stringList(json, 'personal_tools_json')
 
 /** The brand's zone, or the 503 when its stored value isn't one (the tick stops deciding then too; the signal is red). */
 async function zoneOf(c: ApiCtx): Promise<string | Response> {

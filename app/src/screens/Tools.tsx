@@ -22,10 +22,12 @@ import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, Pa
 import { McpRow } from './tools/page/McpRow'
 import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
+import { connectTool } from './tools/reconnect'
+import { adminNames } from '../lib/admins'
 import { BusyLabel } from './tools/page/BusyLabel'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
 import { isReview, pausedText, removedText, whoIs } from './tools/page/view'
-import { CHANNEL_LINE, connectedCount, toolsList } from './tools/list'
+import { connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
 import { listedCatalog } from '../../shared/catalog'
@@ -56,25 +58,6 @@ const CARD = 'rounded-2xl border border-border bg-card'
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   return { manage: !!me?.can.editTechnical }
-}
-
-/**
- * Starts signing in at a tool and goes there. The agent has already told the person if it failed. In the demo the address is
- * this app's own: nothing to go to, so it says so, as every other action that isn't connected in the demo does.
- */
-const CONNECT_FAILED = "We couldn't connect the tool. Try again."
-
-/** Resolves true when the browser is on its way to the tool (stay disabled), false when there is nothing to wait for. */
-async function connectTool(key: string, label: string, say: (text: string) => void): Promise<boolean> {
-  try {
-    const { authorizeUrl } = await agent.connectTool(key)
-    if (authorizeUrl.startsWith('/')) { say(`${label} isn't connected in this demo.`); return false }
-    let https = false
-    try { https = new URL(authorizeUrl).protocol === 'https:' } catch { /* not an address */ }
-    if (!https) { say(CONNECT_FAILED); return false }
-    location.assign(authorizeUrl)
-    return true
-  } catch { return false /* told by the agent's notice */ }
 }
 
 export function Tools() {
@@ -159,10 +142,7 @@ export function Tools() {
           return (
             <button key={c.key} type="button" data-tool-row onClick={() => openTool(c.key)} className={ROW}>
               <LogoTile k={c.key} />
-              <span className="min-w-0 flex-1">
-                <span className={`block ${NAME}`}>{d.name}</span>
-                <span className={`block ${DESC}`}>{d.desc}</span>
-              </span>
+              <span className={`min-w-0 flex-1 ${NAME}`}>{d.name}</span>
               <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${bad ? 'text-warning-text' : 'text-muted-foreground'}`}>
                 <Dot className={DOT_OF[v.state]} size={6} />{v.listLine}
               </span>
@@ -179,9 +159,8 @@ export function Tools() {
       <CardGrid size="lg" variant="rows" className={ONE(notConnected.length)}>
         {notConnected.map(r => {
           const d = Object.hasOwn(tools.details, r.key) ? tools.details[r.key] : undefined
-          const offer = r.kind === 'listed' ? listedCatalog().find(e => e.key === r.key)?.line : tools.catalog.find(c => c.k === r.key)?.desc
           return (
-            <NotConnectedRow key={r.key} row={r} desc={offer ?? d?.desc ?? ''} logo={d?.connection?.logo} icon={iconOf(d?.connection)} personal={d?.connection?.personal === true}
+            <NotConnectedRow key={r.key} row={r} logo={d?.connection?.logo} icon={iconOf(d?.connection)} personal={d?.connection?.personal === true}
               onOpen={d !== undefined ? () => openTool(r.key) : null} onAction={() => act(r)} onRemove={() => setRemoving(r)}
               busy={busy !== null || connecting !== null} removing={busy === r.key} tap={tap} />
           )
@@ -205,10 +184,7 @@ function ChannelRow({ channel: c, onOpen }: { channel: ToolChannel; onOpen: () =
   return (
     <button type="button" data-channel-row onClick={onOpen} className={ROW}>
       <LogoTile k={c.key} className={locked ? 'grayscale' : undefined} />
-      <span className="min-w-0 flex-1">
-        <span className={`flex items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[c.need]} />}</span>
-        <span className={`block ${DESC}`}>{CHANNEL_LINE}</span>
-      </span>
+      <span className={`flex min-w-0 flex-1 items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[c.need]} />}</span>
       <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
         {locked ? `Included from ${STAGE_TAGS[c.need]}` : <><Dot className={INK_DOT} size={6} />Connected {fmtDay(c.since, display())}</>}
       </span>
@@ -248,7 +224,7 @@ export function ToolPage() {
   if (route === 'failed') return <ToolsFailed />
   // A tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
-  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} />
+  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} admins={adminNames(data.people.members)} />
   // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
   return channel && !Object.hasOwn(details, key) ? <ChannelPage channel={channel} /> : <ToolDetailPage />
 }

@@ -813,11 +813,11 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     if (read.length) {
       const fill = fillActivity(ctx)
       rows.push({ ...base, ...when(morning.at), icon: 'visibility', kind: 'read', trace: morning.trace, who: morning.who, why: morning.why, by: fmtProse(morning.by, d0),
-        text: fill(morning.text), result: fill(morning.result) })
+        text: fill(morning.text), result: fill(morning.result), ...(morning.run ? { run: morning.run } : {}) })
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
         if (below(e)) continue
-        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result })
+        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
       }
     }
   }

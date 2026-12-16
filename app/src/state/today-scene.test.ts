@@ -117,6 +117,18 @@ describe('sceneOf', () => {
       notRead: ['stripe'],
     })
   })
+
+  test('a stopped multi-area tool names just the tool', () => {
+    const ctx = ctxOf({
+      tools: { ...ctxOf().data.tools, connected: ['shopify', 'stripe'] },
+      todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'stripe', readAreas: ['orders'] } },
+    })
+    expect(stoppedAt(ctx)).toEqual({
+      failed: { tool: 'stripe', text: 'Stripe' },
+      read: ['shopify'],
+      notRead: ['stripe'],
+    })
+  })
 })
 
 describe('handledToday', () => {

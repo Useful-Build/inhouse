@@ -19,13 +19,13 @@
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
-import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage } from '../../../shared/contract/trace.ts'
+import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage, type TraceOutcome } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { capUtf8, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { capUtf8, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -41,8 +41,15 @@ const FAILED_COUNT_MAX = 3
 interface RunRow { [k: string]: SqlStorageValue; run_id: string; chat_id: string; owner_id: string; state: string; last_seq: number; started_at_ms: number; ended_at_ms: number | null }
 interface TurnRead {
   [k: string]: SqlStorageValue
-  turn_id: string; run_id: string; owner_id: string; text: string; outcome: string | null; failure: string | null
+  turn_id: string; run_id: string; owner_id: string; text: string; state: string; outcome: string | null; failure: string | null
+  cancel_why: string | null
   created_at_ms: number; started_at_ms: number | null; ended_at_ms: number | null; prompt_version: number | null; prompt_apps: string | null
+}
+
+/** How a turn ended, from its row: its outcome, or cancelled when it was cancelled before it finished. */
+function turnOutcome(t: TurnRead): TraceOutcome | undefined {
+  if (t.outcome === 'done' || t.outcome === 'interrupted' || t.outcome === 'stopped' || t.outcome === 'failed' || t.outcome === 'cancelled') return t.outcome
+  return t.state === 'cancelled' || t.cancel_why !== null ? 'cancelled' : undefined
 }
 
 const inScope = (owner: string, scope: RunScope) => owner === scope.owner
@@ -160,7 +167,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     // The helpers this turn's steps started, by id, for their ends (`helperEnded` records, after their steps).
     const helpers = new Map<string, TraceStep>()
     for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
-      const rec = JSON.parse(r.json) as Record<string, string>
+      const rec = JSON.parse(r.json) as Record<string, string> & { ms?: unknown }
       if (rec.step !== undefined) {
         const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
         // Scrubbed again here: a row stored before the write scrubbed it may still hold a credential.
@@ -168,10 +175,14 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== ''
           ? capUtf8(scrubSecrets(r.error_text, known), TOOL_ERROR_MAX_BYTES)
           : undefined
+        // The runner's real length for the call, when its timing record had it (`core-ingest.ts` toolTimes).
+        const ms = typeof rec.ms === 'number' && Number.isFinite(rec.ms) && rec.ms >= 0 ? rec.ms : 0
         const step: TraceStep = {
-          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '',
+          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms + ms), depth: 1, detail: rec.tool ?? '',
           ...(outcome !== undefined ? { outcome } : {}),
           ...(errorText !== undefined ? { errorText } : {}),
+          // Only a helper this trace names: a call from any other parent stays the turn's own.
+          ...(rec.parent !== undefined && helpers.has(rec.parent) ? { by: rec.parent } : {}),
         }
         const helper = rec.id === undefined ? null : helperOf(rec.id, rec.helperName, rec.helperWork)
         if (helper !== null) {
@@ -182,7 +193,11 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         if (rec.id !== undefined) toolSteps.push([step, rec.id])
       } else if (rec.helperEnded !== undefined) {
         const step = helpers.get(rec.helperEnded)
-        if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome } }
+        if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) {
+          // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding.
+          const summary = rec.outcome === 'done' && typeof rec.summary === 'string' ? helperSummary(rec.summary, known) : null
+          step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome, ...(summary === null ? {} : { summary }) } }
+        }
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
         if (kept !== null) io.set(kept[0], kept[1])
@@ -237,10 +252,13 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   const promptVersions = turns.map(t => t.prompt_version ?? null)
   // And the apps each built prompt named as connected, beside it: null where none was recorded.
   const promptApps = turns.map(t => (t.prompt_apps == null ? null : JSON.parse(t.prompt_apps) as string[]))
+  // A single turn's end outcome, on its trace and on its run's trace while the run holds one turn; absent on a run of
+  // several turns (the stored answers' own traces carry theirs).
+  const outcome = turns.length === 1 ? turnOutcome(turns[0]!) : undefined
   return {
     id, title: (turns[0]?.text ?? '').slice(0, 120), durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
     tokens: fmtTokens(tokens), steps: [root, ...steps], ...(promptVersions.some(v => v !== null) ? { promptVersions, promptApps } : {}),
-    ...(closed ? { usage: sum } : {}),
+    ...(closed ? { usage: sum } : {}), ...(outcome === undefined ? {} : { outcome }),
   }
 }
 

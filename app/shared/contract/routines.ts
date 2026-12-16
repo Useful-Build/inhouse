@@ -9,7 +9,7 @@ import { StoredMessageSchema } from './chats.ts'
 import { CursorSchema } from './paging.ts'
 import { TurnFileSchema } from './runs.ts'
 import { ROUTINE_RUNS_MAX, ROUTINE_RUN_OUTCOMES } from './keys.ts'
-import { RoutineDefSchema, RoutineRunSchema } from './routine.ts'
+import { RoutineDefSchema, RoutineOpenQuestionSchema, RoutineRunSchema } from './routine.ts'
 
 /**
  * A Run now's client key: the turn key's shape with no `.`, so the run's slot key (`now|<routineId>|<clientKey>`) and its
@@ -84,7 +84,7 @@ export const RoutineHistoryRunSchema = z.strictObject({
    * The run asked a question nobody has answered yet: whether it's the viewer's to answer, else who it waits on (a
    * member's name, or `admins` for any Admin). Never the question or an answer.
    */
-  openQuestion: z.object({ isSelf: z.boolean(), waitingOn: z.string().min(1).optional(), admins: z.literal(true).optional() }).optional(),
+  openQuestion: RoutineOpenQuestionSchema.optional(),
 })
 export type RoutineHistoryRun = z.infer<typeof RoutineHistoryRunSchema>
 

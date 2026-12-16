@@ -321,7 +321,7 @@ export class ChatEngine {
   }
 
   finish(run: MockRun, turn: MockTurn, outcome: 'done' | 'interrupted' | 'stopped' | 'failed', reason?: TurnFailure) {
-    turn.state = 'ended'
+    turn.state = 'ended'; const info = this.h.runInfo.get(turn.turnId); if (info !== undefined) this.h.saveRunInfo(turn.turnId, { ...info, outcome })
     this.emit(run, { type: 'turn.finished', turnId: turn.turnId, outcome, ...(reason ? { reason } : {}) })
   }
 

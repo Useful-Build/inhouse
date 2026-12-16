@@ -238,7 +238,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
         ? { ...s, kind: 'fail' as const, label: v.with.label, endMs: v.with.endMs, detail: v.with.detail }
         : s)
     }
-    // The helpers the turn started, as the server keeps them (runs-read.ts): each on its `Agent` step, within the trace.
+    // The helpers the turn started, as the server keeps them (runs-read.ts): each on its `Agent` step, then its own steps, within the trace.
     if (info?.helpers !== undefined) {
       const within = (ms: number) => Math.min(Math.max(0, ms), base.durationMs)
       const label = stepOf('Agent').label
@@ -246,9 +246,12 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
         label, kind: 'tool', startMs: within(startMs), endMs: within(startMs), depth: 1, detail: 'Agent',
         helper: helper.ended === undefined ? helper : { ...helper, ended: { ...helper.ended, ms: within(helper.ended.ms) } },
       }))
-      steps = [...steps, ...started].sort((a, b) => a.startMs - b.startMs)
+      const made = info.helpers.flatMap(({ helper, steps: own = [] }) => own.map(({ ms, tool }): TraceStep => ({
+        label: stepOf(tool).label, kind: 'tool', startMs: within(ms), endMs: within(ms), depth: 1, detail: tool, by: helper.id,
+      })))
+      steps = [...steps, ...started, ...made].sort((a, b) => a.startMs - b.startMs)
     }
-    return { ...base, id, steps }
+    return { ...base, id, steps, ...(info?.outcome === undefined ? {} : { outcome: info.outcome }) }
   }
 
   /** Remembers what a run replayed and made, keeping the newest RUNS_KEPT. */
