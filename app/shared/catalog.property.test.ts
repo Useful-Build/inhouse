@@ -1,6 +1,6 @@
 // Which catalog entries a brand is offered, and which addresses are deferred for later, as properties. Ways they could
 // go wrong, written first:
-//  1. an entry both proven and closed is listed, so a card offers a tool its address step then refuses;
+//  1. a closed entry is listed, or an open one isn't, so a card offers a tool its address step then refuses or misses one it allows;
 //  2. a closed address slips past in another spelling (upper-case host, a trailing slash, a query, a `#` part) or at the
 //     vendor's other address for the same server (Intercom's EU and SSE ones), so someone waits on a sign-in it turns away;
 //  3. the match is a prefix or a host match, so another path on the host, a host that only starts like one, or an open
@@ -14,19 +14,19 @@ const CLOSED = CATALOG.filter(e => e.closed !== undefined)
 const OPEN = CATALOG.filter(e => e.closed === undefined)
 const addressesOf = (e: CatalogEntry): string[] => [e.endpoint, ...(e.alsoAt ?? [])]
 
-describe('listedCatalog: closed wins over proven', () => {
-  it('an entry proven and closed is never listed; the same entry proven and open is', () => {
-    const proven = CATALOG.map(e => ({ ...e, proven: '2026-12-09' }))
-    expect(listedCatalog(proven).map(e => e.key).sort()).toEqual(OPEN.map(e => e.key).sort())
-    expect(listedCatalog(proven.map(e => ({ ...e, closed: undefined }))).map(e => e.key).sort()).toEqual(CATALOG.map(e => e.key).sort())
+describe('listedCatalog: every open entry is listed, closed wins', () => {
+  it('a closed entry is never listed; the same entry open is, and the first entries come first', () => {
+    const listed = listedCatalog()
+    expect(listed.map(e => e.key).sort()).toEqual(OPEN.map(e => e.key).sort())
+    expect(listed.slice(0, listed.filter(e => e.first).length).every(e => e.first)).toBe(true)
+    expect(listedCatalog(CATALOG.map(e => ({ ...e, closed: undefined }))).map(e => e.key).sort()).toEqual(CATALOG.map(e => e.key).sort())
   })
 
-  it.prop([fc.subarray([...CATALOG]), fc.subarray([...CATALOG])], { numRuns: 200 })(
-    'whichever entries are proven and whichever closed, the listed ones are exactly the proven and not closed', (provenOnes, closedOnes) => {
-      const proven = new Set(provenOnes.map(e => e.key))
+  it.prop([fc.subarray([...CATALOG])], { numRuns: 200 })(
+    'whichever entries are closed, the listed ones are exactly the open ones', (closedOnes) => {
       const closed = new Set(closedOnes.map(e => e.key))
-      const entries = CATALOG.map(e => ({ ...e, proven: proven.has(e.key) ? '2026-12-09' : null, closed: closed.has(e.key) ? 'later' : undefined }))
-      expect(listedCatalog(entries).map(e => e.key).sort()).toEqual(CATALOG.filter(e => proven.has(e.key) && !closed.has(e.key)).map(e => e.key).sort())
+      const entries = CATALOG.map(e => ({ ...e, closed: closed.has(e.key) ? 'later' : undefined }))
+      expect(listedCatalog(entries).map(e => e.key).sort()).toEqual(CATALOG.filter(e => !closed.has(e.key)).map(e => e.key).sort())
     },
   )
 })

@@ -51,8 +51,9 @@ const storeGone = (db: D1Database): D1PreparedStatement[] => [db.prepare('DELETE
  * Nothing the check can read: no store and no readable brand-wide tool. The figures go, and so do the day's picks, which
  * belong to the tools they were read from (a tool connected later gets its picks from its own first check).
  */
+const storeCleared = (db: D1Database): D1PreparedStatement[] => [...storeGone(db), db.prepare('DELETE FROM today_picks')]
 const notConnected = (db: D1Database): ResultOutput => ({
-  statements: [...storeGone(db), db.prepare('DELETE FROM today_picks')], summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true,
+  statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true,
 })
 
 /** The hub's tools, by name and connector: none when it says nothing is set up; any other hub error throws, so the end is retried. */
@@ -75,15 +76,28 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // When Shopify isn't listed as readable, distinguish paused (keep its figures and open cards, report it skipped) from
   // disconnected (clear its figures). Fail loud if the hub can't answer, so the end retries.
   const isShopifyPaused = async (): Promise<boolean> => {
-    if (shopify || ctx.connections.listAccounts === undefined) return false
+    if (shopify) return false
     const answer = plainAnswer(await ctx.connections.listAccounts({ kind: 'server', job: JOB, requestId: await hashId('mca_', slot.slot_key) }))
     if (!answer.ok) throw new Error(`morning check: the hub's account list failed (${answer.error.code})`)
-    return answer.value.some(a => a.connector === SHOPIFY && a.status.paused)
+    return answer.value.some(a => a.connector === SHOPIFY && a.configured && a.status.paused)
   }
   // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
   // the connections; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
-  if (!shopify && !readableOf(connections!).some(c => isKindTool(c.logo))) return notConnected(ctx.db)
+  if (!shopify && !readableOf(connections!).some(c => isKindTool(c.logo))) {
+    const skipped = skippedTools({ shopify: false, connections: connections!, read: new Set(), gaps: [] })
+    if (skipped.length === 0) return notConnected(ctx.db)
+    // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
+    // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
+    const gaps = skippedGaps(skipped)
+    return {
+      statements: storeCleared(ctx.db),
+      summary: incompleteSummary(0, gaps) + checkedWords(skipped.map(s => s.tool)),
+      failure: 'incomplete',
+      noFigures: true,
+      meta: { failedStep: null, readAreas: null, skippedTools: skipped },
+    }
+  }
   const shopifyPaused = await isShopifyPaused()
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
   const storeOff: Pick<ResultOutput, 'noFigures'> & { statements: D1PreparedStatement[] } = shopify

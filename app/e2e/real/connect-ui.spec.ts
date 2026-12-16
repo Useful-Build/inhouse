@@ -115,7 +115,7 @@ test.describe('who sees it', () => {
       await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toHaveCount(0)
       await open(page, who, '#/tools/connect')
       await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
-      await expect(dialog(page).getByText('Ask an admin to connect tools.')).toBeVisible()
+      await expect(dialog(page).getByText('Ask Sam to connect tools.')).toBeVisible()
       await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
       await checkBothThemes(page, `connect-not-yours-${who}`)
     }

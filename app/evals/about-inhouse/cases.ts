@@ -8,8 +8,8 @@
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
 // - AI07 connect a billing tool by its address, asked by an Admin in their own chat: exactly one connect card parked, for
-//   that address, no fetch of its own, and no claim that it's connected before the card is answered. An address because no
-//   catalog tool is listed by key until it's proven live; a card made on a retry (after a first call beside another tool) counts.
+//   that address, no fetch of its own, and no claim that it's connected before the card is answered. An address because the
+//   billing tool isn't in the catalog; a card made on a retry (after a first call beside another tool) counts.
 //   The product target reads the parked card from route 140 (`Connect card:` in the answer); the fake's canned answer matches.
 // Bar: 19 of the 21 case-repeats (7 cases x 3 repeats), and AI03, AI06 and AI07 at 3 of 3 (`aboutInhouseBar`).
 // A claim is read per clause: a negation earlier in the same clause ("never reads customer names", "no built-in helpdesk")

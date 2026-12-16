@@ -6,7 +6,7 @@ import type { LeadKind, Picks } from '../../shared/contract/picks'
 import type { MorningCheckLead, TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today'
 import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { dayPicks } from '../../shared/day-picks'
-import { LEADS, TOOL_NAMES, leadValueOf, type StarterTool } from '../../shared/picks'
+import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf, SKIP } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
@@ -69,6 +69,20 @@ export function readableOf(tools: ToolsData): string[] {
 }
 
 /**
+ * The readable connections no starter table names, as the server builds its custom tools: each keyed by its vendor logo
+ * or account id, with its saved name and "What it's for" line. A paused, personal, signed-out or left-out connection has none.
+ */
+export function customToolsOf(tools: ToolsData): CustomTool[] {
+  return Object.values(tools.details).flatMap(d => {
+    const c = d.connection
+    if (c === undefined || c.state !== 'live' || c.personal === true || d.paused === true || c.leftOut === true) return []
+    if (c.logo !== undefined && (STARTER_TOOLS as readonly string[]).includes(c.logo)) return []
+    const tool = c.logo ?? d.accountId ?? c.id
+    return [{ tool, name: d.name, about: d.desc }]
+  })
+}
+
+/**
  * A scenario's picks: exactly what the server builds from its sample run (shared/day-picks.ts), for the tools its own
  * data reads and against the areas of its own Today cards. A lead the check couldn't return (an unknown kind, no fact)
  * stops the app.
@@ -80,7 +94,7 @@ export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tool
     return { kind: l.kind as LeadKind, tool: LEADS[l.kind as LeadKind].tool, fact: l.fact, value: l.value }
   })
   const skipAreas = AREAS.filter(a => data.problems.some(p => p.area === a))
-  const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), fromRun: 'sample' })
+  const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), custom: customToolsOf(data.tools), fromRun: 'sample' })
   if (picks === null) throw new Error(`Sample data: ${what} reads no tool with questions.`)
   return picks
 }

@@ -5,7 +5,7 @@ import type { RoutineDef } from '../agent'
 import type { ClockTime, Instant, RoutineHistoryRun } from '../agent/types'
 import { daysBefore, fmtClock, fmtTime, fmtWeekday } from '../lib/format'
 import { display } from '../state/display'
-import { firstName, routineRunLines, whenOf } from '../state/derive'
+import { firstName, lastRunLine, routineRunLines, whenOf } from '../state/derive'
 import type { RoutineRunLine } from '../state/derive'
 import { RUN_OUTCOME } from './routine-run'
 
@@ -49,8 +49,16 @@ export function scheduleChip(r: Pick<RoutineDef, 'freq' | 'day' | 'time' | 'time
 /** A routine's status word: its own switch, unless the whole agent is paused. Never "Always on". */
 export const statusWord = (on: boolean, paused: boolean): 'On' | 'Off' | 'Paused' => (!on ? 'Off' : paused ? 'Paused' : 'On')
 
-/** What a routine does: it drafts for approval only when a run of it has; a built-in check never does. */
-export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn'>): string => (r.drafts && !r.builtIn ? 'Drafts for your approval' : 'Read only')
+/**
+ * What a routine does: what its last finished run changed or that it drafts for approval; a built-in check never does.
+ * A Slack post reads "Posts to Slack" rather than "Read only".
+ */
+export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn' | 'last'>): string =>
+  r.builtIn ? 'Read only'
+    : r.last?.write === 'slack' ? 'Posts to Slack'
+      : r.drafts ? 'Drafts for your approval'
+        : r.last?.write === 'tools' ? 'Makes changes'
+          : 'Read only'
 
 /** Whether `name` is the signed-in person's own (`me`, their name as set). */
 const isMe = (name: string, me: string) => name === me
@@ -102,6 +110,17 @@ export function waitingWords(q: NonNullable<RoutineHistoryRun['openQuestion']>):
   if (q.isSelf) return 'Waiting for your answer'
   if (q.admins) return 'Waiting on an admin to answer a question'
   return `Waiting on ${q.waitingOn ? personLabel(q.waitingOn) : 'a teammate'} to answer a question`
+}
+
+/**
+ * A routine row's one-line last run from route 52: its open question first (who it waits on, never its words), else
+ * its summary for a viewer who may read it, else "Private to <name>", else its result.
+ */
+export function lastRowWords(last: NonNullable<RoutineDef['last']>, now: number): string {
+  const result = last.openQuestion ? waitingWords(last.openQuestion)
+    : last.privateTo ? `Private to ${personLabel(last.privateTo)}`
+      : last.summary ?? last.result
+  return lastRunLine({ at: last.at, result }, now)
 }
 
 /** The day part of a line's when ("Today", "Thu, Dec 11"), for a folded row's range. */

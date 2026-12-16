@@ -132,23 +132,23 @@
           }
         ]
       },
-      "tookMinutes": 3,
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 06:03"
+        "at": "0d 07:33"
       },
       "runs": [
         {
-          "at": "0d 06:00",
+          "at": "0d 07:30",
           "outcome": "done",
           "result": "found nothing",
-          "durationMs": 180000,
+          "durationMs": 118000,
           "trace": "morning",
           "quiet": true,
           "report": "I made 18 checks across Shopify, Stripe, Gorgias, ShipBob, Loop and Triple Whale. None of them need you today.\n\nKlaviyo needs reconnecting, so email checks were skipped. Nothing was changed."
         }
-      ]
+      ],
+      "tookSeconds": 118
     },
     "Check failed": {
       "note": "The last full check's cards still open, beside this morning's check, which stopped at ShipBob.",
@@ -172,24 +172,24 @@
       },
       "runs": [
         {
-          "at": "0d 06:03",
+          "at": "0d 07:33",
           "outcome": "failed",
           "result": "It stopped before it finished",
           "durationMs": 180000,
           "report": "I read Shopify, Stripe and Gorgias. Then ShipBob stopped answering while I was reading shipments, so I stopped.\n\nNothing from this check was saved. The cards from Friday's check still count."
         },
         {
-          "at": "-3d 06:00",
+          "at": "-3d 18:00",
           "outcome": "done",
           "result": "found 3 things",
-          "durationMs": 172000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read every connected tool and found 3 things for Today.\n\n- **A chargeback on #1042** needs a reply.\n- **11 returns** are open with no progress.\n- **Summit Fleece** refunds are rising."
         }
       ]
     },
     "Busy morning": {
-      "note": "This morning's checks found six things across the brand's tools, in all three bands. The 7:30 AM check found one more and moved one to Now; two more checks run today. The brand reads three more tools than Normal's, which the findings and New Task's picks draw on.",
+      "note": "Yesterday evening's check found five things and this morning's 7:30 AM check found one more and moved one to Now; three more checks run today. The brand reads three more tools than Normal's, which the findings and New Task's picks draw on.",
       "findings": [
         {
           "id": "dispute",
@@ -232,7 +232,7 @@
               "Delivered Nov 28"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "-1d 18:01"
         },
         {
           "id": "unshipped",
@@ -279,7 +279,7 @@
               "$716.44"
             ]
           ],
-          "foundAt": "0d 06:01",
+          "foundAt": "-1d 18:01",
           "also": [
             {
               "tool": "shipbob",
@@ -328,7 +328,7 @@
               "Oct 30"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "-1d 18:01"
         },
         {
           "id": "runout",
@@ -371,7 +371,7 @@
               "4"
             ]
           ],
-          "foundAt": "0d 06:01"
+          "foundAt": "-1d 18:01"
         },
         {
           "id": "openreturns",
@@ -414,7 +414,7 @@
               "Damaged or defective"
             ]
           ],
-          "foundAt": "0d 06:01",
+          "foundAt": "-1d 18:01",
           "also": [
             {
               "tool": "loopreturns",
@@ -478,13 +478,13 @@
       ],
       "check": {
         "times": [
-          "06:00",
           "07:30",
+          "11:30",
           "14:00",
           "18:00"
         ],
         "lastAt": "0d 07:32",
-        "nextAt": "0d 14:00",
+        "nextAt": "0d 11:30",
         "found": {
           "refunds": "0d 07:31"
         },
@@ -560,15 +560,15 @@
           "at": "0d 07:32",
           "outcome": "done",
           "result": "found 6 things",
-          "durationMs": 148000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
         },
         {
-          "at": "0d 06:03",
+          "at": "-1d 18:03",
           "outcome": "done",
           "result": "found 5 things",
-          "durationMs": 176000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read Shopify, Stripe, ShipBob and Loop and found 5 things for Today.\n\n- **A chargeback on #1042** is due in 2 days.\n- **8 paid orders** have waited over 3 days to ship.\n- **Trail Rain Jacket** shows -4 available.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19.\n\nNothing was changed."
         }
@@ -578,7 +578,7 @@
       "note": "This morning's check couldn't read Stripe: the busy morning's other cards, and the notice naming the tool.",
       "card": {
         "sev": "#b97a14",
-        "title": "The 6:00 AM check couldn't read everything: Stripe",
+        "title": "The 7:30 AM check couldn't read everything: Stripe",
         "sub": "Some of what it found may be missing.",
         "next": "Ask an admin to check the Stripe connection"
       },
@@ -586,14 +586,14 @@
       "skipped": {
         "tool": "stripe",
         "reason": "not_read",
-        "at": "0d 06:03"
+        "at": "0d 07:33"
       },
       "runs": [
         {
-          "at": "0d 06:00",
+          "at": "0d 07:30",
           "outcome": "done",
           "result": "found 5 things",
-          "durationMs": 181000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I found 5 things for Today, but I couldn't read Stripe.\n\n- **8 paid orders** have waited over 3 days to ship.\n- **Trail Rain Jacket** shows -4 available.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19.\n- **Summit Fleece** had 9 refunds this week against 4 last week.\n\nStripe didn't answer, so disputes, payouts and failed payments weren't checked. I'll try it again at the next check."
         }
@@ -601,7 +601,7 @@
     },
     "Checking now": {
       "note": "The store check is reading the brand's tools right now: two read, one being read, two waiting, one skipped, one found so far.",
-      "startedAt": "0d 06:00",
+      "startedAt": "0d 07:30",
       "found": 1,
       "sources": [
         [
@@ -659,16 +659,16 @@
       },
       "runs": [
         {
-          "at": "0d 06:00",
+          "at": "0d 07:30",
           "outcome": "running",
           "result": "It's still going",
           "report": "I've read Shopify and Stripe. ShipBob is next, then Loop and Triple Whale. Gorgias is skipped until its sign-in is renewed."
         },
         {
-          "at": "-1d 06:01",
+          "at": "-1d 07:30",
           "outcome": "done",
           "result": "found 6 things",
-          "durationMs": 169000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
         }
@@ -680,17 +680,17 @@
         [
           "dispute",
           "done",
-          "0d 07:12"
+          "0d 07:45"
         ],
         [
           "unshipped",
           "done",
-          "0d 07:40"
+          "0d 08:02"
         ],
         [
           "negative",
           "snoozed",
-          "0d 08:05"
+          "0d 08:20"
         ],
         [
           "runout",
@@ -711,14 +711,14 @@
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 06:01"
+        "at": "0d 07:31"
       },
       "runs": [
         {
-          "at": "0d 06:00",
+          "at": "0d 07:30",
           "outcome": "done",
           "result": "found 6 things",
-          "durationMs": 176000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
         }
@@ -727,7 +727,7 @@
     "Store disconnected": {
       "note": "Shopify's connection ended after the store's first check: the checks are paused until it's back.",
       "since": "-1d 16:12",
-      "at": "0d 06:00",
+      "at": "0d 07:30",
       "card": {
         "title": "Shopify isn't connected yet",
         "sub": "The store check can't read your store.",
@@ -735,10 +735,10 @@
       },
       "runs": [
         {
-          "at": "-1d 06:01",
+          "at": "-1d 07:30",
           "outcome": "done",
           "result": "found 6 things",
-          "durationMs": 169000,
+          "durationMs": 118000,
           "trace": "morning",
           "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
         }

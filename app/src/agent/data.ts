@@ -357,11 +357,16 @@ export const memory = {
 
 export const auditLog: AuditEntry[] = auditJson.entries.map(e => ({ ...e, at: sampleAt(`the audit line "${e.what}"`, e.at) }))
 /** Activity's fixed lines, each with its instant (a time the app doesn't know stops it). The demo has no stages (A13). */
-type RawActivityLine = Omit<ActivityLine, 'at' | 'minStage' | 'by'> & { at: string; by: unknown }
+type RawActivityLine = Omit<ActivityLine, 'at' | 'minStage' | 'by' | 'run'> & { at: string; by: unknown; run?: { routine: string; run: number } }
 const activityLine = (l: RawActivityLine): ActivityLine => {
   if ('minStage' in l) throw new Error(`Activity data: "${l.text}" names a stage; the demo has none.`)
   const what = `the Activity line "${l.text}"`
-  return { ...l, at: sampleAt(what, l.at), by: proseIn(what, l.by) } as ActivityLine
+  const { run, ...rest } = l
+  const line = { ...rest, at: sampleAt(what, l.at), by: proseIn(what, l.by) } as ActivityLine
+  if (run === undefined) return line
+  const chatId = sampleRuns[run.routine]?.[run.run]?.chatId
+  if (chatId === undefined) throw new Error(`Activity data: "${l.text}" names run ${run.run} of "${run.routine}", which has no report to open.`)
+  return { ...line, run: { routineId: routineIdOf(run.routine), chatId } }
 }
 export const activityFixed = {
   today: (activityJson.today as RawActivityLine[]).map(activityLine),

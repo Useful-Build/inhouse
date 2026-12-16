@@ -2,7 +2,7 @@
   "note": "What each sample run in routines.json wrote, by its chat id (the routine's name and the run's place in the list), with the files it saved (demo-files.ts ids). In its own chunk, read when a run is opened. Every run has one, except a run only its maker reads.",
   "reports": {
     "rc_morning-check-0": {
-      "text": "I read Shopify, ShipBob, Amazon, Xero and Gorgias and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both."
+      "text": "I read Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both."
     },
     "rc_morning-check-1": {
       "text": "I read every tool and found 3 things for Today.\n\n- **Ridge 30L Pack** runs out in 12 days.\n- **PO-1187** from Kestrel is 3 days late.\n- **6 returns** are back at ShipBob but not restocked.\n\nNothing is urgent yet. The pack is the one to watch.\n\nFrom Monday this check runs at 7:30 AM every day, and three more times on weekdays."

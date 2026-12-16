@@ -1,12 +1,12 @@
-// A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the agent
-// mark and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
+// A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the
+// dots and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
 // model writes them (its live frames), with no fade, and their stored part takes over in the same element (the same text
 // node and code block, its colours kept, its height within 4 px),
 // the answer's text runs to about 700px and your message to about 600px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
 // at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
-// The line: once the server took the send the line says Starting, then the mark and Thinking as the turn starts (never
+// The line: once the server took the send the line says Starting, then Thinking as the turn starts (never
 // "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show. Stop while
 // the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.
 import { expect, fxFor, test } from './support/fx.js'
@@ -55,16 +55,18 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   // Placed: one row, the waiting dots and Starting (the server took the send).
   await expect(lines(page)).toHaveCount(1)
   await expect(lineWords(page)).toHaveText('Starting')
-  await expect(thinking(page).locator('[data-mark=wait]')).toHaveCount(1)
-  // Started, before any step: one row, running (the agent mark in place of its icon, the title shimmering), Thinking.
+  await expect(thinking(page).locator('svg[data-mark=starting]')).toHaveCount(1)
+  // The line's first state has no seam: there's nothing to fold from yet.
+  await expect(thinking(page).locator('[data-seam]')).toHaveCount(0)
+  // Started, before any step: one row, running (the dots in place of its icon, the title shimmering), Thinking.
   await advanceUntil(page, async () => (await lineWords(page).innerText()) === 'Thinking', 50, 'Thinking shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
   const shimmering = (line: Locator) => line.locator('[data-slot=trace-title]').evaluate(el => getComputedStyle(el).animationName !== 'none')
   expect(await shimmering(lines(page).first())).toBe(true)
-  /** The mark before a row's line: the agent mark (its three dots) while it runs, the step's icon once done. */
-  const agentMark = (line: Locator) => line.locator('xpath=preceding-sibling::*[1]').locator('.agent-dot-1')
-  await expect(agentMark(lines(page).first())).toHaveCount(1)
+  /** The dots before the line's words, and the seam that a change of move plays. */
+  const dots = (move: string) => thinking(page).locator(`svg[data-mark=${move}][data-seam]`)
+  await expect(dots('thinking')).toHaveCount(1)
   // No chip above the composer while the turn is placed.
   await expect(page.locator('[data-queued]')).toHaveCount(0)
 
@@ -72,6 +74,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Thinking', STEP_MS / 8, 'the first step shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lineWords(page)).toHaveText('Searching memory')
+  await expect(dots('searching'), 'the step\'s own move').toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
 
   // U-02 (option B): the line is one row under the newest item; each step takes its place with its own words, still
@@ -79,7 +82,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Searching memory', STEP_MS / 8, 'step 2 shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
-  await expect(agentMark(lines(page).first())).toHaveCount(1)
+  await expect(thinking(page).locator('svg[data-mark]')).toHaveCount(1)
   expect(await shimmering(lines(page).first())).toBe(true)
 
   // The words come as the model writes them, in the line's place: they grow on each 50 ms step, never all at once, and
@@ -122,6 +125,8 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
 
   // It cites nothing: its steps line is there, its Sources pill is not.
   await expect(answer.getByRole('button', { name: /^Worked\b/ })).toBeVisible()
+  // The turn ended in view, so the row's dots fold into their check (not its still last frame).
+  await expect(answer.locator('[data-steps] svg[data-mark=done]:not([data-still])')).toHaveCount(1)
   await expect(answer.locator('[data-sources]')).toHaveCount(0)
   await expect(answer.getByRole('button', { name: /\d+ sources?/ })).toHaveCount(0)
 })

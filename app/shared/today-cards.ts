@@ -38,5 +38,30 @@ export function factsOf(found: readonly (readonly [string, string])[]): ProblemF
   return facts.length > 0 ? facts : undefined
 }
 
+/**
+ * Whether the card's found rows are pieces of one prose sentence that cite its sources (the demo's older cards):
+ * each piece ends on a source number, so they read back as that sentence, never as label and value rows.
+ */
+export function citedFound(found: readonly (readonly [string, string])[], sources: readonly { n: string }[]): boolean {
+  return found.some(([, v]) => v !== '' && sources.some(s => s.n === v))
+}
+
+/** What the card's back shows of its `found`: one prose sentence, or the non-empty label and value rows. */
+export function foundView(found: readonly (readonly [string, string])[], sources: readonly { n: string }[]): { rows: [string, string][] } | { text: string } {
+  return citedFound(found, sources)
+    ? { text: found.map(([text]) => text).join('').trim() }
+    : { rows: found.filter(([, value]) => value !== '').map(([label, value]) => [label, value]) }
+}
+
+/**
+ * A source's reference after its name: never a legacy citation row index ("1", "2"), while a real record id reads
+ * whole even when it is all digits. A legacy index is one the prose cites or the source's own 1-based position.
+ */
+export function sourceRef(source: { n: string; text?: string }, index: number, label: string, cited: boolean): string | null {
+  if (source.n === '' || label.includes(source.n) || source.text?.includes(source.n)) return null
+  if (/^\d+$/.test(source.n) && (cited || Number(source.n) === index + 1)) return null
+  return source.n
+}
+
 /** Why a check couldn't read a tool, as route 57 says it (shared/contract/today.ts `TodaySkippedToolSchema`), for code that takes no zod. */
 export const SKIP = { notRead: 'not_read', lostLogin: 'login_expired', paused: 'paused', unavailable: 'unavailable' } as const satisfies Record<string, TodaySkippedTool['reason']>

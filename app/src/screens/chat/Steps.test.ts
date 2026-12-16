@@ -23,6 +23,7 @@ vi.mock('./lists-chunk', async orig => {
 const { StepsLine } = await import('./Steps')
 const { workedMsOf } = await import('./bubbles')
 const { traceOf } = await import('./traces')
+const { ViewChat } = await import('../../ui/agent/view-memory')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -160,5 +161,35 @@ describe('StepsLine for a turn this view saw end with no live steps', () => {
     fake.getTrace.mockReturnValue(new Promise<Trace>(() => {}))
     await ended(id, false)
     expect(host.querySelector('[data-steps]')).toBeNull()
+  })
+})
+
+// The dots before the words: how the turn ended, moving once and only for a turn that ended in front of the reader. Ways it
+// can fail: a stored row plays its check as the chat opens, a row drawn again plays it again, or a stopped turn gets a check.
+describe("StepsLine's dots", () => {
+  const dots = () => host.querySelector('[data-steps-label]')!.parentElement!.querySelector('svg[data-mark]')!
+  const draw = (props: { cut?: boolean; fresh?: boolean }, at = root) => act(async () => at.render(createElement(ViewChat.Provider, { value: 'c_dots' },
+    createElement(StepsLine, { trace, traceId: ID, live: [], ended: true, workedMs: 12_400, keep: `steps:${ID}`, ...props }))))
+
+  test('a turn from history shows the check, already drawn', async () => {
+    await show(summary)
+    expect(dots().getAttribute('data-mark')).toBe('done')
+    expect(dots().hasAttribute('data-still')).toBe(true)
+  })
+
+  test('a turn that ends in view moves once: its row drawn again is still', async () => {
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still')).toBe(false)
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still'), 'a redraw never cuts the move short').toBe(false)
+    act(() => root.unmount())
+    root = createRoot(host)
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still')).toBe(true)
+  })
+
+  test('a turn cut short ends on the stopped dots, not a check', async () => {
+    await draw({ cut: true })
+    expect(dots().getAttribute('data-mark')).toBe('stopped')
   })
 })

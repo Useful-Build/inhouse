@@ -8,7 +8,7 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
 import { ProblemSchema } from './contract/problem.ts'
-import { bandOf, dueOf, factsOf } from './today-cards.ts'
+import { bandOf, citedFound, dueOf, factsOf, foundView, sourceRef } from './today-cards.ts'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-14T15:00:00Z')
@@ -65,6 +65,27 @@ describe('factsOf (failure 3)', () => {
       expect(ProblemSchema.shape.facts.safeParse(facts).success).toBe(true)
     },
   )
+})
+
+describe('a card back (failure 5)', () => {
+  it('legacy prose pieces read as one sentence; real found pairs keep their non-empty rows, cross-tool ones too', () => {
+    const sources = [{ n: '1' }, { n: '2' }]
+    const legacy: [string, string][] = [['PO-1187 was due on Nov 10', '1'], [". Kestrel hasn't sent a notice", '2'], ['.', '']]
+    expect(citedFound(legacy, sources)).toBe(true)
+    expect(foundView(legacy, sources)).toEqual({ text: "PO-1187 was due on Nov 10. Kestrel hasn't sent a notice." })
+    const rows: [string, string][] = [['Opened', 'Dec 2'], ['Reply due', 'Dec 16'], ['Carrier status', 'Delivered'], ['5 more', '$716.44'], ['empty', '']]
+    expect(citedFound(rows, [{ n: '#1042' }])).toBe(false)
+    expect(foundView(rows, [{ n: '#1042' }])).toEqual({ rows: rows.slice(0, 4) })
+  })
+  it('a legacy citation index stays hidden while a real all-digit record id reads whole', () => {
+    expect(sourceRef({ n: '1', text: 'Open ticket' }, 0, 'Gorgias · Support', false)).toBeNull()
+    expect(sourceRef({ n: '4821', text: 'Open ticket' }, 0, 'Gorgias · Support', false)).toBe('4821')
+    expect(sourceRef({ n: '#1042', text: 'Placed 9 days ago' }, 0, 'Shopify · Orders', false)).toBe('#1042')
+    // One the label or text already names isn't repeated; a numeric citation of prose stays hidden at any position.
+    expect(sourceRef({ n: '4821', text: 'Ticket 4821' }, 0, 'Gorgias · Support', false)).toBeNull()
+    expect(sourceRef({ n: '4821', text: 'Open ticket' }, 0, 'Gorgias 4821 · Support', false)).toBeNull()
+    expect(sourceRef({ n: '2', text: 'Open ticket' }, 1, 'Gorgias · Support', true)).toBeNull()
+  })
 })
 
 describe('the kinds table (failure 4)', () => {

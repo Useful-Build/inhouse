@@ -22,6 +22,8 @@ import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, Pa
 import { McpRow } from './tools/page/McpRow'
 import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
+import { connectTool } from './tools/reconnect'
+import { adminNames } from '../lib/admins'
 import { BusyLabel } from './tools/page/BusyLabel'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
 import { isReview, pausedText, removedText, whoIs } from './tools/page/view'
@@ -56,25 +58,6 @@ const CARD = 'rounded-2xl border border-border bg-card'
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   return { manage: !!me?.can.editTechnical }
-}
-
-/**
- * Starts signing in at a tool and goes there. The agent has already told the person if it failed. In the demo the address is
- * this app's own: nothing to go to, so it says so, as every other action that isn't connected in the demo does.
- */
-const CONNECT_FAILED = "We couldn't connect the tool. Try again."
-
-/** Resolves true when the browser is on its way to the tool (stay disabled), false when there is nothing to wait for. */
-async function connectTool(key: string, label: string, say: (text: string) => void): Promise<boolean> {
-  try {
-    const { authorizeUrl } = await agent.connectTool(key)
-    if (authorizeUrl.startsWith('/')) { say(`${label} isn't connected in this demo.`); return false }
-    let https = false
-    try { https = new URL(authorizeUrl).protocol === 'https:' } catch { /* not an address */ }
-    if (!https) { say(CONNECT_FAILED); return false }
-    location.assign(authorizeUrl)
-    return true
-  } catch { return false /* told by the agent's notice */ }
 }
 
 export function Tools() {
@@ -241,7 +224,7 @@ export function ToolPage() {
   if (route === 'failed') return <ToolsFailed />
   // A tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
-  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} />
+  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} admins={adminNames(data.people.members)} />
   // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
   return channel && !Object.hasOwn(details, key) ? <ChannelPage channel={channel} /> : <ToolDetailPage />
 }

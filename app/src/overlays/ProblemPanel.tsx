@@ -7,7 +7,7 @@ import { escapeClosesMenuOnly } from '../ui/dialogs'
 import { agent, demo } from '../agent'
 import { draftView } from '../state/derive'
 import { askAboutFinding } from '../state/today'
-import type { Ctx, DraftView } from '../state/derive'
+import type { Ctx } from '../state/derive'
 import { fmtMoney, fmtTime, hasAmount } from '../lib/format'
 import { display } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -16,21 +16,13 @@ import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { isUrgent } from '../ui/severity'
 import { TAP } from '../ui/fields'
+import { foundView } from '../../shared/today-cards'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 
 /** "A", "A and B", "A, B and C" (no Oxford comma). */
 const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const sentence = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
-
-/**
- * What the agent found, as label and value rows. The morning check sends real pairs ("Late orders", "4"); the demo's
- * rows are pieces of one sentence, each ending on a source number, so they read back as that sentence, with no numbers.
- */
-function foundView(p: DraftView['problem']): { rows: [string, string][] } | { text: string } {
-  const cited = p.found.some(([, v]) => v !== '' && p.sources.some(s => s.n === v))
-  return cited ? { text: p.found.map(([t]) => t).join('').trim() } : { rows: p.found }
-}
 
 /** Still waiting on someone: what Approve moves past to reach. */
 const stillNeeds = (ctx: Ctx, id: string) => {
@@ -96,7 +88,7 @@ export function ProblemPanel() {
   const risk = <>{hasAmount(p.cost) && <><b className="font-semibold text-foreground tabular-nums">{fmtMoney(p.cost, display())}</b>{' '}</>}{sentence(p.costNote)}</>
   const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
 
-  const found = foundView(p)
+  const found = foundView(p.found, p.sources)
   const tools = andList(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))
   const marks = p.sources.map(s => ({ key: s.logo ?? s.icon ?? s.name, logo: s.logo, icon: s.icon }))
     .filter((m, i, all) => all.findIndex(o => o.key === m.key) === i)

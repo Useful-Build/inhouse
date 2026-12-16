@@ -10,6 +10,7 @@ import { FIGURE_QUESTIONS } from '../../../state/sample-questions'
 import { whenText } from '../../../state/today'
 import type { ToolNotice } from '../../../state/today-day'
 import { leadLine, salesChange, type ReceiptGroup } from '../../../state/today-scene'
+import { saidPlainly } from '../../../state/new-task-sets'
 import { Icon, LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { AskRow, Lead, SceneTitle, Slab, Tag } from './parts'
@@ -142,14 +143,15 @@ export function Clear({ groups, title, took, notices, onFix, next, nextWhen, sum
               </div>
               <div className="mt-3 flex flex-col gap-1.5">
                 {leads.map(c => {
-                  const { line, gauge } = leadLine(c)
+                  const plain = saidPlainly(c)
+                  const { line, gauge } = leadLine(plain)
                   return (
-                    <AskRow key={c.id} question={c.question} onAsk={onAsk}>
-                      {c.tool && <LogoTile k={c.tool} size="sm" />}
+                    <AskRow key={c.id} question={plain.question} onAsk={onAsk}>
+                      {plain.tool && <LogoTile k={plain.tool} size="sm" />}
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{c.fact.replace(/\.$/, '')}</span>
+                        <span className="block font-medium">{plain.fact.replace(/\.$/, '')}</span>
                         <span data-lead-line className="mt-0.5 block text-note text-muted-foreground">{line}</span>
-                        <span className="sr-only">. Ask: {c.question}</span>
+                        <span className="sr-only">. Ask: {plain.question}</span>
                       </span>
                       {gauge ? <Gauge {...gauge} /> : <Icon name="arrow_forward" size={16} className="text-muted-foreground" />}
                     </AskRow>

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { PicksSchema } from '../../shared/contract/picks'
 import { DATA, dataFor, scenesReady } from './mock-data'
-import { readableOf } from './sample-scenes'
+import { customToolsOf, readableOf } from './sample-scenes'
 
 const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only' | 'Busy morning') => {
   await scenesReady
@@ -22,12 +22,13 @@ describe("the demo's picks (as the server builds them)", () => {
     // so the repeat customers lead stands in the middle beside each tool's open starter.
     const p = await picks('Normal')
     expect(p.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
-      ['starter:shipbob:1', 'lead', 'ShipBob'], ['starter:gorgias:0', 'lead', 'Gorgias'], ['lead:repeat-customers', 'lead', 'Shopify'], ['starter:shopify:0', 'lead', 'Shopify'], ['routine:monday-review', 'routine', 'Routine'],
+      ['starter:shipbob:1', 'lead', 'ShipBob'], ['starter:gorgias:0', 'lead', 'Gorgias'], ['lead:repeat-customers', 'lead', 'Shopify'], ['starter:mcp:larkdesk', 'lead', 'Larkdesk'], ['routine:monday-review', 'routine', 'Routine'],
     ])
     expect(p.sets[0]![2]).toMatchObject({ question: 'Who are my best repeat customers this quarter?', fact: '38 of 120 orders came from returning customers.' })
+    expect(p.sets[0]![3]).toMatchObject({ question: "What's new in Larkdesk this week that I should know about?", fact: 'Helpdesk tickets and customers' })
     // No lead of an area with a card on Today, in any set, and no tool the sample store doesn't read.
     expect(p.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:repeat-customers'])
-    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', null]))
+    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', null]))
   })
 
   it('Quiet day: no cards on Today, so the four store leads show by topic, the sales change in the middle', async () => {
@@ -35,10 +36,10 @@ describe("the demo's picks (as the server builds them)", () => {
     // Gorgias starter beside them, and the other two leads lead the next set.
     const p = await picks('Quiet day')
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
-      ['starter:gorgias:0', 'Gorgias'], ['lead:orders-waiting', 'Shopify'], ['lead:sales-change', 'Shopify'], ['starter:shipbob:0', 'ShipBob'], ['routine:monday-review', 'Routine'],
+      ['starter:shipbob:0', 'ShipBob'], ['starter:gorgias:0', 'Gorgias'], ['lead:sales-change', 'Shopify'], ['starter:mcp:larkdesk', 'Larkdesk'], ['routine:monday-review', 'Routine'],
     ])
-    expect(p.sets[0]!.map(c => c.question).slice(1, 3)).toEqual(['Which paid orders have waited longest to ship?', 'What drove the 12.4% change in sales this week?'])
-    expect(p.sets[1]!.filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:refunds-rising', 'lead:sell-out-soon'])
+    expect(p.sets[0]![2]!.question).toBe('What drove the 12.4% change in sales this week?')
+    expect(p.sets[1]!.filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:sell-out-soon', 'lead:orders-waiting'])
   })
 
   it("Shopify only: its Today's cards leave the repeat customers lead in the middle, then Shopify's starters by topic", async () => {
@@ -58,7 +59,7 @@ describe("the busy morning's tools", () => {
     expect(p.sets.length).toBeGreaterThan(1)
     const { tools, problems } = dataFor('Busy morning')
     const named = new Set([...p.sets.flat().flatMap(c => c.tool ?? []), ...problems.flatMap(x => x.logos)])
-    expect([...named].filter(k => !tools.connected.includes(k))).toEqual([])
+    expect([...named].filter(k => !tools.connected.includes(k) && tools.details[k]?.connection === undefined)).toEqual([])
     for (const k of tools.connected) expect(tools.details[k]?.name, k).toBeTruthy()
   })
 })
@@ -74,5 +75,23 @@ describe('readableOf (the server\'s rule on the demo\'s tool data)', () => {
       },
     }
     expect(readableOf(tools as typeof DATA.tools)).toEqual(['shopify', 'stripe'])
+  })
+})
+
+describe('customToolsOf (the server\'s custom tools on the demo\'s tool data)', () => {
+  it('names each readable connection no starter table names, with its saved name and about line, and leaves out the ones that are paused, left out or not live', () => {
+    const detail = (key: string, logo: string | undefined, state = 'live', extra: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => ({
+      name: `Tool ${key}`, desc: 'What it is for', ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: `mcp:${key}`, ...over,
+      connection: { id: `mcp:${key}`, state, path: 'signin', trusted: false, changed: 0, ...(logo === undefined ? {} : { logo }), ...extra },
+    })
+    const tools = {
+      ...DATA.tools, connected: [], connection: {},
+      details: {
+        notion: detail('notion', 'notion'), stripe: detail('stripe', 'stripe'), left: detail('left', undefined, 'live', { leftOut: true }),
+        lost: detail('lost', undefined, 'sign_in_again'), paused: detail('paused', undefined, 'live', {}, { paused: true }),
+        larkdesk: detail('larkdesk', undefined, 'live', {}, { name: 'Larkdesk', desc: 'Helpdesk tickets and customers' }),
+      },
+    }
+    expect(customToolsOf(tools as typeof DATA.tools)).toEqual([{ tool: 'notion', name: 'Tool notion', about: 'What it is for' }, { tool: 'mcp:larkdesk', name: 'Larkdesk', about: 'Helpdesk tickets and customers' }])
   })
 })

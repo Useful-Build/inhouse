@@ -43,8 +43,11 @@ const connection = (slug: string, mcp: string | null, over: Record<string, unkno
 const STRIPE = connection('payments', 'https://mcp.stripe.com/')
 const KLAVIYO = connection('email', 'https://mcp.klaviyo.com/mcp')
 const SLACK = connection('teamslack', 'https://mcp.slack.com/mcp')
-type Connections = { listConnections: () => Promise<unknown> }
-const listing = (entries: unknown[]): Connections => ({ listConnections: async () => ({ ok: true, value: entries }) })
+type Connections = { listConnections: () => Promise<unknown>; listAccounts: () => Promise<unknown> }
+const listing = (entries: unknown[]): Connections => ({
+  listConnections: async () => ({ ok: true, value: entries }),
+  listAccounts: async () => ({ ok: true, value: [] }),
+})
 const NONE = listing([])
 
 const item = (key: string, area: string) => ({
@@ -152,8 +155,8 @@ describe('the tools the picks ask about (failure 6)', () => {
 
   it('a failed connection list throws, so the end is retried: nothing is written until it reads', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    const refused: Connections = { listConnections: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'hub down' } }) }
-    const thrown: Connections = { listConnections: async () => { throw new Error('binding gone') } }
+    const refused: Connections = { ...NONE, listConnections: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'hub down' } }) }
+    const thrown: Connections = { ...NONE, listConnections: async () => { throw new Error('binding gone') } }
     await expect(deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, refused)).rejects.toThrow("the hub's connection list failed (upstream_unavailable)")
     await expect(deliver(s, result(), at('2026-06-01T10:03:30Z'), {}, SHOPIFY, db, thrown)).rejects.toThrow('binding gone')
     expect(await rows()).toEqual([])
@@ -168,7 +171,7 @@ describe('the tools the picks ask about (failure 6)', () => {
     const manual = await addSlot({ claimed: at('2026-06-01T14:00:00Z'), kind: 'manual' })
     await deliver(manual, result(), at('2026-06-01T14:02:00Z'))
     let asked = 0
-    await deliver(morning, result(), at('2026-06-01T14:05:00Z'), {}, SHOPIFY, db, { listConnections: async () => { asked++; return { ok: true, value: [] } } })
+    await deliver(morning, result(), at('2026-06-01T14:05:00Z'), {}, SHOPIFY, db, { ...NONE, listConnections: async () => { asked++; return { ok: true, value: [] } } })
     expect(asked).toBe(0)
   })
 })
