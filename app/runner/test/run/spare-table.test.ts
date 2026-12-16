@@ -185,21 +185,28 @@ describe('spares in the kept table', () => {
     expect(t.take(firstStart('a'), 11, false, BOTH)).toBeNull()
   })
 
-  it('the oldest spare can give its place: ended at once, its user released, and the newest stays', async () => {
+  it("the oldest resumed spare can give its place: ended at once, its user released; a new chat's spare or a kept process never", async () => {
     const { t, released } = table()
-    const [a, b] = [fakeSpare('a', 30600), fakeSpare('b', 30601)]
+    const resumedSpare = (chatId: string, uid: number) => {
+      const s = fakeSpare(chatId, uid)
+      return { ...s, spare: { ...s.spare, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 } } }
+    }
+    const [n, a, b] = [fakeSpare('n', 30600), resumedSpare('a', 30601), resumedSpare('b', 30602)]
+    t.addSpare(n)
     t.addSpare(a)
-    t.addSpare(b)
     expect(t.spareRoom('c')).toBe('full')
-    expect(t.endOldestSpare('replaced')).toBe(true)
+    expect(t.endOldestResumed('replaced')).toBe(true)
     expect(t.spareRoom('c')).toBeNull()
     await t.settled('a')
-    expect([a.killed(), b.killed()]).toEqual([true, false])
+    expect([n.killed(), a.killed()]).toEqual([false, true])
     expect(released).toEqual(['a'])
-    // A kept process is never the one that goes.
+    t.addSpare(b)
+    expect(t.endOldestResumed('replaced')).toBe(true)
+    // Only a new chat's spare left: nothing to give.
+    expect(t.endOldestResumed('replaced')).toBe(false)
     const k = table()
     k.t.park(fakeProcess('k', 30610))
-    expect(k.t.endOldestSpare('replaced')).toBe(false)
+    expect(k.t.endOldestResumed('replaced')).toBe(false)
   })
 
   describe('a resumed spare (a started chat\'s, its session resumed from a checkpoint)', () => {

@@ -70,8 +70,11 @@ export type KeptTable = {
   settled(chatId: string): Promise<void>
   /** Ends the oldest spare, else the oldest kept process (the session pool needs a user); false when the table is empty. */
   dropOldest(): Promise<boolean>
-  /** Ends the oldest spare (out of the table at once; its user released once it exits); false when there is none. */
-  endOldestSpare(why: string): boolean
+  /**
+   * Ends the oldest resumed spare (a started chat's, which waits 15 min: out of the table at once, its user released once
+   * it exits); false when there is none. A new chat's spare (60 s) is never ended for another.
+   */
+  endOldestResumed(why: string): boolean
   /** True when `uid` is a kept (not spare) process's user. */
   hasUid(uid: number): boolean
   /** True when `uid` is a spare's user: refused by the proxy, never ended for calling. */
@@ -207,8 +210,8 @@ export function createKeptTable(deps: {
       return kept
     },
     settled: (chatId) => ending.get(chatId) ?? Promise.resolve(),
-    endOldestSpare(why) {
-      const chatId = [...table.values()].find((e) => e.kind === 'spare')?.chatId
+    endOldestResumed(why) {
+      const chatId = [...table.values()].find((e) => e.kind === 'spare' && e.spare.expect !== undefined)?.chatId
       if (chatId === undefined) return false
       void drop(chatId, why)
       return true

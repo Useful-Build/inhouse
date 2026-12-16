@@ -216,13 +216,12 @@ describe('a spare session process', () => {
     expect(root.users.released).toEqual([start.chatId, start.chatId])
   })
 
-  it(`holds at most SPARE_MAX (${SPARE_MAX}): the next takes the oldest unused spare's place`, async () => {
+  it(`holds at most SPARE_MAX (${SPARE_MAX}): the next is refused full, nothing started for it`, async () => {
     const root = await spareRoot()
-    const first = await spare(root)
-    for (let i = 1; i < SPARE_MAX; i++) await spare(root)
-    await spare(root)
-    expect(spareEnded(root)).toEqual(['replaced'])
-    expect(root.users.released).toEqual([first.chatId])
+    for (let i = 0; i < SPARE_MAX; i++) await spare(root)
+    const before = spawned
+    expect(await postSpare(root, launchOf(runStart()))).toEqual({ status: 409, body: { refused: 'full' } })
+    expect(spawned).toBe(before)
   })
 
   it('a chat with a live run or a kept process gets no spare beside it', async () => {
@@ -406,6 +405,19 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
     const released = root.egress.events.get(next.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
     expect(released).toMatchObject({ queryRan: true, checkpoint: { mainEntries: cp.mainEntries + 2 } })
     expect(root.tokenForUid(uid, 'store', 'store')).toBeNull()
+  })
+
+  it("with every spare an old chat's resumed one, a new chat's ask takes the oldest one's place", async () => {
+    const root = await toolsRoot()
+    const chats: string[] = []
+    for (let i = 0; i < SPARE_MAX; i++) {
+      const { start, cp } = await answered(root)
+      await resumedSpare(root, start, cp)
+      chats.push(start.chatId)
+    }
+    await spare(root, {}, PRESTART)
+    expect(spareEnded(root)).toEqual(['replaced'])
+    await waitFor(() => root.users.released.includes(chats[0]!), "the oldest resumed spare's user to be released")
   })
 
   it("a new chat's spare never gets the store under its prestart token", async () => {
