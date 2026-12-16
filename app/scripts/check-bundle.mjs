@@ -66,10 +66,10 @@
 // Raised to 338 on 2026-12-16 (Wasim's pre-approved OK of up to +3 KB, UI polish 3): the working line's dots
 // (WorkDots and its CSS moves) took Today's first load to 335.5 KB in CI, and the composer's rest chip and Today's fit
 // hook land with Today in the same fleet. Tightens to measured + 1 KB on the fleet PR into main.
-// Raised to 341 the same day (Wasim's standing OK for UI polish 3): the tools menu's Reconnect loads its sign-in lazily,
+// Raised to 342 the same day (Wasim's standing OK for UI polish 3): the tools menu's Reconnect loads its sign-in lazily,
 // which made Rollup split the agent client out of the store chunk and the step words out of chat-codes (+2 KB of
-// chunk overhead, 337.2 KB), and the plain step words, the helper finding's contract and the composer's rest states
-// still land. Tightens to measured + 1 KB on the fleet PR into main.
+// chunk overhead, 337.2 KB; 339.6 KB once the composer's rest states landed), and the plain step words, the helper
+// finding's contract and the helper rows still land. Tightens to measured + 1 KB on the fleet PR into main.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -78,7 +78,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 341)
+const budgetKb = Number(process.env.BUDGET_KB ?? 342)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)
