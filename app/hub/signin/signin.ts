@@ -1,4 +1,4 @@
-// The SignIn Durable Object: one per connector account (env.SIGNIN.idFromName(accountId)), SQLite backed. A thin
+// The SignIn Durable Object: one per connector account (reached by `movedName(accountId)`, move.ts), SQLite backed. A thin
 // wrapper: the state machine is core.ts over ctx.storage.kv (synchronous), ctx.storage.setAlarm and Date.now().
 // This module also holds the runtime glue the entrypoints share (the registry load and the upstream), since it's the
 // one place that may hold the guarded test branch: node tests never import this file (it imports cloudflare:workers).
@@ -27,6 +27,7 @@ import { connectionHooks, objectOps } from '../connections/hooks'
 import { BUILT_CONNECTORS, builtConnector, connectorCall } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { INDEX_OBJECT } from '../connections/index'
+import { FROZEN_KEY, MOVED_KEY, movedFrom, movedName, Running, signInFor, type Frozen, type MoveOut } from './move'
 import { addressVerdict } from '../../server/egress/ip'
 
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
@@ -134,10 +135,10 @@ const READ_PROVIDER = readProviderOf(connectors as readonly HubConnector[])
 /** Env only: a connector is configured when its own read provider reads its settings (H0's three, for Shopify; none: unconfigured). */
 export const isConfiguredFrom = (env: HubEnv, connector: HubConnector): boolean => (connector.provider?.readConfig(env) ?? null) !== null
 
-export const signInFor = (env: Env, accountId: string) => homeObject(env.SIGNIN, accountId)
+export { signInFor }
 
 /** The `__connections__` index object. */
-export const connectionsIndexFor = (env: Env) => homeObject(env.SIGNIN, INDEX_OBJECT)
+export const connectionsIndexFor = (env: Env) => signInFor(env, INDEX_OBJECT)
 
 /**
  * The DNS half of a connection's address check (connections/destinations.ts): the pinned DNS over HTTPS resolver. In the
@@ -174,7 +175,7 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
         if (!version) return err('invalid_args', 'apiVersion')
         const query = { accountId: c.accountId, document, variables, apiVersion: version }
         if (testShop === null) return (await settledAnswer(signInFor(env, c.accountId).query(query))) as HubResult<{ data: unknown }>
-        return (await settledAnswer(homeObject(env.SIGNIN, signInName(c.accountId, testShop)).query({ ...query, testShop }))) as HubResult<{ data: unknown }>
+        return (await settledAnswer(signInFor(env, signInName(c.accountId, testShop)).query({ ...query, testShop }))) as HubResult<{ data: unknown }>
       },
     }),
     nowMs: () => Date.now(),
@@ -182,7 +183,7 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
     // pause or state never decides a test-shop read.
     isReady: async accountId => {
       const shopify = testShop !== null && registry.modules.some(c => c.accountId === accountId)
-      const stub = shopify ? homeObject(env.SIGNIN, signInName(accountId, testShop)) : signInFor(env, accountId)
+      const stub = signInFor(env, shopify ? signInName(accountId, testShop) : accountId)
       const r = await settledAnswer(stub.ready(accountId))
       return r.ok ? r.value : { ready: false, code: 'not_configured' }
     },
@@ -214,6 +215,8 @@ export class SignIn extends DurableObject<Env> {
   readonly #core: SignInCore
   /** The test build's extra built connectors (hub/testing/connectors.ts), loaded before any call; always empty in a deployable build. */
   #testConnectors: readonly BuiltConnector[] = []
+  /** Calls and alarms running now (`freezeForMove` waits for them). */
+  readonly #running = new Running()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -270,24 +273,90 @@ export class SignIn extends DurableObject<Env> {
       // The policies a reviewed server's manifest widens under (Slack's `privateSearch`), from hub config.
       policies: async () => enabledPolicies(await envRecord(env)),
     })
+    // A moved name's first wake copies the old object in before any call or alarm runs here (move.ts).
+    const from = movedFrom(ctx.id.name)
+    if (from !== null && storage.kv.get(MOVED_KEY) === undefined) ctx.blockConcurrencyWhile(() => this.#moveIn(from))
   }
 
-  /** Only the `__connections__` object answers the index methods. */
-  #isIndex(): boolean {
-    return this.ctx.id.equals(this.env.SIGNIN.idFromName(INDEX_OBJECT))
-  }
-
-  async #guard<T>(fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
+  /**
+   * Freezes the object at `from` and copies its entries in, byte for byte, with the alarm it had, in one transaction
+   * with the moved mark. A failure throws (this wake's calls fail) and the next wake tries again: the old object stays
+   * frozen, and freezing it again answers the same entries.
+   */
+  async #moveIn(from: string): Promise<void> {
+    const startMs = Date.now()
+    const storage = this.ctx.storage
     try {
-      return await fn()
-    } catch {
-      log('hub_internal', { code: 'internal' })
-      return err('internal')
-    } finally {
-      if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') {
-        if (!this.ctx.id.equals(this.env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))) await flushTestLogs(this.env)
-      }
+      const frozen = (await homeObject(this.env.SIGNIN, from).freezeForMove()) as HubResult<MoveOut>
+      if (!frozen.ok) throw new Error(`the old object refused its move: ${frozen.error.code}`)
+      const out = frozen.value
+      // The alarm first: one that fires before the entries are in wakes this object into the move again.
+      if (out.alarmAtMs !== null) await storage.setAlarm(out.alarmAtMs)
+      storage.transactionSync(() => {
+        for (const [key, value] of out.entries) storage.kv.put(key, value)
+        storage.kv.put(MOVED_KEY, { from, atMs: Date.now() })
+      })
+      log('signin_moved', { accountId: from, parts: out.entries.length, ms: Date.now() - startMs })
+    } catch (e) {
+      log('hub_internal', { accountId: from, code: 'move_failed' })
+      throw e
     }
+  }
+
+  /** A frozen object refuses every call and alarm: its moved twin answers for it now. */
+  #frozen(): boolean {
+    return this.ctx.storage.kv.get(FROZEN_KEY) !== undefined
+  }
+
+  /**
+   * Only the object's moved twin calls this (`#moveIn`), and only on an old name. Refuses new calls first, lets the
+   * running ones finish (so a renewal in flight lands here before the copy, and no refresh token is used from two
+   * places), then turns the alarm off and answers every entry. Kept frozen as the rollback, never emptied.
+   */
+  async freezeForMove(): Promise<HubResult<MoveOut>> {
+    // A moved object is never moved again.
+    if (movedFrom(this.ctx.id.name) !== null) return err('invalid_args', 'moved')
+    const storage = this.ctx.storage
+    if (!this.#frozen()) storage.kv.put<Frozen>(FROZEN_KEY, { atMs: Date.now(), alarmAtMs: null })
+    // The alarm goes into the freeze mark before the wait as well as after it: one that comes due during the wait runs
+    // here as a no-op and the runtime then clears it, so a read after the wait alone would hand over none.
+    await this.#keepAlarm()
+    await this.#running.idle()
+    await this.#keepAlarm()
+    await storage.deleteAlarm()
+    const frozen = storage.kv.get<Frozen>(FROZEN_KEY)!
+    return { ok: true, value: { entries: [...storage.kv.list()].filter(([key]) => key !== FROZEN_KEY), alarmAtMs: frozen.alarmAtMs } }
+  }
+
+  /** Writes the alarm set now, if any, into the freeze mark: the later read wins, since a call that finished may have moved it. */
+  async #keepAlarm(): Promise<void> {
+    const storage = this.ctx.storage
+    const alarmAtMs = await storage.getAlarm()
+    if (alarmAtMs !== null) storage.kv.put<Frozen>(FROZEN_KEY, { ...storage.kv.get<Frozen>(FROZEN_KEY)!, alarmAtMs })
+  }
+
+  /** Only the `__connections__` object (by its moved name, or its old one until frozen) answers the index methods. */
+  #isIndex(): boolean {
+    return [INDEX_OBJECT, movedName(INDEX_OBJECT)].some(name => this.ctx.id.equals(this.env.SIGNIN.idFromName(name)))
+  }
+
+  #guard<T>(fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
+    return this.#running.around(async () => {
+      try {
+        if (this.#frozen()) {
+          log('hub_internal', { code: 'moved' })
+          return err('internal')
+        }
+        return await fn()
+      } catch {
+        log('hub_internal', { code: 'internal' })
+        return err('internal')
+      } finally {
+        if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') {
+          if (!this.ctx.id.equals(this.env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))) await flushTestLogs(this.env)
+        }
+      }
+    })
   }
 
   /**
@@ -370,11 +439,12 @@ export class SignIn extends DurableObject<Env> {
     return this.#forAccount(accountId, () => this.#core.slackStatus(accountId))
   }
   // ---- Stage 1 M4-R1: connections. Each delegates to the core; the entry methods (oauth/entry.ts) parse first. ----
-  // Each answers only for this object's own account: `idFromName(accountId)` must be this object.
+  // Each answers only for this object's own account: the account's moved name, or its old one until frozen, names this object.
 
   /** Whether this object is `accountId`'s. */
   #isObjectFor(accountId: unknown): boolean {
-    return typeof accountId === 'string' && accountId.length > 0 && accountId.length <= 200 && this.ctx.id.equals(this.env.SIGNIN.idFromName(accountId))
+    if (typeof accountId !== 'string' || accountId.length === 0 || accountId.length > 200) return false
+    return [accountId, movedName(accountId)].some(name => this.ctx.id.equals(this.env.SIGNIN.idFromName(name)))
   }
   #forAccount<T>(accountId: unknown, fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
     return this.#guard(() => (this.#isObjectFor(accountId) ? fn() : err('invalid_args', 'accountId')))
@@ -403,14 +473,20 @@ export class SignIn extends DurableObject<Env> {
   /** connectionCall. Its answer carries `sent` beside a failure, so it isn't a plain HubResult: never through `#guard`'s internal. */
   async connectionCall(accountId: string, req: ConnectionCallRequest) {
     if (!this.#isObjectFor(accountId)) return { ok: false as const, error: { code: 'invalid_args' as const, message: 'invalid arguments: accountId' }, sent: 'no' as const }
-    try {
-      return await this.#core.connectionCall(accountId, req)
-    } catch {
-      log('hub_internal', { accountId, code: 'internal' })
-      return { ok: false as const, error: { code: 'internal' as const, message: 'internal error' }, sent: 'unknown' as const }
-    } finally {
-      if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') await flushTestLogs(this.env)
-    }
+    return this.#running.around(async () => {
+      try {
+        if (this.#frozen()) {
+          log('hub_internal', { accountId, code: 'moved' })
+          return { ok: false as const, error: { code: 'internal' as const, message: 'internal error' }, sent: 'no' as const }
+        }
+        return await this.#core.connectionCall(accountId, req)
+      } catch {
+        log('hub_internal', { accountId, code: 'internal' })
+        return { ok: false as const, error: { code: 'internal' as const, message: 'internal error' }, sent: 'unknown' as const }
+      } finally {
+        if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') await flushTestLogs(this.env)
+      }
+    })
   }
   connectionOp(accountId: string, op: string, req: unknown, as?: string) {
     const run = () => this.#forAccount(accountId, () => this.#core.connectionOp(accountId, op, req, as))
@@ -425,14 +501,17 @@ export class SignIn extends DurableObject<Env> {
   indexList() {
     return this.#guard(() => (this.#isIndex() ? this.#core.indexList() : err('invalid_args', 'index')))
   }
-  override async alarm(): Promise<void> {
-    try {
-      await this.#core.alarm()
-    } finally {
-      if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') {
-        if (!this.ctx.id.equals(this.env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))) await flushTestLogs(this.env)
+  override alarm(): Promise<void> {
+    return this.#running.around(async () => {
+      try {
+        // Frozen: no refresh and no next alarm here; the moved twin holds the alarm now.
+        if (!this.#frozen()) await this.#core.alarm()
+      } finally {
+        if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') {
+          if (!this.ctx.id.equals(this.env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))) await flushTestLogs(this.env)
+        }
       }
-    }
+    })
   }
   /**
    * TEST BUILD ONLY (singleton `__test-fakes__` DO): serves recorded upstream HTTP requests so every SignIn DO and

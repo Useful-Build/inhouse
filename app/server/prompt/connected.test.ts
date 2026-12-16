@@ -146,7 +146,7 @@ describe('connectedLines, the pure turn lines', () => {
 
 describe('the system prompt v3 builder', () => {
   it('is v1, the turn lines, then the Actions line; with no turn lines it is the static v2, and v1 is kept as it was', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(17)
+    expect(SYSTEM_PROMPT_VERSION).toBe(18)
     expect(systemPromptV3('')).toBe(SYSTEM_PROMPT_V2)
     expect(systemPromptV3(NONE)).toBe(B(NONE))
   })
@@ -373,7 +373,7 @@ describe('the version sent, on every path', () => {
       [deps(async () => ({ ok: true, value: [account('mcp:teamslack')] }), { channels: async () => { throw new Error('d1') } }), 'channels failed', []],
     ] as const) {
       const p = await turnSystemPrompt(d, 't_v3')
-      expect(p.version, label).toBe(17)
+      expect(p.version, label).toBe(18)
       expect(p.text, label).not.toBe(SYSTEM_PROMPT_V2)
       // The apps the built line named, so a v3 turn that named no store can't pass as one that did.
       expect(p.apps, label).toEqual(apps)
@@ -468,6 +468,19 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p3.text).not.toMatch(CLAIM)
   })
 
+  it('with the account list unavailable, a switched-off tool means no built-in write is named; with none switched off they are', async () => {
+    quiet()
+    const both: Op[] = ['shopify.order.tag_add', 'slack.channel.post']
+    for (const h of ['failed', 'threw', 'no_binding'] as const) {
+      const off = await turnSystemPrompt({ ...depsFor(h, async () => both), off: new Set(['shopify:store']) }, 't_unknown_off')
+      expect(off.actions, h).toBe(false)
+      expect(off.text, h).not.toMatch(CLAIM)
+      expect(off.text.endsWith(NO_ACTIONS_LINE), h).toBe(true)
+      const none = await turnSystemPrompt({ ...depsFor(h, async () => both), off: new Set() }, 't_unknown_none')
+      expect(none, h).toEqual({ text: fallbackPrompt(actingLine(both)), version: 18, apps: null, actions: true })
+    }
+  })
+
   test.prop([hub])('a failed operations read names none: logged loud, no claim, no `actions`', async h => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -488,7 +501,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
       await vi.advanceTimersByTimeAsync(PROMPT_READ_DEADLINE_MS)
       const p = await built
       // The accounts were read beside the operations (in parallel); the channels, read after, aren't started past the deadline.
-      expect(p).toEqual({ text: B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`), version: 17, apps: ['Shopify'], actions: false })
+      expect(p).toEqual({ text: B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`), version: 18, apps: ['Shopify'], actions: false })
       expect(channels).not.toHaveBeenCalled()
       expect(errors).toHaveBeenCalledWith({ event: 'prompt_operations_unread', turnId: 't_ops_slow', code: 'timeout' })
     } finally {
@@ -499,11 +512,11 @@ describe('the Actions line: the agent says it can act exactly when an operation 
   it('literal: an enabled operation on the built path and on the fallback', async () => {
     quiet()
     const on = await turnSystemPrompt(depsFor('ok', async () => ['shopify.order.tag_add']), 't_on')
-    expect(on).toMatchObject({ version: 17, actions: true })
+    expect(on).toMatchObject({ version: 18, actions: true })
     expect(on.text).toBe(`${SYSTEM_PROMPT_V1}\n\nConnected apps: Shopify${TAIL}\n${SCRIPTS}\n${CH('#ops')}\n\n${actingLine(['shopify.order.tag_add'], [], true)}`)
     const fb = await turnSystemPrompt(depsFor('failed', async () => ['slack.channel.post']), 't_fb')
     // Its text isn't the static v2's (it names an operation), so it reports the current version, not 2.
-    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 17, apps: null, actions: true })
+    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 18, apps: null, actions: true })
   })
 
   it('the static v2 (the builder failed outright) never claims to act', () => {

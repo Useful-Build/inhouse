@@ -246,6 +246,13 @@ const stripModelAndTokens = (detail: string): string => {
   return cap1(rest || 'It worked this out itself, without reading a tool')
 }
 
+/**
+ * A model call's row says what the agent did, never the model's id: an older stored trace labels a model call with its id
+ * ("claude-sonnet-5-5"), which reads as "Thinking"; a model call already labelled in words ("Wrote the answer") keeps them.
+ */
+const MODEL_STEP_WORDS = 'Thinking'
+const MODEL_ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$/i
+
 /** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
 export const PLAIN_STEP_FAILED = 'This step ran into a problem'
 
@@ -300,6 +307,26 @@ export function mapLiveStepsToTraceRows(
 }
 
 /**
+ * Rows in a run with the same plain words, no tool's logo and nothing under them read as one row ("Using one of your
+ * tools, 5 times"), their time added up: a helper's chat can call tools the reader has no record of many times over.
+ * Only for what the list draws, so the steps' count stays the count of the steps.
+ */
+export function foldRepeats(rows: readonly TraceRow[]): TraceRow[] {
+  const foldable = (r: TraceRow) => r.logo === null && r.children.length === 0 && r.status === 'done' && splitStep(r.label).tool === null
+  const out: TraceRow[] = []
+  for (let i = 0; i < rows.length;) {
+    const first = rows[i]!
+    let j = i + 1
+    if (foldable(first)) while (j < rows.length && foldable(rows[j]!) && rows[j]!.title === first.title) j++
+    const run = rows.slice(i, j)
+    const ms = run.reduce((sum, r) => sum + (r.endMs ?? 0) - (r.startMs ?? 0), 0)
+    out.push(run.length === 1 ? first : { ...first, title: `${first.title}, ${run.length} times`, endMs: (first.startMs ?? 0) + ms })
+    i = j
+  }
+  return out
+}
+
+/**
  * The finished steps row's rows and its count (U-02): the steps the view saw live while it has any (`live`), else the
  * trace's, the run's own root line left out. The count is the rows shown, so "2 steps" never opens to 4 rows. A turn that
  * showed no step live still gets its row from the trace, so its Details stay one click away.
@@ -346,7 +373,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
+      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
       status,
       tool,
       logo,

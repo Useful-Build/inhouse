@@ -245,7 +245,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             characters), `[data-steps-label]`
   Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
             one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
-            finds it closed for the rest of the turn, and either keeps the reader's place. The sentence: "Inhouse asked 3
+            finds it closed for the rest of the turn, even after a held notice or a waiting card takes the line and the run
+            steps on, and either keeps the reader's place. The sentence: "Inhouse asked 3
             helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
             "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
             and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
@@ -290,7 +291,11 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
             its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
             made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
-            keeps its characters, folded and open, and its rows open to their steps.
+            keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
+            shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
+            says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
+            opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
+            reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
@@ -303,7 +308,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
+            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
             e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
@@ -625,13 +630,17 @@ Chat: near and at the spending cap (S-45)
             this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
             the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
             has Instant on, else "There isn't enough left of this month's spending limit, so this answer stopped. An
-            admin can raise the monthly spending limit in Settings."
+            admin can raise the monthly spending limit in Settings." A step held on its rough size goes out while the
+            ledger raises the answer's hold beside it; when the limit refuses that, the step is stopped and booked at
+            its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by
+            at most one step per running answer
   Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
             history.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel),
             server/egress/model.test.ts, server/egress/spend-hold.test.ts and server/do/brand-agent/gate.test.ts (the
             clamp, the cap's cut and the hold at a tight cap through settlement),
             server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
-            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer)
+            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
+            server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
             money (it waits for the sibling at admission)
 
@@ -1108,10 +1117,11 @@ Chat: answer actions
             assistant chat text and a run's structured output are checked: a link inside a text file the agent makes
             through `/files/` is not (it needs a decision: refuse the save or keep it, and what an export of order links
             should do); the SDK's own transcript in the session store keeps the answer as written (only the SDK reads
-            it, to resume); the drawn reading makes each of the renderer's choices for the whole text, so an answer
-            whose hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
-            link the chat opens, then more text); the chat draws a definition's address after each reference to it, so
-            many references to one long definition (about 100 to a 300-character address) are past the scan budget and
+            it, to resume); the drawn reading makes the shown-address choice for the whole text, so an answer whose
+            link hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
+            link the chat opens, then more text); each image is drawn its way on its own, and more than 3 images in one
+            stretch with no space are removed as one place; the chat draws a definition's address after each reference
+            to it, so many references to one long definition (about 100 to a 300-character address) are past the scan budget and
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
             more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
@@ -1402,8 +1412,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
-            (route 100) is read again when the followed turn or run ends, when a chat notice names it and when the tab comes
-            back (no timer), and a chat started a moment ago is read only after its own save
+            (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
+            back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
@@ -1413,7 +1423,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
             turn that picks the task up after the person's answer or an action's result carries on as a job the same way
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
-            person's Stop, Cancel or new message still says "You stopped"; the agent's history tools leave the server's
+            person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
+            comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
+            such turns in a row, then the job ends done as before); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1426,6 +1438,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
@@ -1433,7 +1446,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
-  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
+  Gaps:     the "Task complete." line shows at the end of a long job's answer (not hidden in the chat);
+            a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 
@@ -1598,20 +1612,31 @@ Chat: a follow-up reuses the chat's session process
             server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch)
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
 
-Chat: a new chat's session starts before its first message
-  Path:     New Task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+Chat: a chat's session starts before its next message
+  Path:     New Task (or typing in Today's composer), or opening a started chat -> the page says the chat's id ahead ->
+            the next question; or an answer in a chat whose kept session reached its cap -> the next question
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
             nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
             tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
-            turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
-            calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
+            turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
+            and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
             random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
-            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process. Off:
-            as before
+            it starts fresh, as before). At most 2 spares per container: a new chat's lasts 60 s, a resumed one (below) 15 min, and a
+            full container ends its oldest resumed spare for a new one; a spare never ends a kept process.
+            The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
+            methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
+            changed since. A started chat's page says its own id the same way (on open and on the first key), and every
+            released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
+            (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
+            the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
+            so a kept session that reached its turn, age or budget cap doesn't make the next send start fresh. Its
+            prestart token also reads that chat's own transcript (load and list, never append: the SDK loads a resumed
+            transcript before it starts the CLI). Only the next resume on that very checkpoint takes it; it waits as long
+            as a kept process would (15 min). Off: as before
   Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
             cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
             stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, cap 2, never displacing a kept process, one process a
@@ -1624,11 +1649,23 @@ Chat: a new chat's session starts before its first message
             (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
             after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
-            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts
+            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts; the resumed spare:
+            server/egress/prestart-token.test.ts (its token reads its own session only, never appends, calls no tool,
+            opens no other route, expires), prestart.test.ts (a released turn and a started chat's page ask, as a resume
+            on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
+            no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
+            resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
+            another checkpoint never takes it), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
+            says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
             a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
-            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a chat
-            opened from the list (not new) gets no spare
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a
+            resumed spare not taken says `spare_why: none` (the record has no code for another checkpoint yet); a kept
+            process pushed out of a full container (8 kept) gets no resumed spare; a resumed spare outlives its 60 s
+            prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
+            connects that server again under the turn's token; a full set of spares gives the oldest unused one's place
+            to the newest ask
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

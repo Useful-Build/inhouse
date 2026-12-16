@@ -57,7 +57,7 @@ Span names are dotted lower case. Attributes use the `inhouse.` prefix, plus OTe
 | `task.<name>` | One scheduled `BrandAgent` task (for example `task.langfuse-retention`, `task.outbox-sweep`) |
 | `connect.<step>` | One step of connecting a tool (sign-in start, callback, token exchange). Carries our refusal code and the vendor's error code |
 | `usage.reserve` | The turn's start hold on the usage ledger. `inhouse.reserved_micro` is the amount; a refused hold is outcome `refused` (`cap_reached`, `job_budget`) |
-| `model.gate` | The gate's admission of one model call in the BrandAgent: `inhouse.wait_ms`, `inhouse.worst_micro`, and the answer as outcome (`granted`, `busy`, a refusal, or `count`: held on its byte bound it didn't fit, so the egress counts it and asks again). With `ADMIT_ONE_CALL`, `inhouse.bound` is `bytes` or `counted`. A logged `egress_model_over_bound` (`held_input`, `real_input`) is a call that read more input than its worst case held; it is still priced from its usage |
+| `model.gate` | The gate's admission of one model call in the BrandAgent: `inhouse.wait_ms`, `inhouse.worst_micro`, and the answer as outcome (`granted`, `busy`, a refusal, or `count`: held on its byte bound it didn't fit, so the egress counts it and asks again). With `ADMIT_ONE_CALL`, `inhouse.bound` is `bytes` or `counted`, and a grant's `inhouse.unheld` is true when it rode (granted as its extend went to the ledger); a ride the ledger refused logs `model_ride_refused` and is cut. A logged `egress_model_over_bound` (`held_input`, `real_input`) is a call that read more input than its worst case held; it is still priced from its usage |
 | `usage.extend`, `usage.close`, `usage.settle` | The ledger's later steps for a turn: a model call's extra hold, its close, and the turn's settle. `inhouse.ledger_hold_micro` is the amount, `inhouse.call_id` the model call |
 | `mcp.call` | In the hub's own Worker: one call to a connected tool's server. Carries `inhouse.request_id`, `inhouse.mode` (read or write) and the hub's failure class as `inhouse.outcome` |
 
@@ -131,8 +131,9 @@ On a turn that took a spare (`SESSION_PRESTART`, a new chat's process started ah
 `container` says `spare: true`, and a turn that didn't has no `spare` at all. There is no `skills_write` (the spare wrote
 them), `spawn` is when the root sent the run message to the spare (a few ms after `user`; the spare's own start came
 before the run and isn't timed), `sdk_init` is when the spare's warm CLI took the run (its `startup()` was done before),
-and `mcp_ready` comes after it: the tool servers that were refused at the spare's start-up are reconnected under the
-turn's token first, every one (`container.reconnects` is the server count), and the root reads their lists for the next
+and `mcp_ready` comes after it: the tool servers connected at the spare's start-up under its prestart token, and only
+one whose list changed since (every one, for a spare that got no token) is reconnected under the turn's token first
+(`container.reconnects` counts them), and the root reads their lists for the next
 turn once the run's CLI is up. `sdk_init` less `restore` is the run's wait for the spare's own CLI start when the run came before it was done
 (the spare says it's ready when its process starts, not when its CLI is up). The speed bench prints it per run as
 `spare_taken` (1 or 0). A run that came while its chat's spare

@@ -139,6 +139,10 @@ export class AgentCoreIngest extends AgentCoreStart {
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     return this.gate.renew(turnId, callId, usage)
   }
+  /** The egress's renew: the lease renewed now, answered once the call's money is held (a ride's extend answered, gate.ts). */
+  renewModelCallHeld(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
+    return this.gate.renewHeld(turnId, callId, usage)
+  }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     if (end.timing !== undefined) this.timings.call(turnId, end.timing)
     return this.gate.release(turnId, callId, end)
@@ -291,6 +295,8 @@ export class AgentCoreIngest extends AgentCoreStart {
           if (ev.queryRan) this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
           this.endUnlessRerun(this.turn(t.turn_id)!)
         }
+        // The chat's session is as the turn left it now (its checkpoint taken, the turn ended).
+        this.rollover(this.turn(t.turn_id)!)
         return true
       }
     }

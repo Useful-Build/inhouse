@@ -104,10 +104,16 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
   ].join(' ')
 }
 
-/** What an action's final state means, for the resume turn. Server words only: never the app's own output. */
-function outcome(state: ActionState, result: string | null): string {
+/**
+ * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
+ * tool that answered with an error of its own went out and isn't done, as the waiting turn is told (egress/actions.ts
+ * `ACTION_WORDS.sentError`).
+ */
+function outcome(state: ActionState, result: string | null, toolError: boolean): string {
   switch (state) {
-    case 'sent': return result ? `went out (${result})` : 'went out'
+    case 'sent':
+      if (toolError) return `went out, but it didn't succeed (${result ?? 'the tool answered with an error'}). Don't tell the person it's done`
+      return result ? `went out (${result})` : 'went out'
     case 'denied': return 'was declined: the person said no'
     case 'failed': return "didn't go out, and nothing was changed"
     case 'undone': return 'was undone before it went out, so nothing was changed'
@@ -120,12 +126,21 @@ function outcome(state: ActionState, result: string | null): string {
   }
 }
 
-/** The resume turn's words: an automatic note naming the card's title and the outcome, then what to do with it. */
+/** Where a connected tool's own answer is: never in this turn's text, only in `approval_get`'s framed result. */
+const answerWhere = (answerId: string, toolError: boolean): string => toolError
+  ? `Its error, in the tool's own words, is in approval_get (approval_id: ${answerId}). `
+  : `The tool's answer is in approval_get (approval_id: ${answerId}): read it before you tell the person what came back. `
+
+/**
+ * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
+ * own answer, then what to do with it.
+ */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result)}. ` +
-    // Gone out: the steps that waited on it can go ahead now. Anything else: only what doesn't depend on it.
-    (state === 'sent'
+  result: ({ title, state, result, toolError, answerId }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError)}. ` +
+    (answerId !== null ? answerWhere(answerId, toolError) : '') +
+    // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.
+    (state === 'sent' && !toolError
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +

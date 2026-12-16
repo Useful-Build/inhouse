@@ -10,6 +10,7 @@ import { openChatKey, without, composerKey, own } from './store-types'
 import type { AttachedCard, ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
 import { demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
+import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
 import { forgetUnread } from './unread'
 
@@ -229,6 +230,8 @@ export function endSession(): void {
   ended = true
   // The next load shows the plain loading screen, not the shell's frame for someone who signed out.
   forgetSignedIn()
+  // Nor does it paint the last member's chat titles.
+  forgetChatSnapshot()
   // Before the session goes, so another tab's save can't write it back in between.
   localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
   forgetSession()

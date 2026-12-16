@@ -164,11 +164,11 @@ export function truncatedPemEnd(text: string, levels: Levels, start: number, bod
 }
 
 /**
- * Whether the region around `i` passes `test`. A region ends at a boundary character encoded no deeper than `level` (an
- * encoded brace inside a value is data, not the end of its object). The last region of each level is kept, so a
- * left-to-right scan reads each region once.
+ * Whether the region around `i` passes `test`, given the region and where it starts in `text`. A region ends at a
+ * boundary character encoded no deeper than `level` (an encoded brace inside a value is data, not the end of its
+ * object). The last region of each level is kept, so a left-to-right scan reads each region once.
  */
-export function regionReader(text: string, levels: Levels, boundary: string, test: (region: string) => boolean): (i: number, level: number) => boolean {
+export function regionReader(text: string, levels: Levels, boundary: string, test: (region: string, start: number) => boolean): (i: number, level: number) => boolean {
   const last = new Map<number, { start: number; end: number; ok: boolean }>()
   const ends = (j: number, level: number): boolean => boundary.includes(text[j]!) && levelAt(levels, j) <= level
   return (i, level) => {
@@ -178,7 +178,7 @@ export function regionReader(text: string, levels: Levels, boundary: string, tes
       while (start > 0 && !ends(start - 1, level)) start--
       let end = i
       while (end < text.length && !ends(end, level)) end++
-      region = { start, end, ok: test(text.slice(start, end)) }
+      region = { start, end, ok: test(text.slice(start, end), start) }
       last.set(level, region)
     }
     return region.ok

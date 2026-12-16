@@ -8,7 +8,7 @@ import { ICON_NAMES } from '../../ui/icon-manifest'
 import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
 import { plainStepWords } from '../../../shared/step-words'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, foldRepeats, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -337,6 +337,36 @@ describe('a call to a tool connected by address names the tool', () => {
     // A label that names a tool counts too, once whatever its case, even one this reader has no record of.
     expect(toolsUsed(data, [...stored.steps, step('Shopify · paid orders'), step('Gorgias · tickets'), step('gorgias · macros')])).toBe(4)
     expect(toolsUsed(data, stored.steps.filter(x => x.kind !== 'tool'))).toBe(0)
+  })
+})
+
+// A stored trace labels a model call with the model's id, and a helper's chat holds many calls to tools this reader has no
+// record of. Ways it can fail: a model id reaches the list as a step's words, or a run of the same plain words is listed
+// again and again.
+describe('a stored trace reads in plain steps', () => {
+  const stored: Trace = { ...trace(), steps: [
+    step('Inhouse agent', 0, 900, 'root', 0), step('claude-sonnet-5-5', 0, 100, 'model'), step('Using a tool', 100, 150, 'tool', 1, 'mcp__apps__linear_issues_list'),
+    step(GENERIC_LABEL, 150, 190, 'tool', 1, 'mcp__apps__linear_issues_read'), step(GENERIC_LABEL, 190, 200, 'tool', 1, 'mcp__apps__linear_cycles_list'),
+    step('claude-haiku-5-5', 200, 300, 'model'), step('Shopify · orders', 300, 400, 'tool', 1, 'mcp__apps__shopify_orders_list'),
+  ] }
+  test('a model call says Thinking, never its id, whatever model made it', () => {
+    const rows = flatten(mapTraceToTraceRows(data, stored))
+    expect(rows.filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Thinking', 'Thinking'])
+    expect(rows.map(r => r.title).join(' ')).not.toMatch(/claude/)
+  })
+  test('a model call already labelled in words keeps its words', () => {
+    const worded: Trace = { ...trace(), steps: [step('Inhouse agent', 0, 900, 'root', 0), step('Wrote the answer', 0, 400, 'model')] }
+    expect(flatten(mapTraceToTraceRows(data, worded)).filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Wrote the answer'])
+  })
+  test('a run of the same plain words is one row with its count and added time; a row with a tool\'s logo or its own words is not folded', () => {
+    const folded = foldRepeats(stepsShown(data, stored, undefined).tree)
+    expect(folded.map(r => r.title)).toEqual(['Thinking', 'Using one of your tools, 3 times', 'Thinking', 'Orders'])
+    expect(folded[1]).toMatchObject({ startMs: 100, endMs: 100 + 50 + 40 + 10 })
+    const logos = mapLiveStepsToTraceRows(data, [{ label: 'Shopify · orders' }, { label: 'Shopify · orders' }], { outcome: 'done' })
+    expect(foldRepeats(logos)).toHaveLength(2)
+  })
+  test('the steps\' count stays the count of the steps, folded or not', () => {
+    expect(stepsShown(data, stored, undefined).n).toBe(6)
   })
 })
 

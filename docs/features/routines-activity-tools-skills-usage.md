@@ -19,7 +19,8 @@ Routines: the list (Wave 4)
             routine's row shows the tool logos, count and write label its last finished run's kept steps give
             (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
             for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
-            and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote); a
+            and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote,
+            so it shows no write label unless the routine drafts for approval); a
             routine whose maker holds a personal
             connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
             (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
@@ -32,8 +33,7 @@ Routines: the list (Wave 4)
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
-            than retention shows neither, and a teammate's private run reads "Read only" (or "Drafts for your
-            approval") even when it wrote
+            than retention shows neither
 
 Routines: details and actions
   Path:     Routines -> a routine
@@ -434,7 +434,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
             that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
             metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
-            signs in (`hub/connections/detect.test.ts`). The login server's document must name the issuer asked for,
+            signs in (`hub/connections/detect.test.ts`). An open server whose resource metadata answers 200 with a body
+            that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
+            body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
             (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
@@ -907,9 +909,11 @@ only)
             same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
             revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
             does, and drops a disconnect's lifecycle row, so the name added again starts with none of them; a card already sending
-            is stopped by the hub. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
+            is stopped by the hub. It nudges BrandAgent for each withdrawn card, so the bell notices that said the card
+            waited settle at once instead of waiting for the sweep. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
             removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
-            withdrawn in both views and its "members can use changes" mark goes, so added again it starts clean;
+            withdrawn in both views, its bell waiting notices follow, and its "members can use changes" mark goes, so
+            added again it starts clean;
             then "Data from your other tools" `[data-tool-trust=trusted|untrusted]` with an Admin's switch "Trust <name>
             with your other tools' data") and Permissions (`[data-permissions]`: groups
             `[data-permission-group=read|write]` "Read-only tools · N" and "Write/delete tools · N" by the hub's class,
@@ -1082,7 +1086,8 @@ only)
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts,
             server/api/tool-connections/registry.test.ts (Remove: cards withdrawn, a use given back, a sending one left,
-            the lifecycle row gone, the name added again; a Slack connection's grants revoked with their lines),
+            the lifecycle row gone, BrandAgent nudged for each withdrawn card, the name added again; a Slack connection's
+            grants revoked with their lines),
             src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
             src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
             failure keeps the page),

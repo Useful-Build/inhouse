@@ -166,6 +166,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   const personal = personalNote(r, me)
   const { keys: reads, names: readNames, logos } = toolsOf(ctx, r)
   const last = keepUnitsTogether(lastOf(ctx.agent.routineRuns, r, nowOf()) || 'Not run yet')
+  const words = [reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'}` : '', doesWord(r)].filter(Boolean).join(' · ')
   return (
     <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
       <span aria-hidden="true" className={cn('flex size-9.5 flex-none items-center justify-center rounded-xl', r.builtIn ? 'bg-foreground text-background' : 'bg-fill text-foreground-3')}>
@@ -195,8 +196,8 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
               {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-card')} />)}
             </span>
           )}
-          <span>{reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'} · ` : ''}{doesWord(r)}</span>
-          {!r.builtIn && r.by && <><span aria-hidden="true" className="text-faint">·</span><span>{r.by === me ? 'Made by you' : `Made by ${r.by}`}</span></>}
+          {words && <span>{words}</span>}
+          {!r.builtIn && r.by && <>{words && <span aria-hidden="true" className="text-faint">·</span>}<span>{r.by === me ? 'Made by you' : `Made by ${r.by}`}</span></>}
         </div>
         {personal && <div data-personal className="mt-2 flex items-center gap-1.75 text-sm text-foreground-3"><Icon name="person" size={16} className="flex-none" />{personal}</div>}
         {!phone && !locked && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}

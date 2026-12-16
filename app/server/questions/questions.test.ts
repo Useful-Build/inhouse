@@ -262,6 +262,41 @@ describe("who is asked (failure 2)", () => {
     for (const m of ['m_adm1', 'm_adm2']) expect(await bellOf(id, m, true)).toEqual({ unread: 0, waiting: 0 })
   }))
 
+  it("own words go only into the answerer's own chat: refused on a question asked of every Admin, taken from a routine's creator", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, created_at_ms) VALUES ('m_adm1', 'person', 'admin', 'active', 0)").run()
+    const admin = { memberId: 'm_adm1', role: 'admin' as const }
+    const agent = agentOf(h)
+    const words = 'Ask Dana first, she is on 555 0101'
+    /** Every row of the chat's object (its turns, tool calls and steps) and the question's D1 row, as text. */
+    const stored = async (id: string) => [
+      ...h.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 4) <> '_cf_'").toArray().map(t => JSON.stringify(h.sql.exec(`SELECT * FROM "${t.name}"`).toArray())),
+      JSON.stringify(await row(id)), JSON.stringify(await lines('question.answered', id)),
+    ].join('\n')
+
+    await routineChat('c-rt-words', 'm_creator3', 'removed')
+    const one = qid((await ask(h, 'c-rt-words', { question: 'Reorder?', options: OPTIONS }, { submit: routineSubmit(h, 'c-rt-words') })).turnId)
+    expect(await answerQuestion(store, agent, { id: one, answer: { text: words }, viewer: admin, at: at(h, 'm_adm1') })).toMatchObject({ refused: 'invalid' })
+    await routineChat('c-rt-words-card', 'm_creator4', 'removed')
+    const steps = [{ question: 'Reorder?', options: OPTIONS }, { question: 'From whom?', options: ['Usual supplier', 'The new one'] }]
+    const card = qid((await ask(h, 'c-rt-words-card', { questions: steps }, { submit: routineSubmit(h, 'c-rt-words-card') })).turnId)
+    expect(await answerQuestion(store, agent, { id: card, answer: { answers: [{ choice: 'Yes' }, { text: words }] }, viewer: admin, at: at(h, 'm_adm1') })).toMatchObject({ refused: 'invalid' })
+    for (const id of [one, card]) {
+      expect(await row(id)).toMatchObject({ asked_as: 'admins', state: 'open', answer: null })
+      expect(resumes(h, id)).toBe(0)
+      for (const part of [words, 'Dana', '555 0101']) expect(await stored(id)).not.toContain(part)
+    }
+    // An option still answers it, and resumes the routine.
+    expect('ok' in (await answerQuestion(store, agent, { id: one, answer: { choice: 'No' }, viewer: admin, at: at(h, 'm_adm1') }))).toBe(true)
+    expect(resumes(h, one)).toBe(1)
+
+    // A routine's creator reads its run chat (mayReadRoutineTrace): their own words are theirs to put there.
+    await routineChat('c-rt-words-mine', 'm_creator5', 'active')
+    const mine = qid((await ask(h, 'c-rt-words-mine', { question: 'Reorder?', options: OPTIONS }, { submit: routineSubmit(h, 'c-rt-words-mine') })).turnId)
+    const out = await answerQuestion(store, agent, { id: mine, answer: { text: words }, viewer: { memberId: 'm_creator5', role: 'member' }, at: at(h, 'm_creator5') })
+    expect('ok' in out && out.ok).toMatchObject({ asked_as: 'creator', state: 'answered', answer: words })
+  }))
+
   it("a person's chat: the owner only; a choice that isn't an option is refused", () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-own', MEMBER)

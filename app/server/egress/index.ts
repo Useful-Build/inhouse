@@ -15,7 +15,7 @@ import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, type HubListCapture, type ReadGatewayLike } from './hub.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, isolateTurnCache, type HubListCapture, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
@@ -26,7 +26,7 @@ import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { homeObject } from '../../shared/home-region.ts'
-import { mcpHandler } from '../mcp/server/index.ts'
+import { mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
@@ -174,6 +174,32 @@ function rpcId(text: string): string | number | null {
   }
 }
 
+/** What a prestart token may send (tokens.ts `listOnly`): a tool server's connect and its list, nothing else. */
+export const LIST_ONLY_METHODS: readonly string[] = ['initialize', 'notifications/initialized', 'tools/list']
+
+/** What a resumed spare's prestart token may do on the store route: read its chat's session, never write it. */
+export const LIST_ONLY_STORE_OPS: readonly string[] = ['/store/load', '/store/list-subkeys']
+
+/**
+ * The answer refusing a call on a prestart token, or null when it is one of `LIST_ONLY_METHODS` (one message, no batch).
+ * Never a 401: the CLI reads a 401 on a connect as a server asking for a sign-in and walks the OAuth discovery. A GET is
+ * the 405 every tool route gives it; anything else is the JSON-RPC "Method not found" the servers give a method they lack.
+ */
+async function listOnlyRefusal(copy: Request): Promise<Response | null> {
+  if (copy.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+  const bytes = await readCapped(copy, HUB_MAX_BODY_BYTES)
+  let message: { method?: unknown; id?: unknown } | null = null
+  try {
+    const parsed: unknown = bytes === null ? null : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) message = parsed
+  } catch {
+    message = null
+  }
+  if (typeof message?.method === 'string' && LIST_ONLY_METHODS.includes(message.method)) return null
+  const id = typeof message?.id === 'string' || typeof message?.id === 'number' ? message.id : null
+  return jsonAnswer({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Not before the turn.' } })
+}
+
 /**
  * The egress's one entry. Its last catch answers a fixed 500 and logs the error's name only (P8a P-auth): an uncaught
  * throw would put its message in the runtime's own exception log. A failure inside a streamed body, after the answer
@@ -217,6 +243,16 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     return refusal(route, route === 'events' && checked.refused === 'closed' ? 410 : 401)
   }
   const grant = checked
+  // A prestart token: the connect and the list, nothing else (a resumed spare's on the store: its reads only).
+  if (grant.listOnly === true) {
+    const refused = route === 'store'
+      ? LIST_ONLY_STORE_OPS.includes(url.pathname) ? null : jsonAnswer({ error: 'refused' }, 403)
+      : await listOnlyRefusal(request.clone() as unknown as Request)
+    if (refused !== null) {
+      d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: 'list_only', runner: d.runner })
+      return refused
+    }
+  }
   if (hub !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleHub(withoutToken(request), grant, hub)
@@ -259,7 +295,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       })
       // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
       const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
-      return captureResponse(res, d, { route: 'mcp' }, opts, ask.method)
+      // A connected tool's own answer read back late (`approval_get`) is captured as that connection's, as the actions route's is.
+      const accountId = mcpCaptureSource(res)
+      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method)
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)
@@ -298,6 +336,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),
+    ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
   }
   return {
     rpc,

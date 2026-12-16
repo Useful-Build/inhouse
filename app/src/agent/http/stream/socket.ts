@@ -36,8 +36,11 @@ export interface SocketLike {
   onclose: ((e: { code: number }) => void) | null
 }
 
-/** A live notice: lists to read again (names only, this build's own), or a run of this person's that started. */
-export type SocketNotice = { type: 'changed'; lists: string[] } | { type: 'run.started'; runId: string; chatId: string }
+/**
+ * A live notice: lists to read again (names only, this build's own; `chats`: which of this person's chats it concerns, none
+ * when it names none), or a run of this person's that started.
+ */
+export type SocketNotice = { type: 'changed'; lists: string[]; chats?: string[] | undefined } | { type: 'run.started'; runId: string; chatId: string }
 
 /** What the socket needs from the schemas chunk. */
 export interface SocketParts extends FeedParts {

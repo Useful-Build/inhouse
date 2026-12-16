@@ -18,6 +18,8 @@ import type { HandlerEnv } from '../../routes.ts'
 export type ConnectionsGateway = Pick<ConnectGateway, 'prepareConnection' | 'getConnection' | 'updateConnection' | 'removeConnection' | 'listConnections'>
 
 export type ConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT'> }
+/** Route 171 (and its removed-member and read-the-list retries): it also nudges BrandAgent for the cards it withdraws. */
+export type RemoveConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT' | 'BRAND_AGENT'> }
 
 /**
  * The binding as the hub's contract (`wrangler types` types it a bare `Service`, as api/connect.ts says); every answer

@@ -4,7 +4,9 @@
 // and Frankfurt, so its account list asks each of the 14 one after another at about 97 ms an ask, its write tools ask
 // them together, and so does its tool list. A sandbox's objects start near the test runner, in North America, so each
 // connection's sign-in object is made in Western Europe (the test hook's `place`, a location hint) before anything else
-// reaches it. Every name here is invented; no vendor is signed in to (Slack is the fakes' own).
+// reaches it. Since house's objects move home on the hub's first reach (hub/signin/move.ts), so do these: the seed pays
+// each move once, and the cases after it measure objects beside the hub, as house's are after that release. Every name
+// here is invented; no vendor is signed in to (Slack is the fakes' own).
 import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
@@ -30,7 +32,7 @@ export async function connectorsReady(request: APIRequestContext): Promise<void>
   expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
 }
 
-/** Makes the account's sign-in object in Western Europe (one made earlier stays where it is). */
+/** Makes the account's sign-in object in Western Europe under its old name (one made earlier stays where it is). */
 async function placeFar(request: APIRequestContext, accountId: string): Promise<void> {
   const r = await hook(request, { op: 'place', accountId, region: 'weur' })
   expect(r.status, `placing ${accountId}'s sign-in object: ${r.text}`).toBe(200)

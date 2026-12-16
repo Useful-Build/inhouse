@@ -220,6 +220,20 @@ describe('cards carried by (tool, area) (failure 4)', () => {
     expect(today.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['shopify', 'paused']])
   })
 
+  it('a paused Shopify with no other readable connection keeps its figures, picks and open card and is reported paused', async () => {
+    await storeSales(11_000_00, 10_000_00)
+    const first = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await deliver(first, result([LATE]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+    const second = await addSlot(at('2026-06-01T13:00:00Z'), [])
+    await deliver(second, result([]), at('2026-06-01T13:03:00Z'), hubWith([]), listing([], [shopifyAccount(true, true)]))
+    expect(await count('today_summaries')).toBe(1)
+    expect(await count('today_picks')).toBe(1)
+    expect(figuresTasks()).toHaveLength(1)
+    const today = await read()
+    expect(today.items.filter(p => !p.id.startsWith('p_check_')).map(p => p.title)).toEqual(['Title of late-orders'])
+    expect(today.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['shopify', 'paused']])
+  })
+
   it('an unconfigured paused Shopify is not reported paused: its figures clear and it is not skipped', async () => {
     await storeSales(11_000_00, 10_000_00)
     await db.prepare("INSERT INTO today_figure_days (local_date, tz, currency, sales_minor, sales_orders, read_at_ms) VALUES ('2026-05-30', 'America/New_York', 'USD', 1000, 1, 0)").run()
@@ -282,6 +296,14 @@ describe('the sales change from the stored figures (failure 6)', () => {
     const none = await addSlot(at('2026-06-01T14:00:00Z'), ['orders_search'])
     await deliver(none, result([], { leads: [lead('12.4%')] }), at('2026-06-01T14:03:00Z'), hubWith([ORDERS]), listing([]))
     expect(await storedLeads()).toEqual([])
+  })
+
+  it('an incomplete run that named no gaps but read the store keeps its lead: only the paused tool it never read is skipped', async () => {
+    await storeSales(9_000_00, 12_000_00)
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await deliver(s, result([], { coverage: 'incomplete', gaps: [] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([{ ...STRIPE, paused: true }]))
+    expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'stripe', reason: 'paused' }])
+    expect((await storedLeads()).map((l: { kind: string }) => l.kind)).toEqual(['sales-change'])
   })
 })
 

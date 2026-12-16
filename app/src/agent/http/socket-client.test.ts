@@ -259,6 +259,48 @@ describe('live notices', () => {
     expect(t.agent.read().chat.chats.map(c => c.id)).toEqual(['c1', 'c0'])
   })
 
+  test('an approvals notice hands the app the chats it names; one that names none, and a reconnect, name none', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    const heard: (readonly string[] | undefined)[] = []
+    t.agent.onChanged(['approvals'], chats => { heard.push(chats) })
+    t.sockets[0].say({ type: 'changed', lists: ['approvals', 'notifications'], chats: ['c1'] })
+    t.sockets[0].say({ type: 'changed', lists: ['approvals'], chats: [] })
+    t.sockets[0].say({ type: 'changed', lists: ['approvals'] })
+    await settle(); await settle()
+    expect(heard).toEqual([['c1'], [], undefined])
+    t.sockets[0].onclose?.({ code: 1006 })
+    t.timers.forEach(fn => fn())
+    t.sockets[1].onopen?.()
+    await settle(); await settle()
+    expect(heard).toEqual([['c1'], [], undefined, undefined])
+  })
+
+  test('the bell is read once on its notice and once on a reconnect, and a chat job is never read here: its page reads it on the chat notice or a reconnect only', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    let jobReads = 0
+    t.agent.onChanged(['chat'], () => { jobReads++ })
+    const bell = t.count('/api/notifications')
+    const timers = t.timers.length
+    // No timer asks meanwhile: a quiet socket makes no read at all.
+    await settle(); await settle()
+    expect([t.count('/api/notifications'), jobReads, t.timers.length]).toEqual([bell, 0, timers])
+    t.sockets[0].say({ type: 'changed', lists: ['notifications'] })
+    await settle(); await settle()
+    expect([t.count('/api/notifications'), jobReads]).toEqual([bell + 1, 0])
+    // A job's state moves behind the chat notice.
+    t.sockets[0].say({ type: 'changed', lists: ['chat'] })
+    await settle(); await settle()
+    expect(jobReads).toBe(1)
+    // The socket was down: everything that may have changed is read once on reopen.
+    t.sockets[0].onclose?.({ code: 1006 })
+    t.timers.forEach(fn => fn())
+    t.sockets[1].onopen?.()
+    await settle(); await settle()
+    expect([t.count('/api/notifications'), jobReads]).toEqual([bell + 2, 2])
+  })
+
   test('run.started hands the run to the app', async () => {
     const t = await live()
     t.sockets[0].onopen?.()

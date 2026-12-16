@@ -42,15 +42,20 @@ async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
 
 /**
  * A change reaches the chat (`action.updated`) and, once final, the agent (the report), through
- * BrandAgent's deliver task. A failed ask is logged: the asks' sweep finds the change within a minute.
+ * BrandAgent's deliver task (which also settles the bell's waiting notices). A failed ask is logged: the asks' sweep
+ * finds the change within a minute.
  */
+export async function tellActionChanged(c: Pick<Ctx, 'env' | 'requestId'>, actionId: string): Promise<void> {
+  try {
+    await brandAgent(c.env).actionChanged(actionId)
+  } catch (err) {
+    console.error({ event: 'action_changed_failed', actionId, requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
+  }
+}
+
 async function tellAgent(c: Ctx, change: OutboxChange): Promise<void> {
   if (!('action' in change)) return
-  try {
-    await brandAgent(c.env).actionChanged(change.action.id)
-  } catch (err) {
-    console.error({ event: 'action_changed_failed', actionId: change.action.id, requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
-  }
+  await tellActionChanged(c, change.action.id)
 }
 
 const ListQuerySchema = z.object({ states: z.string().max(200).optional(), chatId: ChatIdSchema.optional() }).strict()

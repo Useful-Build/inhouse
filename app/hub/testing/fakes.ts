@@ -360,10 +360,11 @@ export async function authorizeAt(fakes: { fetch(req: Request): Promise<Response
 }
 
 /**
- * Makes `accountId`'s sign-in object near `region`: the hint goes with the first reach, and one ask (the read the
- * account list makes of every connection, `slackStatus`, which writes nothing) makes the object there. Cloudflare honours
- * a hint only on an object's first reach, so this must reach the account before anything else does: an object made
- * earlier stays where it is.
+ * Makes `accountId`'s sign-in object near `region` under its old name, as house's were made before they moved
+ * (signin/move.ts): the hint goes with the first reach, and one ask (the read the account list makes of every
+ * connection, `slackStatus`, which writes nothing) makes the object there. The hub's first reach of the account then
+ * moves it home. Cloudflare honours a hint only on an object's first reach, so this must reach the account before
+ * anything else does: an object made earlier stays where it is.
  */
 async function placeConnection(env: Env, accountId: string, region: Region): Promise<HubResult<{ placed: true }>> {
   const made = await homeObject(env.SIGNIN, accountId, region).slackStatus(accountId)
@@ -381,7 +382,7 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
   const fakes = homeObject(env.SIGNIN, TEST_FAKES_DO_NAME)
   switch (op.op) {
     case 'alarm':
-      return homeObject(env.SIGNIN, op.accountId).testFireAlarm()
+      return signInFor(env, op.accountId).testFireAlarm()
     case 'authorize':
       return authorizeAt(fakes, op.url)
     case 'place':

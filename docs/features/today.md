@@ -303,9 +303,10 @@ Today: more tools than the store (product contract)
             The check runs whenever the store or any readable brand-wide connection is connected: with no store it
             reads the other tools (the store's kinds and leads need the store, so they drop), clears the store's
             figures and figure days and reads none, and keeps its picks; with nothing connected it is `not_connected`,
-            while a brand whose only check-kind connections can't be read now (an expired login, paused or unavailable)
-            gets an incomplete run naming each tool and its reason, so Today words the reconnect by role and never says
-            Shopify isn't connected. Skipped tools come from the hub's state and the turn's calls, never the model: a connection
+            unless Shopify is paused, which is reported paused and keeps its figures, figure days, picks and open cards
+            even when no other tool is readable, while a brand whose only check-kind connections can't be read now (an
+            expired login, paused or unavailable) gets an incomplete run naming each tool and its reason, so Today
+            words the reconnect by role and never says Shopify isn't connected. Skipped tools come from the hub's state and the turn's calls, never the model: a connection
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears

@@ -143,7 +143,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const testShop = shop.value.shop
       if (testShop === null) return G.listAccounts(d, scope)
       const shopifyAccounts = new Set(d.registry.modules.map(c => c.accountId))
-      const stubFor = (accountId: string) => homeObject(this.env.SIGNIN, signInName(accountId, testShop))
+      const stubFor = (accountId: string) => signInFor(this.env, signInName(accountId, testShop))
       for (const accountId of shopifyAccounts) {
         // A failed grant leaves the row as the object has it (`failed`): the prompt then doesn't claim the app.
         await settledAnswer(stubFor(accountId).warmTestShop({ accountId, testShop }))

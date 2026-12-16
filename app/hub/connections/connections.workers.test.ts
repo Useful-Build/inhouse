@@ -11,6 +11,7 @@ import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { connectSlackByAddress } from '../testing/slack-connection'
 import { authorizeAt } from '../testing/fakes'
+import { movedName } from '../signin/move'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-r1' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r1' }
@@ -49,7 +50,7 @@ describe('a connection is prepared, listed and removed through the gateway', () 
 
   it('connectionCall lists the open fixture\'s tools from the wire, through the object', async () => {
     expect((await connect.prepareConnection!(server, { actor, slug: 'wklist', binding })).ok).toBe(true)
-    const stub = env.SIGNIN.get(env.SIGNIN.idFromName('mcp:wklist')) as unknown as ObjectStub
+    const stub = env.SIGNIN.get(env.SIGNIN.idFromName(movedName('mcp:wklist'))) as unknown as ObjectStub
     const listed = (await stub.connectionCall('mcp:wklist', { kind: 'list' })) as { ok: boolean; value?: { kind: string; tools: { name: string }[] } }
     expect(listed.ok).toBe(true)
     expect(listed.value!.tools.map(t => t.name)).toContain('notes_search')

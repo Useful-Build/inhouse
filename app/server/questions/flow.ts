@@ -54,7 +54,7 @@ export async function deliver(store: QuestionStore, agent: QuestionAgent, row: Q
 export type AnswerOutcome =
   | { ok: QuestionRow }
   /**
-   * `invalid`: the choice isn't one of the options, or own words on a connect card. `closed`: expired or withdrawn.
+   * `invalid`: the choice isn't one of the options, or own words on a connect card or a question asked of every Admin. `closed`: expired or withdrawn.
    * `conflict`: someone answered first.
    */
   | { refused: 'not_found' | 'invalid' | 'closed' | 'conflict'; current?: QuestionRow }
@@ -68,7 +68,12 @@ export async function answerQuestion(
 ): Promise<AnswerOutcome> {
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
-  const answers = storedAnswers(stepsOf(row), row.connect_json !== null, p.answer)
+  // Own words go only into a chat that is the answerer's to read (decision 0032): their own, or the run chat of a
+  // routine they made. A question asked of every Admin sits in a system routine's run chat, which other Admins read and
+  // which holds no person's words, or in the run chat of a creator who isn't active; the resume would copy the words
+  // into that chat's tool calls and transcript. So, like a connect card, it takes one of its options only.
+  const optionsOnly = row.connect_json !== null || row.asked_as === 'admins'
+  const answers = storedAnswers(stepsOf(row), optionsOnly, p.answer)
   if (answers === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {
     if (p.at.nowMs >= row.expires_at_ms) return { refused: 'closed', current: row }
