@@ -562,4 +562,15 @@ describe("a run's stored account (failure 8)", () => {
     expect(stoppedStepsOf(calls, undefined, true)).toEqual({ failedStep: null, readAreas: ['orders', 'refunds'] })
     expect(stoppedStepsOf([], undefined, false)).toEqual({ failedStep: null, readAreas: [] })
   })
+  it('names only the tool when a stopped run is on a multi-area tool; a one-area tool keeps its area', () => {
+    const plan = {
+      owners: new Map([['payments_list_payouts', 'stripe' as const], ['support_list_tickets', 'gorgias' as const]]),
+      tools: ['stripe' as const, 'gorgias' as const],
+    }
+    const stripe = { n: 0, hook: 'PreToolUse', tool: 'mcp__apps__payments_list_payouts', decision: 'allow' }
+    const gorgias = { n: 1, hook: 'PreToolUse', tool: 'mcp__apps__support_list_tickets', decision: 'allow' }
+    expect(stoppedStepsOf([stripe], plan, false)).toEqual({ failedStep: 'stripe', readAreas: [] })
+    expect(stoppedStepsOf([stripe, gorgias], plan, false)).toEqual({ failedStep: 'gorgias:tickets', readAreas: ['stripe'] })
+    expect(stoppedStepsOf([stripe, gorgias], plan, true)).toEqual({ failedStep: null, readAreas: ['stripe', 'gorgias:tickets'] })
+  })
 })

@@ -5,7 +5,7 @@
 // a screen reader and the keyboard; a side card is one click to bring to the front.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Problem } from '../../agent'
-import { factsOf } from '../../../shared/today-cards'
+import { citedFound, factsOf, foundView, sourceRef } from '../../../shared/today-cards'
 import { daysBefore, fmtMoney, fmtNearDay, fmtTime, hasAmount, type Display } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { useCtx, useUi } from '../../state/store'
@@ -244,6 +244,8 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
   const ctx = useCtx()
   const fresh = freshnessOf(ctx, p.id, d)
   const { trace, runChatId } = p
+  const found = foundView(p.found, p.sources)
+  const cited = citedFound(p.found, p.sources)
   const act = 'inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm transition-colors hover:bg-fill'
   return (
     <CardFace data-ring-back inert={!flipped || undefined} aria-hidden={!flipped || undefined}
@@ -254,9 +256,9 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
-        {p.sources.map(s => {
+        {p.sources.map((s, i) => {
           const label = s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`
-          const ref = s.n && !/^\d+$/.test(s.n) && !label.includes(s.n) && !s.text?.includes(s.n) ? s.n : null
+          const ref = sourceRef(s, i, label, cited)
           return (
             <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
               {/* A source that can't say which tool it came from wears all of the card's. */}
@@ -273,16 +275,17 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
             <span className="text-muted-foreground">The rule:</span> {p.rule}
           </div>
         )}
-        {/* Single-tool cards show structured [label, value] rows even across multiple records; multi-tool cards already fill the back with source rows. */}
-        {p.logos.length <= 1 && p.found.some(([, v]) => v !== '') && (
-          <dl className="m-0 mt-1.5">
-            {p.found.filter(([, v]) => v !== '').map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
-                <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        {'rows' in found
+          ? found.rows.length > 0 && (
+            <dl className="m-0 mt-1.5">
+              {found.rows.map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
+                  <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )
+          : found.text !== '' && <p className="m-0 mt-1.5 text-sm leading-body text-foreground-2">{found.text}</p>}
       </div>
       <p data-found-line className="m-0 mt-2.5 text-note leading-body text-muted-foreground">
         {firstFound(p.draftedAt, checkClock(ctx, p.draftedAt, d), d)}{fresh?.kind === 'up' && ` Moved to Now at the ${fresh.time} check.`} Read only, nothing was changed.
