@@ -248,7 +248,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
       }))
       steps = [...steps, ...started].sort((a, b) => a.startMs - b.startMs)
     }
-    return { ...base, id, steps }
+    return { ...base, id, steps, ...(info?.outcome === undefined ? {} : { outcome: info.outcome }) }
   }
 
   /** Remembers what a run replayed and made, keeping the newest RUNS_KEPT. */

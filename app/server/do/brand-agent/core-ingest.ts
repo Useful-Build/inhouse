@@ -6,7 +6,7 @@ import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { HELPER_TOOLS, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
@@ -347,9 +347,11 @@ export class AgentCoreIngest extends AgentCoreStart {
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'
-      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome })
-      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended and how long it took.
-      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome })
+      // A result over the runner's cap arrives cut, with no text: it has no finding to keep.
+      const summary = outcome === 'done' && result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
+      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
+      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended, how long it took and its finding.
+      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
     }
     const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return

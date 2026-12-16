@@ -24,10 +24,10 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
  * Each gate's deep-only tests, counted. Move it with the tests: a test added or deleted fails the check until then.
  * DEEP: the 11 timed link-parse checks ("rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: the
  * answer-links rerun at the seed that failed on main, and the trace scrubber's two sweeps against its baseline (the fixed seeds and the nightly window). DEEP also counts the
- * tool-text check that a long line of any mark is read in linear time, and the trace scrubber's CPU budget against its
- * baseline.
+ * tool-text check that a long line of any mark is read in linear time, the trace scrubber's CPU budget against its
+ * baseline, and the helper finding's markdown strip finishing adversarial 256 KiB results in linear time.
  */
-export const EXPECTED = { DEEP: 14, DEEP_SHARE_ONE: 3 }
+export const EXPECTED = { DEEP: 15, DEEP_SHARE_ONE: 3 }
 export const GATES = Object.keys(EXPECTED)
 
 /** The link files: each must hold at least one DEEP test (PR-2 moved their timed checks to the deep tier). */

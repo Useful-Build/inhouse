@@ -75,7 +75,7 @@ describe("route 24: the steps summaries beside the chat's runs", () => {
     expect(Object.keys(all).sort()).toEqual([...turns].sort())
     for (const id of turns) {
       const trace = h.core.readTrace(id, scope)!
-      expect(all[id], id).toEqual({ count: trace.steps.filter(x => x.kind !== 'root').length, durationMs: trace.durationMs })
+      expect(all[id], id).toEqual({ count: trace.steps.filter(x => x.kind !== 'root').length, durationMs: trace.durationMs, outcome: 'done' })
     }
     expect(turns.map(id => all[id].count)).toEqual([1, 2, 3].map(n => all[turns[0]].count - 1 + n))
     const from = (id: string) => h.sql.exec<{ pos_from: number }>('SELECT pos_from FROM turns WHERE turn_id = ?', id).one().pos_from
@@ -143,6 +143,7 @@ describe('route 33: the trace', () => {
     const want = {
       title: 'question key-trc01', durationMs: 8000, cost: { minor: 1, currency: 'USD' }, tokens: '1.5k',
       usage: { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0 },
+      outcome: 'done',
       steps: [
         { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 8000, depth: 0, detail: '1 question' },
         { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read' },
@@ -374,6 +375,41 @@ describe('route 33: the trace', () => {
     h.push(r.turnId, ev.started(), results({ tool_use_id: 'tu_9', is_error: true, content: 'The person said no' }), ...fullAnswer('ok', 4).slice(1))
     await settle()
     expect(outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)).toEqual([['mcp__inhouse__question_ask', 'error', 'The person said no']])
+  }))
+
+  it('a tool call timed by the runner keeps its length on its trace step, within the trace', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-ms01'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    const msg = (ids: string[]): RunEventBody => ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: ids.map(id => ({ type: 'tool_use', id, name: 'Read', input: {} })) } } })
+    h.push(a.turnId, ev.started(), msg(['tu_1', 'tu_2']))
+    h.clock.now = T0 + 2 * SEC
+    h.push(a.turnId, { ...ev.success(), timing: { marks: { user: 0, end: 1000 }, sdk: {}, tools: [{ id: 'tu_1', at: 0, ms: 400 }, { id: 'tu_2', at: 0, ms: 4_500 }] } } as RunEventBody)
+    await settle()
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')).toEqual([
+      { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1400, depth: 1, detail: 'Read' },
+      { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 2000, depth: 1, detail: 'Read' },
+    ])
+  }))
+
+  it('a stopped or failed turn keeps its outcome on its trace and in the chat steps summary', () => inAgent(async h => {
+    await d1Chat('c-out', MEMBER)
+    const stopped = ok(await h.submit('c-out', 'key-out01'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(stopped.turnId, ev.started(), ev.tool('Read'), ev.checkpoint(1, 'u1', 0))
+    h.core.stop(stopped.turnId, { kind: 'person', memberId: MEMBER })
+    h.push(stopped.turnId, ev.released(null, false))
+    await settle()
+    const failed = ok(await h.submit('c-out', 'key-out02'))
+    await settle()
+    h.push(failed.turnId, ev.started(), ev.failed('sdk_error'), ev.released(null, false))
+    await settle()
+    expect(h.core.readTrace(stopped.turnId, { owner: MEMBER })!.outcome).toBe('stopped')
+    expect(h.core.readTrace(failed.turnId, { owner: MEMBER })!.outcome).toBe('failed')
+    const summaries = h.core.chatSteps('c-out', { owner: MEMBER }, null, 100)
+    expect(summaries[stopped.turnId]?.outcome).toBe('stopped')
+    expect(summaries[failed.turnId]?.outcome).toBe('failed')
   }))
 
   it('migrates a pre-outcome turn_trace table additively and reads old rows without synthetic fields', () => inAgent(async h => {

@@ -3,7 +3,7 @@
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
 import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
-import { HELPER_NAME_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
 import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
@@ -173,6 +173,89 @@ export function helperName(description: unknown): string | null {
     out += ch
   }
   return `${out.trimEnd()}…`
+}
+
+/** One pass of markdown stripped from a helper's result: headings dropped (kept only when the result is nothing else),
+ * code fences and their contents dropped, list and quote marks removed, links and images to their text, emphasis and
+ * code markers removed. */
+function helperMarkdownOnce(text: string): string {
+  const headings: string[] = []
+  const body: string[] = []
+  let fenced = false
+  const lines = text.replace(/\r\n?/g, '\n').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ch => (ch === '\n' ? '\n' : ' ')).split('\n')
+  for (const line of lines) {
+    if (/^[ \t]{0,3}(?:```|~~~)/.test(line)) { fenced = !fenced; continue }
+    if (fenced) continue
+    const mark = /^[ \t]{0,3}#{1,6}[ \t]+/.exec(line)
+    if (mark !== null) {
+      let heading = line.slice(mark[0].length).trimEnd()
+      if (heading.endsWith('#')) {
+        let start = heading.length
+        while (start > 0 && heading[start - 1] === '#') start--
+        if (start > 0 && (heading[start - 1] === ' ' || heading[start - 1] === '\t')) heading = heading.slice(0, start).trimEnd()
+      }
+      headings.push(heading)
+      continue
+    }
+    body.push(line)
+  }
+  return (body.join('\n').trim() === '' ? headings.join('\n') : body.join('\n'))
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+/gm, '')
+    .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '')
+    // A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
+    .replace(/!\[((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\[[^[\]]*\]/g, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .replace(/\*\*|__|~~/g, '')
+    .replace(/(^|[\s([{])_(?=\S)([^_\n]*?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')
+    .replace(/\*/g, '')
+    .replace(/`/g, '')
+}
+
+/** Markdown stripped to a fixed point, so a marker exposed by removing another cannot stay as a mark. */
+function helperMarkdown(text: string): string {
+  let cur = text
+  for (let i = 0; i < 8; i++) {
+    const next = helperMarkdownOnce(cur)
+    if (next === cur) return next
+    cur = next
+  }
+  return cur
+}
+
+/** Cuts a summary to `HELPER_SUMMARY_MAX_CHARS` at a word boundary, at a whole code point, with "…" when cut. */
+function cutHelperSummary(text: string): string {
+  if (text.length <= HELPER_SUMMARY_MAX_CHARS) return text
+  let out = ''
+  for (const ch of text) {
+    if (out.length + ch.length > HELPER_SUMMARY_MAX_CHARS - 1) break
+    out += ch
+  }
+  const space = out.lastIndexOf(' ')
+  if (space > 0) out = out.slice(0, space)
+  return `${out.trimEnd()}…`
+}
+
+/** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
+const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+
+/**
+ * A helper's one-line finding from its `Agent` call result: the first sentence, markdown stripped, spaces and control
+ * marks made one, known secrets scrubbed, then cut to `HELPER_SUMMARY_MAX_CHARS` at a word boundary. Null when nothing
+ * is left (empty, only whitespace or markdown).
+ */
+export function helperSummary(text: string, known: readonly string[] = []): string | null {
+  // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
+  // back together, so the flat text is scrubbed again before the sentence is picked.
+  const bounded = capUtf8(scrubSecrets(text, known), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  const plain = helperMarkdown(bounded)
+  const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
+  if (flat === '') return null
+  const clean = scrubSecrets(flat, known)
+  const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
+  return sentence === '' ? null : cutHelperSummary(sentence)
 }
 
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */

@@ -523,7 +523,7 @@ const helpersScript = (h: ScriptHost): Script => ({
       { step: 0, tool: 'mcp__apps__shopify_orders_search' },
       { end: 1, outcome: 'failed' },
       { step: 2, tool: 'Bash' },
-      { end: 0, outcome: 'done' },
+      { end: 0, outcome: 'done', summary: 'Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.' },
       { step: 2, tool: 'Write' },
       { end: 2, outcome: 'done' },
     ],
