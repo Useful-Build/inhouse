@@ -72,6 +72,8 @@ await qa.step("Opened, each helper says what it found or Done", async () => {
   await qa.check("Each row is done or failed, none still working", async () =>
     (await rows.evaluateAll((ls) => ls.map((l) => l.getAttribute("data-helper")))).every((s) => s === "done" || s === "failed"));
   await qa.check("Each row has a second line (a finding, Done or Didn't finish)", async () => texts.every((t) => t.length > 8));
+  // A frame the server can no longer read turns every finding into "Done": one real finding proves it still reads them.
+  await qa.check("At least one row says what its helper found", async () => texts.some((t) => !/\bDone\b|Didn.t finish/.test(t)));
   await qa.check("No raw markup or internal hand-back text in a row", async () => texts.every((t) => !/<\/?[a-z-]+>|\[Subagent|hand-back/i.test(t)));
   await qa.check("Each row has its character", async () =>
     (await rows.evaluateAll((ls) => ls.every((l) => l.querySelector("svg[data-face]")))));

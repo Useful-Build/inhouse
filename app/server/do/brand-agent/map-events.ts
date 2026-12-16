@@ -249,7 +249,8 @@ const REPORT_FOLLOWS = 'The report follows:'
  *  where the report starts), else the result without its tools-used tag. */
 function helperReport(text: string): string {
   const frame = text.indexOf(HAND_BACK)
-  if (frame < 0) return text.replace(/<tools-used-before-summary>[\s\S]*?<\/tools-used-before-summary>/g, ' ')
+  // A summary stored before this was read is the frame's own start, cut short: its tag may never close.
+  if (frame < 0) return text.replace(/<tools-used-before-summary>(?:[\s\S]*?<\/tools-used-before-summary>|[\s\S]*)/g, ' ')
   const follows = text.indexOf(REPORT_FOLLOWS, frame)
   return follows < 0 ? '' : text.slice(follows + REPORT_FOLLOWS.length)
 }
@@ -265,7 +266,8 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
   const plain = helperMarkdown(bounded)
   const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
-  if (flat === '') return null
+  // A cut summary from before the frame was read can leave only its ellipsis.
+  if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
   return sentence === '' ? null : cutHelperSummary(sentence)

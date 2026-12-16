@@ -254,6 +254,14 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     // A frame that never says where its report starts gives no finding rather than the notice.
     expect(helperSummary('[Subagent hand-back] Subagent hand-back enforcement failed: no report.')).toBeNull()
   })
+  it('gives no finding for a summary stored before the frame was read (its first sentence, cut at 140 characters)', () => {
+    // What a reopened task replays: the old finding, the frame's own start, its tag closed or cut open.
+    for (const stored of [
+      '<tools-used-before-summary>ToolSearch, mcpappsorders_search</tools-used-before-summary> [Subagent hand-back] The text below is the final…',
+      '<tools-used-before-summary>ToolSearch, mcpappsorders_search, mcpappsproducts_search, mcpappscustomers_search</tools-used-before-summary>…',
+      '<tools-used-before-summary>ToolSearch, mcpappsorders_search, mcpappsproducts_search, mcpappscustomers_search, mcpappsrefunds…',
+    ]) expect(helperSummary(stored), stored).toBeNull()
+  })
   it('returns null for empty, whitespace-only or markdown-only text', () => {
     for (const empty of ['', '   \n\t', '```\ncode only\n```', '# ', '---']) expect(helperSummary(empty), JSON.stringify(empty)).toBeNull()
   })
