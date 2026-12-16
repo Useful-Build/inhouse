@@ -11,11 +11,14 @@
 // - a first message that comes while its spare is still being set up starts a second process or user, is refused as a
 //   live chat, or (the setup failing) never starts, or releases a user twice; its wait isn't in its timing;
 // - the page saying its id again ends or doubles the chat's unused spare;
+// - a spare's prestart token reaches anything but its tool servers' calls (another route, the `actions` server of a
+//   launch without it), isn't what the root reads their lists under, or outlives the take; its first turn doesn't get
+//   the lists read now (or gets them marked unchanged when one differs), or a list unread now doesn't start it fresh;
 // - a first run that took no spare doesn't say why (none held, a failed setup, another launch and which fields), or one that
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
-import { SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
 
@@ -37,16 +40,17 @@ function launchOf(start: RunStart) {
   return launch
 }
 
-async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION) {
-  const res = await fetch(`${root.url}/spares`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol) }, body: JSON.stringify(body) })
+async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string) {
+  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }) }
+  const res = await fetch(`${root.url}/spares`, { method: 'POST', headers, body: JSON.stringify(body) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
 
 /** A spare for a new chat, up and waiting in the table. */
-async function spare(root: TestRoot, over: Partial<RunStart> = {}) {
+async function spare(root: TestRoot, over: Partial<RunStart> = {}, token?: string) {
   const start = runStart({ prompt: 'one', ...over })
   const before = root.logs.filter((l) => l.type === 'spare_started').length
-  expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+  expect(await postSpare(root, launchOf(start), PROTOCOL_VERSION, token)).toEqual({ status: 202, body: { started: true } })
   await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length > before, 'the spare to be up')
   return start
 }
@@ -276,5 +280,75 @@ describe('a spare session process', () => {
     await root.stopAll()
     expect(root.users.released).toEqual(expect.arrayContaining([a.chatId, b.chatId]))
     expect(root.users.allocated.filter((c) => !root.users.released.includes(c))).toEqual([])
+  })
+})
+
+describe("a spare with its prestart token (its tool servers connect at its start-up)", () => {
+  const PRESTART = 'tok_prestart_for_tests_0123456789'
+  // The session has its tool servers, its CLI holding these tools, connected (fixtures/keep-session.ts).
+  const CLI = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search'] })
+  async function toolsRoot(): Promise<TestRoot> {
+    const base = spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ })
+    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: CLI }), { sessionPrestart: true })
+    roots.push(root)
+    return root
+  }
+  /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
+  const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
+
+  it("the proxy gives it to its tool servers' calls only, the root reads their lists under it, and the first turn gets the lists read now: none differs", async () => {
+    const root = await toolsRoot()
+    expect(await postSpare(root, launchOf(runStart()), PROTOCOL_VERSION, 'short')).toEqual({ status: 400, body: { error: 'a prestart token that cannot be one' } })
+    const start = await spare(root, {}, PRESTART)
+    const uid = root.users.uids.get(start.chatId)!
+    expect(root.tokenForUid(uid, 'mcp', 'mcp')).toBe(PRESTART)
+    expect(root.tokenForUid(uid, 'mcp', 'hub')).toBe(PRESTART)
+    // The launch has no `actions` server; and no other route, ever.
+    expect(root.tokenForUid(uid, 'mcp', 'actions')).toBeNull()
+    for (const route of ['model', 'store', 'files', 'events', 'audit']) expect(root.tokenForUid(uid, route, route)).toBeNull()
+    await waitFor(() => root.egress.listReads.length === 2, 'the lists read under the prestart token')
+    expect(root.egress.listReads).toEqual([{ route: '/mcp/', token: PRESTART }, { route: '/hub/', token: PRESTART }])
+    const before = spawned
+    const events = await postRun(root, start)
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before)
+    expect(timingOf(events)?.spare).toBe(true)
+    expect(root.egress.listReads.slice(2)).toEqual([{ route: '/mcp/', token: start.runToken }, { route: '/hub/', token: start.runToken }])
+    expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
+    // Taken: the spare's token is gone with it.
+    expect(root.tokenForUid(uid, 'mcp', 'mcp')).toBeNull()
+  })
+
+  it("an `actions` launch's spare reaches that server under it too", async () => {
+    const root = await toolsRoot()
+    const start = await spare(root, { actions: true }, PRESTART)
+    expect(root.tokenForUid(root.users.uids.get(start.chatId)!, 'mcp', 'actions')).toBe(PRESTART)
+    await waitFor(() => root.egress.listReads.length === 3, 'the lists read under the prestart token')
+    expect(root.egress.listReads.map((r) => r.route).sort()).toEqual(['/actions/', '/hub/', '/mcp/'])
+  })
+
+  it('a list that differs at the first message is sent as changed (the session connects it again), on the same process', async () => {
+    const root = await toolsRoot()
+    const start = await spare(root, {}, PRESTART)
+    await waitFor(() => root.egress.listReads.length === 2, 'the lists read under the prestart token')
+    // This turn's tools switched off, say: the hub's list now lacks one the spare's start-up got.
+    root.egress.toolLists['/hub/'] = []
+    const before = spawned
+    const events = await postRun(root, start)
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before)
+    expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: [], gained: true } })
+  })
+
+  it('a list that cannot be read at the first message starts the run fresh, as for a kept process', async () => {
+    const root = await toolsRoot()
+    const start = await spare(root, {}, PRESTART)
+    await waitFor(() => root.egress.listReads.length === 2, 'the lists read under the prestart token')
+    root.egress.onList = (r) => (r === '/hub/' ? new Response('down', { status: 503 }) : null)
+    const before = spawned
+    const events = await postRun(root, start)
+    expect(events.at(-1)).toMatchObject({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'list_unread' }) })
+    expect(spawned).toBe(before + 1)
+    expect(root.logs).toContainEqual(expect.objectContaining({ type: 'kept_session_ended', runId: start.runId, why: 'tools_removed', detail: 'apps: list_unread' }))
   })
 })

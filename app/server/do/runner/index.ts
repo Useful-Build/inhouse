@@ -54,8 +54,8 @@ export class Runner extends DurableObject<Env> {
   stop(turnId: string): Promise<void> {
     return this.#runner.stop(turnId)
   }
-  prestart(spare: SpareStart): Promise<PrestartAnswer> {
-    return this.#runner.prestart(spare)
+  prestart(spare: SpareStart, token: string): Promise<PrestartAnswer> {
+    return this.#runner.prestart(spare, token)
   }
   warm(newerThan: number | null): Promise<WarmResult> {
     return this.#runner.warm(newerThan)

@@ -1,8 +1,10 @@
 // The session's side of a spare (the `SESSION_PRESTART` switch, src/server/spare-start.ts): the root's first message is
 // the chat's launch instead of a run, and the session starts the CLI with the SDK's `startup()` on it (never a resume, so
 // the SDK loads nothing from the store) and waits, idle, for the chat's first run. That run's query is the warm one's.
-// Until it comes the process holds no token: the proxy refuses whatever the CLI calls (its tool servers' connects at
-// start-up), and the first turn connects every server again under its own token, as a kept process's later turn does.
+// Until it comes the process holds no run's token: its tool servers connect at start-up under the spare's prestart token
+// (the root's, which lets them connect and list, nothing else), and the first turn connects again only a server whose list
+// differs now, as a kept process's later turn does; a spare with no prestart token is refused at start-up, and its first
+// turn connects every server again under its own token.
 import type { Options, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'

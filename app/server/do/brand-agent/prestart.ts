@@ -13,6 +13,8 @@
 //   person's first send naming the id is refused as a chat that isn't theirs (`reservedByOther`). The hold is the
 //   object's row only: no chat row is made, in D1 or here.
 // - At most one signal per `PREPARE_EVERY_MS` (30 s) per person counts (`prestart_people`); the rest are dropped unread.
+// - The spare's tool servers connect at its start-up with a prestart token (tokens.ts `mintPrestart`): this person, this
+//   chat, the list methods only, for a spare's life. The chat's first turn replaces it with its own.
 // - Never wakes a container: the pool asks only a runner already up (pool.ts `prestart`), and the runner only a container
 //   already running at `SPEED_VERSION` or later (runner.ts). A start on another launch never takes the spare (the
 //   runner's own check): a guess wrong here costs the spare, never the turn.
@@ -85,6 +87,8 @@ export interface PrestartDeps {
   keepSession: boolean
   storeDelta: boolean
   pool: Pick<RunnerPoolPort, 'prestart'>
+  /** The spare's prestart token (tokens.ts `mintPrestart`): its tool servers connect and list as this person in this chat. */
+  mintPrestart: (memberId: string, chatId: string, sessionId: string) => Promise<string>
   /** Where each signal's outcome is noted for the chat's first start. */
   notes: PrestartNotes
 }
@@ -159,7 +163,8 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
   const undo = () => held === undefined
     ? d.sql.exec('DELETE FROM prestart_chats WHERE chat_id = ? AND owner_id = ? AND session_id = ?', chatId, memberId, sessionId)
     : d.sql.exec('UPDATE prestart_chats SET until_ms = ? WHERE chat_id = ? AND owner_id = ? AND session_id = ?', held.until_ms, chatId, memberId, sessionId)
-  const answer = await send(spare).catch((err: unknown) => {
+  // Minted only now, for a spare about to be asked for: the runner's own refusals leave it unused, to expire.
+  const answer = await d.mintPrestart(memberId, chatId, sessionId).then(token => send(spare, token)).catch((err: unknown) => {
     undo()
     throw err
   })
