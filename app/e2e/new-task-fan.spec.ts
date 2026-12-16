@@ -383,7 +383,8 @@ test('the tools menu lists a tool that needs attention: an Admin reconnects it, 
   await page.goto('/?demo#/chats/new')
   await trigger.click()
   const asMember = page.getByRole('menu').locator('[data-attention-row="gorgias"]')
-  await expect(asMember).toContainText('Ask Sam to reconnect it.')
+  // In the Member view Sam is the Member, and the sample team has no other active Admin.
+  await expect(asMember).toContainText('Ask an admin to reconnect it.')
   await expect(asMember).not.toHaveRole('menuitem')
   await expect(asMember).not.toContainText('Reconnect')
   await shot(page, 'new-task-tools-attention-member')

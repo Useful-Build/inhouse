@@ -245,7 +245,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
   const wasOpen = useRef(false)
-  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' || above > 0 })
+  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' })
   useLayoutEffect(() => { wasOpen.current = open }, [open])
   // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
@@ -282,9 +282,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (!about || !inputRef.current) return
     focusAtEnd(inputRef.current)
   }, [about])
-  /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus to the field, not to the page: the box
-   *  that opens would otherwise stay open with focus nowhere to leave from. At rest it leaves focus alone. */
-  const keepFocus = () => { if (open) inputRef.current?.focus() }
+  /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus on, never to the page: open, to the field;
+   *  at rest, to Attach, so the box stays at rest. */
+  const keepFocus = () => (open ? inputRef.current : groupRef.current?.querySelector<HTMLElement>('button[aria-label^="Attach"]'))?.focus()
   /** A click on the box's own ground (not a button or the field) puts the caret in the field, as the field's padding would. */
   const focusFromBox = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
