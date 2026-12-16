@@ -37,7 +37,8 @@ Today: the page frame and header (Today and New Task redesign)
             and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
             while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
-            combined scale at or above 0.76; lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
+            combined scale at or above 0.76 (at that floor, 1280 x 720 with the composer open, the room under the dock may scroll a
+            little, but the card's actions show without scrolling); lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",

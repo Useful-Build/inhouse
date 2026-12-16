@@ -191,7 +191,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
             {scheduleChip(r)}
           </Badge>
           {logos.length > 0 && (
-            <span role="img" aria-label={`Reads ${listWords(readNames)}`} className="flex items-center">
+            <span role="img" aria-label={`${r.last?.write === undefined ? 'Reads' : 'Uses'} ${listWords(readNames)}`} className="flex items-center">
               {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-card')} />)}
             </span>
           )}

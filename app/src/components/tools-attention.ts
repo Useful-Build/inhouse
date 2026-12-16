@@ -19,9 +19,13 @@ export interface AttentionTool {
 
 const WHY = { login: 'Sign-in expired', key: 'Its key stopped working', down: 'Not answering right now' } as const
 
-/** "Paused by Sam on Dec 14" from the tool's pause line; "Paused by an admin" when the server has none (an older server or no audit line). */
+/**
+ * "Paused by Sam on Dec 14" from the tool's pause line; "Paused by an admin" when the server has none (an older server or
+ * no audit line) or the person who paused it has left the team.
+ */
 export function pausedWhy(detail: ToolDetail | undefined, data: AgentData): string {
-  if (detail?.pausedBy !== undefined && detail.pausedAt !== undefined) return `Paused by ${firstName(byName(data, detail.pausedBy))} on ${fmtDay(detail.pausedAt, display())}`
+  const by = detail?.pausedBy
+  if (by !== undefined && detail?.pausedAt !== undefined && data.people.members.some(m => m.id === by)) return `Paused by ${firstName(byName(data, by))} on ${fmtDay(detail.pausedAt, display())}`
   return 'Paused by an admin'
 }
 

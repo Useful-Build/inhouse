@@ -19,7 +19,8 @@ Routines: the list (Wave 4)
             routine's row shows the tool logos, count and write label its last finished run's kept steps give
             (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
             for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
-            and neither tools nor write for a viewer who may not read that run; a routine whose maker holds a personal
+            and no tools for a viewer who may not read that run (its write label still shows, as drafting does); a
+            routine whose maker holds a personal
             connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
             (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
             "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a

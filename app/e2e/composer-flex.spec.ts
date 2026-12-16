@@ -60,6 +60,8 @@ async function uploadFiles(page: Page, names: string[]) {
   await expect(page.getByRole('menu')).toBeVisible()
   await page.getByRole('menuitem', { name: /Upload files/ }).click()
   await box(page).locator('input[type=file]').setInputFiles(names.map(name => ({ name, mimeType: 'text/csv', buffer: Buffer.from('sku,qty\nmug,12\n') })))
+  // The menu fades out after the pick; a press on Attach before it's gone lands on the closing menu and dismisses it.
+  await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
 /** Records every `data-composer-flex` value Today's composer takes on a navigation, so a brief open can't slip through. */

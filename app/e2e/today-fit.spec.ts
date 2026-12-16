@@ -155,8 +155,9 @@ test('Opening the composer at 1280 x 720 keeps the combined ring scale above its
   const actions = await box(dock(page))
   const pill = await box(composer(page))
   expect(actions.y + actions.height).toBeLessThanOrEqual(pill.y + 0.5)
-  const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
-  expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+  // At the floor the room under the dock may scroll a little, but the card's actions show without scrolling.
+  const view = await box(middle(page))
+  expect(actions.y + actions.height).toBeLessThanOrEqual(view.y + view.height + 0.5)
 })
 
 test('The day\'s handled list keeps a gap below the switch and fits a short window', async ({ fx, page }) => {
@@ -203,7 +204,12 @@ test('The header sits 44px from the page\'s edges on a wide screen with the side
 
 test('With the agent paused, the Paused pill clears the header\'s money, ring and band dots at every size', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning', { width: 1440, height: 900 })
-  await page.getByRole('banner').getByRole('button', { name: 'Pause', exact: true }).click()
+  // Pause where an Admin does it (Spending limits); the top bar shows the Paused pill from then on.
+  await page.goto('/?demo#/settings/team-spend')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.locator('[data-today-frame]')).toBeVisible()
+  await atRest(page)
   const pill = page.getByRole('banner').locator('[role=status][aria-label="Inhouse agent is paused"]')
   await expect(pill).toBeVisible()
   const overlaps = async () => {

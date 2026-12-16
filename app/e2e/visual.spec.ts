@@ -215,3 +215,39 @@ for (const theme of THEMES) {
     }
   })
 }
+
+// The helpers while they work, on the demo's helpers script (three helpers, the second doesn't finish): the line's
+// sentence over a row per helper, each with its own character, a working row and the row that didn't finish with Try
+// again. The line's own shot on the paused page clock, `animations: 'disabled'` so every character and the dots hold
+// their first frame. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · chat-helpers`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/chats/new')
+    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    try {
+      await field.fill('Use helpers to find why refunds are up')
+      await page.locator('[data-composer] [data-composer-send]').click()
+      const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-thinking][data-status="helpers"]')
+      const rows = line.locator('[data-helper]')
+      const ready = async () => (await rows.count()) === 3 && (await rows.nth(1).getAttribute('data-helper')) === 'failed'
+      await expect.poll(async () => {
+        if (await ready()) return true
+        await page.clock.runFor(200)
+        return ready()
+      }, { intervals: [25], timeout: 20_000, message: 'the second helper ends' }).toBe(true)
+      await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
+      await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
+    } finally {
+      await page.clock.resume()
+    }
+  })
+}

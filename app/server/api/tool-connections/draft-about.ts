@@ -134,6 +134,7 @@ export function checkDraft(answer: unknown): DraftCheck {
   if (line === '') return { about: null, reason: 'empty' }
   if (LINKISH.test(line)) return { about: null, reason: 'link' }
   if (Array.from(line).length > 160) line = cutLine(line)
+  if (line === '') return { about: null, reason: 'empty' }
   const checked = ConnectionAboutSchema.safeParse(line)
   return checked.success ? { about: checked.data } : { about: null, reason: 'empty' }
 }

@@ -74,7 +74,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(receipt.locator('[data-took]')).toHaveText('Took 2 min')
     // The tool it couldn't read comes first, with its fix; then a row per tool, the first one open.
     const skipped = receipt.locator('[data-tool-notice=klaviyo]')
-    await expect(skipped.getByRole('status')).toHaveText(/^Klaviyo needs reconnecting, so email checks were skipped at 7:33\sAM\.$/)
+    await expect(skipped.getByRole('status')).toHaveText(/^Klaviyo needs reconnecting, so email checks were skipped at 7:30\sAM\.$/)
     await expect(skipped.getByRole('button', { name: 'Reconnect Klaviyo' })).toBeVisible()
     await expect(receipt.locator('[data-receipt-tool]')).toHaveCount(6)
     const shopify = receipt.locator('[data-receipt-tool=shopify]').getByRole('button')

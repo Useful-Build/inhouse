@@ -196,6 +196,10 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
     expect(colon).not.toContain('  ')
   })
 
+  it('a long answer of only commas and colons is no draft, never an empty one', () => {
+    expect(checkDraft(answer(','.repeat(170)))).toEqual({ about: null, reason: 'empty' })
+  })
+
   it('real links are still refused as links', () => {
     for (const text of ['Tickets. See https://evil.example/x', 'Tickets at www.evil.example', 'Refunds: pay.evil.example/refund', 'Refunds at 10.0.0.7/refund', 'Tickets. Visit evil.example for more', 'Tickets at evil.example/path']) {
       expect(checkDraft(answer(text)), text).toEqual({ about: null, reason: 'link' })

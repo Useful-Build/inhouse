@@ -10,6 +10,11 @@ import { runCallSummary } from './run-tools.ts'
 const SLUGS = new Set(['desk'])
 
 describe('runCallSummary', () => {
+  test("the store's unprefixed reads are Shopify, and a catalog tool connected by address keeps its connection key", () => {
+    expect(runCallSummary(['mcp__apps__orders_search', 'mcp__apps__inventory_levels_get', 'mcp__apps__stripe_charges_list', 'mcp__apps__refunds_search'], new Set(['stripe']), false))
+      .toEqual({ tools: ['shopify', 'mcp:stripe'] })
+  })
+
   test('names built-in tools, live connections and Slack, once each, in call order', () => {
     expect(runCallSummary([
       'mcp__apps__shopify_orders_search',

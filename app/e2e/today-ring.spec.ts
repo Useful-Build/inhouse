@@ -338,7 +338,8 @@ test('What a later check changed: NEW and MOVED UP on the card, when it was foun
   await front.getByRole('button', { name: 'How I found this, from Shopify, Loop and Gorgias', exact: true }).click()
   const back = page.locator('[data-ring-back]')
   await expect(back.locator('[data-source-row]')).toHaveCount(3)
-  await expect(back.locator('dl')).toHaveCount(0)
+  // A card read across tools shows its found rows on the back too.
+  await expect(back.locator('dl')).toHaveCount(1)
   await expect(back.locator('[data-found-line]')).toHaveText(/^First found at the 7:30\sAM check\. Read only, nothing was changed\.$/)
   await shot(page, 'today-ring-sources')
 })

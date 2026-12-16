@@ -245,7 +245,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
   const wasOpen = useRef(false)
-  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' || above > 0 })
+  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' })
   useLayoutEffect(() => { wasOpen.current = open }, [open])
   // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
@@ -274,17 +274,16 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     onOpenChange?.(open)
   }, [open, onOpenChange])
   // A card attached while this composer is mounted: the caret goes after the question the page put in the field.
-  // A card already attached at mount (one that came back with the visit) opens the box without taking focus.
+  // A card already attached at mount (one that came back with the visit, '' until its words load) doesn't take focus.
   const seenAbout = useRef(about)
   useEffect(() => {
     if (about === seenAbout.current) return
-    seenAbout.current = about
-    if (!about || !inputRef.current) return
+    const back = seenAbout.current === ''; seenAbout.current = about
+    if (!about || back || !inputRef.current) return
     focusAtEnd(inputRef.current)
   }, [about])
-  /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus to the field, not to the page: the box
-   *  that opens would otherwise stay open with focus nowhere to leave from. At rest it leaves focus alone. */
-  const keepFocus = () => { if (open) inputRef.current?.focus() }
+  /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus on: open, to the field; at rest, Attach. */
+  const keepFocus = () => flexOn && (open ? inputRef.current : groupRef.current?.querySelector<HTMLElement>('button[aria-label^="Attach"]'))?.focus()
   /** A click on the box's own ground (not a button or the field) puts the caret in the field, as the field's padding would. */
   const focusFromBox = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
@@ -294,11 +293,12 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   }
   /** A press on the box's own ground (a gap, a line, a chip's words) keeps focus where it is: the browser would blur the
    *  field first, the box would start to close, and the click's refocus would open it again, a visible flicker. The
-   *  disabled Send lets a press through to the box for the same reason (Chromium blurs the field on a press on a
-   *  disabled button), except while it says "No model yet", whose tooltip needs the pointer. */
+   *  disabled Send lets a press through (Chromium blurs the field on a press on it), except while it says "No model yet",
+   *  whose tooltip needs the pointer; so does a row's button over the field (Safari won't focus it, and the blur would
+   *  close an empty box and take the row away before its click). */
   const holdFocus = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
-    if (!e.currentTarget.contains(t) || t.closest('button:enabled, a[href], input, textarea')) return
+    if (!e.currentTarget.contains(t) || (t.closest('button:enabled, a[href], input, textarea') && !t.closest('[data-align="block-start"] button'))) return
     e.preventDefault()
   }
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
@@ -379,7 +379,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // Stubs say what they are (M36).
   const demoStubs = showComposerDemoStubs(demo !== null)
   const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info', ms: 4000 })
-  const canSend = !!draft.trim() && !noModel && !modelsLoading
+  const canSend = !!draft.trim() && !noModel && !modelsLoading && about !== ''
   const send = () => {
     if (!canSend || dictation.phase === 'transcribing') return
     // Words typed under a waiting question are the person's own answer to it.
@@ -592,7 +592,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         className={flexOn ? cn(FLEX_FIELD, FLEX_FIELD_AT[at])
           : cn(FIELD, 'max-h-composer-input resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)')} />
       {restNote && (
-        <div data-composer-rest-note className="absolute bottom-4 left-14 flex h-5.5 min-w-0 items-center px-1 text-sm" style={{ right: room.fieldRest }}>
+        <div data-composer-rest-note className="pointer-events-none absolute bottom-4 left-14 flex h-5.5 min-w-0 items-center px-1 text-sm [&_button]:pointer-events-auto" style={{ right: room.fieldRest }}>
           {dictation.phase !== 'idle' || dictation.error !== null ? dictation.phase !== 'idle' ? (
             <span className="ellipsis min-w-0 text-foreground-3">
               {dictation.phase === 'recording'
