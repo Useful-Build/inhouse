@@ -31,6 +31,7 @@ import { codeScriptId } from './script'
 import { MAX_CALLS } from './caps'
 import { scriptTools } from './tools-binding'
 import { SHOPIFY_API_VERSION } from '../packs/ecommerce-shopify/documents'
+import { movedName } from '../signin/move'
 
 const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`
@@ -164,7 +165,7 @@ describe('3: an updated tool keeps working inside a script; a paused connection 
     expect((await read('n1')).result).toBe('reached')
     expect(mcpFixtures.setToolsVersion(url, 2)).toBe(true)
     // The stored list goes stale (the fixture's 60 s ttlMs) without waiting: its fetch time moved back in the object.
-    await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(`mcp:${slug}`)), async (_o, state) => {
+    await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(movedName(`mcp:${slug}`))), async (_o, state) => {
       const r = state.storage.kv.get('record') as { list: { fetchedAtMs: number } }
       r.list.fetchedAtMs -= 10 * 60_000
       state.storage.kv.put('record', r)
@@ -175,7 +176,7 @@ describe('3: an updated tool keeps working inside a script; a paused connection 
 
   it('a paused connection: refused, nothing sent; resumed, it runs (the control)', async () => {
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
-    const stub = env.SIGNIN.get(env.SIGNIN.idFromName(`mcp:${slug}`)) as unknown as ObjectStub
+    const stub = env.SIGNIN.get(env.SIGNIN.idFromName(movedName(`mcp:${slug}`))) as unknown as ObjectStub
     await stub.setPaused(`mcp:${slug}`, true)
     const code = catching(`tools.${slug}.notes_search({ query: 'paused${slug}' })`)
     expect((await codeRun(code)).result).toMatch(/^unknown_tool: /)
@@ -270,7 +271,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
     }
     expect(await once()).toMatchObject({ result: 'staged', outside: true, sources: [`mcp:${slug}`], calls: 1 })
     await setTrust(slug, false)
-    await (env.SIGNIN.get(env.SIGNIN.idFromName(`mcp:${slug}`)) as unknown as ObjectStub).setPaused(`mcp:${slug}`, true)
+    await (env.SIGNIN.get(env.SIGNIN.idFromName(movedName(`mcp:${slug}`))) as unknown as ObjectStub).setPaused(`mcp:${slug}`, true)
     const second = await once()
     if (loads === 1) {
       // Warm: the stash came back with no call, and it is framed as the connection's data.

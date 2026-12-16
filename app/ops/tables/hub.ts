@@ -4,6 +4,8 @@
 // The SignIn class also holds each connection by address (`mcp:<slug>`, its version 3 record, with
 // the member who prepared it in `preparedBy`) and the `__connections__` index (account ids and slugs only). No backup:
 // a lost object means prepare and confirm again; the product's D1 copy may pre-fill a screen, never restore a decision.
+// Each object moved home (hub/signin/move.ts) leaves its old self frozen, every entry kept, as the move's rollback
+// until a later release empties it.
 import type { TableEntry } from './types.ts'
 
 export const hubTables: readonly TableEntry[] = [
