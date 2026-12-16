@@ -91,10 +91,13 @@ kept process and keeps nothing more. Processes kept in chats nobody writes to en
 composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
 container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
 says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
-with the chat's first launch and no token, so the proxy refuses whatever it calls (decision
+with the chat's first launch and a prestart token that lets its tool servers connect and list, nothing else (decision
 [0036](decisions/0036-session-started-ahead.md)). The chat's first message takes it when its launch is identical (the
 same session id, model, prompt and every other start field but the turn's own); anything else ends it and runs fresh.
-At most 2 per container, 60 s each, never in place of a kept process. One signal per 30 s per person counts; a repeat
+At most 2 per container, never in place of a kept process: a new chat's spare lasts 60 s, a resumed one (the chat's
+session and checkpoint, for a kept session that reached its cap) as long as a kept process waits (15 min), and a full
+container ends its oldest resumed spare for a new one (`replaced`). A resumed spare's token also reads that chat's own
+transcript (load and list, never append). One signal per 30 s per person counts; a repeat
 for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
 
 **Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
@@ -106,7 +109,7 @@ The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_l
 negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
 `full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
 and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
-(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (60 s passed), `another
+(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (its life passed: 60 s, or 15 min for a resumed spare), `another
 launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `pool`, `replaced` (the chat's process was kept instead),
 `exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.
 
@@ -118,7 +121,7 @@ release, or their idle stop); only then do spares start.
 **Roll back.** Set `SESSION_PRESTART` to `false` in `app/server/speed-switches.ts` and release the Worker: the object
 then sends nothing, holds nothing and reads nothing for a `prepare`. Containers started after the release also refuse
 `POST /spares` (`INHOUSE_SESSION_PRESTART=0`) and take no spare; one already started takes nothing new, since none is
-asked for. Spares already up end on their 60 s.
+asked for. Spares already up end at the end of their life (60 s, or 15 min for a resumed one).
 
 ## Live words (`STREAM_LIVE`)
 
@@ -405,6 +408,16 @@ on the hub only when the bad release changed it). A rollback doesn't undo a migr
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
+
+**The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
+(`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. The
+frozen old object is kept as the rollback, entries and sealed tokens included, until a later release empties it.
+- **Rolling the hub back to a version from before the move:** the hub reaches the old objects again. Their freeze mark
+  is ignored, so they answer with the entries they had at the move. A connection removed, paused or reconnected after
+  the move is back as it was then, and a vendor that rotates refresh tokens refuses the old one (reconnect it).
+  Re-check Tools after such a rollback.
+- **Releasing the move again after that rollback:** first bump the suffix in `move.ts` (`|home2`). The moved objects
+  keep their moved mark and would never copy again, so every object has to move again from its old name.
 
 **The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is

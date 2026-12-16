@@ -352,17 +352,19 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   // would be passed over, its tail left behind (the `sk-proj-` key that name ran over).
   let best: RegExpExecArray | null = null
   let bestStart = Infinity
-  const consider = (m: RegExpExecArray): void => {
+  // Whether `m` was taken as the best so far.
+  const consider = (m: RegExpExecArray): boolean => {
     // A hit starts no sooner than its match, and a name's after its separator.
-    if ((m.groups!.name !== undefined ? m.index + m[0].length : m.index) >= bestStart) return
+    if ((m.groups!.name !== undefined ? m.index + m[0].length : m.index) >= bestStart) return false
     const h = read(text, levels, m, contexts)?.hit
-    if (h === undefined || h.end <= end || h.start >= bestStart) return
+    if (h === undefined || h.end <= end || h.start >= bestStart) return false
     // A JWT's payload starts with `eyJ` too: read alone, it takes the `.` after the token as an empty last segment. Not
     // after a JWT that started at or inside an earlier hit (`inner`): what ran over its header leaves the payload where
     // a scan reads one from (`xoxb-UeyJ....eyJ....done.`, a known value's word tail then `eyJ....eyJ....done.`).
-    if (!inner && hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, h.end))) return
+    if (!inner && hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, h.end))) return false
     best = m
     bestStart = h.start
+    return true
   }
   const near = Math.max(start, end - OVERRUN_REACH)
   for (const p of [...new Set(candidates)].filter((c) => c < near).sort((a, b) => a - b)) {
@@ -377,12 +379,15 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
     scanner.afterHitSearch.lastIndex = p
     const m = scanner.afterHitSearch.exec(text)
     if (m === null || m.index >= end || m.index >= bestStart) break
-    consider(m)
+    const taken = consider(m)
     p = m.index + 1
     if (m.groups!.name === undefined) continue
-    // A name read again from inside its run ends at the same separator and reads the same value: only another pattern
-    // starting there may read past sooner (`...AKIA...sk-proj-...set-cookie: `), so only those are tried, then the
-    // search goes on past the name.
+    // A name taken, read again from inside its run, ends at the same separator and reads the same value: only another
+    // pattern starting there may read past sooner (`...AKIA...sk-proj-...set-cookie: `), so only those are tried, then
+    // the search goes on past the name. A name not taken is no guide to the names inside it (`ghp_...pass=` is no
+    // credential, its tail `pass` is; `page_token` is a cursor, `_token` isn't): the search goes on from the next
+    // character, which stays linear since every start lies within the reach before the hit's end.
+    if (!taken) continue
     const after = m.index + m[0].length
     for (; p < Math.min(after, end, bestStart); p++) {
       scanner.afterHitKeys.lastIndex = p

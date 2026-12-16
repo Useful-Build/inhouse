@@ -92,6 +92,8 @@ describe('what it refuses to read', () => {
     ['a chat with no title', { ...good, chats: [{ id: 'a', at: 5, pinned: false }] }],
     ['a chat with a time that isn\'t a number', { ...good, chats: [{ id: 'a', title: 't', at: '5', pinned: false }] }],
     ['a chat with an infinite time', '{"v":1,"member":"m_ava","chats":[{"id":"a","title":"t","at":1e999,"pinned":false}]}'],
+    ['a chat with a time past what a date can hold', { ...good, chats: [{ id: 'a', title: 't', at: 1e20, pinned: false }] }],
+    ['a chat one millisecond past the last date', { ...good, chats: [{ id: 'a', title: 't', at: 8_640_000_000_000_001, pinned: false }] }],
     ['a chat with a pin that isn\'t true or false', { ...good, chats: [{ id: 'a', title: 't', at: 5, pinned: 1 }] }],
     ['a list', [good]],
     ['null', null],
@@ -99,6 +101,17 @@ describe('what it refuses to read', () => {
     ['an empty string', ''],
   ])('drops %s whole, so nothing half-read shows', (_name, value) => {
     expect(paintedChats(AVA, stored(value))).toEqual([])
+  })
+
+  it('removes a list it can\'t read, and keeps the last date there is', () => {
+    const bad = stored({ ...good, chats: [{ id: 'a', title: 't', at: 1e20, pinned: false }] })
+    expect(paintedChats(AVA, bad)).toEqual([])
+    expect(bad.m.size).toBe(0)
+    expect(paintedChats(AVA, stored({ ...good, chats: [{ id: 'a', title: 't', at: 8.64e15, pinned: false }] }))).toHaveLength(1)
+  })
+
+  it('paints rows shaped as the live list\'s, so one it lands unchanged keeps its render', () => {
+    expect(paintedChats(AVA, stored(good))).toEqual([{ id: 'a', title: 'Ava task', at: instantOf(5), pinned: false, naming: false }])
   })
 
   it('reads no more than the first page, however long the stored list is', () => {

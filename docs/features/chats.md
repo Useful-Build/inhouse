@@ -294,8 +294,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
             says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
-            opened steps list says "Thought" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
-            reads a run of rows with the same plain words and no tool logo as one ("Used one of your tools, 5 times").
+            opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
+            reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
@@ -1620,12 +1620,13 @@ Chat: a chat's session starts before its next message
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
             nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
             tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
-            turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
-            calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
+            turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
+            and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
             random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
-            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process.
+            it starts fresh, as before). At most 2 spares per container: a new chat's lasts 60 s, a resumed one (below) 15 min, and a
+            full container ends its oldest resumed spare for a new one; a spare never ends a kept process.
             The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
             methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
             changed since. A started chat's page says its own id the same way (on open and on the first key), and every

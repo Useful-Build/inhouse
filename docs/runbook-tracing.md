@@ -131,8 +131,9 @@ On a turn that took a spare (`SESSION_PRESTART`, a new chat's process started ah
 `container` says `spare: true`, and a turn that didn't has no `spare` at all. There is no `skills_write` (the spare wrote
 them), `spawn` is when the root sent the run message to the spare (a few ms after `user`; the spare's own start came
 before the run and isn't timed), `sdk_init` is when the spare's warm CLI took the run (its `startup()` was done before),
-and `mcp_ready` comes after it: the tool servers that were refused at the spare's start-up are reconnected under the
-turn's token first, every one (`container.reconnects` is the server count), and the root reads their lists for the next
+and `mcp_ready` comes after it: the tool servers connected at the spare's start-up under its prestart token, and only
+one whose list changed since (every one, for a spare that got no token) is reconnected under the turn's token first
+(`container.reconnects` counts them), and the root reads their lists for the next
 turn once the run's CLI is up. `sdk_init` less `restore` is the run's wait for the spare's own CLI start when the run came before it was done
 (the spare says it's ready when its process starts, not when its CLI is up). The speed bench prints it per run as
 `spare_taken` (1 or 0). A run that came while its chat's spare

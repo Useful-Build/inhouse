@@ -81,7 +81,11 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // Charts, Turn lines, Helpers, Data, People, Web and Links rules are v16's, word for word. The Actions line drops its
 // copies of the changes rules and `approval_request` (now found by tool search). The Library line is folded into the
 // tools section, and v16's opening, tool groups, Memory and "Nothing changes" paragraphs give way to the new sections.
-export const SYSTEM_PROMPT_VERSION = 17
+// v18 (Speed 3, the fleet's one bump): the static block is v17's, byte for byte. The texts the server sends itself
+// change: a job's note says to end the final answer with the done line and never on a note about what comes next
+// (job.ts), and an action's resume turn says where the tool's answer is (`approval_get`) and that a tool's own error
+// isn't done (actions.ts). The acting line names no built-in write while the accounts can't be read (connected.ts).
+export const SYSTEM_PROMPT_VERSION = 18
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

@@ -146,9 +146,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       leads = []
     }
   }
-  // An incomplete run with no gaps of its own, reading no hub tool (a paused store alone), names the tools it couldn't
-  // read at all, as on the unreadable-only end above, so its card lists what went unread rather than an empty overflow.
-  if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(skippedTools({ shopify, shopifyPaused, connections: conns, read: new Set(), gaps: [] }))
+  // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
+  // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
+  if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)
   const { read, skipped } = account(conns, gaps)
   // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
   // the stored leads.
