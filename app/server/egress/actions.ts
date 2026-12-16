@@ -18,7 +18,7 @@
 //     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
 //     words. The one connector output it carries is a connected tool's own answer to the waiter that saw the call go
 //     out (on its switch or on a person's OK), framed as that tool's data (`sentResult`), and captured for the leak rule
-//     as that connection's own (index.ts).
+//     as that connection's own (index.ts). Sent after the wait, the same envelope is read with `approval_get`.
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
@@ -195,7 +195,8 @@ const LEAK_REFUSAL = {
 } as const
 
 /**
- * A connected tool's own answer to a call that went out, as the waiting turn reads it: one JSON envelope (the same
+ * A connected tool's own answer to a call that went out, as the waiting turn reads it (and `approval_get`, for a call
+ * that went out after the wait): one JSON envelope (the same
  * framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. A call that needed
  * an OK has one as a switch write does: a server that doesn't mark its lookups read-only has them asked for here, and
  * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one. A tool's
@@ -739,5 +740,6 @@ export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
     routineAsker: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).asker,
     routineRef: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).routine,
     noted: (scope, actionId) => d.rpc.askNoted(scope.turnId, actionId),
+    sentResult,
   }
 }

@@ -104,9 +104,12 @@ describe('enabledOperations: the same list as the `actions` server', () => {
 })
 
 describe('the resume turn (ACTION_TEXTS)', () => {
-  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'] }
-  test.prop([fc.constantFrom(...ActionStateSchema.options), fc.option(fc.stringMatching(/^[A-Za-z0-9#/:._-]{1,40}$/), { nil: null })])('an automatic note, a valid turn input, never a retry', (state, result) => {
-    const t = ACTION_TEXTS.result({ ...card, state, result })
+  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null }
+  test.prop([
+    fc.constantFrom(...ActionStateSchema.options), fc.option(fc.stringMatching(/^[A-Za-z0-9#/:._-]{1,40}$/), { nil: null }),
+    fc.boolean(), fc.option(fc.constant('ac_0123456789012345678901'), { nil: null }),
+  ])('an automatic note, a valid turn input, never a retry', (state, result, toolError, answerId) => {
+    const t = ACTION_TEXTS.result({ ...card, state, result, toolError, answerId })
     expect(t.startsWith(`${JOB_NOTE_PREFIX} `)).toBe(true)
     expect(t).toContain('"Add a tag to order 1042"')
     expect(t).toContain("Don't try the action again and don't ask for it again.")
@@ -121,6 +124,17 @@ describe('the resume turn (ACTION_TEXTS)', () => {
     expect(ACTION_TEXTS.result({ ...card, state: 'failed', result: 'x' })).not.toContain('(x)')
     expect(ACTION_TEXTS.result({ ...card, state: 'expired', result: null })).toContain('no one answered in 7 days')
     for (const state of ActionStateSchema.options) expect(ACTION_TEXTS.result({ ...card, state, result: null })).not.toContain('Tag: vip')
+  })
+  it("a connected tool's error says it went out and didn't succeed, never done; its answer or error is read with approval_get, never in this text", () => {
+    const failed = ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes answered with an error', toolError: true, answerId: 'ac_0123456789012345678901' })
+    expect(failed).toContain(`"Add a tag to order 1042" went out, but it didn't succeed (Notes answered with an error). Don't tell the person it's done.`)
+    expect(failed).toContain('Its error, in the tool\'s own words, is in approval_get (approval_id: ac_0123456789012345678901).')
+    expect(failed).toContain('carry on now with the parts that don\'t depend on this action')
+    expect(failed).not.toMatch(/\bDone\b/)
+    const answered = ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes', toolError: false, answerId: 'ac_0123456789012345678901' })
+    expect(answered).toContain('"Add a tag to order 1042" went out (Notes). The tool\'s answer is in approval_get (approval_id: ac_0123456789012345678901): read it before you tell the person what came back.')
+    // No answer to read (a compiled operation, or a resume that can't read it): no pointer.
+    expect(ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes' })).not.toContain('approval_get')
   })
 })
 

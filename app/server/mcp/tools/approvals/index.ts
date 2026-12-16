@@ -9,7 +9,9 @@
 // admission (this call bound to the main agent's own call in this turn). The egress wires both through the
 // tool deps (`ToolDeps.approvals`, egress/actions.ts `approvalsWiring`); a call without that wiring is refused with a
 // fixed text. A routine's run asks the routine's creator. Results are fixed texts plus ids and the card's own server
-// words; the outbox's audit lines hold ids only.
+// words; the outbox's audit lines hold ids only. The one connector output: `approval_get` on a connected tool's call
+// that went out carries that tool's own answer, framed as its data by the egress (`sentResult` in the wiring) and
+// captured as that connection's, so a call approved after its turn stopped waiting still gets its answer read.
 import { z } from 'zod'
 import { ActionIdSchema, ActionStateSchema } from '../../../../shared/contract/actions.ts'
 import type { ActionState } from '../../../../shared/contract/actions.ts'
@@ -26,7 +28,7 @@ import { operationForTool } from '../../../outbox/operations/index.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
 import { REFUSAL_TEXT } from '../../../outbox/words.ts'
-import { answer, refusal, tool } from '../../server/tool.ts'
+import { answer, fromConnection, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { TEXT } from './words.ts'
 
@@ -71,6 +73,11 @@ export interface ApprovalsWiring {
   routineRef?(scope: ToolScope): Promise<RoutineRef | null>
   /** A card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted?(scope: ToolScope, actionId: string): Promise<void>
+  /**
+   * A connected tool's own answer to a call that went out, framed as that tool's data, the same envelope the waiting
+   * turn reads (egress/actions.ts `sentResult`); null for any other row. Absent: `approval_get` carries no answer.
+   */
+  sentResult?(row: OutboxActionRow): Record<string, unknown> | null
 }
 
 /**
@@ -93,7 +100,7 @@ async function activePerson(db: D1Database, memberId: string): Promise<{ memberI
 const stateOf = (row: OutboxActionRow, nowMs: number): ActionState =>
   row.state === 'waiting' && row.expires_at_ms <= nowMs ? 'expired' : row.state
 
-/** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result. */
+/** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
 async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
   const [card] = await cardsOf(db, [row], { memberId: row.asked_by, role: 'member' }, scope.nowMs)
   if (!card) throw new Error(`approval tools: no card for ${row.id}`)
@@ -195,7 +202,12 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
       async call(a, scope, deps) {
         const row = await reader(deps, scope).get(a.approval_id)
         if (!row) return refusal('not_found', TEXT.notFound)
-        return answer(TEXT.status(row.id, stateOf(row, scope.nowMs)), await view(deps.db, row, scope))
+        const data = await view(deps.db, row, scope)
+        const result = wiringOf(deps)?.sentResult?.(row) ?? null
+        if (result === null) return answer(TEXT.status(row.id, stateOf(row, scope.nowMs)), data)
+        // Everything else in this answer is the card's, whose values went to this same connection, so all of it may be
+        // captured as that connection's own.
+        return fromConnection(answer(TEXT.answered(row.id, result.error === true), { ...data, result }), row.account_id)
       },
     }),
 
