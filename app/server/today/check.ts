@@ -84,7 +84,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
   // the connections; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
-  if (!shopify && !readableOf(connections!).some(c => isKindTool(c.logo))) {
+  // A paused store keeps its figures and open cards and is reported skipped, so it takes the check's paused path even
+  // when nothing else is readable; only a disconnected store or a brand with no readable check tool has nothing to run.
+  const shopifyPaused = await isShopifyPaused()
+  if (!shopify && !shopifyPaused && !readableOf(connections!).some(c => isKindTool(c.logo))) {
     const skipped = skippedTools({ shopify: false, connections: connections!, read: new Set(), gaps: [] })
     if (skipped.length === 0) return notConnected(ctx.db)
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
@@ -98,7 +101,6 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       meta: { failedStep: null, readAreas: null, skippedTools: skipped },
     }
   }
-  const shopifyPaused = await isShopifyPaused()
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
   const storeOff: Pick<ResultOutput, 'noFigures'> & { statements: D1PreparedStatement[] } = shopify
     ? { statements: [] }
@@ -144,6 +146,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       leads = []
     }
   }
+  // An incomplete run with no gaps of its own, reading no hub tool (a paused store alone), names the tools it couldn't
+  // read at all, as on the unreadable-only end above, so its card lists what went unread rather than an empty overflow.
+  if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(skippedTools({ shopify, shopifyPaused, connections: conns, read: new Set(), gaps: [] }))
   const { read, skipped } = account(conns, gaps)
   // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
   // the stored leads.
