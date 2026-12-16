@@ -50,7 +50,8 @@ Today: the page frame and header (Today and New Task redesign)
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
             e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
-            and scroll below its floor), e2e/real/list-states.spec.ts,
+            and scroll below its floor, the header's 44px insets on a wide screen, the paused pill clearing the header's
+            right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
             whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
@@ -76,13 +77,13 @@ Today: To do and Handled today (Wave 4)
             0.12 darker; a stamp takes the band's place (DONE, BACK TOMORROW, NOT A PROBLEM, ASKED INHOUSE), and the dock
             holds "Done at 2:16 PM", Open task (an asked card) and Bring back to To do, which stays on the next card until
             none is left. Once nothing is to do, the day's handled cards are a list ("You handled all 8 cards today", "Next
-            check at 6:00 PM. Anything new lands here."): state, tools, title, time and Undo. Undoing keeps the list: the row
+            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state, tools, title, time and Undo. Undoing keeps the list: the row
             reads "Back on Today" with Redo, and a banner says how many are back with "Show it" or "Show them", which brings
             the ring. A card a new check finds brings the ring by itself
   Covered:  src/screens/today/today-page.test.ts (the page over the demo's agent: the switch, Undo by button and keys, the
             list, an asked card, what a member gets), src/state/today-visit.test.ts (the history, refusals, an asked card's
             task), src/state/today-day.test.ts (every card in exactly one list), e2e/today-ring.spec.ts,
-            e2e/today-scenes.spec.ts
+            e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch)
   Gaps:     the server has no "asked" reason, so an asked card is saved as done: Activity and everyone else read "Done",
             and only the browser that asked knows its task (`inhouse.ui.todayAsked.v1`, three days)
 

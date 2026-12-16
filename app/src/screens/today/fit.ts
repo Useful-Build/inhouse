@@ -61,12 +61,13 @@ export function useTodayFit(shown: string, composing: boolean) {
       const padTop = parseFloat(css.paddingTop)
       const padBottom = parseFloat(css.paddingBottom)
       if (!Number.isFinite(padTop) || !Number.isFinite(padBottom)) throw new Error('Today fit: the middle needs pixel padding.')
-      const avail = middle.clientHeight - padTop - padBottom
+      // Fractional boxes here: rounding to whole pixels could make a scale just above a 0.005 step overflow.
+      const avail = middle.getBoundingClientRect().height - padTop - padBottom
       if (!(avail > 0)) return
-      // offsetHeight ignores the transform scale; the wrapper's own margin-bottom is the room the current scale frees.
+      // The wrapper's transform doesn't change inner's own box; its margin-bottom is the room the current scale frees.
       const margin = parseFloat(getComputedStyle(ring).marginBottom)
       if (!Number.isFinite(margin)) throw new Error('Today fit: the ring wrapper needs a pixel margin-bottom.')
-      const natural = inner.offsetHeight - margin
+      const natural = inner.getBoundingClientRect().height - margin
       const fixed = natural - scalable
       const { scale } = fitScale({ avail, natural, fixed })
       const rounded = Math.max(TODAY_SCALE_MIN, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
