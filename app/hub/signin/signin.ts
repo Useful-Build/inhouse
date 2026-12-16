@@ -318,14 +318,21 @@ export class SignIn extends DurableObject<Env> {
     if (movedFrom(this.ctx.id.name) !== null) return err('invalid_args', 'moved')
     const storage = this.ctx.storage
     if (!this.#frozen()) storage.kv.put<Frozen>(FROZEN_KEY, { atMs: Date.now(), alarmAtMs: null })
+    // The alarm goes into the freeze mark before the wait as well as after it: one that comes due during the wait runs
+    // here as a no-op and the runtime then clears it, so a read after the wait alone would hand over none.
+    await this.#keepAlarm()
     await this.#running.idle()
-    const alarmAtMs = await storage.getAlarm()
-    if (alarmAtMs !== null) {
-      storage.kv.put<Frozen>(FROZEN_KEY, { ...storage.kv.get<Frozen>(FROZEN_KEY)!, alarmAtMs })
-      await storage.deleteAlarm()
-    }
+    await this.#keepAlarm()
+    await storage.deleteAlarm()
     const frozen = storage.kv.get<Frozen>(FROZEN_KEY)!
     return { ok: true, value: { entries: [...storage.kv.list()].filter(([key]) => key !== FROZEN_KEY), alarmAtMs: frozen.alarmAtMs } }
+  }
+
+  /** Writes the alarm set now, if any, into the freeze mark: the later read wins, since a call that finished may have moved it. */
+  async #keepAlarm(): Promise<void> {
+    const storage = this.ctx.storage
+    const alarmAtMs = await storage.getAlarm()
+    if (alarmAtMs !== null) storage.kv.put<Frozen>(FROZEN_KEY, { ...storage.kv.get<Frozen>(FROZEN_KEY)!, alarmAtMs })
   }
 
   /** Only the `__connections__` object (by its moved name, or its old one until frozen) answers the index methods. */

@@ -7,6 +7,9 @@
 // https://developers.cloudflare.com/durable-objects/reference/data-location/ and .../api/id/ (`ctx.id.name`), read 2026-12-16
 import { homeObject } from '../../shared/home-region'
 
+// After a rollback to code that predates the move, the frozen originals take writes again, while every moved object
+// keeps its moved mark and would never copy again. So any re-land after such a rollback bumps this suffix (`|home2`),
+// and every object moves again from its old name (freezing an object already frozen re-reads its current entries).
 const SUFFIX = '|home'
 
 /** The name the hub reaches an object by now: the old name with the home suffix. */
