@@ -17,8 +17,8 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, LISTED_WRITES, approvalsWiring, askerFor, callAction, handleActions, listedWrites, sentResult, wordsFor } from './actions.ts'
-import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, LISTED_WRITES, approvalsWiring, askerFor, callAction, connectedCall, handleActions, listedWrites, runOf, sentResult, wordsFor } from './actions.ts'
+import { HubTurnCache, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -607,6 +607,66 @@ describe('the connected write tools one listing names', () => {
       const listed = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
       expect(listed).toEqual(['shopify_order_tag_add', ...many(LISTED_WRITES.tools).map(t => `big_${t.name}`)])
       expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: LISTED_WRITES.tools, leftOut: 500 - LISTED_WRITES.tools })
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+})
+
+describe('the connected write list a turn keeps', () => {
+  const notes: ConnectionWriteTools = {
+    accountId: 'mcp:notes', label: 'Notes', generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
+    writeTools: [{ name: 'write', mode: 'ask', hubName: 'notes_write', defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: { type: 'object' } }],
+  }
+  const kept = () => {
+    const w = setup()
+    w.rpc.writeToolsAnswer = [notes]
+    w.deps = { ...w.deps, turnCache: new HubTurnCache() }
+    return w
+  }
+  const callOf = (w: World, grant: RunGrant, name = 'notes_write') => callAction(grant, name, {}, w.deps)
+  const reads = (w: World) => methods(w.rpc).filter(m => m === 'writeTools').length
+
+  it('two writes in one turn read the hub\'s write list once, and each is still admitted on its own', async () => {
+    const w = kept()
+    await copiedConnection(db, 'mcp:notes')
+    try {
+      const grant = grantOf(w.turnId, w.chatId)
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).toMatchObject({ proposed: { operation: 'mcp.tool.call' } })
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).toMatchObject({ proposed: { operation: 'mcp.tool.call' } })
+      expect(reads(w)).toBe(1)
+      await callOf(w, grant)
+      await callOf(w, grant)
+      expect(reads(w)).toBe(1)
+      expect(methods(w.rpc).filter(m => m === 'admitAction')).toHaveLength(2)
+      // Another turn reads the hub again, and so does a deps with no cache, on every call.
+      await connectedCall(w.deps, runOf(grantOf(`${w.turnId}_next`, w.chatId)), 'notes_write', {})
+      expect(reads(w)).toBe(2)
+      const bare = setup()
+      bare.rpc.writeToolsAnswer = [notes]
+      await connectedCall(bare.deps, runOf(grantOf(bare.turnId, bare.chatId)), 'notes_write', {})
+      await connectedCall(bare.deps, runOf(grantOf(bare.turnId, bare.chatId)), 'notes_write', {})
+      expect(reads(bare)).toBe(2)
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+
+  it('a connection switched off for the message, or removed from the brand, is refused on the next write in the turn', async () => {
+    const w = kept()
+    await copiedConnection(db, 'mcp:notes')
+    try {
+      const grant = grantOf(w.turnId, w.chatId)
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).not.toBeNull()
+      expect(reads(w)).toBe(1)
+      // The list is in the cache; the switched-off set and the brand's connections are read on this call, not from it.
+      const off = await callOf(w, { ...grant, connectionsOff: ['mcp:notes'] })
+      expect(off).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+      await copiedConnection(db, null)
+      expect(await callOf(w, grant)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+      expect(await count()).toBe(0)
+      expect(methods(w.rpc)).not.toContain('admitAction')
+      expect(reads(w)).toBe(1)
     } finally {
       await copiedConnection(db, null)
     }

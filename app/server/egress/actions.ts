@@ -61,7 +61,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
-import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
+import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE, type HubTurnCache } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
 /** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
@@ -258,9 +258,12 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
  * The turn's owner and chat, which name the run's acting member (routines/acting.ts), and the connections the person
  * switched off for its message (none listed or called here). From the grant only.
  */
-export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[] }
-export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'>): RunOf =>
-  ({ ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) })
+export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[]; turnId?: string; runId?: string }
+export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'> & Partial<Pick<RunGrant, 'turnId' | 'runId'>>): RunOf =>
+  ({
+    ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
+    ...(grant.turnId !== undefined ? { turnId: grant.turnId } : {}), ...(grant.runId !== undefined ? { runId: grant.runId } : {}),
+  })
 
 /** What the actions route works with; injected so tests drive it with fakes and a fake clock. */
 export interface ActionsRouteDeps {
@@ -276,6 +279,8 @@ export interface ActionsRouteDeps {
   sleep(ms: number): Promise<void>
   requestId(): string
   log(e: Record<string, unknown>): void
+  /** The turn cache (`HUB_TURN_CACHE`): the hub's write list is kept for the turn (`connectedWrites`). Absent: read on every call. */
+  turnCache?: HubTurnCache
 }
 
 const HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
@@ -309,12 +314,30 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
  * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
  * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
+ *
+ * With the turn cache, the hub's list is read once a turn and person, as the read side keeps its list (hub.ts, the
+ * turn cache), so a connection paused or a tool changed mid-turn shows here up to `HUB_TURN_CACHE_MS` late. The hub
+ * stops such a write when it goes out (it refuses a paused or removed connection, and a tool whose generation or
+ * policy revision moved since the facts), so a change mid-turn is never sent, only asked or listed late. Only that list
+ * is kept: whether a connection exists, the acting member (in the key), the switched-off set and, in `callAction`,
+ * the admission and the approval decision run on every call.
  */
 export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
   if (!(await anyToolConnection(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   const off = new Set(run.connectionsOff)
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, run)))
+  const acting = await actingMemberFor(d.db, run)
+  const cache = run.turnId !== undefined && run.runId !== undefined ? d.turnCache : undefined
+  const key = JSON.stringify([run.turnId, run.runId, run.ownerId, acting, 'write_tools'])
+  const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
+    const kept = cache?.connectRead(key, d.now())
+    setAttrs(span, { 'inhouse.cache_hit': kept !== undefined })
+    if (kept !== undefined) return kept.value as ConnectionWriteTools[]
+    const read = await d.rpc.writeTools(acting)
+    cache?.keepConnect(key, read, d.now())
+    return read
+  })
+  return hubList
     .filter(c => !off.has(c.accountId))
     .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }

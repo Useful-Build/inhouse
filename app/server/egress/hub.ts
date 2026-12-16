@@ -43,6 +43,7 @@
 // one that reads no list (it failed, or no store is set up) leaves none, so the next list reads the hub. So a later
 // list in the turn may be up to 5 minutes old: the same turn and person only, and every call is still checked at the hub.
 // A list too large to keep is not kept (`CONNECT_READ_MAX_BYTES`), and all kept lists share one byte budget.
+// The actions route keeps the hub's write list the same way (actions.ts `connectedWrites`), in the same cache and under the same switch.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
@@ -219,7 +220,7 @@ export class HubTurnCache {
 }
 
 /** One isolate's turn cache, for the real route while `HUB_TURN_CACHE` is on. */
-const isolateTurnCache = new HubTurnCache()
+export const isolateTurnCache = new HubTurnCache()
 
 /** What a cached value was read for: everything of the grant that shapes the hub's scope, and the value's own name. */
 export const turnKey = (grant: RunGrant, what: string): string =>
