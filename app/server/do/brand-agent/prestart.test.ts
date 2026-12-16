@@ -353,6 +353,18 @@ describe("a started chat's session, resumed ahead", () => {
     expect(spares(h)).toEqual([])
   }))
 
+  it("a turn's own typed links never go with the next turn's process: its launch is the next turn's", () => inAgent(async h => {
+    const a = ok(await h.submit('c-typed', 'key-c-typed-1'))
+    await settle()
+    const start = JSON.parse(h.turn(a.turnId).start_json!) as Record<string, unknown>
+    h.sql.exec('UPDATE turns SET start_json = ? WHERE turn_id = ?', JSON.stringify({ ...start, webFetchTyped: ['https://example.com/a'] }), a.turnId)
+    answer(h, a.turnId, 1)
+    await settle()
+    await h.core.rolling
+    expect(spares(h).at(-1)).toMatchObject({ chatId: 'c-typed', expect: checkpointOf(1) })
+    expect(spares(h).at(-1)).not.toHaveProperty('webFetchTyped')
+  }))
+
   it('with the switch off a released turn asks nothing', () => inAgent(async h => {
     h.core.prestartOn = false
     await answered(h, 'c-off')

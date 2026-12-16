@@ -1652,7 +1652,10 @@ Chat: a chat's session starts before its next message
             a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
             admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a
             resumed spare not taken says `spare_why: none` (the record has no code for another checkpoint yet); a kept
-            process pushed out of a full container (8 kept) gets no resumed spare
+            process pushed out of a full container (8 kept) gets no resumed spare; a resumed spare outlives its 60 s
+            prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
+            connects that server again under the turn's token; a full set of spares gives the oldest unused one's place
+            to the newest ask
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

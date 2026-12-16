@@ -198,8 +198,6 @@ export function hostSession(opts: SessionRun & {
   let sentRun = false
   /** The run on this process took it as a spare: its timing says so. */
   let spareTaken = false
-  /** A resumed spare's start-up said `query_started` (its load) while it waited. */
-  let loadedIdle = false
   let spawnMark: number | undefined
   /** This run's first `sdk` event was seen (`onFirstSdk`). */
   let sawSdk = false
@@ -285,9 +283,6 @@ export function hostSession(opts: SessionRun & {
   const onLine = (line: LineResult) => {
     // A kept process between runs has nothing to say: whatever it sends ends it.
     if (idle) {
-      // A resumed spare's start-up loads the chat's transcript while it waits: that load's `query_started` is the taking
-      // run's, as a fresh resume's load is its run's.
-      if (opts.spareExpect !== undefined && !spareTaken && line.ok && (line.value as { type?: unknown } | null)?.type === 'query_started') return void (loadedIdle = true)
       log({ type: opts.spare !== undefined && !spareTaken ? 'spare_session_spoke' : 'kept_session_spoke', runId })
       return killGroup()
     }
@@ -591,7 +586,6 @@ export function hostSession(opts: SessionRun & {
       backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
       done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
       spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
-      if (spareTaken && loadedIdle) run.onQueryStarted()
       send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(run.toolLists === undefined ? {} : { toolLists: run.toolLists }) })
       fromSession?.resume()
     },

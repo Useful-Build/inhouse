@@ -12,7 +12,9 @@
 // - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
 // - a start-up that fails once the run came fails the run rather than start it as any first run starts;
 // - the spare's `keep` is lost when its run comes without one;
-// - an interrupt on the run that took the spare ends it with no terminal event, or with two.
+// - an interrupt on the run that took the spare ends it with no terminal event, or with two;
+// - a resumed spare says `query_started` for its idle start-up's load, or before its run's query starts, so a stop before
+//   then reads as a query that ran (the Worker would mark the chat's session damaged).
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import type { QueryFn } from '../../src/session/core.ts'
@@ -44,6 +46,8 @@ function fakeStartup(opts: { fail?: 'at once' | 'later'; mcp?: (p: Parameters<Qu
   const startup: StartupFn = async ({ options }) => {
     calls.push(options)
     trace.push('startup')
+    // A resume loads its transcript at start-up, before the CLI starts, as the SDK does.
+    if (options.resume !== undefined) await options.sessionStore!.load({ projectKey: 'k', sessionId: options.resume })
     if (opts.fail === 'at once') throw new Error('the CLI did not start')
     if (opts.fail === 'later') await new Promise<never>((_, reject) => (failLater = reject))
     return {
@@ -301,4 +305,43 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(terminals(h)).toHaveLength(1)
     expect(terminals(h)[0]).toEqual(expect.objectContaining({ type: 'finished', isError: true }))
   })
+
+  describe("a resumed spare (its start-up loads the chat's transcript)", () => {
+    const EXPECT = { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }
+    /** The chat's transcript in the store, as the resumed spare's start-up loads it, and the resume run that may take it. */
+    function resumed(h: ReturnType<typeof harness>) {
+      const { run, launch } = firstRun({ resume: true, expect: EXPECT })
+      h.egress.parts.set(JSON.stringify(['k', run.sessionId, null]), new Map([['p1', [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }]]]))
+      return { run, launch }
+    }
+
+    it("says nothing for its start-up's load; its run says its query started once that query starts", async () => {
+      const s = fakeStartup()
+      const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+      const { run, launch } = resumed(h)
+      h.deliver({ type: 'spare', launch, expect: EXPECT })
+      await waitForTicks(() => s.calls.length === 1)
+      expect(s.calls[0]!.resume).toBe(run.sessionId)
+      expect(h.sent.map((m) => m.type)).toEqual(['ready'])
+      h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+      await h.done
+      expect(types(terminals(h))).toEqual(['finished'])
+      expect(h.sent.filter((m) => m.type === 'query_started')).toHaveLength(1)
+    })
+
+    it('a stop that comes with its run ends it before any query: no query_started, so the chat keeps its session', async () => {
+      const s = fakeStartup()
+      const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+      const { run, launch } = resumed(h)
+      h.deliver({ type: 'spare', launch, expect: EXPECT })
+      await waitForTicks(() => s.calls.length === 1)
+      h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+      h.deliver({ type: 'stop', endWithinMs: 5_000 })
+      await h.done
+      expect(h.events()).toEqual([{ type: 'failed', reason: 'stopped', message: 'stopped before the query started' }])
+      expect(h.sent).not.toContainEqual({ type: 'query_started' })
+      expect(s.trace).toEqual(['startup'])
+    })
+  })
 })
+

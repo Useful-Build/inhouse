@@ -465,10 +465,10 @@ export async function runSession(deps: {
       log({ type: 'resume_refused', why })
       abort.abort()
     },
-    // `query_started` goes on the SDK's first store call, not when query() is called: until the SDK touches the store,
-    // the transcript is as the last checkpoint left it, and a run that ends before that (a stop, an interrupt, an SDK
-    // error before the resume's load) leaves the chat's session as it was (`released.queryRan: false`).
-    onFirstCall: () => void channel.send({ type: 'query_started' }),
+    // `query_started` goes on the SDK's first store call: until then the transcript is as the last checkpoint left it, and
+    // a run that ends first (a stop, an interrupt, an SDK error before the resume's load) leaves it so (`queryRan: false`).
+    // A resumed spare's first call is its idle start-up's load: its run says it once its query starts (below).
+    onFirstCall: () => void ((spared?.expect ?? null) === null ? channel.send({ type: 'query_started' }) : undefined),
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   let turn = new TurnToolUses()
@@ -574,8 +574,8 @@ export async function runSession(deps: {
       const later = q !== null
       if (!later) {
         q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
-        // A spare's CLI is up already: its init is when the run took it.
-        if (warm !== null) timing?.mark('sdk_init')
+        // A spare's CLI is up already: its init is when the run took it (a resumed one's query starts on its loaded transcript).
+        if (warm !== null) void (timing?.mark('sdk_init'), setupFrom.resume && channel.send({ type: 'query_started' }))
         it = q[Symbol.asyncIterator]()
       }
       const query = q!

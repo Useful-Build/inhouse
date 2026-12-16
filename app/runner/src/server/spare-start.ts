@@ -170,7 +170,9 @@ export function createSpares(deps: {
         deps.log({ type: 'spare_refreshed', runId: refreshed })
         return json(res, 202, { started: true })
       }
-      const room = deps.kept.spareRoom(chatId, pending.size)
+      // A full table: the oldest unused spare gives its place to this ask (the newest page is the likeliest send).
+      let room = deps.kept.spareRoom(chatId, pending.size)
+      if (room === 'full' && deps.kept.endOldestSpare('replaced')) room = deps.kept.spareRoom(chatId, pending.size)
       if (room !== null) return json(res, 409, { refused: room })
       const id = `s_${randomBytes(9).toString('base64url')}`
       failed.delete(chatId)

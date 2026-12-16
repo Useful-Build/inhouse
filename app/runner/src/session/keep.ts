@@ -97,8 +97,8 @@ export type KeptState = {
 
 /**
  * A kept process's state after a clean turn on it (`before`: its state when this turn took it; none for a process spawned
- * for the turn at `spawnedAt`), or null when it is at its turn or age cap: it would only be refused (`old`), so it is
- * ended now rather than hold its user while idle.
+ * for the turn at `spawnedAt`), or null when it is at its turn, age or budget cap: the next start on its launch (the same
+ * per-turn ceiling) would only be refused (`old`, `budget`), so it is ended now rather than hold its user while idle.
  */
 export function keptAfterTurn(
   before: KeptState | undefined,
@@ -108,13 +108,15 @@ export function keptAfterTurn(
 ): KeptState | null {
   const turns = (before?.turns ?? 0) + 1
   const bornAt = before?.bornAt ?? turn.spawnedAt
-  if (turns >= KEEP_MAX_TURNS || turn.now - bornAt >= KEEP_MAX_AGE_MS) return null
+  const spentUsd = (before?.spentUsd ?? 0) + turn.costUsd
+  const capUsd = before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS
+  if (turns >= KEEP_MAX_TURNS || turn.now - bornAt >= KEEP_MAX_AGE_MS || spentUsd + config.maxBudgetUsd > capUsd) return null
   return {
     sessionId: config.sessionId,
     launch: launchKey(config, protocol),
     checkpoint: { ...turn.checkpoint },
-    spentUsd: (before?.spentUsd ?? 0) + turn.costUsd,
-    capUsd: before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS,
+    spentUsd,
+    capUsd,
     turns,
     bornAt,
     lists: turn.lists,

@@ -245,7 +245,8 @@ async function rollover(d: RolloverDeps, turn: { chatId: string; ownerId: string
   if (d.shut(turn.ownerId) || !sameResumed(resumedOf(d.sql, turn.chatId, turn.ownerId), resumed)) return 'refused'
   let spare: SpareStart
   try {
-    const { runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _t, live: _l, toolStamp: _s, noFiles: _n, brandSkills: _b, ...launch } = was
+    // The turn's own typed links aren't the next turn's (and a turn with them was never kept).
+    const { runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _t, live: _l, toolStamp: _s, noFiles: _n, brandSkills: _b, webFetchTyped: _w, ...launch } = was
     spare = SpareStart.parse({ ...launch, ...(skills.length > 0 ? { brandSkills: skills } : {}), expect: resumed.expect })
   } catch (err) {
     console.error({ event: 'session_rollover_unbuildable', error: safeError(err) })
