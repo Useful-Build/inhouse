@@ -5,6 +5,7 @@
 //  - Undo stops after one card, or the keys also undo while someone types;
 //  - undoing a row of the day's list loses the list, or "Show it" shows nothing;
 //  - opening the composer marks a card asked, or sending its question doesn't;
+//  - a card restored without its words stays attached when Today can't load, leaving its question unsendable;
 //  - a member gets an admin's button.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -183,6 +184,15 @@ describe('Ask Inhouse', () => {
     expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
     await press('Open task')
     expect(useUi.getState()).toMatchObject({ page: 'chats', chatId })
+  })
+
+  test("a card restored without its words, when Today can't load, leaves its question as a plain draft that sends", async () => {
+    await open("Couldn't load")
+    const question = 'What should I do about this?'
+    act(() => useUi.setState({ todayDraft: question, todayAbout: { id: 'p_restored', title: '', quote: '', task: null, question } }))
+    await flush()
+    expect(useUi.getState()).toMatchObject({ todayAbout: null, todayDraft: question })
+    expect(q<HTMLButtonElement>('[data-composer-send]')?.disabled).toBe(false)
   })
 })
 

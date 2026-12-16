@@ -697,8 +697,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
       const asSam = await lastFor(person(SAM))
       expect(asSam).toMatchObject({ privateTo: 'Test person' })
       expect(asSam).not.toHaveProperty('tools')
-      // Whether it writes shows to everyone, as drafting does: a routine that changes a tool never reads "Read only".
-      expect(asSam).toMatchObject({ write: 'tools' })
+      expect(asSam).not.toHaveProperty('write')
     } finally {
       await db.batch([
         db.prepare("DELETE FROM outbox_actions WHERE id = 'ac_LastRunSlackAAAAAAAAAA'"),

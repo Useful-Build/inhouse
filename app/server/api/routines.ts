@@ -60,9 +60,8 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
   const lastReadable = r.last_creator_id !== null && r.last_creator_personal !== null
     && mayReadRunChat({ turn_id: r.last_turn_id, creator_id: r.last_creator_id, creator_personal: r.last_creator_personal }, viewer.memberId)
-  // The last finished run's steps: whether it posts or changes a tool shows to everyone (as drafting does, so a routine
-  // that writes never reads "Read only"); which tools it called only to a viewer who may read the run.
-  const calls = ended && r.last_tools_json !== null
+  // The last finished run's steps name its tools and write, only for a viewer who may read it.
+  const calls = ended && lastReadable && r.last_tools_json !== null
     ? runCallSummary(stringList(r.last_tools_json, 'last_tools_json'), new Set(stringList(r.connection_slugs_json, 'connection_slugs_json')), r.last_slack_post === 1)
     : null
   return {
@@ -84,7 +83,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
         ...(r.last_turn_id !== null && !lastReadable ? { privateTo: r.creator_name ?? FORMER } : {}),
-        ...(calls !== null && lastReadable && calls.tools.length > 0 ? { tools: calls.tools } : {}),
+        ...(calls !== null && calls.tools.length > 0 ? { tools: calls.tools } : {}),
         ...(calls !== null && calls.write !== undefined ? { write: calls.write } : {}),
         ...(r.last_ask_of !== null ? { openQuestion: openQuestion(r.last_ask_of, r.last_ask_name, viewer) } : {}),
       },
