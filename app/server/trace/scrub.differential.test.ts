@@ -241,6 +241,16 @@ const PINNED: [text: string, known: string[], once: string][] = [
     [],
     'a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D[secret:oauth]%26state%3D[secret:oauth]%0A%253D',
   ],
+  // A hit that ran over the start of a key, a JWT or a `-u` value, and over a name or URL credential that starts sooner
+  // but whose own hit starts later: the one whose hit starts first is read next, or its tail is left behind.
+  [`${GHP}jSTC4KGBm7kemmVn0M0dx${ANT}${AKIA}12WT4Y70XWQ2BCHM${EYJ}XD0X.RnU471vM.Swf-.iqjwHVy3e2mkYPdax-api-key: ab%2set-cookie: sid=abcdef123456; Path=/${AKIA}SQ960P1NOYFMW6Q3`, [], '[secret:api_key].iqjwHVy3e2mkYPdax-api-key: [secret:credential]: [secret:cookie]'],
+  [`/go?next=%2Fin%3Fx%3DBearer%2520n5jroRlbI4rxkFaVh2wRBVM1h9JmySgZHXjetxbjT5xDEkJpDsu0${GHP}Basic%2520%252B${AKIA}OXN0GHO10WGKZSI8${PROJ}wlog8U4004Wgi0UDmuoJeset-cookie%253A%2520sid%253Dabcdef123456%253B%2520Path%253D%252F`, [], '/go?next=%2Fin%3Fx%3D[secret:bearer]%253A%2520[secret:cookie]'],
+  [`a=1&b=${YA29}Tcbb2S7PlMvDIqaMmRQ.sig${GHP}QP6jPQQRT48kjZI62Zylu2gzjKBearer+slVcIy6xZoYNZiP0hT8uV1${YA29}sxMhNipHkWZ25tVKZUPDsCzoDrs71zD3kBearer+VvWVYHDIc9YZ37oEanwYIG1curl+-u+postgres%3A%2F%2Fu%3Apw1234%40db${ANT}RR4Gx3noBlf3`, [], 'a=1&b=[secret:oauth]'],
+  // A `code` whose value holds a space encoded deeper than its query (`%2520`): random up to the space, as it reads once
+  // a marker after it cuts it there.
+  [`/go?next=code%3Dstate%3DqH8QKa_Bearer%2520vr1R3xNiK6fS6${EYJ}gA9Rldi2sDhT%2522.siggAabc123xgA9Rldi2sDhT`, ['gA9Rldi2sDhT'], '/go?next=code%3D[secret:oauth]%2522.siggAabc123x[secret:known]'],
+  // An OAuth path glued to a known value: its segment ends where the value's marker will stand.
+  [`/go?next=next%3D%252Fcb%253Fcode%253Dx%2526state%253Dy${PROJ}IvJpTlOMNsJS2Vz0wPSAwoMOey8qExgU1TP7ov3TKotrAd4Rhttps%3A%2F%2Fu%3A%252Ftokenp%40ss%20w0rd%26x%3D1${LF}1234abcd-5678${LF}1234abcd-5678%3A%20`, ['p@ss w0rd&x=1', `${LF}1234abcd-5678`], '/go?next=next%3D%252Fcb%253Fcode%253D[secret:oauth]%2526state%253D[secret:oauth]%3A%20'],
 ]
 
 it.each(PINNED)('%s', (text, known, once) => {
