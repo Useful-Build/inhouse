@@ -78,9 +78,10 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const hintNow = hint?.getBoundingClientRect().height ?? 0
       const hintSettled = hint ? (composing ? 0 : HINT_REM * rem) : 0
       const natural = inner.getBoundingClientRect().height - margin - hintNow + hintSettled
-      // The open composer scales and lifts the ring; fitting the lifted ring keeps the two scales from compounding.
+      // The open composer's lift is the approved 0.94 scale with its own margin; the fit scales the lifted ring, so the two
+      // never compound and the lift looks the same whenever the ring already fits.
       const liftScale = composing ? LIFT_SCALE : 1
-      const fixed = natural - scalable + (composing ? -LIFT_MARGIN_REM * rem : 0)
+      const fixed = natural - scalable + (composing ? (1 - LIFT_SCALE) * scalable - LIFT_MARGIN_REM * rem : 0)
       const min = TODAY_SCALE_MIN / liftScale
       const { scale } = fitScale({ avail, natural: fixed + scalable * liftScale, fixed, min })
       const rounded = Math.max(min, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
