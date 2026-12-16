@@ -19,7 +19,8 @@ Routines: the list (Wave 4)
             routine's row shows the tool logos, count and write label its last finished run's kept steps give
             (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
             for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
-            and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote); a
+            and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote,
+            so it shows no write label unless the routine drafts for approval); a
             routine whose maker holds a personal
             connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
             (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
@@ -32,8 +33,7 @@ Routines: the list (Wave 4)
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
-            than retention shows neither, and a teammate's private run reads "Read only" (or "Drafts for your
-            approval") even when it wrote
+            than retention shows neither
 
 Routines: details and actions
   Path:     Routines -> a routine
