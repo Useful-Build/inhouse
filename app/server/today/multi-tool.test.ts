@@ -297,6 +297,14 @@ describe('the sales change from the stored figures (failure 6)', () => {
     await deliver(none, result([], { leads: [lead('12.4%')] }), at('2026-06-01T14:03:00Z'), hubWith([ORDERS]), listing([]))
     expect(await storedLeads()).toEqual([])
   })
+
+  it('an incomplete run that named no gaps but read the store keeps its lead: only the paused tool it never read is skipped', async () => {
+    await storeSales(9_000_00, 12_000_00)
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await deliver(s, result([], { coverage: 'incomplete', gaps: [] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([{ ...STRIPE, paused: true }]))
+    expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'stripe', reason: 'paused' }])
+    expect((await storedLeads()).map((l: { kind: string }) => l.kind)).toEqual(['sales-change'])
+  })
 })
 
 describe('the running check (failure 7)', () => {
