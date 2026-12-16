@@ -1,4 +1,4 @@
-// What the steps line and the sources row open to: the finished steps (each with its tool's logo or its mark and how
+// What the steps line and the sources row open to: the finished steps (each in past tense with its tool's logo or a check, and how
 // long it took, notes folded in when there are any, a question answered or an approval settled as steps of their own,
 // Details at the foot) and the answer's sources. Loaded on demand, outside
 // Today's first load (scripts/check-bundle.mjs): Steps.tsx keeps the two headers, preloads this at idle and on a header's
@@ -10,9 +10,10 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { KIND_ICON, mapLiveStepsToTraceRows, type Source, type TraceRow } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, splitStep, type Source, type TraceRow } from './step-data'
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
+import { pastWords } from './past-words'
 import { CardSteps } from './CardSteps'
 import type { HelperFrame, TurnStep } from './view'
 import type { Trace as TraceData } from '../../agent/types'
@@ -29,8 +30,8 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
         return (
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5">
             <TraceLine status={r.status === 'done' ? undefined : r.status} className="w-full gap-2.5 px-1 py-0.5 text-sm">
-              <TraceRowMark logo={r.logo} icon={r.icon} tileSize="sm" iconSize={15} />
-              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.title}</TraceTitle>
+              <TraceRowMark logo={r.logo} icon={r.status === 'done' ? 'check' : r.icon} tileSize="sm" iconSize={15} className={cn(r.status === 'done' && r.logo === null && 'text-success')} />
+              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.status === 'done' && splitStep(r.label).tool === null ? pastWords(r.title) : r.title}</TraceTitle>
               {ms > 0 && <TraceDescription>{fmtDuration(ms, d)}</TraceDescription>}
             </TraceLine>
             {r.children.length > 0 && (

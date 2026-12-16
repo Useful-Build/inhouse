@@ -1,22 +1,28 @@
-// The helper rows (Wasim's pick 2026-12-13, version A with the spark): under the status line while a helper works, and
-// at the top of the steps row's list once the turn ended. Each row: a 22px glyph box (a twinkling spark while it works,
-// then a check, a warning or a stop), the helper's name (the main agent's own words, shown only as text) with its kind
-// word, and a second line with its newest step and its seconds, or how it ended. A row that comes in while the list is
-// open fades up (`animate-step-in`); with reduced motion nothing moves and the spark rests at full size.
-import { useEffect, useState } from 'react'
+// The helper rows: under the status line from the first helper's start until the answer's words come, and at the top of the
+// steps row's list after. Each row: the helper's character (HelperFace.tsx), its name (the main agent's own words, shown
+// only as text) and one line: its newest step while it works (its seconds at the right), then how it ended. One that didn't
+// finish offers Try again, which only puts the words in the composer. A row opens to the helper's steps. A row that comes
+// in while the list is open fades up (`animate-step-in`); with reduced motion nothing moves.
+import { useEffect, useId, useState } from 'react'
 import { cn } from '@/lib/utils'
+import type { AgentData } from '../../agent/types'
 import { frames } from '../../state/frame-clock'
-import { useCtx } from '../../state/store'
+import { useCtx, useUi } from '../../state/store'
 import { Icon } from '../../ui'
-import { TraceLine, TraceTitle } from '../../ui/agent'
-import { WORK_WORDS, helperLine, isWorking, type HelperInfo, type HelperState, type HelperStep } from './helpers'
+import { TraceTitle } from '../../ui/agent'
+import { TAP_Y } from '../../ui/fields'
+import { crewOf, type CrewKind } from './crew'
+import { HelperFace, type FaceState } from './HelperFace'
+import { helperLine, isWorking, type HelperInfo, type HelperStep } from './helpers'
+import { pastWords } from './past-words'
 import { stepWords, toolOfCall } from './step-data'
+import { useChanges } from './WorkDots'
 
-const GLYPH: Readonly<Record<HelperState, { icon: string; className: string }>> = {
-  working: { icon: 'spark', className: 'text-foreground-3 animate-spark motion-reduce:animate-none' },
-  done: { icon: 'check', className: 'text-foreground-3' },
-  failed: { icon: 'error', className: 'text-warning' },
-  stopped: { icon: 'stop', className: 'text-faint' },
+/** A helper's character: picked by the tool its first step called, posed by how it's going. */
+export function crewFace(data: AgentData, h: HelperInfo): { kind: CrewKind; state: FaceState } {
+  // Picking a tool comes before the first step that uses one, so it names none.
+  const first = h.steps.find(s => s.tool !== 'ToolSearch')
+  return { kind: crewOf(data, first?.tool), state: isWorking(h) ? (h.steps.length === 0 ? 'thinking' : 'working') : h.state === 'done' ? 'done' : 'stopped' }
 }
 
 /** The browser's clock, a tick each second while `on`: a working helper's seconds (on the frames' clock). */
@@ -31,38 +37,86 @@ function useNow(on: boolean): number {
   return now
 }
 
+/** "Try {name} again" in the composer, for the person to send. Words already there stay, above it. */
+function tryAgain(name: string) {
+  const { chatDraft, setComposerText } = useUi.getState()
+  const words = `Try ${name} again`
+  setComposerText(chatDraft.trim() === '' ? words : `${chatDraft.trimEnd()}\n${words}`, { focus: true })
+}
+
 export function HelperRows({ helpers, id, className }: { helpers: readonly HelperInfo[]; id?: string; className?: string }) {
-  const ctx = useCtx()
   const now = useNow(helpers.some(isWorking))
-  // A step's words as the status line says them: the server's "Using one of your tools" names the tool its call went to.
-  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
   // The rows there when the list opened come in with it; only a helper that starts later fades up.
   const [first] = useState(() => new Set(helpers.map(h => h.id)))
   return (
-    <ul id={id} data-helpers className={cn('grid gap-2.25', className)}>
-      {helpers.map(h => {
-        const line = helperLine(h, now, frames, words)
-        const g = GLYPH[h.state]
-        const quiet = h.state === 'done' || h.state === 'stopped'
-        return (
-          <li key={h.id} data-helper={h.state} className={cn('flex min-w-0 items-start gap-2.5', !first.has(h.id) && 'animate-step-in motion-reduce:animate-none')}>
-            <span aria-hidden="true" className={cn('grid size-5.5 flex-none place-items-center', g.className)}>
-              <Icon name={g.icon} size={16} weight={400} />
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-baseline gap-1.5 leading-5.5">
-                <span data-helper-name className={cn('ellipsis min-w-0 text-base', quiet ? 'font-book text-muted-foreground' : 'font-medium text-foreground')}>{h.name}</span>
-                <span className="flex-none text-xs text-muted-foreground">{WORK_WORDS[h.work]}</span>
-              </div>
-              <TraceLine status={h.state === 'working' ? 'running' : undefined} className="gap-1.5 text-sm leading-4.5 text-muted-foreground">
-                <TraceTitle data-helper-step className={cn(h.state === 'failed' && 'text-destructive-text')}>{line.text}</TraceTitle>
-                {/* A real space before the dot, so the row reads "Done · 7s", not "Done· 7s" (the gap is the line's own). */}
-                {line.secs !== null && <span className="flex-none tabular-nums">{' · '}{line.secs}</span>}
-              </TraceLine>
-            </div>
-          </li>
-        )
-      })}
+    <ul id={id} data-helpers className={cn('grid gap-1', className)}>
+      {helpers.map(h => <HelperRow key={h.id} h={h} now={now} late={!first.has(h.id)} />)}
     </ul>
+  )
+}
+
+function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean }) {
+  const ctx = useCtx()
+  const phone = useUi(s => s.phone)
+  const [open, setOpen] = useState(false)
+  const list = useId()
+  // A step's words as the status line says them: the server's "Using one of your tools" names the tool its call went to.
+  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
+  const line = helperLine(h, now, frames, words)
+  const { n, was } = useChanges(line.text)
+  const working = isWorking(h)
+  const text = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.75 leading-5.25">
+        <span data-helper-name className={cn('ellipsis min-w-0 text-md', working ? 'font-medium text-foreground' : 'font-book text-foreground-2')}>{h.name}</span>
+        {h.steps.length > 0 && <Icon name="chevron_right" size={15} className={cn('flex-none text-faint transition-transform motion-reduce:transition-none', open && 'rotate-90')} />}
+      </span>
+      <span className="relative flex min-w-0 items-start gap-1.5 text-sm leading-5 text-muted-foreground">
+        {was !== null && <i key={`was-${n}`} aria-hidden="true" data-was={was} className="words-out before:font-normal" />}
+        {h.state === 'done' && <Icon name="check" size={15} weight={600} className="mt-0.5 flex-none text-success" />}
+        <TraceTitle key={n} data-helper-step data-rolled={n > 0 || undefined}
+          className={cn(working ? 'shimmer-text' : n > 0 && 'words-in', h.state === 'done' && 'font-medium whitespace-normal text-success-text wrap-anywhere', h.state === 'failed' && 'font-medium text-warning-text')}>{line.text}</TraceTitle>
+      </span>
+    </>
+  )
+  return (
+    <li data-helper={h.state} className={cn('min-w-0', late && 'animate-step-in motion-reduce:animate-none')}>
+      <div className="relative flex min-w-0 items-center gap-3 py-1.5">
+        <HelperFace {...crewFace(ctx.data, h)} size={40} />
+        {/* The whole row is the button's, its character too (`after`). With no step to show, it's only text. */}
+        {h.steps.length > 0
+          ? (
+            <button type="button" aria-expanded={open} aria-controls={open ? list : undefined} onClick={() => setOpen(!open)}
+              className="flex min-w-0 flex-1 flex-col rounded-xs text-left after:absolute after:inset-0 focus-visible:outline-offset-2">{text}</button>
+          )
+          : <div className="flex min-w-0 flex-1 flex-col">{text}</div>}
+        {h.state === 'failed' && (
+          <button type="button" onClick={() => tryAgain(h.name)}
+            className={cn('relative flex h-6.5 flex-none items-center gap-1 rounded-full bg-warning-tint px-2.75 text-sm font-semibold text-warning-text hover:text-warning-on-tint', phone && TAP_Y)}>
+            <Icon name="refresh" size={14} /><span>Try again<span className="sr-only">: {h.name}</span></span>
+          </button>
+        )}
+        {line.secs !== null && <span className="flex-none text-sm text-muted-foreground tabular-nums">{line.secs}</span>}
+      </div>
+      {open && (
+        <ol id={list} data-helper-steps className="grid animate-step-in gap-1.5 pb-2.5 pl-13 motion-reduce:animate-none">
+          {h.steps.map((s, i) => {
+            // The step it was on when the turn or its own work was cut off never got done, so it keeps its words.
+            const last = i === h.steps.length - 1
+            const at = !last || h.state === 'done' ? 'done' : h.state
+            return (
+              <li key={s.id} data-helper-step-state={at} className={cn('flex min-w-0 items-center gap-2 text-sm text-foreground-3', at === 'working' && 'text-foreground', at === 'failed' && 'text-warning-text')}>
+                <span aria-hidden="true" className="grid size-3.5 flex-none place-items-center">
+                  {at === 'done' ? <Icon name="check" size={14} weight={600} className="text-success" />
+                    : at === 'working' ? <Icon name="progress_activity" size={14} className="animate-spin text-brand motion-reduce:animate-none" />
+                      : <span className={cn('size-1.75 rounded-full', at === 'failed' ? 'bg-warning' : 'bg-faint')} />}
+                </span>
+                <span className="ellipsis min-w-0">{at === 'done' ? pastWords(words(s)) : words(s)}</span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </li>
   )
 }

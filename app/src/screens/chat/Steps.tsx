@@ -65,11 +65,13 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
  * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`; for a turn
  * from history, its summary's helper counts and its trace's helpers) join the row's
- * words ("Worked for 46s · 3 helpers", "Stopped · 3 helpers" on a stopped turn) and open first, in their final states.
+ * words ("3 helpers looked into it", "Stopped · 3 helpers" on a stopped turn), stand before them as their characters, and
+ * open first, in their final states. Their row comes before the turn ends: as the answer's words start (Chats.tsx `helpersFold`).
  *
- * Before the words, the working line's dots as they end (WorkDots.tsx): a check, or low with an amber one for a turn this
- * view saw stop or fail (`cut`). They move once, as the turn ends in front of the reader (`fresh`); a turn from history,
- * or a row drawn again (back from another chat, or scrolled far off), shows their last frame.
+ * Before the words, the working line's dots as they end (WorkDots.tsx): a check, or low with an amber one for a turn that
+ * stopped or failed (`cut` when this view saw it, its summary's outcome when not). They move once, as the turn ends in front of
+ * the reader (`fresh`); a turn from history, or a row drawn again (back from another chat, or scrolled far off), shows
+ * their last frame.
  */
 export function StepsLine({ trace, traceId, summary, live, ended = false, cut = false, fresh = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
   trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; cut?: boolean; fresh?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
@@ -112,8 +114,10 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
         className={cn('-ml-1.5 h-7 gap-2.5 pr-1 pl-1.5 text-base hover:bg-fill-hover', phone && TAP)}>
-        <WorkDots state={cut ? 'stopped' : 'done'} still={!fresh || dotsEnded} />
-        {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words from the helper chunk (helpers-part.ts). */}
+        {/* A turn with helpers shows them and says so, from the helper chunk (helpers-part.ts). */}
+        {helpers && (frames.length > 0 || counted !== undefined)
+          ? <helpers.CrewStack frames={frames} counted={counted} stopped={stopped} />
+          : <WorkDots state={cut || stopped || fromHistory?.outcome === 'failed' ? 'stopped' : 'done'} still={!fresh || dotsEnded} />}
         <span data-steps-label className="ellipsis min-w-0 tabular-nums">
           {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted, stopped)}
         </span>

@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Trace } from '../../agent/types'
+import type { StepsSummary, Trace } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({ getTrace: vi.fn(), toasts: [] as string[] }))
 vi.mock('../../agent', () => ({ agent: { getTrace: fake.getTrace } }))
@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 /** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
-const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
+const show = (s: StepsSummary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
   trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)), keep: `steps:${id}`,
 })))
 const label = () => host.querySelector('[data-steps-label]')?.textContent
@@ -191,5 +191,11 @@ describe("StepsLine's dots", () => {
   test('a turn cut short ends on the stopped dots, not a check', async () => {
     await draw({ cut: true })
     expect(dots().getAttribute('data-mark')).toBe('stopped')
+  })
+
+  test.each([['stopped', 'stopped'], ['interrupted', 'stopped'], ['cancelled', 'stopped'], ['failed', 'stopped'], ['done', 'done']] as const)('a reopened turn that ended %s shows the %s dots, still', async (outcome, mark) => {
+    await show({ ...summary, outcome })
+    expect(dots().getAttribute('data-mark')).toBe(mark)
+    expect(dots().hasAttribute('data-still')).toBe(true)
   })
 })

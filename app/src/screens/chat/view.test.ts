@@ -5,7 +5,7 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
-import { emptyView, filesOfTurns, reduce } from './view'
+import { emptyView, filesOfTurns, helpersBack, reduce } from './view'
 import { runs } from '../../../shared/testing/prop-runs'
 import { STARTING, statusLine, statusWords } from './status'
 import { helpersOf, stoppedTurn } from './helpers'
@@ -423,7 +423,7 @@ describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
   /** Each event at its own second. */
   const timed = (...events: [number, ChatEvent][]) => events.reduce((v, [s, e]) => reduce(v, e, at(s), R), emptyView())
   const helpers = (v: ChatView) => helpersOf(v.helperFrames[T] ?? [])
-  const brief = (v: ChatView) => helpers(v).map(h => [h.name, h.state, h.step?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
+  const brief = (v: ChatView) => helpers(v).map(h => [h.name, h.state, h.steps.at(-1)?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
 
   test('start in order, take their own steps, end by their results and keep after the turn', () => {
     const v = timed([0, queued], [0, start], [1, stepOf(0, 'Bringing in helpers', undefined, 'Agent')], [1, began('hA', 'Read refund reasons')],
@@ -437,7 +437,7 @@ describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
       ['Pull Klaviyo flows', 'failed', 'Using one of your tools', 11],
       ['Compare last 4 weeks', 'working', null, null],
     ])
-    expect(helpers(v)[1]!.step).toEqual({ label: 'Using one of your tools', tool: 'mcp__apps__klaviyo_flows_search' })
+    expect(helpers(v)[1]!.steps).toEqual([{ id: `${T}.s2`, label: 'Using one of your tools', tool: 'mcp__apps__klaviyo_flows_search' }])
     // The main agent's step and a helper's step both still count as the turn's steps.
     expect(v.turnSteps[T]!.map(s => s.label)).toEqual(['Bringing in helpers', 'Looking at past tasks', 'Using one of your tools', 'Reading a file', 'Looking at your Shopify', 'Reading a file'])
     const after = reduce(v, finish('done'), at(24), R)
@@ -464,6 +464,15 @@ describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
   test("a helper's start for a turn that isn't live, or seen twice, adds nothing", () => {
     expect(timed([0, queued], [1, began('hA', 'A')]).helperFrames[T]).toBeUndefined()
     expect(brief(timed([0, queued], [0, start], [1, began('hA', 'A')], [2, began('hA', 'A again')]))).toEqual([['A', 'working', null, null]])
+  })
+
+  test('every helper is back only once each one it started has ended', () => {
+    const back = (...events: [number, ChatEvent][]) => helpersBack(timed([0, queued], [0, start], ...events).helperFrames[T])
+    expect(back()).toBe(false)
+    expect(back([1, began('hA', 'A')], [2, began('hB', 'B')], [3, endOf('hA', 'done')])).toBe(false)
+    expect(back([1, began('hA', 'A')], [2, began('hB', 'B')], [3, endOf('hA', 'done')], [4, endOf('hB', 'failed')])).toBe(true)
+    // A late helper is out again.
+    expect(back([1, began('hA', 'A')], [2, endOf('hA', 'done')], [3, began('hB', 'B')])).toBe(false)
   })
 
   // Property: for any order of the turn's events, each helper shows once, in the order it started; an ended helper never
