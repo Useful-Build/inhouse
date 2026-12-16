@@ -5,22 +5,30 @@
 export type OpenHolds = {
   /** The page keeps it open (a blank New Task). */
   held: boolean
-  /** Focus is in the composer, or in one of its menus. */
-  focused: boolean
+  /** The text field itself has focus: the only focus that opens a resting box. */
+  fieldFocused: boolean
   /** What's in the field: only words hold it open, not spaces. */
   draft: string
   /** A card is attached ("About: ..."). */
   about: boolean
-  /** Something else is going on in it: a menu open, a file dragged over, dictation, or a row above the field (files, a note). */
+  /** A file is dragged over the box. */
+  dragging: boolean
+  /** Whether the box was open before this state: quiet holds only keep an open box open. */
+  wasOpen: boolean
+  /** Focus is in the composer or one of its menus, not on the field: a quiet hold. */
+  focused: boolean
+  /** Something else is going on in it: a menu open, dictation, or a row above the field. A quiet hold. */
   busy: boolean
 }
 
 /**
- * Open on focus, words in the field, an attached card or anything going on in it. So it closes when focus leaves with
- * the field empty and no card (Escape and a send both take focus out of it), and never while the page holds it open.
+ * Only the field (its focus and its words), an attached card, a file dragged over the box and the page's hold open it.
+ * Everything else that has focus or is going on in it only keeps an already-open box open. So it closes when focus
+ * leaves with the field empty and no card (Escape and a send both take focus out of it), and never while held open.
  */
 export function composerOpen(h: OpenHolds): boolean {
-  return h.held || h.focused || h.draft.trim() !== '' || h.about || h.busy
+  return h.held || h.fieldFocused || h.draft.trim() !== '' || h.about || h.dragging
+    || (h.wasOpen && (h.focused || h.busy))
 }
 
 /** The pill at rest. */
