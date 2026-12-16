@@ -37,6 +37,27 @@ export function toolOfCall(data: AgentData, call: string): string | null {
   return id === undefined ? null : [id, `mcp:${id}`].find(k => Object.hasOwn(data.tools.details, k)) ?? null
 }
 
+/** How the status line's dots move while a step runs (WorkDots.tsx). */
+export type StepMove = 'reading' | 'working' | 'searching' | 'writing'
+
+const MOVES: ReadonlyMap<string, StepMove> = new Map([
+  ...['Glob', 'Grep', 'WebSearch', 'mcp__inhouse__memory_search', 'mcp__inhouse__memory_list', 'mcp__inhouse__library_search', 'mcp__inhouse__history_search'].map(t => [t, 'searching'] as const),
+  ...['Read', 'WebFetch', 'mcp__inhouse__library_get'].map(t => [t, 'reading'] as const),
+  ...['Write', 'Edit'].map(t => [t, 'writing'] as const),
+  // On the `apps` server, but it runs a script, so it doesn't fall to that server's rule.
+  ['mcp__apps__code_run', 'working'],
+])
+
+/**
+ * The move of a step, from the raw tool it called and never from its words: a connected tool's change writes, its read
+ * reads. A command, a skill and any tool not known here work it out.
+ */
+export function moveOf(tool: string | undefined): StepMove {
+  if (tool === undefined) return 'working'
+  return MOVES.get(tool)
+    ?? (tool.startsWith('mcp__actions__') ? 'writing' : tool.startsWith('mcp__apps__') || tool.endsWith('_read') ? 'reading' : 'working')
+}
+
 /**
  * The step of a script (Stage 1 M4-U2b): the agent's one call that read from several tools or many records and sent its changes
  * for approval. The server labels it so (server/do/brand-agent/map-events.ts); the trace draws it with its own icon.

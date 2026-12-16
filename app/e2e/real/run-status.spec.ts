@@ -56,7 +56,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   // Placed, not started: no chip, the question once, the waiting dots and "Starting" (the server took the send), Stop.
   await expect(said).toHaveText('Starting')
   await expect(line).toHaveAttribute('data-status', 'starting')
-  await expect(line.locator('[data-mark=wait]')).toHaveCount(1)
+  await expect(line.locator('[data-mark=starting]')).toHaveCount(1)
   await expect(page.locator('[data-queued]')).toHaveCount(0)
   await expect(log.getByText('How many orders shipped today?')).toHaveCount(1)
   await expect(composer.getByRole('button', { name: 'Stop' })).toBeVisible()
@@ -73,6 +73,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   // A stored step is newer than the live state: its words take the line.
   frame({ type: 'step', turnId: TURN, stepId: `${TURN}.s0`, label: 'Searching memory', tool: 'mcp__inhouse__memory_search' })
   await expect(said).toHaveText('Searching memory')
+  await expect(line.locator('[data-mark=searching]')).toHaveCount(1)
 
   // The answer's words as they're written: Writing, then the words in the line's place, inert (a link, an in-app link
   // and a picture stay text and nothing is loaded), until their stored part takes their place.
@@ -81,7 +82,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   await page.route('**/live-picture.png', route => { pictures.push(route.request().url()); return route.abort() })
   live([{ kind: 'state', turnId: TURN, state: 'writing' }])
   await expect(said).toHaveText('Writing')
-  await expect(line.locator('[data-mark=pen]')).toHaveCount(1)
+  await expect(line.locator('[data-mark=writing]')).toHaveCount(1)
   live([{ kind: 'text', turnId: TURN, block: 0, offset: 0, text: 'Twelve orders ' }])
   await expect(words).toHaveText('Twelve orders')
   await expect(line, 'the line goes once the answer\'s words show').toHaveCount(0)

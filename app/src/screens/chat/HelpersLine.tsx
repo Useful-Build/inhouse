@@ -12,7 +12,7 @@ import { HelperRows } from './HelperRows'
 import { helpersNamed, helpersOf, helpersSettled, helpersWorking, isWorking, stoppedTurn } from './helpers'
 import type { HelperFrame } from './view'
 
-/** The status line's mark colour (LiveSteps.tsx `MARK_COLOR`, the same in every state). */
+/** The status line's mark colour (WorkDots.tsx draws the same one in every state). */
 const MARK_COLOR = 'var(--foreground-3)'
 
 /**

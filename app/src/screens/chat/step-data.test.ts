@@ -7,7 +7,7 @@ import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '..
 import { ICON_NAMES } from '../../ui/icon-manifest'
 import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -19,6 +19,22 @@ const checkDepthOrder = (rows: readonly TraceRow[]) => {
     checkDepthOrder(r.children)
   }
 }
+
+// The move comes from the raw tool only. Ways it can fail: a script moves like a read because it sits on the `apps` server, a
+// proposed change whose name ends in `_read` moves like a read, or a tool nobody listed throws or claims a read.
+describe('moveOf', () => {
+  test.each([
+    ['mcp__apps__code_run', 'working'], ['Bash', 'working'], ['Skill', 'working'], ['Agent', 'working'], ['TodoWrite', 'working'],
+    ['mcp__inhouse__memory_save', 'working'], ['SomethingNew', 'working'], ['toString', 'working'], ['', 'working'], [undefined, 'working'],
+    ['Read', 'reading'], ['WebFetch', 'reading'], ['mcp__apps__shopify_orders_search', 'reading'], ['mcp__apps__kestreldesk_tickets_list', 'reading'],
+    ['mcp__inhouse__history_read', 'reading'], ['mcp__inhouse__library_get', 'reading'],
+    ['Glob', 'searching'], ['Grep', 'searching'], ['WebSearch', 'searching'], ['mcp__inhouse__memory_search', 'searching'], ['mcp__inhouse__memory_list', 'searching'],
+    ['mcp__inhouse__library_search', 'searching'], ['mcp__inhouse__history_search', 'searching'],
+    ['Write', 'writing'], ['Edit', 'writing'], ['mcp__actions__shopify_order_tag_add', 'writing'], ['mcp__actions__desk_mark_read', 'writing'],
+  ])('%s: %s', (tool, move) => {
+    expect(moveOf(tool)).toBe(move)
+  })
+})
 
 describe('isWrite', () => {
   test.each([
