@@ -1620,12 +1620,13 @@ Chat: a chat's session starts before its next message
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
             nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
             tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
-            turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
-            calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
+            turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
+            and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
             random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
-            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process.
+            it starts fresh, as before). At most 2 spares per container: a new chat's lasts 60 s, a resumed one (below) 15 min, and a
+            full container ends its oldest resumed spare for a new one; a spare never ends a kept process.
             The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
             methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
             changed since. A started chat's page says its own id the same way (on open and on the first key), and every
