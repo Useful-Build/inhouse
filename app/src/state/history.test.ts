@@ -52,6 +52,27 @@ describe('loadHistory', () => {
     expect(read).toHaveBeenCalledTimes(1)
   })
 
+  test('a page with a helper turn shows once the helpers\' code is in, so its steps row draws the crew in its first frame', async () => {
+    const l = await load()
+    const { helpersReady } = await import('../screens/chat/helpers-part')
+    const id = l.mock.allChatIds()[0]
+    const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
+    const T = 't_AAAAAAAAAAAAAAAAAAAAAA'
+    const steps = { count: 3, durationMs: 27_000, helpers: { count: 2, failed: 0, crew: [{ end: 'done' as const }, { end: 'done' as const }] } }
+    vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce({
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false, openedAt: null },
+      messages: [
+        { id: `${T}.u`, role: 'user' as const, text: 'q', turnId: T, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: 0, at },
+        { id: `${T}.1`, role: 'agent' as const, part: { type: 'text' as const, text: 'a' }, trace: T, steps },
+      ],
+      files: [], nextCursor: null, runs: [],
+    } as never)
+    expect(helpersReady()).toBe(false)
+    l.ui().loadHistory(id)
+    await vi.waitFor(() => expect(l.ui().history[id]?.state).toBe('ready'))
+    expect(helpersReady()).toBe(true)
+  })
+
   test('an older page comes before what is shown; with no older page `more` reads nothing', async () => {
     const l = await load()
     const id = l.mock.allChatIds()[0]

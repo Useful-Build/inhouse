@@ -38,15 +38,17 @@ export const ViewChat = createContext<string | null>(null)
 
 /**
  * Whether the control `key` (unique in its chat: `steps:<row>`, `sources:<part>`, `long:<message>`) was open when the
- * reader left the chat, read once as it mounts, and `keep` to note each open or close.
+ * reader left the chat, read once as it mounts, and `keep` to note each open or close. `now` reads the memory as it is
+ * at the call, for a control that mounts again while its owner stays (the owner's `was` is the mount's).
  */
-export function useKeptOpen(key: string): { was: boolean; keep: (open: boolean) => void } {
+export function useKeptOpen(key: string): { was: boolean; now: () => boolean; keep: (open: boolean) => void } {
   const chat = useContext(ViewChat)
-  const [was] = useState(() => chat !== null && (views.get(chat)?.open.has(key) ?? false))
+  const now = () => chat !== null && (views.get(chat)?.open.has(key) ?? false)
+  const [was] = useState(now)
   const keep = (open: boolean) => {
     if (chat === null) return
     if (open) viewOf(chat).open.add(key)
     else views.get(chat)?.open.delete(key)
   }
-  return { was, keep }
+  return { was, now, keep }
 }

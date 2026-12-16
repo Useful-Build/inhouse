@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The status line's dots and words through a turn. Ways it can fail: the first state plays a seam from nothing, a change of
 // state doesn't, a second read folds the dots though their move stays, the old words stay in the page for a test or a
-// reader to find, or a step's move follows its words instead of its tool.
+// reader to find, a step's move follows its words instead of its tool, or rows the person closed open again after a notice
+// or a wait takes the line.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -15,6 +16,8 @@ vi.mock('../../state/store', () => {
 })
 vi.mock('../../state/derive', async orig => ({ ...await orig<object>(), readingTools: () => ['shopify'] }))
 const { StatusLine } = await import('./LiveSteps')
+const { ViewChat, forgetViews } = await import('../../ui/agent/view-memory')
+const { frames: clock } = await import('../../state/frame-clock')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -66,5 +69,26 @@ describe('StatusLine', () => {
     expect(title().hasAttribute('data-rolled')).toBe(true)
     expect(host.querySelector('.words-out')!.getAttribute('data-was')).toBe('Starting')
     expect(host.textContent).toBe('Thinking')
+  })
+
+  test('helper rows the person closed stay closed after a held notice takes the line and the run steps on', async () => {
+    forgetViews()
+    clock.arrived(Date.now(), Date.now())
+    const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+    const frames = [{ ev: { type: 'helper.started', turnId: T, helperId: 'hA', name: 'Read refund reasons', work: 'reading' }, ms: Date.now() }] as const
+    const draw = (line: Line) => act(async () => root.render(createElement(ViewChat.Provider, { value: 'c_1' }, createElement(StatusLine, { line, start: null, frames: [...frames], turnId: T }))))
+    const head = () => host.querySelector<HTMLButtonElement>('[data-helpers-head]')!
+    // The helpers chunk loads lazily: act waits on its module, then the render it unblocks.
+    const settle = () => act(async () => { await import('./HelpersLine') })
+    await draw({ kind: 'thinking', text: 'Thinking' })
+    await settle()
+    expect(head().getAttribute('aria-expanded')).toBe('true')
+    await act(async () => { head().click() })
+    expect(head().getAttribute('aria-expanded')).toBe('false')
+    await draw({ kind: 'held', text: 'Held' })
+    expect(host.querySelector('[data-helpers-head]')).toBeNull()
+    await draw({ kind: 'thinking', text: 'Thinking' })
+    await settle()
+    expect(head().getAttribute('aria-expanded')).toBe('false')
   })
 })
