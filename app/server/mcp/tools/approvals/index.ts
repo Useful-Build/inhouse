@@ -205,9 +205,14 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         const data = await view(deps.db, row, scope)
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
         if (result === null) return answer(TEXT.status(row.id, stateOf(row, scope.nowMs)), data)
-        // Everything else in this answer is the card's, whose values went to this same connection, so all of it may be
-        // captured as that connection's own.
-        return fromConnection(answer(TEXT.answered(row.id, result.error === true), { ...data, result }), row.account_id)
+        const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
+        // Captured as the connection's own only while it is still the one the call went to (not removed, at the
+        // generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a
+        // new server under the name must not take the old one's data as its own. Otherwise it's tainted, nobody's own.
+        const same = await first<{ one: number }>(deps.db, stmt(
+          'SELECT 1 AS one FROM tool_connections WHERE account_id = ? AND generation = ? AND removed IS NULL', row.account_id, row.account_gen))
+        // Everything else in this answer is the card's, whose values went to this same connection.
+        return same ? fromConnection(answered, row.account_id) : answered
       },
     }),
 

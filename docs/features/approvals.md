@@ -440,7 +440,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             error "went out, but it didn't succeed (`<ref>`). Don't tell the person it's done." and the parts that
             don't depend on it; when the tool gave an answer, the resume names `approval_get` and the approval id, and
             `approval_get` returns that answer framed as the tool's data (the waiter's envelope, `error` marked) and
-            captured as that connection's. Only the person who asked can read it, so a routine's resume (run as
+            captured as that connection's while it is still the one the call went to (not removed, the same
+            generation); otherwise it's captured as nobody's own. Only the person who asked can read it, so a routine's resume (run as
             Inhouse) gets no pointer. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections

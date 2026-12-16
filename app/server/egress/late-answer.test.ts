@@ -3,7 +3,8 @@
 //  1. the later turn never gets the answer (only the ref), so a lookup that needed an OK returns nothing;
 //  2. the answer reaches it unframed, or an error of the tool's own reads as a result;
 //  3. it isn't captured as that connection's data, so writing it back to the same tool is refused as a leak, or a row
-//     not sent yet is captured as the connection's.
+//     not sent yet is captured as the connection's, or one whose connection was removed or prepared again (another
+//     server under the name) hands that server the old answer as its own.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -29,6 +30,8 @@ const NOTES: ConnectionWriteTools = {
 beforeEach(async () => {
   await world(db)
   await copiedConnection(db, 'mcp:notes')
+  // The brand's copy at the generation the hub lists the tool with, so the call is sent to this very connection.
+  await db.prepare("UPDATE tool_connections SET generation = ? WHERE account_id = 'mcp:notes'").bind(NOTES.generation).run()
 })
 
 /** An admin's call whose turn is busy, so nobody waits for it: approved, its answer to come later. */
@@ -77,5 +80,17 @@ describe("a connected tool's answer after the wait, read with approval_get", () 
     expect(words).toMatch(isError
       ? /went out, but the tool answered with an error, so it didn't succeed\. Don't tell the person it's done\./
       : /^Approval ac_\S+ is sent\. The tool's answer is in result/)
+  })
+
+  it.each([
+    ['removed', "UPDATE tool_connections SET removed = 'removed', removed_at_ms = 1 WHERE account_id = 'mcp:notes'"],
+    ['prepared again at a new generation', "UPDATE tool_connections SET generation = generation + 1 WHERE account_id = 'mcp:notes'"],
+  ])("a connection %s since the send: the answer is still read, captured as nobody's own", async (_why, change) => {
+    const { id, read } = await lateCall()
+    await sendNow(db, id, T0 + 20_000, { result: RESULT })
+    await db.prepare(change).run()
+    const { captured, result } = await read()
+    expect(result.structuredContent.result).toMatchObject({ outside: true, source: 'mcp:notes', content: [RESULT] })
+    expect(captured).toEqual([{ route: 'mcp' }])
   })
 })
