@@ -1,6 +1,6 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
 import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
-import { CHECK_RUN, draftTimes, routineIdOf, sampleAt } from './data'
+import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
@@ -389,7 +389,8 @@ const chatAsking = (q: string): string => {
 }
 const PAGES: Record<string, NoticePage> = { Today: 'today', Approvals: 'approvals', Activity: 'activity', Routines: 'routines', Library: 'library' }
 /** What a notification in notifications.json opens: "tool page: <key>", "chat: <id>", "new chat: <a seeded question>" (opens
- *  the seeded chat that answers it, never a new question) or a page name. */
+ *  the seeded chat that answers it, never a new question), "run: <routine name>" (its newest sample run's report) or a
+ *  page name. */
 export const linkOf = (opens: string): AgentNotification['link'] => {
   let m = /^tool page: (.+)$/.exec(opens)
   if (m) { if (!Object.hasOwn(tools.details, m[1])) throw new Error(`Sample data: notification opens unknown tool "${m[1]}".`); return { to: 'tool', key: m[1] } }
@@ -397,8 +398,15 @@ export const linkOf = (opens: string): AgentNotification['link'] => {
   if (m) { if (!chats.some(c => c.id === m![1])) throw new Error(`Sample data: notification opens unknown chat "${m[1]}".`); return { to: 'chat', id: m[1] } }
   m = /^new chat: (.+)$/.exec(opens)
   if (m) return { to: 'chat', id: chatAsking(m[1]) }
+  m = /^run: (.+)$/.exec(opens)
+  if (m) {
+    const name = m[1]!
+    const chatId = sampleRuns[name]?.[0]?.chatId
+    if (!routines.some(r => r.name === name) || chatId === undefined) throw new Error(`Sample data: notification opens unknown run of routine "${name}".`)
+    return { to: 'page', page: 'routines', run: { routineId: routineIdOf(name), chatId } }
+  }
   if (Object.hasOwn(PAGES, opens)) return { to: 'page', page: PAGES[opens] }
-  throw new Error(`Sample data: notification opens "${opens}", which isn't a tool, chat or page.`)
+  throw new Error(`Sample data: notification opens "${opens}", which isn't a tool, chat, run or page.`)
 }
 /** A notification's id from what it says, so changed content arrives unread. */
 export const noticeId = (text: string) => 'n-' + text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)

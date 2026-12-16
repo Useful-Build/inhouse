@@ -15,7 +15,8 @@
       "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
       "result": "Read {readNames}. Found {found} things that need you and updated Today at 7:33 AM. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
-      "trace": "morning"
+      "trace": "morning",
+      "run": { "routine": "Morning check", "run": 0 }
     },
     {
       "at": "0d 07:00",
@@ -24,7 +25,8 @@
       "who": "Read only",
       "why": "Scheduled routine, every Monday at 7:00 AM.",
       "result": "The Ridge 30L Pack's low stock was already flagged at the morning check, so there was nothing new to flag. Nothing was changed in any tool.",
-      "by": { "text": "Inhouse agent, on schedule.", "times": {} }
+      "by": { "text": "Inhouse agent, on schedule.", "times": {} },
+      "run": { "routine": "Monday reorder list", "run": 0 }
     },
     {
       "at": "0d 06:00",
@@ -33,7 +35,8 @@
       "who": "Read only",
       "why": "Scheduled routine, every day at 6:00 AM.",
       "result": "Amazon paid out $1,240 less than Xero expected. It's on Today, with a Slack post to #ops-alerts asking Dana to open a reimbursement case. Nothing was changed in any tool.",
-      "by": { "text": "Inhouse agent, on schedule.", "times": {} }
+      "by": { "text": "Inhouse agent, on schedule.", "times": {} },
+      "run": { "routine": "Amazon payout check", "run": 0 }
     },
     {
       "at": "0d 07:35",
@@ -42,7 +45,8 @@
       "who": "Waits for approval",
       "why": "Scheduled routine, every day at 7:35 AM.",
       "result": "Asked to remove the Hold tag from order #4470. It waits for approval. Nothing was changed in any tool.",
-      "by": { "text": "Inhouse agent, on schedule.", "times": {} }
+      "by": { "text": "Inhouse agent, on schedule.", "times": {} },
+      "run": { "routine": "Held orders check", "run": 0 }
     }
   ],
   "earlier": [
@@ -54,7 +58,8 @@
       "why": "Scheduled routine, every Friday at 4:00 PM.",
       "result": "Sales, margin, stock and ad spend were saved to Library. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
-      "trace": "weekly-report"
+      "trace": "weekly-report",
+      "run": { "routine": "Weekly numbers report", "run": 0 }
     },
     {
       "at": "-3d 06:00",
@@ -64,7 +69,8 @@
       "why": "Scheduled routine, every weekday at 6:00 AM.",
       "result": "Meta Ads was connected later that day, so it was not read. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
-      "trace": "morning"
+      "trace": "morning",
+      "run": { "routine": "Morning check", "run": 1 }
     },
     {
       "at": "-4d 10:12",
@@ -84,7 +90,8 @@
       "why": "Scheduled routine, every weekday at 6:00 AM.",
       "result": "Gorgias was connected later that day, so it was not read. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
-      "trace": "morning"
+      "trace": "morning",
+      "run": { "routine": "Morning check", "run": 2 }
     }
   ]
 }

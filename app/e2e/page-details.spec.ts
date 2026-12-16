@@ -11,6 +11,45 @@ async function start(page: Page, fx: Fx, hash: string) {
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
+test("Routines: a team routine's row shows its last run's tools, write and waiting question", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  const amazon = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Amazon payout check', exact: true }) })
+  await expect(amazon).toContainText('3 tools · Posts to Slack')
+  await expect(amazon.getByRole('img', { name: 'Reads Amazon, Xero and Slack' })).toBeVisible()
+  const refund = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Refund ticket watch', exact: true }) })
+  await expect(refund).toContainText('Waiting on Dana to answer a question')
+  await expect(refund).not.toContainText('Which supplier')
+})
+
+test("Routines: a run's deep link survives a reload, and Back walks run, routine, list", async ({ fx, page }) => {
+  const hash = '#/routines/routine-amazon-payout-check/runs/rc_amazon-payout-check-0'
+  await start(page, fx, hash)
+  const run = page.getByRole('dialog', { name: 'Amazon payout check' })
+  await expect(run.locator('[data-run-report]')).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash)
+  await page.reload()
+  await expect(page.getByRole('dialog', { name: 'Amazon payout check' }).locator('[data-run-report]')).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash)
+  await page.getByRole('dialog', { name: 'Amazon payout check' }).getByRole('button', { name: 'Amazon payout check' }).click()
+  const routine = page.getByRole('dialog', { name: 'Amazon payout check' })
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-amazon-payout-check')
+  await expect(routine.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await routine.getByRole('button', { name: 'Close' }).click()
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
+})
+
+test("Activity: a routine run's line opens its report", async ({ fx, page }) => {
+  await start(page, fx, '#/activity')
+  await page.locator('button[data-activity-row]').filter({ hasText: 'Saved the weekly numbers report' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Open run report' }).click()
+  const run = page.getByRole('dialog', { name: 'Weekly numbers report' })
+  await expect(run.locator('[data-run-report]')).toContainText('$61,840')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0')
+})
+
 // A run's line opens what the run wrote. The run is the team's to read, so there's nowhere to type; Ask about
 // this starts the person's own chat with the report as its quote.
 test("Routines: a run opens its report, read-only, and Ask about this starts the person's own chat with it", async ({ fx, page }) => {
