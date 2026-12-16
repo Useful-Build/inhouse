@@ -86,6 +86,8 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
       ['klaviyo', 'Paused by an admin'],
     ])
     expect(pausedWhy(undefined, paused.data)).toBe('Paused by an admin')
+    // Someone who has left the team is never shortened to an initial.
+    expect(pausedWhy(tool('Shopify', { pausedBy: 'm_gone', pausedAt: at }), paused.data)).toBe('Paused by an admin')
   })
 })
 

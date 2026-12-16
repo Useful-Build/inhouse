@@ -142,6 +142,8 @@ const stateInLine = (h: HandledCard) => STATE_WORD[h.state].charAt(0).toLowerCas
 
 /** Attaches a card to Today's composer, or takes it off; kept in the store beside the draft so a reload restores both. */
 const setAbout = (about: AttachedCard | null) => useUi.getState().patch({ todayAbout: about })
+/** A card's chip words and the facts its send quotes. */
+const attached = (p: Problem, d: ReturnType<typeof display>) => ({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null) })
 
 function DeskToday() {
   const v = useTodayView()
@@ -171,6 +173,11 @@ function DeskToday() {
   // A card that is no longer to do (handled elsewhere, or gone) leaves the composer: its auto-filled question goes
   // with it while unedited, while words the person changed stay as an ordinary draft.
   const aboutLive = about === null || live.some(p => p.id === about.id)
+  // A card restored from the product's saved session kept no title or facts: they come back from the live card.
+  const restored = about !== null && about.title === '' ? live.find(p => p.id === about.id) : undefined
+  useEffect(() => {
+    if (about && restored) setAbout({ ...attached(restored, d), task: about.task, question: about.question })
+  }, [about, restored, d])
   useEffect(() => {
     if (!about || aboutLive || kind === 'loading' || kind === 'error') return
     setAbout(null)
@@ -205,7 +212,7 @@ function DeskToday() {
       return
     }
     const question = findingQuestion(p)
-    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId, question })
+    setAbout({ ...attached(p, d), task: useUi.getState().chatId, question })
     setComposerText(question, { focus: true })
   }
   // The card left the composer: sent, or taken off. Only a send marks it asked (with the task it just opened); taking

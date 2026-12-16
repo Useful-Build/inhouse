@@ -178,7 +178,8 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 /**
  * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
  * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
- * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words.
+ * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words;
+ * the card attached on Today only its id, task and question.
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const chats = Object.entries(isRec(v.chats) ? v.chats : {}).flatMap(([id, c]) => {
@@ -189,7 +190,9 @@ function withoutContent<T extends SavedSession | Rec>(v: T): T {
   const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
     [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
   const drafts = Object.entries(isRec(v.drafts) ? v.drafts : {}).flatMap(([k, d]) => (isRec(d) && isStr(d.text) && d.text ? [[k, { text: d.text, atts: [] }]] : []))
-  return { ...v, started, answering: [], chats: Object.fromEntries(chats), drafts: Object.fromEntries(drafts), queued: Object.fromEntries(queued) }
+  // The attached card keeps which card and the question only: its title and facts come back from the live card.
+  const about = isRec(v.todayAbout) ? { id: v.todayAbout.id, title: '', quote: '', task: v.todayAbout.task, question: v.todayAbout.question } : null
+  return { ...v, started, answering: [], chats: Object.fromEntries(chats), drafts: Object.fromEntries(drafts), queued: Object.fromEntries(queued), todayAbout: about }
 }
 /** The member a stored session (unread JSON) belongs to. */
 const memberOf = (stored: unknown) => (isRec(stored) ? stored.member : undefined)

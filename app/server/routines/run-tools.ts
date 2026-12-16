@@ -3,10 +3,13 @@
 import { stepOf } from '../../shared/step-label.ts'
 import { ACTIONS_TOOL_PREFIX, NOTIFICATION_SEND_TOOL } from '../../shared/protocol/writes.ts'
 import { CHECK_TOOLS } from '../../shared/contract/today-kinds.ts'
+import { CHECK_SOURCES } from '../today/view.ts'
 
 const HUB_CALL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
 const SLACK_POST_TOOL = `${ACTIONS_TOOL_PREFIX}slack_channel_post`
 const BUILTIN = new Set<string>(CHECK_TOOLS)
+/** The store's reads carry no connector prefix on the `apps` server (`orders_search`). */
+const SHOPIFY_READS = new Set(CHECK_SOURCES.flatMap(s => s.reads.map(r => `mcp__apps__${r}`)))
 
 export interface RunCallSummary { tools: string[]; write?: 'slack' | 'tools' }
 
@@ -27,11 +30,13 @@ export function runCallSummary(calls: readonly string[], slugs: ReadonlySet<stri
       continue
     }
     if (!call.startsWith('mcp__apps__') && !call.startsWith(`${ACTIONS_TOOL_PREFIX}`)) continue
-    const app = stepOf(call).app
+    // A connection's slug wins over a check tool's key: a catalog tool connected by address is `mcp:stripe` on Tools.
     const head = HUB_CALL.exec(call)?.[1]
-    if (app !== undefined) add(app)
+    const app = stepOf(call).app
+    if (head !== undefined && slugs.has(head)) add(`mcp:${head}`)
+    else if (SHOPIFY_READS.has(call)) add('shopify')
+    else if (app !== undefined) add(app)
     else if (head !== undefined && BUILTIN.has(head)) add(head)
-    else if (head !== undefined && slugs.has(head)) add(`mcp:${head}`)
     if (call.startsWith(ACTIONS_TOOL_PREFIX)) {
       if (call === SLACK_POST_TOOL) write = 'slack'
       else if (write !== 'slack') write = 'tools'
