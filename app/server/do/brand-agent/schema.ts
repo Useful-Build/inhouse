@@ -144,6 +144,8 @@ export function createAgentTables(sql: SqlStorage): void {
   // When a waiting job began to wait on a person (null while it runs): the 8-hour clock doesn't count that time.
   const jobCols = new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('jobs')").toArray().map(r => r.name))
   if (!jobCols.has('waiting_since_ms')) sql.exec('ALTER TABLE jobs ADD COLUMN waiting_since_ms INTEGER')
+  // Turns in a row that ended on text without the done line (jobs/rules.ts `MAX_UNFINISHED`).
+  if (!jobCols.has('text_ends')) sql.exec('ALTER TABLE jobs ADD COLUMN text_ends INTEGER NOT NULL DEFAULT 0')
   sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_live ON jobs(chat_id) WHERE state != 'ended'")
   sql.exec('CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT,

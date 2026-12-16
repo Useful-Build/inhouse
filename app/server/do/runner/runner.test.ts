@@ -840,6 +840,17 @@ describe('admission answers', () => {
     expect(await core.admit(RS)).toEqual(want)
   }))
 
+  it('a typed 400 rejection logs its status, error text and protocol versions, capped at 300 characters', t(async state => {
+    const c = new FakeContainer()
+    const text = `✖ Invalid input: expected string, received number\n  → at runToken\n${'x'.repeat(400)}`
+    c.route = fakeRunner([11, 10], () => json(400, { error: text }))
+    const m = make(c, state)
+    expect(await m.core.admit(RS)).toEqual({ rejected: 400, gen: 1 })
+    expect(m.logs.filter(l => l.event === 'admit_rejected')).toEqual([
+      { event: 'admit_rejected', turnId: RS.runId, status: 400, error: text.slice(0, 300), protocol: 11, accepted: [11, 10] },
+    ])
+  }))
+
   it.each([
     [500, 'oops'],
     [502, '<html>bad gateway</html>'],

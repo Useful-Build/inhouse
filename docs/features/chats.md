@@ -1113,10 +1113,11 @@ Chat: answer actions
             assistant chat text and a run's structured output are checked: a link inside a text file the agent makes
             through `/files/` is not (it needs a decision: refuse the save or keep it, and what an export of order links
             should do); the SDK's own transcript in the session store keeps the answer as written (only the SDK reads
-            it, to resume); the drawn reading makes each of the renderer's choices for the whole text, so an answer
-            whose hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
-            link the chat opens, then more text); the chat draws a definition's address after each reference to it, so
-            many references to one long definition (about 100 to a 300-character address) are past the scan budget and
+            it, to resume); the drawn reading makes the shown-address choice for the whole text, so an answer whose
+            link hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
+            link the chat opens, then more text); each image is drawn its way on its own, and more than 3 images in one
+            stretch with no space are removed as one place; the chat draws a definition's address after each reference
+            to it, so many references to one long definition (about 100 to a 300-character address) are past the scan budget and
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
             more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
@@ -1418,7 +1419,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
             turn that picks the task up after the person's answer or an action's result carries on as a job the same way
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
-            person's Stop, Cancel or new message still says "You stopped"; the agent's history tools leave the server's
+            person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
+            comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
+            such turns in a row, then the job ends done as before); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1431,6 +1434,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
@@ -1438,7 +1442,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
-  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
+  Gaps:     the "Task complete." line shows at the end of a long job's answer (not hidden in the chat);
+            a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 

@@ -19,6 +19,7 @@ import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
 import { createAgentTables } from '../schema.ts'
+import { JOB_DONE_LINE, MAX_UNFINISHED } from './rules.ts'
 import type { RunEventBody } from '../../../../shared/protocol/index.ts'
 import { JOB_STOPPED_BODY, MONTH_CAP_BODY, jobNoticeInput } from './notice.ts'
 import { checkNotice } from '../../../notices/store.ts'
@@ -222,7 +223,7 @@ describe('after each job turn (N3\'s table)', () => {
     const { deps, jobId } = await startJob(h)
     const t = liveTurn(h)!
     const live = vi.spyOn(h.hub, 'changed')
-    h.push(t.turn_id, ...fullAnswer('all done', 5))
+    h.push(t.turn_id, ...fullAnswer(`all done\n${JOB_DONE_LINE}`, 5))
     await settle()
     await h.tick(0)
     expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'done', result_sent: 1 }])
@@ -254,6 +255,49 @@ describe('after each job turn (N3\'s table)', () => {
     await h.tick(0)
     expect(liveTurn(h)).toBeUndefined()
     expect(jobsOf(h)).toMatchObject([{ job_id: jobId, state: 'ended', outcome: 'stuck' }])
+  }))
+
+  it('a turn that ends on a progress note carries the job on; one that ends on the done line ends it', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer('I am pulling the inventory next.', 5))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h)).toMatchObject([{ job_id: jobId, state: 'running', text_ends: 1 }])
+    expect(liveTurn(h)).toMatchObject({ job_n: 2, text: CARRY_ON(2) })
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer(`Here is the restock plan.\n${JOB_DONE_LINE}`, 7))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h)).toMatchObject([{ job_id: jobId, state: 'ended', outcome: 'done' }])
+    expect(liveTurn(h)).toBeUndefined()
+  }))
+
+  it('a turn that ends on a tool step, with no closing text, ends the job as before', () => inAgent(async h => {
+    await startJob(h)
+    h.push(liveTurn(h)!.turn_id, ev.started(), ev.text('Working on it.'), ev.tool('Bash'), ev.checkpoint(5, 'u5', 4), ev.success(), ev.released(cp(5)))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'done' }])
+  }))
+
+  it('notes carry the job on at most MAX_UNFINISHED times in a row, then the next one ends it done; a limit in between starts the count again', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    let entries = 5
+    for (let i = 1; i <= MAX_UNFINISHED; i++) {
+      h.push(liveTurn(h)!.turn_id, ...fullAnswer('Next I will check the orders.', entries++))
+      await settle()
+      await h.tick(0)
+      expect(jobsOf(h)).toMatchObject([{ state: 'running', text_ends: i }])
+    }
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(entries++))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h)).toMatchObject([{ state: 'running', text_ends: 0 }])
+    for (let i = 0; i <= MAX_UNFINISHED; i++) {
+      h.push(liveTurn(h)!.turn_id, ...fullAnswer('Next I will check the orders.', entries++))
+      await settle()
+      await h.tick(0)
+    }
+    expect(jobsOf(h)).toMatchObject([{ job_id: jobId, state: 'ended', outcome: 'done' }])
   }))
 
   it('an SDK error ends it failed; a stopped turn ends it cancelled', () => inAgent(async h => {
@@ -776,7 +820,7 @@ describe('progress, the stored job and an older object', () => {
   it('person data (P8 C1): busy while the job runs or its notice is unwritten; then its row is counted and deleted', () => inAgent(async h => {
     await startJob(h)
     expect(h.core.personData(MEMBER, 'delete')).toEqual({ busy: true })
-    h.push(liveTurn(h)!.turn_id, ...fullAnswer('done', 5))
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer(`done\n${JOB_DONE_LINE}`, 5))
     await settle()
     await h.tick(MIN)
     expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', result_sent: 1 })

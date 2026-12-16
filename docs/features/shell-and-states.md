@@ -23,7 +23,8 @@ Product build: shell first on a reload
             title (`[data-new-task]`) over an empty composer (`[data-composer-frame]`), or the page skeleton
             (`[data-page-loading]`) for any other page, Today included; the frame is inert and `aria-busy` while the account read runs
   Expected: the shell's frame paints at once in place of the full-screen loading screen, which shows in no frame. It holds
-            no task title, rows, draft or name until the member is known (the saved session may be another member's).
+            no task title, rows, draft or name until the member is known (the saved session and the saved chat list may be
+            another member's); the saved chat list paints once `/api/me` has answered (next entry).
             The same shell then takes over without remounting: the account row's name, the rows and the page. The browser
             keeps one flag for it (`inhouse.ui.signedIn`, no content), set when the app shows, removed by Sign out and by
             the signed-out and not-on-team screens, kept through a load error. A wrong flag (the Access session ended, the
@@ -32,7 +33,9 @@ Product build: shell first on a reload
             as the screen (`screens/chat/new-task.tsx`, the composer's `ComposerFrame`), so the title and the composer
             land where the screen puts them; the demo never shows the frame
   Covered:  e2e/real/shell-first.spec.ts (every frame of a reload with `/api/me` held: the first painted frame is the
-            frame with its skeletons, the loading screen in none, nothing acts in it; a settings page), e2e/real/start-errors.spec.ts
+            frame with its skeletons, the loading screen in none, nothing acts in it; once `/api/me` answers and the chat
+            list is held, the saved rows; a settings page; a list saved for another member never shows and is gone once
+            `/api/me` answers), e2e/real/start-errors.spec.ts
             (the flag with a 401, a 403 not on the team and a 503 with Retry; a link followed during the frame),
             src/shell/start-screen.test.ts (when the flag is set, kept and removed), e2e/real/sign-out.spec.ts (Sign out
             removes it), src/shell/frame-page.test.ts (which loading shape each page's frame shows)
@@ -43,6 +46,34 @@ Product build: shell first on a reload
             tools are read: a brand whose tools are in by then shows its own cards and routine, which moves the composer.
             No browser spec films a reload of New Task frame by frame (live QA on house does)
 
+Product build: the saved chat list (paint before the network)
+  Path:     `npm run build:product`, any reload in a browser where the app last showed for a signed-in member
+  Selector: Recent tasks and Pinned in the sidebar (`[data-chat-row]`); `localStorage` key `inhouse.ui.chatSnapshot`
+  Expected: once `/api/me` has answered with the member the list was saved for, the sidebar's chat list paints from the
+            list the last load read, without waiting for the chat list (a round trip to the Worker is ~100 ms from
+            Germany), then the live list replaces it: the same ids keep their rows, so unchanged chats don't redraw, and
+            nothing of the saved list stays that the live one lacks (a chat deleted elsewhere, a new title). Before
+            `/api/me` answers the sidebar shows its quiet skeleton rows: the person at the other end of the Access session
+            isn't known until then (Access's own cookie isn't readable), so no saved title ever paints for someone it
+            might not belong to. The read starts from the entry module (`src/main.tsx`), before React renders, so it
+            usually lands well before the chat list. The browser keeps ids, titles, times and pins of the first page
+            (50), never a message, under the member's id from `/api/me` and a version number
+            (`src/state/chat-snapshot.ts`), written when the live list lands and when a title or pin changes. Only that
+            member's own list ever shows; a list saved for another member is removed when `/api/me` names who is signed
+            in. Sign out, any 401 (a refused read, a write, a download, or Access's redirect to its login page: the
+            transport clears it as the answer arrives) and the signed-out and not-on-team screens remove it. A snapshot
+            of another version, or one that doesn't read whole, is dropped and the skeleton rows show as before; a
+            storage that refuses is warned about in the console and reads as none. The demo keeps no snapshot.
+  Covered:  src/state/chat-snapshot.test.ts (property: a round trip, only the saved member's list shows, 50 at most;
+            unknown version and malformed shapes drop; forget; another member signing in; a refusing storage),
+            src/agent/http/transport-signed-out.test.ts (every kind of 401 on a read, a write and a download clears it;
+            other refusals don't), src/shell/Sidebar.snapshot.test.ts (no saved row before the member is known, the member's
+            own after, never another's; the live list replaces it and is saved), e2e/real/shell-first.spec.ts (skeleton
+            rows until `/api/me`, then the saved rows with the list held; another member's list never shows and is gone)
+  Gaps:     only the sidebar paints from the snapshot: Today and the other pages still show their loading shape until
+            their own reads land (their lists are large and shaped by many reads). The paint waits for one round trip
+            (`/api/me`) by design. No spec films the swap from saved to live rows frame by frame
+
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
   Selector: the 18 first reads (`/api/me`, the three `/api/settings/<scope>` and fourteen lists) in the network log; the
@@ -52,8 +83,9 @@ Product build: first load reads everything at once
             last one is (the chat list does not wait for the bell or the tools). A failed `me` is the only state shown
             (signed out, not on the team, or the load error): the other reads go out with it, and their own failures
             are dropped. A list that fails while `me` succeeds shows its own error with Retry once `me` is in. Retry on
-            the load error reads everything at once again. Nothing read is saved in the browser for the next load (only the
-            signed-in flag, previous entry): a repeat load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
+            the load error reads everything at once again. The reads leave from the entry module, before React mounts. Of what is read, only
+            the chat list's ids, titles, times and pins are saved in the browser for the next load (previous entry, with
+            the signed-in flag): a repeat load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
   Covered:  src/agent/http/client.test.ts (all reads start before any answer; the app and the chat list show before the
             slowest list; a list failure that comes before `me` shows after it, and a refused `me` shows only its state),
             src/agent/http/chat-client.test.ts (a refused first read asks no run replay), e2e/real/start-errors.spec.ts
@@ -315,10 +347,11 @@ Sidebar
             pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
-            list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
+            list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member
+            (the saved chat list, once `/api/me` has named them) or, with none saved or the member not yet known, holds six quiet
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
-            reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
-            in their final order, and the Pinned group above it holds one such row per pin last read for this member, however many (a count
+            reader), and either way no See all and no chat started in this browser, so the rows paint once,
+            in their final order, and the Pinned group above it holds the saved pins, or with none saved one quiet row per pin last read for this member, however many (a count
             and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows;
             a list read that failed keeps the count it had) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute

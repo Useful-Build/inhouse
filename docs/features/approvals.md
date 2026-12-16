@@ -436,7 +436,13 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             ref reads "`<tool>` answered with an error" (the card and Activity show that, the card under "Sent."), and
             the waiting turn reads "It went out, but it didn't succeed: `<ref>`. Don't tell the person it's done." with
             the error text framed and marked `error` with our note, as a read's is (never "Done."). An approval that
-            comes after the wait ended resumes the chat with the ref alone (#1233). A turn holds at most 3
+            comes after the wait ended resumes the chat in server words only: "went out (`<ref>`)", or for a tool's
+            error "went out, but it didn't succeed (`<ref>`). Don't tell the person it's done." and the parts that
+            don't depend on it; when the tool gave an answer, the resume names `approval_get` and the approval id, and
+            `approval_get` returns that answer framed as the tool's data (the waiter's envelope, `error` marked) and
+            captured as that connection's while it is still the one the call went to (not removed, the same
+            generation); otherwise it's captured as nobody's own. Only the person who asked can read it, so a routine's resume (run as
+            Inhouse) gets no pointer. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -445,7 +451,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             server/permissions/decide.table.test.ts, server/permissions/claim-guard.property.test.ts (D7, D9: the SQL
             guard and decideCore agree on the sets and the switch), server/outbox/write-safety.property.test.ts,
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
-            result to the waiter only), shared/contract/settings-table.test.ts,
+            result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
+            and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and
+            its `approval_get` pointer), shared/contract/settings-table.test.ts,
             src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
@@ -453,7 +461,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
-  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end
+  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's late-approved
+            call can't read its tool's answer (`approval_get` reads only the asker's own actions, and a routine's run
+            is Inhouse's)
 
 Toasts
   Path:     approve twice, delete two routines, hover, F6

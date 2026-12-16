@@ -28,6 +28,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
+import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
@@ -212,9 +213,26 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
 
 // ---------- the action texts port ----------
 
-/** The resume turn's text: the card's title and the outcome in server words, never connector output. */
+/**
+ * The resume turn's text: the card's title and the outcome in server words, never connector output. `toolError`: a
+ * connected tool's call that went out and answered with an error of its own. `answerId`: the approval whose
+ * `approval_get` carries that tool's own answer, framed as its data, for the turn to read (null when there is none).
+ */
 export interface ActionTexts {
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null }): string
+}
+
+/**
+ * What the resume turn says of a final row: its safe ref, whether its tool answered with an error, and where the tool's
+ * own answer can be read. That answer is outside data, so it never rides in the resume's text (the turn's own words):
+ * `approval_get` returns it framed and captured as that connection's (egress/actions.ts `sentResult`, the waiter's
+ * envelope), to the person who asked only, so the resume points there only when it runs as them.
+ */
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null } {
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null }
+  const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
+  const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && owner === row.asked_by
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null }
 }
 
 export interface AsksDeps {
@@ -442,7 +460,6 @@ export class Asks {
     if ('done' in next) return next.done
     const n = next.n
     const card = JSON.parse(full.card_json) as StoredCard
-    const result = full.state === 'sent' && full.result_json !== null ? (JSON.parse(full.result_json) as { ref?: string }).ref ?? null : null
     const turn: SubmitTurn = {
       chatId: row.chatId, by: { kind: owner === SYSTEM_MEMBER_ID ? 'service' : 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
@@ -452,7 +469,7 @@ export class Asks {
       ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
-        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next',
+        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner) }), priority: 'next',
         model: settings.pickerId, attachments: [], ...connectionsOffFrom(asking?.connections_off_json ?? null),
       },
     }

@@ -15,7 +15,7 @@ import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, type HubListCapture, type ReadGatewayLike } from './hub.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, isolateTurnCache, type HubListCapture, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
@@ -26,7 +26,7 @@ import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { homeObject } from '../../shared/home-region.ts'
-import { mcpHandler } from '../mcp/server/index.ts'
+import { mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
@@ -259,7 +259,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       })
       // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
       const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
-      return captureResponse(res, d, { route: 'mcp' }, opts, ask.method)
+      // A connected tool's own answer read back late (`approval_get`) is captured as that connection's, as the actions route's is.
+      const accountId = mcpCaptureSource(res)
+      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method)
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)
@@ -298,6 +300,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),
+    ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
   }
   return {
     rpc,

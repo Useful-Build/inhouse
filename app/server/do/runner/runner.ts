@@ -183,6 +183,8 @@ export class RunnerCore<B> {
   readonly #log: (entry: Record<string, unknown>) => void
   /** This object instance has a pending `monitor()` (it doesn't survive a restart). */
   #monitoring = false
+  /** The container's `/protocol` answer's accepted versions, while this object has asked it. */
+  #peerAccepted: readonly number[] | undefined
   #booting: Promise<{ gen: number; protocol: number | null }> | undefined
 
   constructor(deps: RunnerDeps<B>) {
@@ -302,9 +304,20 @@ export class RunnerCore<B> {
     if (refusal.success) return { refused: refusal.data.error, gen }
     // The runner's 409s are only "this chat / this run is live here"; a bare one is the chat's (never admitted).
     if (res.status === 409) return { refused: 'chat_live', gen }
-    const typed = ErrorBody.safeParse(body).success
-    if (typed && res.status >= 400 && res.status < 500) return { rejected: res.status, gen }
-    if (typed && res.status >= 500 && res.status < 600) return { unavailable: (body as ErrorBody).error.slice(0, 200), gen }
+    const typed = ErrorBody.safeParse(body)
+    if (typed.success && res.status >= 400 && res.status < 500) {
+      // The runner's 400 text is our own refusal or zod issue paths, never input values; cap it in the log.
+      this.#log({
+        event: 'admit_rejected',
+        turnId: rs.runId,
+        status: res.status,
+        error: typed.data.error.slice(0, 300),
+        protocol: up.protocol,
+        ...(this.#peerAccepted === undefined ? {} : { accepted: this.#peerAccepted }),
+      })
+      return { rejected: res.status, gen }
+    }
+    if (typed.success && res.status >= 500 && res.status < 600) return { unavailable: typed.data.error.slice(0, 200), gen }
     this.#log({ event: 'admit_ambiguous', turnId: rs.runId, status: res.status })
     return { ambiguous: true, gen }
   }
@@ -457,6 +470,7 @@ export class RunnerCore<B> {
     if (s.gen() > 0) await this.#reportExit(s.gen(), 'exited while the object was away')
     const gen = s.gen() + 1
     s.setGen(gen)
+    this.#peerAccepted = undefined
     const props: EgressProps = { runner: this.#d.name, containerGen: gen }
     await c.interceptOutboundHttp(EGRESS_HOST, this.#d.bindings.egress(props))
     await c.interceptOutboundHttps('*', this.#d.bindings.web(props))
@@ -512,7 +526,9 @@ export class RunnerCore<B> {
       try {
         const res = await this.#port().fetch('http://runner/protocol', { signal: AbortSignal.any([deadline, this.#timeout(CALL_TIMEOUT_MS)]) })
         if (res.status === 200) {
-          const version = negotiateVersion(ProtocolInfo.parse(await res.json()), this.#accepted)
+          const info = ProtocolInfo.parse(await res.json())
+          const version = negotiateVersion(info, this.#accepted)
+          this.#peerAccepted = info.accepted
           this.#d.state.setProtocol(gen, version)
           if (version === null) this.#log({ event: 'protocol_mismatch', gen })
           return version

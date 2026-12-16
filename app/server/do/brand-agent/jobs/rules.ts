@@ -19,12 +19,14 @@ export interface TurnEnd {
 /**
  * A job turn's end, for its job (N3's table):
  * - `done`: the job ends `done`;
+ * - `unfinished`: the turn ended `done` on text that isn't the job's answer (a progress note or an offer): it carries on,
+ *   at most `MAX_UNFINISHED` times in a row;
  * - `carry`: it carries on (a per-turn limit, or the server's cut), counted by the no-progress guard;
  * - `retry`: an infrastructure end, retried from the last checkpoint, at most 3 in a row;
  * - `again`: the turn never ran for a passing reason (`budget_busy`, `pool_full`): tried again, not counted;
  * - `{ end }`: the job ends with that outcome.
  */
-export type Verdict = 'done' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: EndCause }
+export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: EndCause }
 
 /** Why a job ended `budget`: the brand's monthly cap, not the job's own budget (the notice says which to raise). */
 export type EndCause = 'month_cap'
@@ -38,14 +40,28 @@ const CARRYING_CUTS = new Set<string>(['job_cut', 'message'] satisfies CutCause[
 
 const budgetEnd = (code: string): Verdict => (code === 'cap_reached' ? { end: 'budget', cause: 'month_cap' } : { end: 'budget' })
 
-export function judge(t: TurnEnd): Verdict {
+/**
+ * The line a job's final answer ends with (the job texts ask for it). A turn that ends in text without it is taken for a
+ * progress note, not the answer: the model's own word that the task is finished is the one signal that doesn't depend on
+ * how it phrases a note about what comes next.
+ */
+export const JOB_DONE_LINE = 'Task complete.'
+
+/** Whether `text` ends with the done line on a line of its own (any case; markdown emphasis and a closing `!` are fine). */
+export const endsWithDoneLine = (text: string): boolean => /(^|\n)[\s*_`]*task complete[.!]?[\s*_`]*$/i.test(text)
+
+/** Turns in a row that ended on text without the done line before the job ends `done` anyway (as it did before the line). */
+export const MAX_UNFINISHED = 4
+
+/** `open`: the turn's last output is text without the done line (engine.ts reads it from the turn's events). */
+export function judge(t: TurnEnd, open = false): Verdict {
   // A person's stop or interrupt cancels the job, whatever the turn's own end (it may race the server's cut).
   if (t.person_stop === 1) return { end: 'cancelled' }
   // A deferred turn whose wait was given up: its result is never delivered.
   if (t.abandoned !== null) return { end: 'cancelled' }
   // A turn cancelled before it ran is stored with no outcome, only its `cancel_why` (core.ts `storeFinal`).
   switch (t.outcome ?? 'cancelled') {
-    case 'done': return 'done'
+    case 'done': return open ? 'unfinished' : 'done'
     case 'interrupted':
       if (t.cut_cause === 'job_deadline') return { end: 'time' }
       return t.cut_cause !== null && CARRYING_CUTS.has(t.cut_cause) ? 'carry' : { end: 'cancelled' }

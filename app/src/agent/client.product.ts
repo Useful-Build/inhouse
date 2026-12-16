@@ -5,8 +5,9 @@ import '../../shared/contract/jitless'
 import { DEFAULT_TIME_ZONE } from '../../shared/contract/settings-table'
 import type { ClientEntry } from './client-entry'
 import { HttpAgent } from './http'
+import { forgetChatSnapshot } from '../state/chat-snapshot'
 
-const agent = new HttpAgent()
+const agent = new HttpAgent({ onSignedOut: () => forgetChatSnapshot() })
 
 export default {
   agent,

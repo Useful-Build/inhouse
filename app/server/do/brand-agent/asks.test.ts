@@ -16,7 +16,9 @@ import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
-import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import { ACTION_TEXTS } from '../../prompt/actions.ts'
+import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
@@ -343,6 +345,40 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, requestId: 'req-ask' })
   }))
+
+  it("a connected tool's call approved after the wait: the resume says it didn't succeed on the tool's error, and where its answer is", () => inAgent(async h => {
+    const { turnId, chat, id } = await claimed(h)
+    await db.prepare("UPDATE outbox_actions SET operation = 'mcp.tool.call', account_id = 'mcp:notes', result_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ ref: 'Notes desk answered with an error', result: 'Folder is locked.', toolError: true }), id).run()
+    const a = asks(h, { texts: ACTION_TEXTS })
+    h.core.addFinalHook(t => a.onTurnFinal(t))
+    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    await a.turnEnded(turnId)
+    await a.deliver(id)
+    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    expect(resume.text).toContain(`"Add a tag to order 1" went out, but it didn't succeed (Notes desk answered with an error). Don't tell the person it's done.`)
+    expect(resume.text).toContain(`approval_get (approval_id: ${id})`)
+    // The tool's own words never ride in the turn's text: approval_get frames them as its data.
+    expect(resume.text).not.toContain('Folder is locked')
+  }))
+
+  it('the resume points to approval_get exactly when it carries a tool answer, and only when the resume runs as the person who asked', () => {
+    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER } as const
+    for (const state of ['sent', 'failed', 'needs_check'] as const) {
+      for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
+        for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
+          const row = { ...base, state, operation, result_json }
+          const framed = sentResult(row)
+          const facts = resumeFacts(row, ASKER)
+          expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
+          expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
+          if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
+          expect(resumeFacts(row, 'm_system').answerId).toBeNull()
+        }
+      }
+    }
+  })
 
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)

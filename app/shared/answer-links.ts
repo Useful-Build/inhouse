@@ -29,13 +29,12 @@
 // run of characters, `https://host/?d=secret`, on the page. So the text is read a third way, as the renderer draws it
 // (`piecesOf`, shared/markdown-pieces.ts, the reading the typed-link check uses): each node's text in order, and a bare
 // address that runs across two or more of them is a place: the part of it in the node it starts in (with that gone, no
-// address runs on into the rest). The renderer makes three choices by host, so the text is drawn each way they combine
-// (eight at most, one when it has no web link and no image): each web
-// link's address shown after its label or not (`label (address)`, for a link the chat won't open), each image's text
-// shown or not (a
-// listed host's picture; pictures now draw as their words, but both readings are kept), and an image with no text drawn as its address or as nothing. Each choice is
-// made for the whole text at once: a text whose hosts are part listed and part not can draw a mix of these, which is
-// not read (FEATURE_MAP.md S-26).
+// address runs on into the rest). The renderer makes its choices by host, so the text is drawn each way they combine:
+// each web link's address shown after its label or not (`label (address)`, for a link the chat won't open), made for
+// the whole text at once, so a text whose link hosts are part listed and part not can draw a mix of these, which is not
+// read (a gap in docs/features/chats.md); and each image's text shown or not (a listed host's picture; pictures now
+// draw as their words, but both readings are kept), or an image with no text drawn as its address or as nothing, made
+// image by image within each stretch with no space (`IMAGES_MAX` images at most; a stretch with more is removed).
 // The page draws some nodes in an element of their own (bold, a code span, a footnote call's raised number), where the
 // address's text ends for a reader: an address across nodes is also read cut at each node's end inside it, and with
 // footnote calls' numbers left out; through more than `JAMMED_MAX` nodes it can't be read, and is removed.
@@ -813,6 +812,12 @@ const namesSomething = (c: number, character: string) =>
  * (`jammed`), which is removed, and none of its addresses is read.
  */
 export const JAMMED_MAX = 16
+/**
+ * The most images read one by one in a stretch of the drawn text with no space between them. The text is drawn twice
+ * for each image a stretch can hold (each in or out on its own), so past this many the stretch is one place that can't
+ * be read, which is removed: 3 keeps the drawings at 16 at most (a link's shown address doubles them).
+ */
+export const IMAGES_MAX = 3
 /** A bare address in a view. `jammed`: the whole run it starts, which holds more addresses than are read one by one. */
 interface BareSpan { start: number; end: number; jammed?: true }
 
@@ -1256,9 +1261,38 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     // whole node (a link for its shown address, an image, a text the decoding doesn't give back). Each drawing is linear.
     const pieces = piecesOf(tree as unknown as DrawnNode).pieces
     charge(pieces.length)
-    // The renderer's choices: a link's shown address, an image's text, an image with no text (its address, or nothing).
-    const choiceOf = (p: Piece) => (p.shown ? 'shown' : p.group?.startsWith('src:') ? 'src' : p.group !== undefined && p.group !== 'html' ? 'alt' : null)
-    const choices = [...new Set(pieces.flatMap(p => choiceOf(p) ?? []))]
+    // The renderer's choices: a link's shown address (made for the whole text at once), and each image drawn as its text
+    // or its address, or as nothing. An image's is made by its own address (its host listed or not), so two images side
+    // by side can each go their own way: one image's address, then text the other drew nothing for, is one run (seed
+    // 1988808077). An image's choice changes only the run of characters it is drawn in, so images are numbered from 0 in
+    // each stretch between two spaces the page always draws, and drawing `k` makes each stretch's `i`-th image's choice
+    // from bit `i` of `k`: every stretch is drawn each way its images combine, in 2^(most images in one stretch) drawings.
+    // A stretch with more than `IMAGES_MAX` images is one place that can't be read (fail closed), over its images.
+    const isImage = (p: Piece) => p.group !== undefined && p.group !== 'html'
+    const slot = new Map<Piece, number>()
+    let most = 0
+    let stretch: Piece[] = []
+    const endStretch = () => {
+      if (stretch.length > IMAGES_MAX) {
+        const first = spanOf.get(stretch[0]!.node)
+        const last = spanOf.get(stretch[stretch.length - 1]!.node)
+        if (first === undefined || last === undefined) throw new Unmapped()
+        placeAt(first[0], last[1], [{ text: slice(first[0], last[1]), url: null }])
+      }
+      stretch = []
+    }
+    // A text with no image (most answers) has no stretch to number: its budget is as it was before images were numbered.
+    for (const p of pieces.some(isImage) ? pieces : []) {
+      charge(p.text.length)
+      if (isImage(p)) {
+        slot.set(p, stretch.length)
+        stretch.push(p)
+        most = Math.max(most, stretch.length)
+      } else if (!p.shown && /[ \t\r\n]/.test(p.text)) endStretch()
+    }
+    endStretch()
+    const links = pieces.some(p => p.shown) ? 1 : 0
+    const bits = Math.min(most, IMAGES_MAX)
     const views = new Map<Piece, View | null>()
     /** Where a piece's text is in the source, from its character `from` to its end. */
     const tailOf = (p: Piece, from: number): Span => {
@@ -1274,10 +1308,12 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       }
       return view === null ? span : [span[0] + view.from[from]!, span[1]]
     }
-    for (let made = 0; made < 1 << choices.length; made++) {
+    for (let made = 0; made < 1 << (links + bits); made++) {
       const kept = pieces.filter(p => {
-        const choice = choiceOf(p)
-        return choice === null || (made & (1 << choices.indexOf(choice))) !== 0
+        if (p.shown) return (made & 1) !== 0
+        const i = slot.get(p)
+        // An image past the cap is in a stretch already removed: drawn, so the rest of its stretch is still read.
+        return i === undefined || i >= bits || ((made >> links) & (1 << i)) !== 0
       })
       let length = 0
       for (const p of kept) length += p.text.length + (p.shown ? 1 : 0)

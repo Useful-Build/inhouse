@@ -18,12 +18,13 @@ import { expect } from 'vitest'
 import { setTimings } from '@test-controls'
 import type { RunEventBody } from '../../../../shared/protocol/index.ts'
 import { GRACE_MS } from '../core.ts'
+import { JOB_DONE_LINE } from './rules.ts'
 import { MEMBER, MIN, SEC, d1Chat, ev, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { allEvents, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
 import { runs as tierRuns } from '../../../../shared/testing/prop-runs.ts'
 
-type End = 'done' | 'max_turns' | 'turn_budget' | 'idle_max' | 'crash' | 'crash_ckpt' | 'sdk_error' | 'deferred'
+type End = 'done' | 'note' | 'max_turns' | 'turn_budget' | 'idle_max' | 'crash' | 'crash_ckpt' | 'sdk_error' | 'deferred'
 type Op =
   | { op: 'send'; prio: 'next' | 'now' }
   | { op: 'end'; how: End }
@@ -39,7 +40,7 @@ type Op =
   | { op: 'tick'; ms: number }
   | { op: 'answer' }
 
-const END: End[] = ['done', 'max_turns', 'turn_budget', 'idle_max', 'crash', 'crash_ckpt', 'sdk_error', 'deferred']
+const END: End[] = ['done', 'note', 'max_turns', 'turn_budget', 'idle_max', 'crash', 'crash_ckpt', 'sdk_error', 'deferred']
 // Mostly ends that carry a job on, so most runs reach long jobs; every class still comes up.
 const endArb: fc.Arbitrary<End> = fc.oneof(
   { weight: 5, arbitrary: fc.constant('max_turns' as const) },
@@ -73,7 +74,8 @@ function endEvents(how: End, entries: number): RunEventBody[] {
   const cp = { mainEntries: entries, lastUuid: `u${entries}`, lastUuidIndex: entries - 1 }
   const ckpt = ev.checkpoint(entries, cp.lastUuid, cp.lastUuidIndex)
   switch (how) {
-    case 'done': return [ev.started(), ev.tool('Bash'), ev.text('ok'), ckpt, ev.success(), ev.released(cp)]
+    case 'done': return [ev.started(), ev.tool('Bash'), ev.text(`ok\n${JOB_DONE_LINE}`), ckpt, ev.success(), ev.released(cp)]
+    case 'note': return [ev.started(), ev.tool('Bash'), ev.text('I will pull the inventory next.'), ckpt, ev.success(), ev.released(cp)]
     case 'max_turns': return [ev.started(), ev.tool('Bash'), ckpt, ev.finished('error_max_turns'), ev.released(cp)]
     case 'turn_budget': return [ev.started(), ev.tool('Bash'), ckpt, ev.finished('error_max_budget_usd'), ev.released(cp)]
     case 'idle_max': return [ev.started(), ckpt, ev.finished('error_max_turns'), ev.released(cp, true)]
@@ -296,6 +298,7 @@ test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { nu
 // so a job runs from the start. Each run then goes to rest, as the property's do.
 const FIXED: [string, boolean, Op[]][] = [
   ['a job runs on and finishes', true, [{ op: 'end', how: 'max_turns' }, { op: 'end', how: 'done' }]],
+  ['a job that ends on notes carries on until its answer', true, [{ op: 'end', how: 'max_turns' }, { op: 'end', how: 'note' }, { op: 'end', how: 'note' }, { op: 'end', how: 'done' }]],
   ['a deferral waits for its answer, then runs on', true, [{ op: 'end', how: 'deferred' }, { op: 'answer' }, { op: 'end', how: 'done' }]],
   ['a waiting job cancelled', true, [{ op: 'end', how: 'deferred' }, { op: 'cancel' }]],
   ['a running job cancelled', true, [{ op: 'cancel' }]],
