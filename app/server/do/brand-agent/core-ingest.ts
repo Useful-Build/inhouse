@@ -141,8 +141,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
   /** The egress's renew: the lease renewed now, answered once the call's money is held (a ride's extend answered, gate.ts). */
   renewModelCallHeld(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
-    const a = this.gate.renew(turnId, callId, usage)
-    return 'gone' in a ? Promise.resolve(a) : this.gate.held(turnId, callId)
+    return this.gate.renewHeld(turnId, callId, usage)
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     if (end.timing !== undefined) this.timings.call(turnId, end.timing)

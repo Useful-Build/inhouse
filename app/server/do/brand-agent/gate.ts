@@ -31,13 +31,16 @@
 //   again with the counted worst case, which may do all of these). The same answer when its worst case is over a quarter
 //   of the turn's room, so loose holds can't starve other turns near the cap. It is never clamped. The room is the
 //   turn's reach (`turns.ledger_reach_micro`: the ledger's room plus the turn's hold, as of the reserve's answer or the
-//   last `headroom` read) less what the turn already holds or asks: a call well inside it reads nothing; any other reads
-//   `headroom` first, as before.
+//   last `headroom` read made with no ledger write of the turn out) less what the turn already holds or asks. A reach
+//   younger than `REACH_FRESH_MS` is trusted: a call well inside it reads nothing (the turn's first call, after its
+//   reserve). Any other call reads `headroom` first, as before, since other turns spend the room meanwhile.
 // - A loose call is granted beside its extend (it rides): one the hold already covers needs no ledger call at all (the
 //   turn's first call on its start hold), and one that needs more is granted when its extend is sent, so its upstream
 //   request goes out while the ledger answers. The extend is still sent and still decides: granted, the call is held as
-//   any other; refused (or dropped), the call is cut there, at its worst case (8.3's cut-stream rule; freed at 0 when the
-//   egress never confirmed it), and the egress hears it on the renew it sends beside its request (`held`). Bounds: a
+//   any other; refused (or dropped, or failed with storage down: it is still sent again, but the call isn't left to run
+//   unheld meanwhile), the call is cut there, at its worst case (8.3's cut-stream rule; freed at 0 when the egress never
+//   confirmed it), and the egress hears it on the renew it sends beside its request (`held`). While its extend is out, a
+//   renew doesn't extend the call's lease, so an extend that never answers ends in the lease's cut. Bounds: a
 //   turn's queue sends one write at a time and decides nothing while one is out, so at most one call of a turn runs
 //   unheld at once; and a turn whose ride was refused never rides again (its loose calls are admitted as before), so a
 //   turn's tally passes what the ledger gave it by at most that one call's price, and a brand its cap by one call per turn.
@@ -67,6 +70,8 @@ const CLOSED = "('done', 'cut', 'freed')"
 
 export type GateRefusal = 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal
 
+/** How long a turn's reach is trusted without a read: past it, other turns may have spent the room (gate rules above). */
+export const REACH_FRESH_MS = 10_000
 /** A loose call whose worst case is over `1 / LOOSE_ROOM_SHARE` of the turn's room is counted first. */
 export const LOOSE_ROOM_SHARE = 4
 /** What a loose call is answered: `count` sends it back to be counted (never a wait, a refusal or a fence). */
@@ -92,7 +97,7 @@ interface TurnMoney {
   [k: string]: SqlStorageValue
   state: string; reserved: number; settled: number; ledger_hold_micro: number; start_hold_micro: number
   ledger_retry_at_ms: number | null; ledger_fails: number; runner_cost_micro: number | null
-  ledger_reach_micro: number | null
+  ledger_reach_micro: number | null; ledger_reach_at_ms: number | null
 }
 type ExtendArgs = { need: number }
 type CloseArgs = { actual: number; hold: number }
@@ -147,7 +152,7 @@ export class ModelGate {
   }
   private money(turnId: string): TurnMoney | null {
     return this.sql.exec<TurnMoney>(
-      'SELECT state, reserved, settled, ledger_hold_micro, start_hold_micro, ledger_retry_at_ms, ledger_fails, runner_cost_micro, ledger_reach_micro FROM turns WHERE turn_id = ?', turnId,
+      'SELECT state, reserved, settled, ledger_hold_micro, start_hold_micro, ledger_retry_at_ms, ledger_fails, runner_cost_micro, ledger_reach_micro, ledger_reach_at_ms FROM turns WHERE turn_id = ?', turnId,
     ).toArray()[0] ?? null
   }
   /** Closed calls at their price (cut ones at their cut price, freed ones at 0). */
@@ -179,11 +184,11 @@ export class ModelGate {
   /**
    * A call's admission on its loose byte bound: `count` when its worst case is over a quarter of the turn's room (or the
    * room can't be read), else queued as a loose call (granted, granted to ride, `busy`, or `count` when its extend is
-   * refused before it rides). The turn's reach is read only when the call isn't well inside the one it has.
+   * refused before it rides). The room is read only when the call isn't well inside a fresh reach.
    */
   async admitBytes(turnId: string, callId: string, worst: ModelCallWorst): Promise<LooseAdmitAnswer> {
     if (!this.d.admits(turnId)) return { busy: true }
-    if (!this.inside(turnId, worst.micro)) {
+    if (!this.inside(turnId, worst.micro, this.freshReach(turnId))) {
       let headroom: number
       try {
         headroom = await this.d.usage.headroom(turnId)
@@ -194,8 +199,12 @@ export class ModelGate {
       }
       // From the headroom's answer to the call's row, in one step: a call arriving beside it sees this one waiting.
       const t = this.money(turnId)
-      if (t) this.sql.exec('UPDATE turns SET ledger_reach_micro = ? WHERE turn_id = ?', headroom + t.ledger_hold_micro, turnId)
-      if (!this.inside(turnId, worst.micro)) return { count: true }
+      if (!t) return { count: true }
+      const reach = headroom + t.ledger_hold_micro
+      // With a write of the turn out, the read may already count what that write moved and the turn's hold not yet: the
+      // reach decides this call only, and isn't kept for the next ones.
+      if (!this.writing(turnId)) this.sql.exec('UPDATE turns SET ledger_reach_micro = ?, ledger_reach_at_ms = ? WHERE turn_id = ?', reach, this.d.now(), turnId)
+      if (!this.inside(turnId, worst.micro, reach)) return { count: true }
     }
     return this.enter(turnId, callId, worst, true)
   }
@@ -219,13 +228,24 @@ export class ModelGate {
    * The quarter rule: whether a loose worst case is at most a quarter of what the turn could still hold beyond what it
    * holds: its reach less its tally, the worst cases of its calls holding money and those of its calls still waiting (so
    * a burst that arrives while a ledger write is out can't each take a quarter of the same room). Advisory, as `room`
-   * is: the extend decides. False when the reach isn't known, or the turn has no row.
+   * is: the extend decides. False with no reach.
    */
-  private inside(turnId: string, worstMicro: number): boolean {
-    const t = this.money(turnId)
-    if (!t || t.ledger_reach_micro === null) return false
+  private inside(turnId: string, worstMicro: number, reach: number | null): boolean {
+    if (reach === null) return false
     const waiting = this.sql.exec<{ s: number }>("SELECT COALESCE(SUM(worst_micro), 0) AS s FROM model_calls WHERE turn_id = ? AND state = 'waiting'", turnId).one().s
-    return worstMicro * LOOSE_ROOM_SHARE <= t.ledger_reach_micro - this.tally(turnId) - this.openWorst(turnId) - waiting
+    return worstMicro * LOOSE_ROOM_SHARE <= reach - this.tally(turnId) - this.openWorst(turnId) - waiting
+  }
+
+  /** The turn's kept reach while it's fresh (`REACH_FRESH_MS`), else null (unknown, or too old to trust). */
+  private freshReach(turnId: string): number | null {
+    const t = this.money(turnId)
+    if (!t || t.ledger_reach_micro === null || t.ledger_reach_at_ms === null) return null
+    return this.d.now() - t.ledger_reach_at_ms <= REACH_FRESH_MS ? t.ledger_reach_micro : null
+  }
+
+  /** Whether a ledger write of the turn is queued or out. */
+  private writing(turnId: string): boolean {
+    return this.sql.exec("SELECT 1 FROM ledger_queue WHERE turn_id = ? AND state != 'answered' LIMIT 1", turnId).toArray().length > 0
   }
 
   /**
@@ -261,6 +281,18 @@ export class ModelGate {
     const { hold, tally } = under()
     const room = headroom + hold - tally
     return worstMicro <= room ? null : room
+  }
+
+  /**
+   * The egress's renew: the lease renewed now (as `renew`), answered once the call's money is held (`held`). A ride
+   * whose extend is out keeps the lease it has: an extend that never answers ends in the lease's cut, never in a call
+   * renewing itself with no money held.
+   */
+  renewHeld(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
+    const c = this.call(turnId, callId)
+    if (c?.ride === 'out' && c.state === 'inflight') return this.held(turnId, callId)
+    const a = this.renew(turnId, callId, usage)
+    return 'gone' in a ? Promise.resolve(a) : this.held(turnId, callId)
   }
 
   /** The confirming renew (granted → inflight) and every later one: the lease runs 60 s from now. */
@@ -418,9 +450,9 @@ export class ModelGate {
   }
 
   /**
-   * A ride's extend answered: held, or refused (or dropped), when a call still running is cut at its worst case (its
-   * running tally if higher, as an expired lease is) and one the egress never confirmed is freed at 0 (nothing went
-   * upstream: its confirm answers `gone`). The turn rides no more after a refusal (`rides`).
+   * A ride's extend answered: held, or refused (or dropped, or failed with storage down), when a call still running is
+   * cut at its worst case (its running tally if higher, as an expired lease is) and one the egress never confirmed is
+   * freed at 0 (nothing went upstream: its confirm answers `gone`). The turn rides no more after either (`rides`).
    */
   private rode(c: CallRow, held: boolean) {
     this.sql.exec('UPDATE model_calls SET ride = ? WHERE turn_id = ? AND call_id = ?', held ? 'held' : 'refused', c.turn_id, c.call_id)
@@ -537,6 +569,12 @@ export class ModelGate {
       const fails = t.ledger_fails + 1
       const wait = Math.min(LEDGER_RETRY_MS * 2 ** (fails - 1), LEDGER_RETRY_MAX_MS)
       console.error({ event: 'ledger_call_failed', op: q.op, fails, error: safeError(err) })
+      // A ride's money isn't held while storage is down: cut now (its extend, maybe landed, is still sent again, and the
+      // close queued behind it gives back what it added).
+      if (q.op === 'extend') {
+        const c = this.call(turnId, q.call_id!)
+        if (c?.ride === 'out') this.rode(c, false)
+      }
       this.sql.exec('UPDATE turns SET ledger_fails = ?, ledger_retry_at_ms = ? WHERE turn_id = ?', fails, this.d.now() + wait, turnId)
       this.arm(turnId)
       return false

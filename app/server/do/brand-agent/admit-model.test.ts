@@ -10,14 +10,17 @@
 //  7. a reset with a loose call still deciding fences the turn when its extend is refused, or an older table lacks the flag;
 //  8. a loose call that rides (granted beside its extend) reads the room or waits for the ledger when its hold already
 //     covers it; one that needs more waits for its extend before it's granted; a refused ride isn't cut, is cut when it
-//     never ran, or fences the turn; a turn runs two rides at once, or rides again after one was refused.
+//     never ran, or fences the turn; a turn runs two rides at once, or rides again after one was refused; a ride runs on
+//     while storage is down, or renews its own lease with no money held; a reach trusted long after other turns spent the
+//     room, or kept from a read taken while the turn's own write was out.
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
 import { createAgentTables } from './schema.ts'
 import type { LeaseAnswer, ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst, Refusal } from './ports.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { LEDGER_RETRY_MS, REACH_FRESH_MS } from './gate.ts'
+import { SEC, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
@@ -344,6 +347,116 @@ describe('a loose call rides beside its extend (failure 8)', () => {
     expect(second.v).toMatchObject({ granted: true, unheld: true })
     expect(['c1', 'c2'].map(id => rideOf(h, t, id))).toEqual(['held', 'held'])
     expect(h.usage.holds.get(t)).toBe(1_300_000)
+  }))
+
+  it('a turn fenced after its refused ride settles past its hold by that ride at most: the brand passes its cap by one call', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const out = holdExtends(h)
+    ask(h, t, 'c1', { kind: 'bytes', worst: W(650_000) })
+    await settle()
+    h.usage.spent = 9_700_000
+    out()
+    await settle()
+    expect(rideOf(h, t, 'c1')).toBe('refused')
+    // The next counted call can't fit what's left: refused, and the turn fenced at the cap.
+    const counted = ask(h, t, 'c2', { kind: 'counted', worst: W(100_000), clamp: null })
+    await settle()
+    expect(counted.v).toEqual({ refused: 'cap_reached' })
+    h.push(t, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    await h.tick(1 * SEC)
+    // Booked from its tally: the cut ride at $0.65 against a $0.25 hold, $0.40 past it, under the ride's price.
+    expect(h.usage.booked.get(t)).toBe(650_000)
+    expect(h.usage.spent - 9_700_000 - 250_000).toBe(400_000)
+    expect(h.usage.spent + h.usage.monthReserved).toBeLessThanOrEqual(10_000_000 + 650_000)
+  }))
+
+  it('a reach older than REACH_FRESH_MS is read again: near the cap after other turns spent, a $0.65 loose call is counted, never ridden', () => inAgent(async h => {
+    // $10 cap, $5.75 spent: the reserve leaves $4.00 of room, a reach of $4.25.
+    capMode(h, 5_750_000)
+    const t = await liveTurn(h)
+    // Other turns spend down to $0.30 of room while this turn's tools run.
+    h.usage.spent = 9_450_000
+    await h.tick(REACH_FRESH_MS + 1)
+    const r = ask(h, t, 'c1', { kind: 'bytes', worst: W(650_000) })
+    await settle()
+    // The room read again ($0.30 + $0.25 hold): $0.65 is over a quarter, so counted, as before rides.
+    expect(r.v).toMatchObject({ count: true })
+    expect(row(h, t, 'c1')).toBeUndefined()
+    expect(ledgerOps(h)).toEqual(['headroom'])
+  }))
+
+  it('a room read while the turn\'s own close is out decides that call only: the reach isn\'t kept with the close counted twice', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const c0 = ask(h, t, 'c0', { kind: 'bytes', worst: W(650_000) })
+    await settle()
+    expect(c0.v).toMatchObject({ granted: true, unheld: true })
+    expect(h.usage.holds.get(t)).toBe(650_000)
+    await h.tick(REACH_FRESH_MS + 1)
+    const reachOf = () => h.sql.exec<{ r: number }>('SELECT ledger_reach_micro AS r FROM turns WHERE turn_id = ?', t).one().r
+    const before = reachOf()
+    // c0's close lands in the ledger (the hold back to $0.25), and its answer is held on the way back.
+    let out!: () => void
+    const back = new Promise<void>(r => { out = r })
+    const close = h.usage.close.bind(h.usage)
+    h.usage.close = async (...a) => { const x = await close(...a); await back; return x }
+    expect(await h.core.releaseModelCall(t, 'c0', { usage: U(0), cut: false })).toEqual({ ok: true })
+    await settle()
+    // c1 reads a room that already has c0's hold back, while the turn still counts its $0.65 hold.
+    const c1 = ask(h, t, 'c1', { kind: 'bytes', worst: W(100_000) })
+    await settle()
+    expect(ledgerOps(h)).toContain('headroom')
+    expect(reachOf()).toBe(before)
+    out()
+    await settle()
+    expect(c1.v).toMatchObject({ granted: true })
+  }))
+
+  it('storage down for a ride\'s extend: the call is cut at once, never left to run unheld; the extend is sent again and the close follows it', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const extend = h.usage.extend.bind(h.usage)
+    let down = true
+    h.usage.extend = async (...a) => {
+      if (!down) return extend(...a)
+      down = false
+      h.usage.calls.push({ method: 'extend', args: a })
+      throw new StoreUnavailableError('usage ledger', new Error('D1 down'))
+    }
+    const errors = console.error
+    console.error = () => {}
+    try {
+      const r = ask(h, t, 'c1', { kind: 'bytes', worst: W(650_000) })
+      await settle()
+      expect(r.v).toMatchObject({ granted: true, unheld: true })
+      expect(h.sql.exec<{ state: string; micro: number; ride: string }>("SELECT state, micro, ride FROM model_calls WHERE call_id = 'c1'").one()).toEqual({ state: 'cut', micro: 650_000, ride: 'refused' })
+      expect(await h.core.renewModelCallHeld(t, 'c1', U(0))).toEqual({ gone: true })
+      await h.tick(LEDGER_RETRY_MS)
+    } finally {
+      console.error = errors
+    }
+    expect(h.usage.calls.filter(c => c.method === 'extend' || c.method === 'close').map(c => [c.method, c.args[1]])).toEqual([['extend', 'c1'], ['extend', 'c1'], ['close', 'c1']])
+    expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('a ride\'s renew doesn\'t extend its lease while its extend is out: an extend that never answers ends in the lease\'s cut', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    h.usage.extend = (...a) => { h.usage.calls.push({ method: 'extend', args: a }); return new Promise(() => {}) }
+    const r = ask(h, t, 'c1', { kind: 'bytes', worst: W(650_000) })
+    await settle()
+    expect(r.v).toMatchObject({ granted: true, unheld: true })
+    const words: (LeaseAnswer | undefined)[] = []
+    for (const i of [0, 1, 2]) {
+      await h.tick(20 * SEC)
+      void h.core.renewModelCallHeld(t, 'c1', U(0)).then(v => { words[i] = v })
+    }
+    await h.tick(1 * SEC)
+    expect(h.sql.exec<{ state: string; micro: number }>("SELECT state, micro FROM model_calls WHERE call_id = 'c1'").one()).toEqual({ state: 'cut', micro: 650_000 })
+    await settle()
+    expect(words).toEqual([{ gone: true }, { gone: true }, { gone: true }])
   }))
 
   it('a reset with a ride\'s extend out: sent again after the reset; refused, the running call is cut and the turn isn\'t fenced', () => inAgent(async h => {

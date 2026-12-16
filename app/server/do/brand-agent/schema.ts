@@ -67,10 +67,12 @@
 //   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
 //   stored before it (never asked again).
 // - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
-//   the turn's hold then: the reserve's answer, or a `headroom` read); the gate's quarter rule reads it instead of a read
-//   of its own (gate.ts). NULL: not known (a turn stored before it), so the next loose call reads the room.
+//   the turn's hold then: the reserve's answer, or a `headroom` read), and `ledger_reach_at_ms` when; the gate's quarter
+//   rule reads it instead of a read of its own while it's fresh (gate.ts). NULL: not known (a turn stored before it), so
+//   the next loose call reads the room.
 //   `model_calls.ride`: a loose call granted before its extend was answered (gate.ts): `out` while that extend is out,
-//   `held` once it was granted, `refused` once it was refused (the call was cut). NULL: held before it was granted.
+//   `held` once it was granted, `refused` once it was refused or failed with storage down (the call was cut). NULL: held
+//   before it was granted.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 import { LIVE_RECENT_TABLE } from './sockets.ts'
@@ -102,7 +104,7 @@ export function createAgentTables(sql: SqlStorage): void {
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
     subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
-    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER,
+    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER, ledger_reach_at_ms INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
   // PR 5's, PR 6's, A9's, P5's and P8a S's columns on an object whose `turns` predates them (CREATE IF NOT EXISTS leaves an existing table as it is).
@@ -135,6 +137,7 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('titled')) sql.exec('ALTER TABLE turns ADD COLUMN titled INTEGER')
   // The turn's reach, the same way (NULL on an older turn: its next loose call reads the room).
   if (!have.has('ledger_reach_micro')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_micro INTEGER')
+  if (!have.has('ledger_reach_at_ms')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_at_ms INTEGER')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')

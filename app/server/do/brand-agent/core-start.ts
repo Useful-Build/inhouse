@@ -418,10 +418,10 @@ export class AgentCoreStart extends AgentCoreState {
     // answers the same reservation and leaves the queue's last answer alone. Its room plus the hold it answered is the
     // turn's reach (the gate's quarter rule, gate.ts): both are the ledger's own, read together.
     this.sql.exec(
-      `UPDATE turns SET reserved = 2, budget_wait_since_ms = NULL, ledger_reach_micro = ?,
+      `UPDATE turns SET reserved = 2, budget_wait_since_ms = NULL, ledger_reach_micro = ?, ledger_reach_at_ms = ?,
         ledger_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE ledger_hold_micro END,
         start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
-      r.roomMicro + r.reservedMicro, r.reservedMicro, r.reservedMicro, turnId)
+      r.roomMicro + r.reservedMicro, this.d.now(), r.reservedMicro, r.reservedMicro, turnId)
 
     // The session (sync).
     const cs = this.chatState(t.chat_id)

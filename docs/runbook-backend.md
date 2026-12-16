@@ -412,7 +412,7 @@ marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is c
 code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
 switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
 A loose call may also ride: granted as its extend goes to the ledger (`model_calls.ride`), and cut by the gate if the
-ledger refuses. The switch off ends rides too (only the one check asks for them); a rollback to a Worker from before
+ledger refuses or storage is down for its extend. The switch off ends rides too (only the one check asks for them); a rollback to a Worker from before
 rides leaves a ride already out uncut when its extend is refused, so it runs to its end unheld (one call per turn).
 
 **The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off

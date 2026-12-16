@@ -404,8 +404,11 @@ class CallLease {
   private readonly bound: { kind: Bound; rate: InputRate; searchUses: number } | undefined
   /** True once the answer told the call's real input (a stream's `message_start`). */
   private inputKnown: () => boolean = () => false
-  /** Granted beside its extend (`unheld`): the first renew goes out beside the request and says whether it's held. */
-  private readonly unheld: boolean
+  /**
+   * Granted beside its extend (`unheld`): the first renew goes out beside the request and says whether it's held. True
+   * until a renew answers `ok`: till then a renew that fails stops the call (its money may never be held).
+   */
+  private unheld: boolean
 
   constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }, unheld = false) {
     this.request = request
@@ -436,8 +439,11 @@ class CallLease {
       const a = await this.d.rpc.renewModelCall(this.turnId, this.callId, this.priced(this.usage()))
       // The lease closed the call: stop the upstream at once. The close still goes out (answered `gone`, priced once).
       if ('gone' in a) await this.close('cut')
+      else this.unheld = false
     } catch (e) {
       this.d.log({ event: 'egress_renew_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
+      // No word that its money is held: stopped, never left to run unheld until the next renew.
+      if (this.unheld) await this.close('cut')
     }
   }
 

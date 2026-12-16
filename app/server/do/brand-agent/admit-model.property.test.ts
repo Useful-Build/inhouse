@@ -14,6 +14,7 @@ import { StoreUnavailableError } from '../../db/sql.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { admitModel } from './admit-model.ts'
+import { REACH_FRESH_MS } from './gate.ts'
 import type { ModelAdmitAnswer, ModelCallUsage, Refusal } from './ports.ts'
 import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
@@ -64,16 +65,20 @@ test.prop([fc.integer({ min: 0, max: 9_000_000 }), fc.array(opArb, { minLength: 
     const price = new Map<string, number>()
     const asked: Asked[] = []
 
-    // The cap: every hold the ledger granted and everything spent fit under it, at every ledger call and after each step,
-    // past it only by the prices of refused rides (one per turn at most: a turn's spend is booked from its tally).
+    // The cap: every hold the ledger granted and everything spent fit under it, at every ledger call and after each step.
+    // The one way past it is a settle (a fenced turn's) booking a tally over the turn's hold. Each such settle is checked
+    // where it's made: only a turn with a refused ride may, by at most that ride's price, as its tally passes its hold
+    // by no more (the turn's check below), and a turn has one refused ride at most. So the brand passes its cap by what
+    // those settles booked over, at most one call per turn.
     // A turn: its closed calls at their price and its open calls at their worst case fit its hold, past it only by the
     // price of its one refused ride (a call cut there, or one that ended while its extend was out); the calls whose
     // extend is still out (deciding, or riding) aren't held yet. At most one ride of a turn is out at once.
     type Row = { call_id: string; state: string; worst_micro: number; ride: string | null }
     const priceOf = (r: Row) => (r.state === 'freed' ? 0 : price.get(r.call_id) ?? r.worst_micro)
+    /** What each settle booked past its turn's hold (only a turn with a refused ride may: checked as it settles). */
+    const over = new Map<string, number>()
     const check = () => {
-      const refusedRides = h.sql.exec<Row>("SELECT call_id, state, worst_micro, ride FROM model_calls WHERE ride = 'refused'").toArray()
-      expect(h.usage.spent + h.usage.monthReserved, 'spent + held vs the cap and the refused rides').toBeLessThanOrEqual(CAP + refusedRides.reduce((s, r) => s + priceOf(r), 0))
+      expect(h.usage.spent + h.usage.monthReserved, 'spent + held vs the cap and the settles past their hold').toBeLessThanOrEqual(CAP + [...over.values()].reduce((s, v) => s + v, 0))
       for (const t of live) {
         if (h.usage.final.has(t)) continue
         const rows = h.sql.exec<Row>('SELECT call_id, state, worst_micro, ride FROM model_calls WHERE turn_id = ?', t).toArray()
@@ -111,6 +116,22 @@ test.prop([fc.integer({ min: 0, max: 9_000_000 }), fc.array(opArb, { minLength: 
         return real(...a)
       }
     }
+    const settleReal = h.usage.settle.bind(h.usage)
+    h.usage.settle = async (turnId, micro, ...rest) => {
+      const past = h.usage.final.has(turnId) ? 0 : micro - (h.usage.holds.get(turnId) ?? 0)
+      if (past > 0) {
+        try {
+          const refused = h.sql.exec<Row>("SELECT call_id, state, worst_micro, ride FROM model_calls WHERE turn_id = ? AND ride = 'refused'", turnId).toArray()
+          expect(refused.length, `turn ${turnId} settled past its hold with no refused ride`).toBe(1)
+          expect(past, `turn ${turnId} settled past its hold by more than its refused ride`).toBeLessThanOrEqual(priceOf(refused[0]!))
+        } catch (e) {
+          broken ??= e
+          throw e
+        }
+        over.set(turnId, past)
+      }
+      return settleReal(turnId, micro, ...rest)
+    }
     const ledgerAsks = () => h.usage.calls.filter(c => c.method === 'headroom' || c.method === 'extend').length
 
     /** Another of the brand's turns spends `frac` of what's free under the cap (it stays under: the ledger let it). */
@@ -121,7 +142,8 @@ test.prop([fc.integer({ min: 0, max: 9_000_000 }), fc.array(opArb, { minLength: 
         const a: Asked = { id: `c${asked.length + 1}`, turn, loose: o.loose, worst: o.worst }
         // The turn's first call, loose, alone, inside its start hold and a quarter of the room its reserve told: it rides
         // the start hold, granted with no ledger call.
-        const reach = h.sql.exec<{ r: number | null }>('SELECT ledger_reach_micro AS r FROM turns WHERE turn_id = ?', turn).one().r
+        const kept = h.sql.exec<{ r: number | null; at: number | null }>('SELECT ledger_reach_micro AS r, ledger_reach_at_ms AS at FROM turns WHERE turn_id = ?', turn).one()
+        const reach = kept.at !== null && h.clock.now - kept.at <= REACH_FRESH_MS ? kept.r : null
         const firstInside = o.loose && o.worst <= 250_000 && reach !== null && o.worst * 4 <= reach
           && asked.every(b => b.turn !== turn) && asked.every(b => b.v !== undefined)
         const asksBefore = ledgerAsks()

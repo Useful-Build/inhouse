@@ -385,6 +385,23 @@ describe('a call granted beside its extend (failure 8)', () => {
     expect(callRow(a, turnId)).toMatchObject({ state: 'done', ride: 'held' })
   }))
 
+  it('the renew sent beside the request fails (the BrandAgent reset): the request is stopped at once and booked cut, never run unheld', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => {
+      if (ask.call.kind !== 'bytes') throw new Error('not counted here')
+      return { granted: true, grant, worst: ask.call.worst, unheld: true }
+    }
+    h.rpc.renewModelCall = async () => { throw new Error('the BrandAgent reset') }
+    h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const res = call(h)
+    await settle()
+    expect(h.upstreamCalls[0]!.signal.aborted).toBe(true)
+    expect((await res).status).toBe(504)
+    await Promise.all(h.waits)
+    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([expect.objectContaining({ cut: true })])
+  })
+
   it('its extend refused while the request is out: the renew answers gone, the request is stopped, and the call is booked once, cut at its worst case', () => inAgent(async a => {
     const { h, turnId, out } = await riding(a)
     h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
