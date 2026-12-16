@@ -1412,8 +1412,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
-            (route 100) is read again when the followed turn or run ends, when a chat notice names it and when the tab comes
-            back (no timer), and a chat started a moment ago is read only after its own save
+            (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
+            back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
@@ -1612,8 +1612,9 @@ Chat: a follow-up reuses the chat's session process
             server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch)
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
 
-Chat: a new chat's session starts before its first message
-  Path:     New Task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+Chat: a chat's session starts before its next message
+  Path:     New Task (or typing in Today's composer), or opening a started chat -> the page says the chat's id ahead ->
+            the next question; or an answer in a chat whose kept session reached its cap -> the next question
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
@@ -1624,8 +1625,17 @@ Chat: a new chat's session starts before its first message
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
             random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
-            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process. Off:
-            as before
+            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process.
+            The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
+            methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
+            changed since. A started chat's page says its own id the same way (on open and on the first key), and every
+            released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
+            (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
+            the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
+            so a kept session that reached its turn, age or budget cap doesn't make the next send start fresh. Its
+            prestart token also reads that chat's own transcript (load and list, never append: the SDK loads a resumed
+            transcript before it starts the CLI). Only the next resume on that very checkpoint takes it; it waits as long
+            as a kept process would (15 min). Off: as before
   Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
             cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
             stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, cap 2, never displacing a kept process, one process a
@@ -1638,11 +1648,23 @@ Chat: a new chat's session starts before its first message
             (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
             after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
-            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts
+            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts; the resumed spare:
+            server/egress/prestart-token.test.ts (its token reads its own session only, never appends, calls no tool,
+            opens no other route, expires), prestart.test.ts (a released turn and a started chat's page ask, as a resume
+            on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
+            no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
+            resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
+            another checkpoint never takes it), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
+            says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
             a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
-            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a chat
-            opened from the list (not new) gets no spare
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a
+            resumed spare not taken says `spare_why: none` (the record has no code for another checkpoint yet); a kept
+            process pushed out of a full container (8 kept) gets no resumed spare; a resumed spare outlives its 60 s
+            prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
+            connects that server again under the turn's token; a full set of spares gives the oldest unused one's place
+            to the newest ask
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

@@ -26,6 +26,7 @@ import { dataset as fixture } from '../../test/upstreams/shopify/recordings/fixt
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
 import { connectSlackByAddress, SLACK_CONNECTION } from './slack-connection'
+import { movedName } from '../signin/move'
 
 const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-f' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r' }
@@ -226,7 +227,7 @@ describe('alarm (failure 6)', () => {
     await connectSlackByAddress(gw.ConnectGateway, server)
     expect(await value({ op: 'alarm', accountId: SLACK_CONNECTION })).toEqual({ fired: true })
     // The control: the connection is as it was (an alarm changes no record).
-    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
+    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(movedName(SLACK_CONNECTION))).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
   })
 })
 

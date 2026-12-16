@@ -376,7 +376,7 @@ export class HttpAgentReads extends HttpAgentBase {
       this.socket.keep(false)
     }
   }
-  onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => this.changes.on(lists, l)
+  onChanged = (lists: readonly LiveRead[], l: (chats?: readonly string[]) => void): (() => void) => this.changes.on(lists, l)
   onApprovalsChanged = (l: () => void): (() => void) => this.changes.on(['approvals'], l)
   catchUp = (): void => {
     if (this.now() - this.caughtUpAt < CATCH_UP_EVERY_MS) return
@@ -392,16 +392,16 @@ export class HttpAgentReads extends HttpAgentBase {
   /** A notice: its lists read again, or a run to follow. */
   private liveNotice(n: SocketNotice) {
     if (n.type === 'run.started') { crumb('run.started', { id: n.runId }); this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
-    this.stale(n.lists)
+    this.stale(n.lists, n.chats)
   }
   /**
    * The named lists are stale (live.ts): the ones held here are read again (one read at a time per list: a notice while
    * one is out asks one more after it), and the pages that keep their own copy are told once.
    */
-  private stale(names: readonly string[]) {
+  private stale(names: readonly string[], chats?: readonly string[]) {
     const lists = staleAfter(names)
     for (const list of new Set(lists.flatMap(l => HELD_AS[l] ?? []))) void this.refreshList(list, true)
-    this.changes.tell(lists)
+    this.changes.tell(lists, chats)
   }
   /**
    * After a run: the bell always, any other list only when the run's events touched it (`touchedBy`; the rest are read

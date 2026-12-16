@@ -295,6 +295,8 @@ export class AgentCoreIngest extends AgentCoreStart {
           if (ev.queryRan) this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
           this.endUnlessRerun(this.turn(t.turn_id)!)
         }
+        // The chat's session is as the turn left it now (its checkpoint taken, the turn ended).
+        this.rollover(this.turn(t.turn_id)!)
         return true
       }
     }

@@ -11,6 +11,7 @@ import { connectSlackByAddress, SLACK_CONNECTION } from '../testing/slack-connec
 import { WriteGateway as WriteGatewayClass } from './entry'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
 import { shopifyWrite } from '../testing/index'
+import { movedName } from '../signin/move'
 
 const gw = exports as unknown as {
   ReadGateway: ReadGateway
@@ -27,7 +28,7 @@ beforeEach(async () => {
 
 /** The brand's Slack connection's connect time, as its object reports it (what the outbox expects). */
 async function slackConnectedAt(): Promise<number> {
-  const s = (await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)) as HubResult<AccountStatus | null>
+  const s = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName(SLACK_CONNECTION))).slackStatus(SLACK_CONNECTION)) as HubResult<AccountStatus | null>
   if (!s.ok || !s.value?.connectedAt) throw new Error('expected the Slack connection\'s connectedAt')
   return s.value.connectedAt.ms
 }
@@ -49,7 +50,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     // Warm the read account so `shopify:store` has a connectedAtMs.
     const read = await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })
     expect(read.ok).toBe(true)
-    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName('shopify:store'))).status('shopify:store')) as HubResult<AccountStatus>
     if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected shopify:store connectedAt')
     const connectedAtMs = statusRes.value.connectedAt.ms
 
@@ -95,7 +96,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
   it('executes shopify.order.tag_remove and shopify.draft_order.create, and answers a throttle with rate_limited', async () => {
     const read = await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })
     expect(read.ok).toBe(true)
-    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName('shopify:store'))).status('shopify:store')) as HubResult<AccountStatus>
     if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected shopify:store connectedAt')
     const base = {
       actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', attempt: 1, requestId: 'req-shopify-2', accountId: 'shopify:store',
@@ -169,7 +170,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
 
   it('deployable mode with the write app configured runs a Shopify write through the write core', async () => {
     expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
-    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName('shopify:store'))).status('shopify:store')) as HubResult<AccountStatus>
     if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected shopify:store connectedAt')
     const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
     const r = await gate.runAction(tagAdd(statusRes.value.connectedAt.ms, 1))

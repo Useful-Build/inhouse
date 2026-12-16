@@ -261,9 +261,11 @@ export interface AgentClient {
   onApprovalsChanged(listener: () => void): () => void
   /**
    * One of `lists` went stale (a live notice named it, or a catch-up after a gap): a page that keeps its own copy reads
-   * again. Called once per notice, however many of its lists were named. Returns the stop. The demo never calls it.
+   * again. Called once per notice, however many of its lists were named. Returns the stop. `chats`: the chats of this
+   * person's the notice concerns (an `approvals` notice for one chat's card), absent when it names none: every chat they
+   * hold may be stale (a notice from an older server, a catch-up after a gap).
    */
-  onChanged(lists: readonly LiveRead[], listener: () => void): () => void
+  onChanged(lists: readonly LiveRead[], listener: (chats?: readonly string[]) => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */

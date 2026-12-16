@@ -117,8 +117,12 @@ const channel: typeof raw = {
     }),
 }
 // A spare's start-up (`SESSION_PRESTART`): the warm query is this fixture's own query on the spare's options, made when
-// the first run comes. It touches nothing before then.
-const startup: StartupFn = async ({ options }) => ({ query: (prompt) => query({ prompt, options }), close: () => {} })
+// the first run comes. A new chat's touches nothing before then; a resumed one loads its transcript at start-up, as the
+// SDK does before it starts the CLI.
+const startup: StartupFn = async ({ options }) => {
+  if (options.resume !== undefined) await options.sessionStore!.load({ projectKey: 'k', sessionId: options.resume })
+  return { query: (prompt) => query({ prompt, options }), close: () => {} }
+}
 await runSession({ channel, query, startup, guards, cwd: process.cwd(), env: { PATH: '/bin', ...(cliTools === null ? {} : { INHOUSE_PROXY_URL: PROXY_URL }) }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {}, auditTimeoutMs: AUDIT_MS })
 await raw.close()
 process.exit(0)

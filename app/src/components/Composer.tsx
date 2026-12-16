@@ -21,7 +21,7 @@ import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { clock } from '../lib/dictation'
 import { useDictation } from './use-dictation'
-import { prepareNewChat, prepareOnOpen } from '../state/prestart'
+import { prepareChatAhead, prepareOnOpen } from '../state/prestart'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
@@ -219,12 +219,12 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (inputRef.current) focusAtEnd(inputRef.current)
   }, [patch])
 
-  // A new chat's session starts ahead (state/prestart.ts): said when a new chat's page opens and on the first key typed
-  // into a composer whose question starts a chat (Today's, or a new chat's). A model picked later isn't said again.
+  // A chat's session starts ahead (state/prestart.ts): said when a chat's page opens (a new chat's or a started one's) and
+  // on the first key typed into its composer (Today's starts a chat). A model picked later isn't said again.
   const startsChat = variant === 'today' || chatKey === ''
-  useEffect(() => (variant === 'chat' && chatKey === '' ? prepareOnOpen(() => useUi.getState().modelSel) : undefined), [variant, chatKey])
+  useEffect(() => (variant === 'chat' ? prepareOnOpen(() => useUi.getState().modelSel, chatKey === '' ? null : chatKey) : undefined), [variant, chatKey])
   const setDraft = (v: string) => {
-    if (startsChat && draft === '' && v !== '') prepareNewChat(modelSel)
+    if (draft === '' && v !== '') prepareChatAhead(startsChat ? null : chatKey, modelSel)
     patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
   }
   const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })

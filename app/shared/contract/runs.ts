@@ -272,13 +272,15 @@ export const SocketClientMsgSchema = z.discriminatedUnion('type', [
 /**
  * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
  * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
- * the browser skips it), `run.started` a run of this person's to follow. A notice carries names and ids, never rows.
+ * the browser skips it) and may name the receiver's own chats it concerns, `run.started` a run of this person's to follow.
+ * A notice carries names and ids, never rows.
  */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
   z.object({ type: z.literal('attached'), runId: RunIdSchema, lastSeq: z.number().int().min(0), live: z.boolean() }),
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
-  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
+  // `chats`: the chats of the receiver's own that this notice concerns (an approvals notice for one chat's card). Absent: unknown, so every chat it holds may be stale.
+  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32), chats: z.array(ChatIdSchema).max(32).optional() }),
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   // Chat v2 only: a followed run's live frames, in the order they were made.
   z.object({ type: z.literal('live'), runId: RunIdSchema, frames: z.array(LiveFrameSchema).min(1) }),

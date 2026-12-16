@@ -65,8 +65,10 @@ export function startLive(followRuns: FollowRuns, isOpen: (chatId: string) => bo
  */
 export function lateCards(running: (chatId: string) => boolean, stale: (which: (chatId: string) => boolean) => void) {
   const asked = new Set<string>()
-  agent.onChanged(['approvals'], () => {
+  // `chats`: the threads the notice concerns; a notice that names none (an older server, a catch-up after a gap) may have changed any.
+  agent.onChanged(['approvals'], chats => {
     stale(id => {
+      if (chats !== undefined && !chats.includes(id)) return false
       if (!running(id)) return true
       asked.add(id)
       return false
