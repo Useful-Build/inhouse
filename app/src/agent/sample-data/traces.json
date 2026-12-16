@@ -1569,7 +1569,7 @@
           "detail": "Question in the task"
         },
         {
-          "label": "Using a tool",
+          "label": "Using one of your tools",
           "kind": "tool",
           "startSeconds": 0.2,
           "endSeconds": 0.8,
@@ -1601,7 +1601,7 @@
           "detail": "Nothing goes out until someone allows it"
         },
         {
-          "label": "Wrote the answer",
+          "label": "Worked out the order",
           "kind": "model",
           "startSeconds": 2.9,
           "endSeconds": 7.2,

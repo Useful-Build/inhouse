@@ -69,4 +69,11 @@ describe('TraceWindow failed tool step', () => {
     expect(block?.textContent).toContain('failed')
     expect(block?.textContent).toContain('Error:\nOver the limit, nothing was asked or sent')
   })
+
+  test('a stored trace step reads in the new plain words', async () => {
+    await openTrace('ticket-refund')
+    const rows = [...document.body.querySelectorAll('[data-testid="trace-row"]')]
+    expect(rows.some(r => r.textContent?.includes('Working through your data'))).toBe(true)
+    expect(rows.some(r => r.textContent?.includes('Running a script'))).toBe(false)
+  })
 })

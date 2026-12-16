@@ -34,7 +34,7 @@ function useNow(on: boolean): number {
 export function HelperRows({ helpers, id, className }: { helpers: readonly HelperInfo[]; id?: string; className?: string }) {
   const ctx = useCtx()
   const now = useNow(helpers.some(isWorking))
-  // A step's words as the status line says them: the server's "Using a tool" names the tool its call went to.
+  // A step's words as the status line says them: the server's "Using one of your tools" names the tool its call went to.
   const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
   // The rows there when the list opened come in with it; only a helper that starts later fades up.
   const [first] = useState(() => new Set(helpers.map(h => h.id)))

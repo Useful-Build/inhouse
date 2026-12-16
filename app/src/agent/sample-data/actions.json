@@ -297,7 +297,7 @@
           "role": "agent",
           "part": {
             "type": "text",
-            "text": "One more thing: should the Wholesale heads-up go out for every wholesale order, or only for the bigger ones? The question is waiting for you on the Approvals page."
+            "text": "One more thing: should the Wholesale heads-up go out for every wholesale order, or only for the bigger ones?"
           },
           "trace": "order-tags-post",
           "model": "sonnet",

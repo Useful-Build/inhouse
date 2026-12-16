@@ -4,6 +4,7 @@
 // the sources draw the neutral tool tile (`KIND_ICON.tool`).
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
+import { GENERIC_LABEL, SCRIPT_LABEL, plainStepWords } from '../../../shared/step-words'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -62,14 +63,14 @@ export function moveOf(tool: string | undefined): StepMove {
  * The step of a script (Stage 1 M4-U2b): the agent's one call that read from several tools or many records and sent its changes
  * for approval. The server labels it so (server/do/brand-agent/map-events.ts); the trace draws it with its own icon.
  */
-export const SCRIPT_STEP = 'Running a script'
-export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s.kind === 'tool' && s.label === SCRIPT_STEP
+export const SCRIPT_STEP = SCRIPT_LABEL
+export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s.kind === 'tool' && plainStepWords(s.label) === SCRIPT_STEP
 export const isFailedStep = (s: Pick<TraceStep, 'kind' | 'outcome'>): boolean => s.kind === 'fail' || s.outcome === 'error'
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The tool a step's text names first ("Reading Shopify orders…" is `shopify`), as its key. Only among `keys` (the brand's
+ * The tool a step's text names first ("Looking at your Shopify" is `shopify`), as its key. Only among `keys` (the brand's
  * connected tools), by whole words, and the one named earliest in the text wins; null when it names none. Never a tool
  * connected by address: its name is the person's own ("Web", "Memory") and would claim the agent's own steps ("Searching
  * the web"); its calls name it (`toolOfCall`).
@@ -87,21 +88,27 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
 }
 
 /**
- * The server's words for a call to a tool connected by address (shared/step-label.ts `GENERIC_LABEL`, which
- * step-data.test.ts pins equal; not imported, since that module brings every pack's operations into the chat's code).
+ * The server's words for a call to a tool connected by address (shared/step-words.ts `GENERIC_LABEL`, which
+ * step-data.test.ts pins equal; not imported from shared/step-label.ts, since that module brings every pack's operations
+ * into the chat's code).
  */
-export const GENERIC_STEP = 'Using a tool'
+export const GENERIC_STEP = GENERIC_LABEL
 
-/** A step's words: the server's "Using a tool" names the connected tool its call went to ("Using Notion"); any other label stays. */
+/**
+ * A step's words: an old stored label reads as its new plain words; the generic "Using one of your tools" names the
+ * connected tool its call went to ("Using Notion"); any other label stays.
+ */
 export function stepWords(data: AgentData, label: string, tool: string | null): string {
+  const words = plainStepWords(label)
   const name = tool === null ? undefined : data.tools.details[tool]?.name
-  return label === GENERIC_STEP && name !== undefined ? `Using ${name}` : label
+  return words === GENERIC_STEP && name !== undefined ? `Using ${name}` : words
 }
 
 /** The status line's words for a screen reader: the newest step's label naming its tool as the visible line does (`stepWords`). */
 export function spokenStatus(data: AgentData, text: string, steps: readonly LiveStepInput[] | undefined): string {
   const last = steps?.at(-1)
-  return last !== undefined && last.label === text && last.tool !== undefined ? stepWords(data, text, toolOfCall(data, last.tool)) : text
+  const words = plainStepWords(text)
+  return last !== undefined && plainStepWords(last.label) === words && last.tool !== undefined ? stepWords(data, last.label, toolOfCall(data, last.tool)) : words
 }
 
 /** The connected tool a finished tool step used: the one its label names ("Shopify · orders"), else the one its kept call went to. */

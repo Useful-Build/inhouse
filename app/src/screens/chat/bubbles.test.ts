@@ -215,7 +215,7 @@ describe('mayBeAnswer', () => {
     { type: 'turn.started', turnId: T, model: 'sonnet' },
   ] as const satisfies readonly ChatEvent[]
   const words = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'text', text: 'Probably TS annotations aren’t supported; plain JS.' }, model: 'sonnet', at: AT })
-  const stepEv: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Running a script', tool: 'Bash' }
+  const stepEv: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Working through your data', tool: 'Bash' }
   /** The view and live words after `xs`, stored events and live frames in the order they came, as the screen holds them. */
   const after = (xs: readonly (ChatEvent | LiveFrame)[]) => {
     let v = emptyView()

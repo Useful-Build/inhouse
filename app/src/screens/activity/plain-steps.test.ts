@@ -1,7 +1,7 @@
 // The Activity sheet's "How your Inhouse agent worked it out". Ways it could fail, written down first:
 //  1. a mechanic leaks into a sentence: a model's id, a timing, a bracketed reason, the run's root line;
 //  2. a tool step reads as a label, not a sentence ("Shopify · orders" as is), or a write reads as a look;
-//  3. a live product label stays in the present tense ("Searching memory");
+//  3. a live product label stays in the present tense ("Checking what it remembers");
 //  4. every recorded demo trace gives at least one sentence, each one capitalised and ending on a full stop.
 import { describe, expect, test } from 'vitest'
 import type { Trace, TraceStep } from '../../agent/types'
@@ -39,10 +39,10 @@ describe('plain steps', () => {
   })
   test('a product label is said in the past, and a repeat of the line before is dropped (failure 3)', () => {
     expect(plainSteps(run(step('Searching memory', 'tool'), step('Using a tool', 'tool'), step('Using a tool', 'tool'))))
-      .toEqual(['Searched memory.', 'Used a tool.'])
+      .toEqual(['Checked what it remembers.', 'Used one of your tools.'])
   })
   test('a script is said in the past, in one plain line', () => {
-    expect(plainSteps(run(step('Running a script', 'tool'), step('Saved the closing note', 'model')))).toEqual(['Ran a script.', 'Saved the closing note.'])
+    expect(plainSteps(run(step('Running a script', 'tool'), step('Saved the closing note', 'model')))).toEqual(['Worked through your data.', 'Saved the closing note.'])
   })
   test('every demo trace gives plain sentences with no mechanics (failure 4)', () => {
     // The recorded file keeps seconds, not the contract's ms: only each step's label and kind matter here.

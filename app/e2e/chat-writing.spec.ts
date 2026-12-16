@@ -6,7 +6,7 @@
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
 // at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
-// The line: once the server took the send the line says Starting, then Thinking as the turn starts (never
+// The line: once the server took the send the line says Getting started, then Thinking as the turn starts (never
 // "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show. Stop while
 // the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.
 import { expect, fxFor, test } from './support/fx.js'
@@ -52,9 +52,9 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await field.fill(QUESTION)
   await page.keyboard.press('Enter')
 
-  // Placed: one row, the waiting dots and Starting (the server took the send).
+  // Placed: one row, the waiting dots and Getting started (the server took the send).
   await expect(lines(page)).toHaveCount(1)
-  await expect(lineWords(page)).toHaveText('Starting')
+  await expect(lineWords(page)).toHaveText('Getting started')
   await expect(thinking(page).locator('svg[data-mark=starting]')).toHaveCount(1)
   // The line's first state has no seam: there's nothing to fold from yet.
   await expect(thinking(page).locator('[data-seam]')).toHaveCount(0)
@@ -73,13 +73,13 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   // The first step's own words take its place: still one row.
   await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Thinking', STEP_MS / 8, 'the first step shows')
   await expect(lines(page)).toHaveCount(1)
-  await expect(lineWords(page)).toHaveText('Searching memory')
+  await expect(lineWords(page)).toHaveText('Checking what it remembers')
   await expect(dots('searching'), 'the step\'s own move').toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
 
   // U-02 (option B): the line is one row under the newest item; each step takes its place with its own words, still
   // running (the steps themselves are in the steps row once the turn ends).
-  await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Searching memory', STEP_MS / 8, 'step 2 shows')
+  await advanceUntil(page, async () => (await lineWords(page).innerText()) !== 'Checking what it remembers', STEP_MS / 8, 'step 2 shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
   await expect(thinking(page).locator('svg[data-mark]')).toHaveCount(1)

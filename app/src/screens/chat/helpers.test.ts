@@ -60,8 +60,8 @@ describe('the steps row once the turn ended', () => {
 
 describe("a helper row's second line", () => {
   it('a working helper: its newest step and its seconds, from its first whole second', () => {
-    expect(helperLine(working('x', 0, 'Reading Shopify'), T0 + 7400, SAME)).toEqual({ text: 'Reading Shopify', secs: '7s' })
-    expect(helperLine(working('x', 0, 'Reading Shopify'), T0 + 999, SAME)).toEqual({ text: 'Reading Shopify', secs: null })
+    expect(helperLine(working('x', 0, 'Looking at your Shopify'), T0 + 7400, SAME)).toEqual({ text: 'Looking at your Shopify', secs: '7s' })
+    expect(helperLine(working('x', 0, 'Looking at your Shopify'), T0 + 999, SAME)).toEqual({ text: 'Looking at your Shopify', secs: null })
     expect(helperLine(working('x'), T0 + 65_000, SAME)).toEqual({ text: 'Thinking', secs: '1m 5s' })
   })
   it("before its first step it says the status line's own word", () => {
@@ -92,7 +92,7 @@ describe("a helper row's second line", () => {
 
 describe('a reopened turn, from its saved trace', () => {
   const step = (startMs: number, helper?: { id: string; name: string; ended?: { ms: number; outcome: 'done' | 'failed'; summary?: string } }) =>
-    ({ label: 'Asking a helper', kind: 'tool' as const, startMs, endMs: startMs, depth: 1, detail: 'Agent', ...(helper ? { helper: { work: 'reading' as const, ...helper } } : {}) })
+    ({ label: 'Bringing in helpers', kind: 'tool' as const, startMs, endMs: startMs, depth: 1, detail: 'Agent', ...(helper ? { helper: { work: 'reading' as const, ...helper } } : {}) })
   const trace = {
     durationMs: 46_000,
     steps: [
