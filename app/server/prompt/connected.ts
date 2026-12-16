@@ -124,15 +124,23 @@ const PromptConnectionRow = { slug: ConnectionSlugSchema, name: ConnectionNameSc
  * checked again; a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
  */
 export async function promptConnections(db: D1Database, writes: boolean, acting: string | null): Promise<{ list: PromptConnection[]; dropped: number; unknown: number }> {
-  const rows = await all<{ slug: string; name: string; about: string; trusted: number; owner: string | null; owner_known: number; reads: number; writes: number }>(db, stmt(
-    `SELECT c.slug, c.name, c.about, c.trusted, c.owner, c.owner_known,
-       COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
-       COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
-     FROM tool_connections c
-     LEFT JOIN tool_connection_tools t ON t.account_id = c.account_id AND t.generation = c.generation
-     WHERE c.removed IS NULL AND c.paused = 0 AND c.state = 'live'
-     GROUP BY c.account_id ORDER BY c.slug`,
-  ))
+  return namePromptConnections(await readPromptRows(db), writes, acting)
+}
+
+type PromptRow = { slug: string; name: string; about: string; trusted: number; owner: string | null; owner_known: number; reads: number; writes: number }
+
+/** The copy's live, unpaused rows with their tool counts: it depends on neither the acting member nor the hub, so a turn starts it first. */
+const readPromptRows = (db: D1Database): Promise<PromptRow[]> => all<PromptRow>(db, stmt(
+  `SELECT c.slug, c.name, c.about, c.trusted, c.owner, c.owner_known,
+     COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
+     COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
+   FROM tool_connections c
+   LEFT JOIN tool_connection_tools t ON t.account_id = c.account_id AND t.generation = c.generation
+   WHERE c.removed IS NULL AND c.paused = 0 AND c.state = 'live'
+   GROUP BY c.account_id ORDER BY c.slug`,
+))
+
+function namePromptConnections(rows: readonly PromptRow[], writes: boolean, acting: string | null): { list: PromptConnection[]; dropped: number; unknown: number } {
   const list: PromptConnection[] = []
   let dropped = 0
   let unknown = 0
@@ -288,11 +296,12 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
   // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
   // the read, so the first turn names them; if that sync fails they stay unknown and are left out, and the prompt doesn't
   // sync for them again for `UNFILLED_RETRY_MS` (logged once per try). No binding: none can be
-  // checked, so none is named. No connection in the brand's copy: the hub isn't asked. The copy's state and the acting
-  // member are read side by side (the member is used only when a connection exists).
+  // checked, so none is named. No connection in the brand's copy: the hub isn't asked. The copy's state, the acting
+  // member and the connection rows are read side by side (the member and the rows are used only when a connection exists),
+  // and the hub's write answer is awaited beside the rows read again after a sync, which is the only case that changes them.
   const connections = async () => {
     if (connect === null) return { list: [], dropped: 0, unknown: 0 }
-    const [state, acting] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run)])
+    const [state, acting, early] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run), readPromptRows(env.DB)])
     if (!state.any) return { list: [], dropped: 0, unknown: 0 }
     const now = Date.now()
     for (const [id, memo] of unfilled) if (memo.until <= now) unfilled.delete(id)
@@ -308,8 +317,9 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
       if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
     }
     await Promise.all(running)
-    const writes = (await hub.writes(acting)) === true
-    const named = await promptConnections(env.DB, writes, acting)
+    // A sync (this turn's or another's) may have filled an owner since the early read: read the rows again after it.
+    const [written, rows] = await Promise.all([hub.writes(acting), due.length > 0 || running.size > 0 ? readPromptRows(env.DB) : early])
+    const named = namePromptConnections(rows, written === true, acting)
     if (due.length > 0 && named.unknown > 0) console.warn({ event: 'prompt_connections_unfilled', requestId, unknown: named.unknown, retryMs: UNFILLED_RETRY_MS })
     return named
   }
@@ -415,8 +425,11 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     if (readConns === 'timeout') console.error({ event: 'prompt_connections_unread', turnId, code: 'timeout' })
     const off = deps.off ?? new Set<string>()
     // A built-in tool switched off for the message takes its write operations with it, as the `actions` server's list does.
+    // Without the account list, which accounts those switched-off ids are can't be told: with any switched off, no built-in
+    // write is named (the egress enforces the switch either way, this keeps the words true).
     const offConnectors = new Set(Array.isArray(accounts) ? accounts.filter(a => off.has(a.accountId)).map(a => a.connector) : [])
-    const ops = readOps === 'timeout' ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
+    const offUnknown = !Array.isArray(accounts) && off.size > 0
+    const ops = readOps === 'timeout' || offUnknown ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
     const conns = readConns === 'timeout' ? [] : readConns.filter(c => !off.has(`mcp:${c.slug}`))
     const actions = actingLine(ops)
     const fallbackText = systemPromptV3('', actions, webText)
