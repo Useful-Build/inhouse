@@ -58,6 +58,9 @@ export interface ListInput {
   failedAt: (key: string) => string | null
   /** The one-click catalog a brand is offered (`listedCatalog()`). */
   listed: readonly CatalogEntry[]
+  /** The tools read has answered: until it has, which entries already have a connection isn't known, so none is offered
+   *  (each would read Connect for a moment, a tool already connected among them). */
+  read: boolean
   /** The search: whether a name and its line match. */
   hit: (name: string, desc: string) => boolean
   /** A channel the stage hasn't reached ("Included from Act"): listed, but not working. */
@@ -121,7 +124,7 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     else notConnected.push({ kind: 'mcp', key: k, name: d.name, offered: false, ...unfinished })
   }
   // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
-  for (const e of input.listed) {
+  for (const e of input.read ? input.listed : []) {
     if (logos.has(e.key) || seen.has(e.key) || !input.hit(e.name, e.line)) continue
     notConnected.push({ kind: 'listed', key: e.key, name: e.name, status: null, reason: null, action: admin && input.byAddress ? { label: 'Connect', does: 'catalog' } : null, remove: false, offered: true })
   }

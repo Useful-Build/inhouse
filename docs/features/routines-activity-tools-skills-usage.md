@@ -264,7 +264,8 @@ Tools: list and pages
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
-            open catalog connector, that have no connection yet, with Connect to the connect dialog), by name. Remove (an
+            open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
+            answers, so a connected one never reads Connect for a moment), by name. Remove (an
             Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
             Cancel or Remove), then
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools

@@ -240,16 +240,29 @@ function cutHelperSummary(text: string): string {
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
 const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+/** The Agent SDK frames a helper's result for the model: the tools it used in a tag, then a hand-back notice that ends
+ *  with these words, then the report itself. Only the report is the helper's finding. */
+const HAND_BACK = '[Subagent hand-back]'
+const REPORT_FOLLOWS = 'The report follows:'
+
+/** A helper result's own report: after the SDK's hand-back frame when it has one (nothing, if the frame never says
+ *  where the report starts), else the result without its tools-used tag. */
+function helperReport(text: string): string {
+  const frame = text.indexOf(HAND_BACK)
+  if (frame < 0) return text.replace(/<tools-used-before-summary>[\s\S]*?<\/tools-used-before-summary>/g, ' ')
+  const follows = text.indexOf(REPORT_FOLLOWS, frame)
+  return follows < 0 ? '' : text.slice(follows + REPORT_FOLLOWS.length)
+}
 
 /**
- * A helper's one-line finding from its `Agent` call result: the first sentence, markdown stripped, spaces and control
+ * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first sentence, markdown stripped, spaces and control
  * marks made one, known secrets scrubbed, then cut to `HELPER_SUMMARY_MAX_CHARS` at a word boundary. Null when nothing
  * is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
   // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
   // back together, so the flat text is scrubbed again before the sentence is picked.
-  const bounded = capUtf8(scrubSecrets(text, known), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
   const plain = helperMarkdown(bounded)
   const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
   if (flat === '') return null

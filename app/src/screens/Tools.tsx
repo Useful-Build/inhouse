@@ -78,7 +78,7 @@ export function Tools() {
   const byAddress = manage
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({
-    who, byAddress, tools, hit, listed: listedCatalog(), locked: need => stageLocked(ctx, need),
+    who, byAddress, tools, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
     failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
   })
