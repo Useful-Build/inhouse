@@ -636,7 +636,7 @@ describe('live notices (names only, two audiences)', () => {
     expect(notices(fine)).toEqual([{ type: 'changed', lists: ['library'] }])
   }))
 
-  it("a question asked or settled tells every socket Approvals changed, and only the chat's owner which chat", () => inAgent(async h => {
+  it("a question asked or settled tells every socket Approvals changed", () => inAgent(async h => {
     const a = await liveRun(h)
     const theirs = accepted(h, admin)
     const mine = accepted(h, owner)
