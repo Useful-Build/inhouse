@@ -247,7 +247,9 @@ Chat: helpers in the thread (#1797, version A with the spark)
             done, a warning when it didn't finish, a stop when stopped), the helper's name (the main agent's own short
             description of it, shown only as text, cleaned and cut to 80 characters by the server) with its kind word,
             "reading" or "working on files" (never its internal name), and a second line: its newest step's words (with
-            the running shimmer) and "· 7s", or "Done · 15s", "Didn't finish" or "Stopped". When every helper has
+            the running shimmer) and "· 7s", or, done, its one-line finding when the server sent one (plain text only,
+            the first sentence of its result, markdown stripped, known secrets scrubbed, cut to 140 characters at a word
+            boundary) and "· 15s", else "Done · 15s", or "Didn't finish", or "Stopped". When every helper has
             ended the line goes back to the run's own words. At the turn's end the steps row says "Worked for 46s · 3
             helpers", plus ", 1 didn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper
             still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
@@ -259,25 +261,28 @@ Chat: helpers in the thread (#1797, version A with the spark)
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
             step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
-            the call answers; no runner or runner protocol change, and nothing about what a helper may do. The view
+            the call answers, with `summary` on a done result that has text and wasn't cut by the runner's cap; no
+            runner or runner protocol change, and nothing about what a helper may do. The view
             keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
             are worked out from them in their own chunk, outside Today's first load. A chat opened after the turn ended
             (a reload, another tab) draws the same steps row: the server keeps each helper's name and kind with its
-            `Agent` step's trace record and its end as a record of its own, so the trace's step carries `helper` (name,
-            kind, how and when it ended) and the stored answer's steps summary its helper counts ("Worked for 46s · 3
-            helpers, 1 didn't finish" in the first frame); opening the row lists the rows in their final states (the demo
-            keeps its turns' helpers with their run, so a reload's trace has them too).
-  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word),
-            server/do/brand-agent/helper-name.property.test.ts (a name is clean, within the cap, idempotent),
+            `Agent` step's trace record and its end (with its finding) as a record of its own, so the trace's step
+            carries `helper` (name, kind, how and when it ended, its finding), the trace and the stored answer's steps
+            summary carry the turn's end outcome (a stopped turn says "Stopped · 3 helpers" and a failed turn's
+            unfinished helpers read Didn't finish) and the summary its helper counts ("Worked for 46s · 3 helpers, 1
+            didn't finish" in the first frame); opening the row lists the rows in their final states (the demo keeps
+            its turns' helpers with their run, so a reload's trace has them and its finding too).
+  Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
+            first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
-            the helpers kept with the trace), shared/contract/trace.test.ts (a step's helper),
-            src/agent/mock.helpers-reload.test.ts (the demo's summary and trace after a reload),
-            shared/contract/runs.test.ts (the frames' caps), src/screens/chat/view.test.ts (`helperFrames` through a
-            turn: steps, ends, stopped and failed turns), src/screens/chat/helpers.test.ts (every line's words; a working helper's seconds with the browser's clock ahead, behind and on a replay), src/state/frame-clock.test.ts,
-            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows and their end states, the steps row, a stop)
-  Gaps:     a stopped or failed turn opened after it ended (a reload, another tab) says "Worked for 46s · 3 helpers"
-            and its unfinished helpers read Stopped: the saved trace doesn't say how the turn ended, so it never says
-            "Stopped · 3 helpers" or Didn't finish for them.
+            the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
+            server/do/brand-agent/runs-read.test.ts (a stopped or failed turn's outcome on its trace and summary),
+            shared/contract/trace.test.ts (a step's helper and finding), shared/contract/runs.test.ts (the frames' caps
+            and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
+            src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
+            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
+            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows, the finding, their end states, the steps row, a stop)
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."

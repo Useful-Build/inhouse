@@ -1,14 +1,16 @@
-// A helper's name is the main agent's own words, shown in the chat's helper rows (map-events.ts `helperName`). Ways it
-// can fail, written down first:
+// A helper's name and finding are the main agent's own words, shown in the chat's helper rows (map-events.ts
+// `helperName` and `helperSummary`). Ways they can fail, written down first:
 //  1. a name the chat event's schema refuses (over its cap, empty), so the browser skips the helper's start;
 //  2. a control or format character (a bidi mark, a zero-width space, a line break) reaches the row;
 //  3. a cut splits a surrogate pair, or a name that fits is changed beyond its spaces;
-//  4. cleaning twice gives something else than cleaning once.
+//  4. cleaning twice gives something else than cleaning once;
+//  5. a finding keeps markdown marks, a known secret, or is past its cap;
+//  6. an empty result gives a finding.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
-import { HELPER_NAME_MAX_CHARS, ChatEventSchema } from '../../../shared/contract/runs.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, ChatEventSchema } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
-import { helperName } from './map-events.ts'
+import { helperName, helperSummary } from './map-events.ts'
 
 const TURN = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 /** A surrogate half without its pair. */
@@ -44,3 +46,41 @@ test.prop([fc.oneof(words, fc.string({ unit: 'binary', maxLength: 200 }))], { nu
     expect(helperName(name)).toBe(name)
   },
 )
+
+const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+/** Words with the markdown, control marks and a known secret that matter here mixed in. */
+const findingWords = fc.array(fc.oneof(
+  fc.string({ unit: 'grapheme', maxLength: 12 }),
+  fc.constantFrom(
+    ' ', '\n', '\t', '\u202e', '\u200b', '\u0000', '\u{1F642}',
+    '# ', '## ', '**', '__', '~~', '*', '_', '`', '```', '~~~', '- ', '+ ', '1. ', '> ',
+    '[link](https://example.test/a.b)', '![img](https://example.test/a.png)', '[ref][1]', KNOWN,
+  ),
+), { maxLength: 40 }).map(xs => xs.join(''))
+
+test.prop([fc.oneof(findingWords, fc.string({ unit: 'binary', maxLength: 300 }))], { numRuns: runs('default') })(
+  'a helper finding is null or a clean one-line finding the chat event takes, with no markdown or known secret',
+  (result) => {
+    const summary = helperSummary(result, [KNOWN])
+    if (summary === null) return
+    // 1: the event's own schema takes it, within the cap.
+    expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId: TURN, helperId: 'toolu_1', outcome: 'done', summary }).success).toBe(true)
+    expect(summary.length).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
+    // 2: no control or format character, no space at its ends and no run of spaces.
+    expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(summary)).toBe(false)
+    expect(summary).toBe(summary.trim())
+    expect(/\s\s/.test(summary)).toBe(false)
+    // 5: no markdown marks and no known secret.
+    expect(summary).not.toContain(KNOWN)
+    expect(summary).not.toMatch(/\*\*|__|~~|`/)
+    expect(summary).not.toMatch(/!?\[[^\]]*\]\([^)]*\)/)
+    expect(summary).not.toMatch(/^\s{0,3}#{1,6}\s/)
+    expect(summary).not.toMatch(/^\s*(?:[-*+]|\d+[.)])\s/)
+    // 4: cleaning twice gives the same finding.
+    expect(helperSummary(summary, [KNOWN])).toBe(summary)
+  },
+)
+
+test('an empty result has no helper finding', () => {
+  expect(helperSummary('')).toBeNull()
+})

@@ -9,7 +9,7 @@ import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import type { HelperWork } from '../../shared/contract/runs'
-import type { TraceHelper } from '../../shared/contract/trace'
+import type { TraceHelper, TraceOutcome } from '../../shared/contract/trace'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -292,8 +292,8 @@ export const sanitize = (raw: unknown): Loaded => {
 
 // ---------- the mock ----------
 
-/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends. */
-export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed' }
+/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends with its finding. */
+export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed'; summary?: string }
 
 export type Script = {
   /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
@@ -326,11 +326,15 @@ export type Script = {
  * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
  */
 export type HelperRun = { startMs: number; helper: TraceHelper }
-export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
+export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[]; outcome?: TraceOutcome }
 
+/** The contract's HELPER_SUMMARY_MAX_CHARS, written here so the demo's entry loads no contract module that builds zod. */
+const HELPER_FINDING_MAX = 140
 const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
   && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
-  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number' && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')))
+  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number'
+    && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')
+    && (x.helper.ended.summary === undefined || (str(x.helper.ended.summary) && x.helper.ended.summary.length >= 1 && x.helper.ended.summary.length <= HELPER_FINDING_MAX))))
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
@@ -350,12 +354,15 @@ export interface MockRun {
 /** What `scriptNextTurn` can make the next turn do (a test hook: the real target scripts the same through its scripted model). */
 export type ScriptedTurn = 'turnBudget' | 'maxTurns' | 'capReached' | 'budgetBusyThenStart' | 'budgetBusyThenFail' | 'sessionDamaged' | 'crash'
 
+const TRACE_OUTCOMES: readonly TraceOutcome[] = ['done', 'interrupted', 'stopped', 'failed', 'cancelled']
+
 export const loadRunInfo = (): Map<string, RunInfo> => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
     return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
       && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))
+      && (e[1].outcome === undefined || TRACE_OUTCOMES.includes(e[1].outcome as TraceOutcome))
       && (e[1].helpers === undefined || (isArr(e[1].helpers) && e[1].helpers.every(isHelperRun)))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)

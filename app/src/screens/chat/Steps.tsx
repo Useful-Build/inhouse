@@ -82,7 +82,9 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   // A turn from history (no frames) says its helpers from its summary, or its trace once read when it has no summary.
-  const counted = frames.length > 0 ? undefined : summary !== undefined ? summary.helpers : trace ? stepsSummaryOf(trace).helpers : undefined
+  const fromHistory = frames.length > 0 ? undefined : summary !== undefined ? summary : trace ? stepsSummaryOf(trace) : undefined
+  const counted = fromHistory?.helpers
+  const stopped = fromHistory?.outcome === 'stopped' || fromHistory?.outcome === 'interrupted' || fromHistory?.outcome === 'cancelled'
   const helpers = useHelpersChunk(frames.length > 0 || counted !== undefined)
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
@@ -113,7 +115,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
         <WorkDots state={cut ? 'stopped' : 'done'} still={!fresh || dotsEnded} />
         {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words from the helper chunk (helpers-part.ts). */}
         <span data-steps-label className="ellipsis min-w-0 tabular-nums">
-          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted)}
+          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted, stopped)}
         </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}

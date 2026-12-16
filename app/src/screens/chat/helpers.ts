@@ -18,7 +18,7 @@ export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
  * its start, then done or failed by its `Agent` call's result, or stopped (failed, on a failed turn) when the turn ended
  * first.
  */
-export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; step: HelperStep | null }
+export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; step: HelperStep | null; summary?: string }
   & ({ state: 'working'; endMs: null } | { state: Exclude<HelperState, 'working'>; endMs: number })
 
 /** The status line's word before a helper's first step (status.ts `THINKING`, not imported: it stays in Today's chunk). */
@@ -50,7 +50,9 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
     const i = hs.findIndex(h => isWorking(h) && h.id === (ev.type === 'step' ? ev.helper : ev.helperId))
     if (i < 0) continue
     const h = hs[i]!
-    hs[i] = ev.type === 'step' ? { ...h, step: { label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) } } : end(h, ev.outcome, ms)
+    hs[i] = ev.type === 'step'
+      ? { ...h, step: { label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) } }
+      : { ...end(h, ev.outcome, ms), ...(ev.summary === undefined ? {} : { summary: ev.summary }) }
   }
   return hs
 }
@@ -60,12 +62,18 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
  * done or failed as its `Agent` call's result said, else stopped (the turn ended first). Times are the trace's, ms from
  * the run's start: only how long each took is shown.
  */
-export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs'>): HelperInfo[] {
+export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs' | 'outcome'>): HelperInfo[] {
   return trace.steps.flatMap((s): HelperInfo[] => {
     const h = s.helper
     if (h === undefined) return []
-    const base = { id: h.id, name: h.name, work: h.work, startMs: s.startMs, step: null }
-    return [h.ended === undefined ? { ...base, state: 'stopped', endMs: trace.durationMs } : { ...base, state: h.ended.outcome, endMs: Math.max(s.startMs, h.ended.ms) }]
+    const base = {
+      id: h.id, name: h.name, work: h.work, startMs: s.startMs, step: null,
+      ...(h.ended?.summary === undefined ? {} : { summary: h.ended.summary }),
+    }
+    if (h.ended === undefined) {
+      return [{ ...base, state: trace.outcome === 'failed' ? 'failed' : 'stopped', endMs: trace.durationMs }]
+    }
+    return [{ ...base, state: h.ended.outcome, endMs: Math.max(s.startMs, h.ended.ms) }]
   })
 }
 
@@ -95,8 +103,9 @@ export function helpersSettled(worked: string, hs: readonly HelperInfo[], stoppe
 }
 
 /** The steps row of a turn from history, from its summary's helper counts (or none): the same words as `helpersSettled`. */
-export function helpersCounted(worked: string, c: StepsSummary['helpers']): string {
+export function helpersCounted(worked: string, c: StepsSummary['helpers'], stopped = false): string {
   if (c === undefined) return worked
+  if (stopped) return `Stopped · ${counted(c.count)}`
   return `${worked} · ${counted(c.count)}${c.failed > 0 ? `, ${c.failed} didn't finish` : ''}`
 }
 
@@ -113,7 +122,7 @@ export function helperLine(h: HelperInfo, now: number, clock: FrameClock, words:
       const ms = clock.at(now) - h.startMs
       return { text: h.step === null ? HELPER_THINKING : words(h.step), secs: ms < 1000 ? null : elapsedText(ms) }
     }
-    case 'done': return { text: 'Done', secs: elapsedText(Math.max(1000, h.endMs - h.startMs)) }
+    case 'done': return { text: h.summary ?? 'Done', secs: elapsedText(Math.max(1000, h.endMs - h.startMs)) }
     case 'failed': return { text: "Didn't finish", secs: null }
     case 'stopped': return { text: 'Stopped', secs: null }
   }

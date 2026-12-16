@@ -12,7 +12,7 @@ import { RunStartFields } from '../protocol/index.ts'
 import { OFF_MAX } from '../../hub/index/schemas.ts'
 import { TOOLS_OFF_MAX } from './connections.ts'
 import {
-  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, PauseStateSchema,
+  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, HELPER_SUMMARY_MAX_CHARS, PauseStateSchema,
   SendTurnInputSchema, StoredMessageSchema, TurnFailureSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
 } from './index.ts'
 
@@ -76,6 +76,13 @@ describe("a helper's frames", () => {
   it('end done or failed, and a step names its helper only by such an id', () => {
     for (const outcome of ['done', 'failed']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(true)
     for (const outcome of ['stopped', 'ok', '']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(false)
+    // A finding is optional plain text with the name's cap: 1 to HELPER_SUMMARY_MAX_CHARS characters, never empty.
+    for (const summary of [undefined, 'Refunds are mostly sizing.', 'x'.repeat(HELPER_SUMMARY_MAX_CHARS)]) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'done', ...(summary === undefined ? {} : { summary }) }).success).toBe(true)
+    }
+    for (const summary of ['', 'x'.repeat(HELPER_SUMMARY_MAX_CHARS + 1), 42]) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'done', summary }).success, JSON.stringify(summary)).toBe(false)
+    }
     const step = (helper?: string) => ({ type: 'step', turnId, stepId: `${turnId}.s2`, label: 'Reading a file', tool: 'Read', ...(helper === undefined ? {} : { helper }) })
     expect(ChatEventSchema.safeParse(step()).success).toBe(true)
     expect(ChatEventSchema.safeParse(step('toolu_01A')).success).toBe(true)

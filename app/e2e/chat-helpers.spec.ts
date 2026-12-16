@@ -61,8 +61,8 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(rows.nth(1).locator('[data-helper-step]')).toHaveText("Didn't finish")
   await expect(words(page)).toHaveText('2 of 3 helpers working')
   await advanceUntil(page, async () => (await rows.first().getAttribute('data-helper')) === 'done', 'the first helper is done')
-  await expect(rows.first().locator('[data-helper-step]')).toHaveText('Done')
-  await expect(rows.first()).toContainText(/Done · \d+s/)
+  await expect(rows.first().locator('[data-helper-step]')).toHaveText('Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.')
+  await expect(rows.first()).toContainText(/Refunds are mostly sizing.* · \d+s/)
 
   // The turn ends: the rows fold into the steps row, which opens to them in their final states.
   const steps = log(page).locator('[data-answer]').filter({ hasText: 'Refunds are up because of sizing' }).locator('[data-steps]')
