@@ -79,8 +79,8 @@ const STATUS: Record<ActionState, [string, string]> = {
   expired: ['Expired', 'bg-muted text-foreground-3'],
 }
 
-/** Whether a saved file has a preview: an image, or a kind the chat's side panel shows. */
-const previewable = (f: Pick<TurnFile, 'contentType' | 'previewPages'>): boolean => INLINE_IMAGE_TYPES.has(f.contentType) || panelKindOf(f) !== null
+/** Whether a saved file opens into the preview column: only a kind the chat's side panel shows; pictures enlarge inline. */
+const previewable = (f: Pick<TurnFile, 'contentType' | 'previewPages'>): boolean => panelKindOf(f) !== null
 
 function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; tap?: string; onOpen?: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -127,12 +127,10 @@ function DraftedApproval({ card, tap }: { card: ActionCard; tap?: string }) {
 /** The preview column's view of a file the chat's side panel can show; it loads with the first file previewed. */
 const PanelView = lazy(() => import('./chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
 
-/** The sheet's preview column: the file large, with Download and Close. */
+/** The sheet's preview column for a document the chat's side panel shows: the file large, with Download and Close. */
 export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
-  const img = INLINE_IMAGE_TYPES.has(file.contentType)
-  const src = img ? (file.contentType === 'image/svg+xml' ? agent.filePreviewUrl(file.fileId) : agent.fileDownloadUrl(file.fileId)) : null
   return (
     <section aria-label={`Preview of ${file.name}`} data-run-preview className="flex min-w-0 flex-1 flex-col border-r border-divider bg-accent">
       <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
@@ -144,9 +142,7 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
         <IconButton icon="close" label="Close preview" tip={false} onClick={onClose} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        {src !== null
-          ? <img src={src} alt={file.name} className="m-auto max-h-full max-w-full object-contain p-5" />
-          : <Suspense fallback={null}><PanelView file={file} /></Suspense>}
+        <Suspense fallback={null}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )

@@ -74,9 +74,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
             routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
-            parts as a chat draws them), "Saved files" (`data-run-file`: an image drawn inline, Open and Download;
-            Open shows `data-run-preview` beside the run, the sheet widening from 540 to 940px, with Download and
-            "Close preview"), "Drafted approvals" (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
+            parts as a chat draws them), "Saved files" (`data-run-file`: a picture drawn inline, click to enlarge in its
+            own window over the sheet, and Download; a document has Open and Download, and Open shows `data-run-preview`
+            beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
+            (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
             so on, "Open in Approvals"), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
@@ -101,8 +102,11 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended); the preview's widening takes 0.35 s, none with
-            reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
+            can read neither the open question nor how it ended); a run's saved picture has no Open and enlarges inline
+            above the routine sheet, and Escape, Close or a click outside closes only the picture and returns focus to
+            its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
+            shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
+            0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
   Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
@@ -112,7 +116,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/api/cases.ts (row 175)
+            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line
 
