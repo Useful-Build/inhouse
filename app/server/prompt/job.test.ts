@@ -3,6 +3,7 @@
 // and ask whether to go on (a job would stall); a text is too long for a turn's input; an em dash in model-facing copy.
 import { describe, expect, it } from 'vitest'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
+import { JOB_DONE_LINE } from '../do/brand-agent/jobs/rules.ts'
 import { JOB_NOTE_PREFIX, JOB_TEXTS } from './job.ts'
 
 const texts = [JOB_TEXTS.carryOn(1), JOB_TEXTS.carryOn(7), JOB_TEXTS.afterCutOff(1), JOB_TEXTS.afterCutOff(3)]
@@ -17,6 +18,12 @@ describe('the job texts', () => {
       expect(t).toMatch(/continue the person's last request from where you stopped\./i)
       expect(t).toContain("don't ask whether to continue")
       expect(t).toContain('give the person your final answer')
+    }
+  })
+  it('ask for the done line on a line of its own at the end of the final answer, and for no turn to end on a note', () => {
+    for (const t of texts) {
+      expect(t).toContain(`end it with the line "${JOB_DONE_LINE}" on its own`)
+      expect(t).toContain('never end a turn on a note about what you will do next')
     }
   })
   it('after a cut-off, the agent checks its files before relying on them (N4: files since the last saved step may be lost)', () => {
