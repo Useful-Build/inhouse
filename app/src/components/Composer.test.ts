@@ -5,7 +5,10 @@
 //  - a request made while this composer is mounted doesn't focus the field, or a second one doesn't;
 //  - a store reset to 0 focuses the field;
 //  - a card already attached at mount takes focus on arrival;
-//  - typed words close the box (or spaces alone open it).
+//  - typed words close the box (or spaces alone open it);
+//  - a card restored without its words ('' until they load) takes focus when they arrive, or lets a send out bare;
+//  - a press on a file's remove in the open box lets the field blur (Safari, which won't focus the button, then closes
+//    the empty box and takes the row away before the click).
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -37,10 +40,11 @@ beforeEach(() => {
   useUi.setState({ page: 'today', phone: false, todayDraft: '', todayAbout: null, atts: [], composerFocus: 0, chatId: null, modelSel: null })
 })
 
+const render = (flex: { about?: string | null; quote?: string | null }) => root!.render(createElement(TooltipProvider, null,
+  createElement(Composer, { variant: 'today', showToolsLabel: true, docked: true, flex })))
 async function mount(flex: { about?: string | null; quote?: string | null } = {}) {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  await act(async () => root!.render(createElement(TooltipProvider, null,
-    createElement(Composer, { variant: 'today', showToolsLabel: true, docked: true, flex }))))
+  await act(async () => render(flex))
 }
 const box = () => host.querySelector<HTMLElement>('[data-composer]')!
 const field = () => host.querySelector<HTMLTextAreaElement>('textarea')!
@@ -69,6 +73,18 @@ describe('opening on arrival', () => {
     await mount({ about: 'A chargeback is due in 2 days', quote: 'A chargeback is due in 2 days.' })
     expect(box().getAttribute('data-composer-flex')).toBe('open')
     expect(document.activeElement).not.toBe(field())
+  })
+
+  test('a card restored without its words holds Send, and its words arriving do not focus the field', async () => {
+    act(() => useUi.setState({ todayDraft: 'What should I do about it?' }))
+    await mount({ about: '', quote: '' })
+    const send = () => host.querySelector<HTMLButtonElement>('[data-composer-send]')!
+    await vi.waitFor(() => expect(host.querySelector('[data-composer-model]')).not.toBeNull())
+    expect(send().disabled).toBe(true)
+    await act(async () => render({ about: 'Trail Shell Jacket (M, Olive) is oversold by 5', quote: '14 open orders.' }))
+    expect(host.querySelector('[data-composer-about]')?.textContent).toContain('Trail Shell Jacket')
+    expect(document.activeElement).not.toBe(field())
+    expect(send().disabled).toBe(false)
   })
 
   test('draft words open the box without focusing the field; spaces alone stay at rest', async () => {
@@ -107,6 +123,20 @@ describe('quiet controls at rest', () => {
     expect(useUi.getState().atts).toEqual([])
     expect(host.querySelector('[data-composer-rest-note]')).toBeNull()
     expect(box().getAttribute('data-composer-flex')).toBe('rest')
+  })
+})
+
+describe('the open box', () => {
+  test("a press on a file's remove keeps the field's focus, and the click still removes it", async () => {
+    act(() => useUi.setState({ atts: [{ name: 'orders.csv', meta: '1 KB', icon: 'table_view' }] }))
+    await mount()
+    act(() => field().focus())
+    expect(box().getAttribute('data-composer-flex')).toBe('open')
+    const remove = box().querySelector<HTMLButtonElement>('button[aria-label="Remove orders.csv"]')!
+    expect(remove.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false)
+    await act(async () => { remove.click() })
+    expect(useUi.getState().atts).toEqual([])
+    expect(document.activeElement).toBe(field())
   })
 })
 

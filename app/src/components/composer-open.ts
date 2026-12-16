@@ -17,7 +17,7 @@ export type OpenHolds = {
   wasOpen: boolean
   /** Focus is in the composer or one of its menus, not on the field: a quiet hold. */
   focused: boolean
-  /** Something else is going on in it: a menu open, dictation, or a row above the field. A quiet hold. */
+  /** Something else is going on in it: a menu open, or dictation. A quiet hold. */
   busy: boolean
 }
 
