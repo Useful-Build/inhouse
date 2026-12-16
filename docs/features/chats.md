@@ -630,13 +630,17 @@ Chat: near and at the spending cap (S-45)
             this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
             the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
             has Instant on, else "There isn't enough left of this month's spending limit, so this answer stopped. An
-            admin can raise the monthly spending limit in Settings."
+            admin can raise the monthly spending limit in Settings." A step held on its rough size goes out while the
+            ledger raises the answer's hold beside it; when the limit refuses that, the step is stopped and booked at
+            its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by
+            at most one step per running answer
   Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
             history.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel),
             server/egress/model.test.ts, server/egress/spend-hold.test.ts and server/do/brand-agent/gate.test.ts (the
             clamp, the cap's cut and the hold at a tight cap through settlement),
             server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
-            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer)
+            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
+            server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
             money (it waits for the sibling at admission)
 

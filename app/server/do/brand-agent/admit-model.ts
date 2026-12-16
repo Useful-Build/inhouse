@@ -5,7 +5,9 @@
 // The cap stays read live by the ledger on every extend.
 //
 // The confirm merged in: a caller gone by the time the answer lands releases the call `unsent` (the egress), and an answer
-// lost on the way is cut by its lease at its worst case after 60 s: over, never under.
+// lost on the way is cut by its lease at its worst case after 60 s: over, never under. A loose call may be granted beside
+// its extend (it rides, gate.ts): answered `unheld`, so the egress sends its first renew beside its request and stops the
+// request when that renew answers `gone` (the ledger refused the extend and the gate cut the call).
 import { CATALOG } from '../../model/catalog.ts'
 import type { Price } from '../../model/catalog.ts'
 import { clampMaxTokens, priceWorst } from '../../model/pricing.ts'
@@ -57,8 +59,10 @@ export async function admitModel(p: AdmitModelParts, ask: ModelAdmitAsk): Promis
     markOutcome(span, 'granted' in a ? 'granted' : 'busy' in a ? 'busy' : 'count' in a ? 'count' : a.refused, false)
     if ('count' in a) return { count: true as const, grant }
     if (!('granted' in a)) return a
+    const unheld = 'unheld' in a
+    span.setAttribute('inhouse.unheld', unheld)
     if ('gone' in p.gate.renew(turnId, ask.callId, CONFIRM)) return { gone: true as const }
-    return { granted: true as const, grant, worst }
+    return unheld ? { granted: true as const, grant, worst, unheld: true as const } : { granted: true as const, grant, worst }
   })
 }
 

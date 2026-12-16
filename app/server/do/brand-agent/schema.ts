@@ -66,6 +66,11 @@
 // - `turns.titled`: 0 when the turn's start asked for the chat's short title (`titleFrom`), 1 once a usable one came.
 //   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
 //   stored before it (never asked again).
+// - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
+//   the turn's hold then: the reserve's answer, or a `headroom` read); the gate's quarter rule reads it instead of a read
+//   of its own (gate.ts). NULL: not known (a turn stored before it), so the next loose call reads the room.
+//   `model_calls.ride`: a loose call granted before its extend was answered (gate.ts): `out` while that extend is out,
+//   `held` once it was granted, `refused` once it was refused (the call was cut). NULL: held before it was granted.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 import { LIVE_RECENT_TABLE } from './sockets.ts'
@@ -97,7 +102,7 @@ export function createAgentTables(sql: SqlStorage): void {
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
     subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
-    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
+    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
   // PR 5's, PR 6's, A9's, P5's and P8a S's columns on an object whose `turns` predates them (CREATE IF NOT EXISTS leaves an existing table as it is).
@@ -128,6 +133,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
   // The title's mark, the same way (NULL on an older turn: never asked again).
   if (!have.has('titled')) sql.exec('ALTER TABLE turns ADD COLUMN titled INTEGER')
+  // The turn's reach, the same way (NULL on an older turn: its next loose call reads the room).
+  if (!have.has('ledger_reach_micro')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_micro INTEGER')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
@@ -187,10 +194,15 @@ export function createAgentTables(sql: SqlStorage): void {
     money_wait INTEGER NOT NULL DEFAULT 0, arrived_at_ms INTEGER NOT NULL, admitted_at_ms INTEGER, granted_at_ms INTEGER,
     lease_until_ms INTEGER, closed_at_ms INTEGER, close_sent INTEGER NOT NULL DEFAULT 0,
     close_answered INTEGER NOT NULL DEFAULT 0, usage_json TEXT, micro INTEGER, loose INTEGER NOT NULL DEFAULT 0,
+    ride TEXT CHECK (ride IN ('out', 'held', 'refused')),
     PRIMARY KEY (turn_id, call_id), UNIQUE (turn_id, n))`)
   // A call admitted on its loose byte bound (`ADMIT_ONE_CALL`), added the same way (0 on an older row: a counted call).
   if (!sql.exec("SELECT name FROM pragma_table_info('model_calls')").toArray().some(r => r.name === 'loose')) {
     sql.exec('ALTER TABLE model_calls ADD COLUMN loose INTEGER NOT NULL DEFAULT 0')
+  }
+  // A call granted beside its extend (gate.ts), the same way (NULL on an older row: held before it was granted).
+  if (!sql.exec("SELECT name FROM pragma_table_info('model_calls')").toArray().some(r => r.name === 'ride')) {
+    sql.exec("ALTER TABLE model_calls ADD COLUMN ride TEXT CHECK (ride IN ('out', 'held', 'refused'))")
   }
   sql.exec('CREATE INDEX IF NOT EXISTS model_calls_state ON model_calls(state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS ledger_queue (turn_id TEXT NOT NULL, n INTEGER NOT NULL,

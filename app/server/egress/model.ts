@@ -316,7 +316,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent, bound }
   // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
-  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses })
+  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses }, a.unheld === true)
   return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers, bound }, d)
 }
 
@@ -404,8 +404,10 @@ class CallLease {
   private readonly bound: { kind: Bound; rate: InputRate; searchUses: number } | undefined
   /** True once the answer told the call's real input (a stream's `message_start`). */
   private inputKnown: () => boolean = () => false
+  /** Granted beside its extend (`unheld`): the first renew goes out beside the request and says whether it's held. */
+  private readonly unheld: boolean
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }, unheld = false) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -417,6 +419,7 @@ class CallLease {
     this.d = d
     this.trace = trace
     this.bound = bound
+    this.unheld = unheld
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
     d.waitUntil(this.done)
@@ -530,6 +533,9 @@ class CallLease {
     let res: Response
     const sentAt = this.d.now()
     this.sentAtMs = sentAt
+    // Its extend still out: a renew sent beside the request is answered once the ledger holds the call's money, `gone`
+    // when it refused (the gate cut the call), and the close then stops the request wherever it is.
+    if (this.unheld) void this.renew()
     try {
       res = await this.d.upstream('/v1/messages', { body: JSON.stringify(body), headers, signal: this.upstreamAbort.signal, meta })
       this.upstreamStatus = res.status
