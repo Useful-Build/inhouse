@@ -76,7 +76,7 @@ async function holdChatList(page: Page): Promise<() => void> {
   return release
 }
 
-test('a reload of a chat\'s address in a browser that was signed in paints the shell\'s frame first, never the loading screen, and the saved chat list once /api/me answers', async ({ page, context, request }) => {
+test('a reload of a chat\'s address in a browser that was signed in paints the shell\'s frame first, never the loading screen', async ({ page, context, request }) => {
   await signInAs(context, 'dana')
   const { id, title } = await chatWithWords(page, request)
   // The first load: the app shows for dana, which leaves the hint and, once the chat list is read, her list in this browser.
