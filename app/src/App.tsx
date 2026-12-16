@@ -19,6 +19,7 @@ import { SignedOut } from './shell/SignedOut'
 import { StartError } from './shell/StartError'
 import { noteStartScreen, startScreen, wasSignedIn } from './shell/start-screen'
 import type { StartScreen } from './shell/start-screen'
+import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
@@ -599,6 +600,8 @@ export default function App() {
   const error = retrying ? last.error : data.resources.meta.error
   if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
   useEffect(() => { if (demo === null) noteStartScreen(shown) }, [shown])
+  // Signed out or off the team: the saved chat list goes with the hint (a 401 already removed it as it came in).
+  useEffect(() => { if (shown === 'signed-out' || shown === 'not-on-team') forgetChatSnapshot() }, [shown])
   if (shown === 'not-on-team') return <Suspense fallback={null}><NotOnTeam /></Suspense>
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />

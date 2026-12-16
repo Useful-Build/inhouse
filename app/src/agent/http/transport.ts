@@ -22,6 +22,8 @@ export interface TransportOptions {
   timeoutMs?: number
   /** How the schemas chunk loads (a test makes it fail). */
   loadContract?: () => Promise<Contract>
+  /** Called whenever an answer says the sign-in is gone (a 401, or Access redirecting to its login page), before the error is thrown. */
+  onSignedOut?: () => void
 }
 
 /** What a person is told for each code, when the server gave no better words. */
@@ -70,12 +72,14 @@ export class Transport {
   private readonly doFetch: typeof fetch
   private readonly extra: TransportOptions['headers']
   private readonly timeoutMs: number
+  private readonly onSignedOut: (() => void) | undefined
   constructor(o: TransportOptions = {}) {
     this.origin = o.origin ?? ''
     // `fetch` called through the globalThis binding: a bare reference loses its receiver in some browsers.
     this.doFetch = o.fetch ?? ((input, init) => globalThis.fetch(input, init))
     this.extra = o.headers
     this.timeoutMs = o.timeoutMs ?? 30_000
+    this.onSignedOut = o.onSignedOut
     this.contract = o.loadContract ?? loadContract
   }
 
@@ -120,7 +124,7 @@ export class Transport {
         throw timedOut ? new AgentError('unavailable', MESSAGE.unavailable) : new AgentError('offline', MESSAGE.offline)
       }
       this.seen(path, res)
-      if (res.type === 'opaqueredirect') throw new AgentError('unauthorized', MESSAGE.unauthorized)
+      if (res.type === 'opaqueredirect') throw this.signedOut()
       if (!res.ok) await this.answer(res, await res.text().catch(() => ''), this.contract())
       const blob = await res.blob().catch((): never => { throw new AgentError(timedOut ? 'unavailable' : 'offline', timedOut ? MESSAGE.unavailable : MESSAGE.offline) })
       return { blob, disposition: res.headers.get('Content-Disposition') }
@@ -152,11 +156,17 @@ export class Transport {
       }
       this.seen(path, res)
       // Access answering with a redirect to its login page: the sign-in is gone.
-      if (res.type === 'opaqueredirect') throw new AgentError('unauthorized', MESSAGE.unauthorized)
+      if (res.type === 'opaqueredirect') throw this.signedOut()
       const text = await res.text().catch(() => '')
       if (timedOut) throw new AgentError('unavailable', MESSAGE.unavailable)
       return await this.answer(res, text, k)
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
+  }
+
+  /** The sign-in is gone: whatever was kept for this person goes before anything can show it. */
+  private signedOut(): AgentError {
+    this.onSignedOut?.()
+    return new AgentError('unauthorized', MESSAGE.unauthorized)
   }
 
   /** What a report should know of an answer: its request id, and a breadcrumb when it wasn't a success (status 0: a redirect to the sign-in). */
@@ -173,9 +183,10 @@ export class Transport {
     const err = (await k).ErrorBodySchema.safeParse(data)
     if (err.success) {
       const { code, reason, current } = err.data.error
+      if (code === 'unauthorized') this.onSignedOut?.()
       throw new AgentError(code, MESSAGE[code], { reason, current })
     }
     const code = CODE_BY_STATUS[res.status] ?? 'unknown'
-    throw new AgentError(code, MESSAGE[code])
+    throw code === 'unauthorized' ? this.signedOut() : new AgentError(code, MESSAGE[code])
   }
 }

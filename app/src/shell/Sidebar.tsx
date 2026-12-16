@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
@@ -7,6 +7,8 @@ import { keepForToast } from '../ui/dialogs'
 import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
 import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
 import { useUnread } from '../state/unread'
+import { demo } from '../agent'
+import { dropOtherMembersSnapshot, paintedChats, saveChatSnapshot, SNAPSHOT_MAX } from '../state/chat-snapshot'
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
@@ -120,24 +122,40 @@ export function Sidebar() {
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
-  // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be, and
-  // no row at all until the list is in, so the rows paint once, in their final order. The chats started in this browser
-  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them. So does
-  // every row while the app doesn't know who is signed in (the shell's frame on a reload, App.tsx): the chats started in
-  // this browser are the saved session's, which may be another member's until then (state/store-session.ts).
+  // The chat list is still being read (a reload, a first visit): Recent tasks shows the list as the last load saw it (a
+  // snapshot of ids and titles kept for this member, state/chat-snapshot.ts) or, with none, holds quiet rows where the tasks
+  // will be, and no row at all until the list is in, so the rows paint once, in their final order. The live list replaces
+  // the snapshot when it lands. The chats started in this browser wait too: mixed in early, they showed other titles and moved
+  // as the server's rows sorted in around them. So does every started chat while the app doesn't know who is signed in (the
+  // shell's frame on a reload, App.tsx): they are the saved session's, which may be another member's until then
+  // (state/store-session.ts). The demo keeps no snapshot: its list is local.
   const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
-  const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
-  const pinned = chats.filter(c => c.pinned)
-  const recent = chats.filter(c => !c.pinned)
   // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
+  const saved = useMemo(() => (listLoading && demo === null ? paintedChats(member || null) : []), [listLoading, member])
+  const chats = listLoading ? saved : chatEntries(ctx.data, started, ctx.agent)
+  const pinned = chats.filter(c => c.pinned)
+  const recent = chats.filter(c => !c.pinned)
   // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
   // Only a list that was read counts: one that failed (offline) shows no pins, and saving that would drop the next hold.
-  const [who, saved] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
-  const heldPins = listLoading && (!member || member === who) ? +saved : 0
+  const [who, pinCount] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
+  const heldPins = listLoading && saved.length === 0 && (!member || member === who) ? +pinCount : 0
   const listRead = ctx.data.resources.chat.status === 'ready'
   useLayoutEffect(() => { if (listRead && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listRead])
+  // What the next load paints: the list as read and shown, only the chats the server lists (not one started here and not
+  // yet created), by the member it was read for.
+  const listed = new Set(ctx.data.chat.chats.map(c => c.id))
+  const kept = demo === null && listRead && member ? chats.filter(c => listed.has(c.id)).slice(0, SNAPSHOT_MAX) : null
+  const keptSig = kept && JSON.stringify([member, kept.map(c => [c.id, c.title, c.at.ms, !!c.pinned])])
+  const lastKept = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!kept || !member || keptSig === lastKept.current) return
+    lastKept.current = keptSig
+    saveChatSnapshot(member, kept)
+  })
+  // Someone else signing in on this browser: the list saved for the last member goes.
+  useLayoutEffect(() => { if (demo === null && member) dropOtherMembersSnapshot(member) }, [member])
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
@@ -238,7 +256,7 @@ export function Sidebar() {
         <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3 scrollbar-soft', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {(chats.length > 0 || listLoading) && <>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
-        {listLoading && <ChatRowsLoading />}
+        {listLoading && saved.length === 0 && <ChatRowsLoading />}
         {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
         {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
         </>}
