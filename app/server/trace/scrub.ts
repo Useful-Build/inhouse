@@ -101,11 +101,20 @@ function oauthContext(names: Iterable<readonly [name: string, value: unknown]>, 
 
 // A value is read, not taken: a `?name=` inside one counts too, or a marker splitting the region would uncover it. A
 // name may start anywhere (`=AKIA...redirect_uri=`): a hit ending right before it leaves it first after a marker. Only
-// a value's start is looked at (a code is short), so `code=code=...` costs no rescan of the rest per name.
-const QUERY_PARAM = /([A-Za-z_][A-Za-z0-9_.-]{0,63})=(?=([^&#]{0,256}))/g
-const OAUTH_PATH = /\/(?:oauth2?|authorize|callback|token)(?=[/?#]|$)/i
-const queryHasOAuth = (region: string): boolean =>
-  OAUTH_PATH.test(region) || oauthContext([...region.matchAll(QUERY_PARAM)].map((m) => [m[1]!, m[2]] as const), true)
+// a value's start is looked at (a code is short), so `code=code=...` costs no rescan of the rest per name. It ends at a
+// space: one encoded deeper than the region (`%2520`) doesn't end the region, but a hit after it ends the next scrub's,
+// so a value that holds one would look random only once that marker cut it short.
+const QUERY_PARAM = /([A-Za-z_][A-Za-z0-9_.-]{0,63})=(?=([^&#\s]{0,256}))/g
+const OAUTH_PATH = /\/(?:oauth2?|authorize|callback|token)/gi
+// The path's last segment ends at `/`, `?` or `#`, at the region's end, or where a hit starts (`endsAt`): a marker there
+// ends the next scrub's region (`/token` then a known value glued on).
+function queryHasOAuth(region: string, endsAt: (i: number) => boolean): boolean {
+  for (const m of region.matchAll(OAUTH_PATH)) {
+    const end = m.index + m[0].length
+    if (end === region.length || '/?#'.includes(region[end]!) || endsAt(end)) return true
+  }
+  return oauthContext([...region.matchAll(QUERY_PARAM)].map((m) => [m[1]!, m[2]] as const), true)
+}
 
 // A key's escape run is read from its start only: a match tried at every backslash of a long run rescans the run.
 const JSON_KEY = /(?<!\\)\\*["']([A-Za-z_][A-Za-z0-9_.-]{0,63})\\*["'][ \t]*:[ \t]*(?:\\*["']([^"'\\]*))?/g
@@ -187,9 +196,9 @@ const BARE_AUTH = [
  * The name alternative is last, because it is the only one a value check can turn down, and a turned-down match moves
  * one character on without trying what came after it.
  */
-function source(needles: readonly string[], edges: boolean, afterKnown = false): string {
+function source(needles: readonly string[], edges: boolean, afterKnown = false, names = true): string {
   const at = (edge: string): string => (edges ? edge : '')
-  return [
+  const all = [
     `(?<marker>${MARKER_SOURCE})`,
     // A known value takes the rest of the word it ends in as a hit that runs to a known value's end does (`scanHits`).
     ...(needles.length > 0 ? [`(?<known>${needles.map(escapeRe).join('|')})`] : []),
@@ -205,7 +214,8 @@ function source(needles: readonly string[], edges: boolean, afterKnown = false):
     // name's run is taken whole (a lookahead and its backreference, an atomic group): no shorter run can be followed by
     // a closing quote or a separator, so trying each one at every position of a long word is wasted.
     String.raw`${at(NAME_EDGE)}(?<name>${afterKnown ? '' : '-{0,2}'}(?=(?<nameRun>${afterKnown ? '[A-Za-z0-9_.-]' : '[A-Za-z]'}[A-Za-z0-9_.-]{0,63}))\k<nameRun>)(?<close>\\*["']|\])?(?<sep>[ \t+]{0,8}[:=][ \t+]{0,8})`,
-  ].join('|')
+  ]
+  return (names ? all : all.slice(0, -1)).join('|')
 }
 
 interface Scanner {
@@ -215,6 +225,8 @@ interface Scanner {
   afterHit: RegExp
   /** `afterHit` as a search: the next place it matches. */
   afterHitSearch: RegExp
+  /** `afterHit` without the name alternative. */
+  afterHitKeys: RegExp
   /** As `afterHit`, where the hit ran to the end of a known value inside a word. */
   afterKnown: RegExp
   /** The known values alone, matched in the text as written before any decoding; null with none. */
@@ -245,6 +257,7 @@ function scannerFor(known: readonly string[]): Scanner {
         main: new RegExp(source(needles, true), 'g'),
         afterHit: new RegExp(source(needles, false), 'y'),
         afterHitSearch: new RegExp(source(needles, false), 'g'),
+        afterHitKeys: new RegExp(source(needles, false, false, false), 'y'),
         afterKnown: new RegExp(source(needles, false, true), 'y'),
         // A marker is matched to be skipped whole, as the scan reads it: a known value inside one is not there. Without
         // the UTF-8 escapes: the decoded scan finds those as they stand, and reads what is around them as it is.
@@ -410,46 +423,73 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   const block = text.slice(start, end).indexOf('-----BEGIN')
   if (block !== -1) candidates.push(start + block)
   candidates.push(start)
-  const readsPast = (m: RegExpExecArray): boolean => {
-    const past = read(text, levels, m, contexts)?.hit?.end ?? -1
+  // Of the matches that read past the end, the one whose own hit starts first. What lies between the end and that hit
+  // is read next as text of its own, so a match whose hit starts later is still found from there (a name read from
+  // inside the hit whose value comes after, `...AKIA...sk-proj-...set-cookie: sid=`), but one whose hit starts sooner
+  // would be passed over, its tail left behind (the `sk-proj-` key that name ran over).
+  let best: RegExpExecArray | null = null
+  let bestStart = Infinity
+  const consider = (m: RegExpExecArray): void => {
+    // A hit starts no sooner than its match, and a name's after its separator.
+    if ((m.groups!.name !== undefined ? m.index + m[0].length : m.index) >= bestStart) return
+    const h = read(text, levels, m, contexts)?.hit
+    if (h === undefined || h.end <= end || h.start >= bestStart) return
     // A JWT's payload starts with `eyJ` too: read alone, it takes the `.` after the token as an empty last segment. Not
     // after a JWT that started at or inside an earlier hit (`inner`): what ran over its header leaves the payload where
     // a scan reads one from (`xoxb-UeyJ....eyJ....done.`, a known value's word tail then `eyJ....eyJ....done.`).
-    return past > end && (inner || !(hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, past))))
+    if (!inner && hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, h.end))) return
+    best = m
+    bestStart = h.start
   }
   const near = Math.max(start, end - OVERRUN_REACH)
   for (const p of [...new Set(candidates)].filter((c) => c < near).sort((a, b) => a - b)) {
     scanner.afterHit.lastIndex = p
     const m = scanner.afterHit.exec(text)
-    if (m !== null && readsPast(m)) return m
+    if (m !== null) consider(m)
   }
   // Then every start near the end, in order: one search finds the next start any pattern matches at, as trying each in
-  // turn would, without a call per character. It stops at the next match at the latest, so the searches stay linear.
-  for (let p = near; p < end; ) {
+  // turn would, without a call per character. It stops at the next match at the latest, so the searches stay linear. A
+  // hit starts no sooner than its match, so none past the best hit's start can start sooner.
+  for (let p = near; p < Math.min(end, bestStart); ) {
     scanner.afterHitSearch.lastIndex = p
     const m = scanner.afterHitSearch.exec(text)
-    if (m === null || m.index >= end) break
-    if (readsPast(m)) return m
+    if (m === null || m.index >= end || m.index >= bestStart) break
+    consider(m)
     p = m.index + 1
+    if (m.groups!.name === undefined) continue
+    // A name read again from inside its run ends at the same separator and reads the same value: only another pattern
+    // starting there may read past sooner (`...AKIA...sk-proj-...set-cookie: `), so only those are tried, then the
+    // search goes on past the name.
+    const after = m.index + m[0].length
+    for (; p < Math.min(after, end, bestStart); p++) {
+      scanner.afterHitKeys.lastIndex = p
+      const k = scanner.afterHitKeys.exec(text)
+      if (k !== null) consider(k)
+    }
   }
-  return null
+  return best
 }
 
 /** The hits in `text` from `from`, of matches that start before `until` (a value may run on past it). */
 function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false): Hit[] {
   const hits: Hit[] = []
   const longest = scanner.cutNeedles[0]?.needle.length ?? 0
+  // Whether a hit starts at `i`, or a marker stands there. Without `names`, a name's match doesn't count: reading one may
+  // ask for its region's context, which is what asks this.
+  const hitAt = (i: number, names: boolean): boolean => {
+    if (markedAt(i)) return true
+    // A known value cut short at the end of the text is a hit too (`spansOf` takes it after the scan).
+    if (text.length - i <= longest + 2 && cutKnownStart(text.slice(i), scanner.cutNeedles) === 0) return true
+    scanner.afterHit.lastIndex = i
+    const m = scanner.afterHit.exec(text)
+    if (m === null) return false
+    if (m.groups!.marker !== undefined) return true
+    return (names || m.groups!.name === undefined) && read(text, levels, m, contexts)?.hit !== undefined
+  }
   const contexts: Contexts = {
-    query: regionReader(text, levels, QUERY_BOUNDARY, queryHasOAuth),
+    query: regionReader(text, levels, QUERY_BOUNDARY, (region, at) => queryHasOAuth(region, (i) => hitAt(at + i, false))),
     json: regionReader(text, levels, JSON_BOUNDARY, jsonHasOAuth),
-    hitAt: (i) => {
-      if (markedAt(i)) return true
-      // A known value cut short at the end of the text is a hit too (`spansOf` takes it after the scan).
-      if (text.length - i <= longest + 2 && cutKnownStart(text.slice(i), scanner.cutNeedles) === 0) return true
-      scanner.afterHit.lastIndex = i
-      const m = scanner.afterHit.exec(text)
-      return m !== null && (m.groups!.marker !== undefined || read(text, levels, m, contexts)?.hit !== undefined)
-    },
+    hitAt: (i) => hitAt(i, true),
   }
   const { endOf, isKnownEnd } = knownEnds(text, scanner)
   let pos = from
