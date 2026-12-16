@@ -294,8 +294,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
             says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
-            opened steps list says "Thought" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
-            reads a run of rows with the same plain words and no tool logo as one ("Used one of your tools, 5 times").
+            opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
+            reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),

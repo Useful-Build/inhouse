@@ -406,6 +406,16 @@ release notes before you roll back: an older Worker on a newer schema is only sa
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
 
+**The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
+(`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. The
+frozen old object is kept as the rollback, entries and sealed tokens included, until a later release empties it.
+- **Rolling the hub back to a version from before the move:** the hub reaches the old objects again. Their freeze mark
+  is ignored, so they answer with the entries they had at the move. A connection removed, paused or reconnected after
+  the move is back as it was then, and a vendor that rotates refresh tokens refuses the old one (reconnect it).
+  Re-check Tools after such a rollback.
+- **Releasing the move again after that rollback:** first bump the suffix in `move.ts` (`|home2`). The moved objects
+  keep their moved mark and would never copy again, so every object has to move again from its old name.
+
 **The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is
 marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is counted instead of fencing the turn. Older
