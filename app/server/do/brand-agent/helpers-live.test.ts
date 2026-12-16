@@ -41,11 +41,11 @@ describe('helpers in the chat events', () => {
     const T = a.turnId
     const shown = h.events(a.runId).filter(e => e.type === 'step' || e.type.startsWith('helper.')).map(({ seq: _, ...e }) => e)
     expect(shown).toEqual([
-      { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Asking a helper', tool: 'Agent' },
+      { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Bringing in helpers', tool: 'Agent' },
       { type: 'helper.started', turnId: T, helperId: 'toolu_A', name: 'Read refund reasons', work: 'reading' },
-      { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Asking a helper', tool: 'Agent' },
+      { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Bringing in helpers', tool: 'Agent' },
       { type: 'helper.started', turnId: T, helperId: 'toolu_B', name: 'Compare last 4 weeks', work: 'files' },
-      { type: 'step', turnId: T, stepId: `${T}.s2`, label: 'Searching past tasks', tool: 'mcp__inhouse__history_search', helper: 'toolu_A' },
+      { type: 'step', turnId: T, stepId: `${T}.s2`, label: 'Looking at past tasks', tool: 'mcp__inhouse__history_search', helper: 'toolu_A' },
       { type: 'step', turnId: T, stepId: `${T}.s3`, label: 'Reading a file', tool: 'Read', helper: 'toolu_B' },
       // The helper's own call answered: no end. Its Agent call answered: its end.
       { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'done' },

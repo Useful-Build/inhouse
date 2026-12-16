@@ -44,24 +44,24 @@ describe('mapSdkMessage (failure 3)', () => {
     const msg = { type: 'assistant', message: { content: [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_search', input: {} }, { type: 'tool_use', id: 'tu2', name: 'Mystery', input: {} }, { type: 'thinking', thinking: 'x' }] } }
     expect(mapSdkMessage(msg, false)).toEqual([
       { kind: 'text', text: 'Looking.' },
-      { kind: 'step', label: 'Searching memory', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
-      { kind: 'step', label: 'Using a tool', tool: 'Mystery', toolUseId: 'tu2' },
+      { kind: 'step', label: 'Checking what it remembers', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
+      { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
   it('a script is its own step ("Running a script"): code_run on the apps server; every other tool, and a lookalike name, stays "Using a tool"', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
     const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
-    expect(label('mcp__apps__code_run')).toBe('Running a script')
-    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using a tool')
+    expect(label('mcp__apps__code_run')).toBe('Working through your data')
+    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
   })
   it('a built-in connector\'s tool names that connector and carries its key (U-13): a read and a proposed change', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
-    expect(mapSdkMessage(calling('mcp__apps__shopify_orders_search'), false)).toEqual([{ kind: 'step', label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_search', app: 'shopify', toolUseId: 'tu' }])
-    expect(mapSdkMessage(calling('mcp__apps__slack_search_public'), false)).toEqual([{ kind: 'step', label: 'Reading Slack', tool: 'mcp__apps__slack_search_public', app: 'slack', toolUseId: 'tu' }])
-    expect(mapSdkMessage(calling('mcp__actions__shopify_order_tag_add'), false)).toEqual([{ kind: 'step', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__apps__shopify_orders_search'), false)).toEqual([{ kind: 'step', label: 'Looking at your Shopify', tool: 'mcp__apps__shopify_orders_search', app: 'shopify', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__apps__slack_search_public'), false)).toEqual([{ kind: 'step', label: 'Looking at your Slack', tool: 'mcp__apps__slack_search_public', app: 'slack', toolUseId: 'tu' }])
+    expect(mapSdkMessage(calling('mcp__actions__shopify_order_tag_add'), false)).toEqual([{ kind: 'step', label: 'Getting a change ready in Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify', toolUseId: 'tu' }])
     // A connection by address, a bare prefix and another server's tool keep the plain words and no key.
     for (const other of ['mcp__apps__kestreldesk_tickets_search', 'mcp__apps__shopify_', 'mcp__apps__shopify', 'mcp__inhouse__shopify_orders_search', 'mcp__apps__mcp_tool_call']) {
-      expect(mapSdkMessage(calling(other), false), other).toEqual([{ kind: 'step', label: 'Using a tool', tool: other, toolUseId: 'tu' }])
+      expect(mapSdkMessage(calling(other), false), other).toEqual([{ kind: 'step', label: 'Using one of your tools', tool: other, toolUseId: 'tu' }])
     }
   })
   it('the shared code_run name is the invocations table\'s', () => {
@@ -75,7 +75,7 @@ describe('mapSdkMessage (failure 3)', () => {
     const agent = (id: unknown, input: unknown, name = 'Agent', parent: string | null = null) =>
       ({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name, input }] } })
     expect(mapSdkMessage(agent('toolu_01A', { description: 'Read refund reasons', subagent_type: 'researcher', prompt: 'p' }), false)).toEqual([{
-      kind: 'step', label: 'Asking a helper', tool: 'Agent', toolUseId: 'toolu_01A',
+      kind: 'step', label: 'Bringing in helpers', tool: 'Agent', toolUseId: 'toolu_01A',
       startsHelper: { helperId: 'toolu_01A', name: 'Read refund reasons', work: 'reading' },
     }])
     // `Task`, the tool's older name, and the analyst's work word.

@@ -440,7 +440,7 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     expect(draft).toMatchObject({ state: 'sent', chatId: 'draft-orders', title: 'Create a draft order of 12 items', result: 'Sent.', reversible: true })
     expect(draft.detail?.rows.map(r => [r.product, r.sku, r.quantity])).toEqual([['Cairn Insulated Bottle 750 ml, Olive', 'CB-750-OLV', 8], ['Cairn Insulated Bottle 750 ml, Black', 'CB-750-BLK', 4]])
     expect(askIds(a, 'draft-orders')).toEqual(['ac_demoDraftOrder00000000'])
-    expect((await a.getTrace('draft-orders'))?.steps.map(s => s.label)).toContain('Using a tool')
+    expect((await a.getTrace('draft-orders'))?.steps.map(s => s.label)).toContain('Using one of your tools')
   })
 
   it('the stock chat refuses 900 units against the 500-unit limit and says why; the 40-unit reduction is an exact, destructive card that went out', async () => {
