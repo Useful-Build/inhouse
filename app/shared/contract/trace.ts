@@ -23,15 +23,25 @@ export const HelperWorkSchema = z.enum(['reading', 'files'])
 export type HelperWork = z.infer<typeof HelperWorkSchema>
 /** The most characters (UTF-16 units, as zod counts) of a helper's name: the main agent's own short description of it, cut. */
 export const HELPER_NAME_MAX_CHARS = 80
+/** The most characters (UTF-16 units, as zod counts) of a helper's one-line finding: its result's first sentence, cleaned and cut. */
+export const HELPER_SUMMARY_MAX_CHARS = 140
+
+/** How a turn ended: its `turn.finished` outcome, or `cancelled` for a turn cancelled before it finished. */
+export const TraceOutcomeSchema = z.enum(['done', 'interrupted', 'stopped', 'failed', 'cancelled'])
+export type TraceOutcome = z.infer<typeof TraceOutcomeSchema>
 
 /**
  * The helper an `Agent` step started, as the chat's `helper.started` named it (`name` is the main agent's own words,
  * untrusted text the browser only shows as text), and how it ended (`ended`: ms from the run's start, done or failed by
- * its call's result). No `ended`: the turn ended first. A reopened task draws its helper rows from these.
+ * its call's result; `summary`: its one-line finding, plain text the browser only shows as text). No `ended`: the turn
+ * ended first. A reopened task draws its helper rows from these.
  */
 export const TraceHelperSchema = z.object({
   id: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema,
-  ended: z.object({ ms: DurationMsSchema, outcome: z.enum(['done', 'failed']) }).optional(),
+  ended: z.object({
+    ms: DurationMsSchema, outcome: z.enum(['done', 'failed']),
+    summary: z.string().min(1).max(HELPER_SUMMARY_MAX_CHARS).optional(),
+  }).optional(),
 })
 export type TraceHelper = z.infer<typeof TraceHelperSchema>
 
@@ -78,6 +88,8 @@ export const TraceSchema = z.object({
   promptVersions: z.array(z.number().int().nullable()).optional(),
   promptApps: z.array(z.array(z.string()).nullable()).optional(),
   usage: TraceUsageSchema.optional(),
+  /** How the turn ended; absent on traces saved before it, or on a run's trace of more than one turn. */
+  outcome: TraceOutcomeSchema.optional(),
 })
 export type Trace = z.infer<typeof TraceSchema>
 
@@ -91,5 +103,7 @@ export type Trace = z.infer<typeof TraceSchema>
 export const StepsSummarySchema = z.object({
   count: z.number().int().nonnegative(), durationMs: DurationMsSchema,
   helpers: z.object({ count: z.number().int().min(1), failed: z.number().int().nonnegative() }).optional(),
+  /** How the turn ended, so a reopened stopped or failed turn says so in its first frame. */
+  outcome: TraceOutcomeSchema.optional(),
 })
 export type StepsSummary = z.infer<typeof StepsSummarySchema>

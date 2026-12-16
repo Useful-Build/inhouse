@@ -54,6 +54,9 @@ describe("a reopened task keeps its helpers", () => {
       ['Pull Klaviyo flows', 'reading', 'failed'],
       ['Compare last 4 weeks', 'files', 'done'],
     ])
+    expect(helpers.map(h => h.ended?.summary ?? null)).toEqual([
+      'Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.', null, null,
+    ])
     for (const s of trace.steps) {
       if (s.helper?.ended === undefined) continue
       expect(s.helper.ended.ms).toBeGreaterThanOrEqual(s.startMs)

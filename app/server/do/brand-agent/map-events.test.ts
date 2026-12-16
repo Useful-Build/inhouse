@@ -4,8 +4,8 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
-import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
-import { HELPER_NAME_MAX_CHARS } from '../../../shared/contract/runs.ts'
+import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
 
@@ -229,5 +229,39 @@ describe("helperName: the main agent's words for a helper, as the chat shows the
     expect(cut.endsWith('…')).toBe(true)
     expect([...cut.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
     expect(helperName('a'.repeat(HELPER_NAME_MAX_CHARS))).toBe('a'.repeat(HELPER_NAME_MAX_CHARS))
+  })
+})
+
+describe("helperSummary: a helper's one-line finding from its Agent result", () => {
+  it('takes the first sentence and strips headings, emphasis, list marks, links and code fences', () => {
+    expect(helperSummary('Refunds are mostly sizing. More detail follows.')).toBe('Refunds are mostly sizing.')
+    expect(helperSummary('## Refunds\n\n**Refunds** are mostly [sizing](https://example.test/sizing) in *M* and _L_.\n\n- 61% named fit.'))
+      .toBe('Refunds are mostly sizing in M and L.')
+    expect(helperSummary('```json\n{"refunds": 12}\n```\n# Finding\n\n- **Refunds** are up.')).toBe('Refunds are up.')
+    expect(helperSummary('# Refunds are mostly sizing.')).toBe('Refunds are mostly sizing.')
+    expect(helperSummary('Refunds\tare\n\n  mostly   sizing.')).toBe('Refunds are mostly sizing.')
+  })
+  it('returns null for empty, whitespace-only or markdown-only text', () => {
+    for (const empty of ['', '   \n\t', '```\ncode only\n```', '# ', '---']) expect(helperSummary(empty), JSON.stringify(empty)).toBeNull()
+  })
+  it('scrubs known secrets before cutting and never returns the secret', () => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const out = helperSummary(`Header had ${KNOWN} in it. More detail.`, [KNOWN])!
+    expect(out).toBe('Header had [secret:known] in it.')
+    expect(out).not.toContain(KNOWN)
+  })
+  it(`cuts a long finding to ${HELPER_SUMMARY_MAX_CHARS} characters at a word boundary, with an ellipsis`, () => {
+    const long = `${'word '.repeat(40)}end.`
+    const cut = helperSummary(long)!
+    expect(cut.length).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(cut.slice(0, -1).endsWith(' ')).toBe(false)
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true)
+    // A single long word is cut at a whole code point, still within the cap.
+    const one = helperSummary(`${'🙂'.repeat(100)}.`)!
+    expect(one.length).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
+    expect(one.endsWith('…')).toBe(true)
+    expect([...one.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
+    expect(helperSummary('a'.repeat(HELPER_SUMMARY_MAX_CHARS))).toBe('a'.repeat(HELPER_SUMMARY_MAX_CHARS))
   })
 })

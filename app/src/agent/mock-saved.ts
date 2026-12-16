@@ -289,8 +289,8 @@ export const sanitize = (raw: unknown): Loaded => {
 
 // ---------- the mock ----------
 
-/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends. */
-export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed' }
+/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends with its finding. */
+export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed'; summary?: string }
 
 export type Script = {
   /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
@@ -325,9 +325,13 @@ export type Script = {
 export type HelperRun = { startMs: number; helper: TraceHelper }
 export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
 
+/** The contract's HELPER_SUMMARY_MAX_CHARS, written here so the demo's entry loads no contract module that builds zod. */
+const HELPER_FINDING_MAX = 140
 const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
   && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
-  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number' && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')))
+  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number'
+    && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')
+    && (x.helper.ended.summary === undefined || (str(x.helper.ended.summary) && x.helper.ended.summary.length >= 1 && x.helper.ended.summary.length <= HELPER_FINDING_MAX))))
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
