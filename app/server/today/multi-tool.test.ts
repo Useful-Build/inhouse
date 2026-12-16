@@ -38,8 +38,15 @@ const connection = (slug: string, mcp: string, over: Record<string, unknown> = {
 })
 const STRIPE = connection('payments', 'https://mcp.stripe.com/')
 const KLAVIYO = connection('email', 'https://mcp.klaviyo.com/mcp')
-type Connections = { listConnections: () => Promise<unknown> }
-const listing = (entries: unknown[]): Connections => ({ listConnections: async () => ({ ok: true, value: entries }) })
+type Connections = { listConnections: () => Promise<unknown>; listAccounts: () => Promise<unknown> }
+const listing = (entries: unknown[], accounts: unknown[] = []): Connections => ({
+  listConnections: async () => ({ ok: true, value: entries }),
+  listAccounts: async () => ({ ok: true, value: accounts }),
+})
+const shopifyAccount = (configured: boolean, paused: boolean) => ({
+  accountId: 'shopify:store', connector: 'shopify', configured,
+  status: { accountId: 'shopify:store', state: 'active' as const, kid: null, expiresAt: null, scopes: [], lastError: null, paused, kind: 'client_credentials' as const, connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false },
+})
 
 const item = (key: string, area: string, sev = '#b97a14') => ({
   key, sev, area, title: `Title of ${key}`, sub: 'sub', cost: null, costNote: '', next: 'Do the next thing', found: [['Count', '4']], sources: [{ n: '#1042', text: 'x' }], since: null,
@@ -105,8 +112,25 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
   it('with nothing readable (a paused Stripe, a personal Klaviyo) it is not connected, as before', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
     await deliver(s, result([DISPUTE]), at('2026-06-01T12:03:00Z'), hubWith([]), listing([{ ...STRIPE, paused: true }, { ...KLAVIYO, owner: 'm_someone' }]))
-    expect(await slotRow(s.key)).toMatchObject({ failure: 'not_connected', result_text: "Shopify isn't connected", skipped_tools_json: null })
+    expect(await slotRow(s.key)).toMatchObject({
+      failure: 'incomplete', result_text: "found 0 things; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Stripe",
+      skipped_tools_json: '[{"tool":"stripe","reason":"paused"}]',
+    })
     expect(await count('today_items')).toBe(0)
+  })
+
+  it("with only an expired Stripe login it names Stripe's sign-in, never Shopify isn't connected", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
+    await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([]), listing([{ ...STRIPE, state: 'sign_in_again' }]))
+    expect(await slotRow(s.key)).toMatchObject({
+      failure: 'incomplete', result_text: "found 0 things; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Stripe",
+      skipped_tools_json: '[{"tool":"stripe","reason":"login_expired"}]',
+    })
+    const today = await read()
+    expect(today.skippedTools).toEqual([{
+      tool: 'stripe', name: 'Stripe', reason: 'login_expired', areaNote: 'Needs someone to sign in again', at: { iso: '2026-06-01T12:03:00.000Z', ms: at('2026-06-01T12:03:00Z') },
+    }])
+    expect(today.items.map(p => p.title)).toEqual(["The 8:03 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud"])
   })
 
   it('with no store and only Slack or a custom connection (no check kinds), it is not connected', async () => {
@@ -186,16 +210,7 @@ describe('cards carried by (tool, area) (failure 4)', () => {
     await storeSales(11_000_00, 10_000_00)
     const first = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'payments_list_disputes'])
     await deliver(first, result([LATE, DISPUTE]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, DISPUTES]), listing([STRIPE]))
-    const pausedShopify = {
-      ...listing([STRIPE]),
-      listAccounts: async () => ({
-        ok: true as const,
-        value: [{
-          accountId: 'shopify:store', connector: 'shopify', configured: true,
-          status: { accountId: 'shopify:store', state: 'active' as const, kid: null, expiresAt: null, scopes: [], lastError: null, paused: true, kind: 'client_credentials' as const, connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false },
-        }],
-      }),
-    }
+    const pausedShopify = listing([STRIPE], [shopifyAccount(true, true)])
     const second = await addSlot(at('2026-06-01T13:00:00Z'), ['payments_list_disputes'])
     await deliver(second, result([]), at('2026-06-01T13:03:00Z'), hubWith([DISPUTES]), pausedShopify)
     expect(await count('today_summaries')).toBe(1)
@@ -204,22 +219,32 @@ describe('cards carried by (tool, area) (failure 4)', () => {
     expect(today.items.map(p => p.title)).toEqual(['Title of late-orders'])
     expect(today.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['shopify', 'paused']])
   })
+
+  it('an unconfigured paused Shopify is not reported paused: its figures clear and it is not skipped', async () => {
+    await storeSales(11_000_00, 10_000_00)
+    await db.prepare("INSERT INTO today_figure_days (local_date, tz, currency, sales_minor, sales_orders, read_at_ms) VALUES ('2026-05-30', 'America/New_York', 'USD', 1000, 1, 0)").run()
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['payments_list_disputes'])
+    await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([DISPUTES]), listing([STRIPE], [shopifyAccount(false, true)]))
+    expect(await count('today_summaries')).toBe(0)
+    expect(await count('today_figure_days')).toBe(0)
+    expect((await read()).skippedTools?.map(t => t.tool) ?? []).not.toContain('shopify')
+  })
 })
 
 describe('a stopped run and the run behind each card (failure 5)', () => {
   it('a failed run records the step it stopped on and what it read before; its failed card serves them', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'code_run', 'payments_list_disputes'])
     await deliver(s, null, at('2026-06-01T12:03:00Z'), hubWith([ORDERS, DISPUTES]), listing([STRIPE]), { outcome: 'failed', failure: 'session_crashed' })
-    expect(await slotRow(s.key)).toMatchObject({ failure: 'session_crashed', failed_step: 'stripe:disputes', read_areas_json: '["orders"]' })
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'session_crashed', failed_step: 'stripe', read_areas_json: '["orders"]' })
     const today = await read()
     expect(today.items.map(p => p.title)).toEqual(["The 8:03 AM check didn't finish"])
-    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe:disputes', readAreas: ['orders'] })
+    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe', readAreas: ['orders'] })
   })
 
   it('a run that finished but gave no valid result read everything it read, and stopped at no step', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'payments_list_disputes'])
     await deliver(s, { not: 'a result' }, at('2026-06-01T12:03:00Z'), hubWith([ORDERS, DISPUTES]), listing([STRIPE]))
-    expect(await slotRow(s.key)).toMatchObject({ failure: 'invalid_result', failed_step: null, read_areas_json: '["orders","stripe:disputes"]' })
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'invalid_result', failed_step: null, read_areas_json: '["orders","stripe"]' })
   })
 
   it("each card names the chat of the run that found it, a carried one its own run's", async () => {

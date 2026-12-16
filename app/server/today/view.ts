@@ -278,16 +278,20 @@ export function progressOf(slots: readonly SlotFacts[], today: string, calls: re
 
 /**
  * What a stopped run read, as canonical read-unit keys (`StoredGap`, matching `today-scene.ts` `unitOf`) for
- * `stoppedMeta`: the source it was reading when it stopped (null when it read nothing, or when its turn finished and
- * only its result failed), and the sources it read before that, first read first.
+ * `stoppedMeta`, or just the tool when it is a non-Shopify tool with several read areas (read as one source, so its
+ * exact area isn't known): the source it was reading when it stopped (null when it read nothing, or when its turn
+ * finished and only its result failed), and the sources it read before that, first read first.
  */
 export function stoppedStepsOf(calls: readonly CallFacts[], plan: ProgressPlan | undefined, finished: boolean): { failedStep: string | null; readAreas: string[] } {
   const sources = sourcesOf(plan)
   const steps = sourceSteps(calls, sources, plan)
-  const unit = (i: number) => sources[i]!.unit
+  const stepkey = (i: number) => {
+    const s = sources[i]!
+    return s.tool !== 'shopify' && unitsOf(s.tool).length > 1 ? s.tool : s.unit
+  }
   const order = [...new Set(steps)]
   const last = finished ? undefined : steps.at(-1)
-  return { failedStep: last === undefined ? null : unit(last), readAreas: order.filter(i => i !== last).map(unit) }
+  return { failedStep: last === undefined ? null : stepkey(last), readAreas: order.filter(i => i !== last).map(stepkey) }
 }
 
 /** Why a tool was skipped, in fixed words for its row (a `not_read` tool names the areas it couldn't read). */

@@ -27,7 +27,8 @@ Today: the page frame and header (Today and New Task redesign)
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
             2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
-            Tools"). A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
+            Tools"). The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
+            serves it on `GET /api/today`. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
             live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
@@ -51,8 +52,7 @@ Today: the page frame and header (Today and New Task redesign)
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
-            earlier check of the day ran isn't served. The server records each skipped tool's reason (`login_expired`, `paused`,
-            `unavailable`, or `not_read`) on the slot and serves it on `GET /api/today`
+            earlier check of the day ran isn't served.
 
 Today: To do and Handled today (Wave 4)
   Path:     Today on a computer, with cards or once every card is handled
@@ -95,9 +95,12 @@ Today: the ring of cards (Today and New Task redesign)
             show nowhere else on the card; the button's name lists every tool), title, sub (3 lines), three facts (a label
             takes two lines, a value one), the amount (or "Not priced"), its clock note (amber for NOW, "Found at 11:30 AM"
             on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41
-            returns"), "The rule:", what the check saw when there is one source, "First found at the 7:30 AM check." (and
+            returns"), "The rule:", what the check saw (legacy prose as one sentence, else its found rows), "First found at the 7:30 AM check." (and
             when it moved to Now), "Read only, nothing was changed.", Open check report (`#/routines/<id>/runs/<chat>`, when
-            the card has `runChatId`) and Steps (admins). Turn by drag (0.18° a pixel, snapping on release), the Left and Right keys
+            the card has `runChatId`) and Steps (admins). `runChatId` is served on `GET /api/today` so Open check report links straight to the check's
+            run report in both the demo and the product. A source row shows its record ID even when it is all digits (a legacy citation number stays hidden);
+            a legacy prose finding reads as one sentence, not label and value rows; and a cross-tool card shows every one of its found rows on the back too.
+            Turn by drag (0.18° a pixel, snapping on release), the Left and Right keys
             on the focused stage, the dock's arrows, a band dot, or a click on a side card. The dock: Tomorrow (snooze),
             Not a problem (dismiss), Done, then Ask Inhouse, which attaches the card to the composer with a short
             question in the field (the demo's Busy morning has the board's own words per card, the product one fixed
@@ -122,8 +125,7 @@ Today: the ring of cards (Today and New Task redesign)
             (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
             refunds as THIS WEEK. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
             so they read lowercase in the card's suggestion box. When a card moved to Now isn't served, only that it did: MOVED UP
-            names the last check. `runChatId` is served on `GET /api/today` so Open check report links straight to the check's
-            run report in both the demo and the product. A cross-tool card's sources can't say which tool each came from, so they wear
+            names the last check. A cross-tool card's sources can't say which tool each came from, so they wear
             all of the card's logos
 
 Today: first-day checklist and Hide setup
@@ -207,8 +209,8 @@ Today: the store's figures (product, Today build 2 PR 3)
             null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
             big for one check fills over several. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
-            no Shopify the check clears it and the stored days (another shop reads its own), and a failed turn on a
-            store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
+            no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
+            store keeps them, and a failed turn on a store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
             find still rings). The product's Today shows `summary` as its figures on a quiet day (or a check that didn't
             finish), each beside its question; with none, the sample questions.
   Covered:  server/today/figures-task.test.ts (incl. the figures property across 23- and 25-hour days in JPY, USD and
@@ -289,8 +291,10 @@ Today: more tools than the store (product contract)
             of a connection no table names, in its saved name and about line.
             The check runs whenever the store or any readable brand-wide connection is connected: with no store it
             reads the other tools (the store's kinds and leads need the store, so they drop), clears the store's
-            figures and figure days and reads none, and keeps its picks; with nothing readable it is `not_connected`
-            as before. Skipped tools come from the hub's state and the turn's calls, never the model: a connection
+            figures and figure days and reads none, and keeps its picks; with nothing connected it is `not_connected`,
+            while a brand whose only check-kind connections can't be read now (an expired login, paused or unavailable)
+            gets an incomplete run naming each tool and its reason, so Today words the reconnect by role and never says
+            Shopify isn't connected. Skipped tools come from the hub's state and the turn's calls, never the model: a connection
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
@@ -323,8 +327,8 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
             that isn't connected or a check that's off today, yesterday's open items are withheld from both `items`
             and `previous`: only that status card is listed, so Today shows the paused scene. `skippedTool` is `shopify` only with an
             `incomplete` card that names every store area (a partial read names its areas on the card instead). `progress` is set while today's newest slot
-            is claimed or started: its start, and the four sources (Orders, Stock, Returns, Refunds, all Shopify) from
-            the turn's allowed `PreToolUse` reads of those sources in call order (`tool_calls` names them
+            is claimed or started: its start, the store's four sources (Orders, Stock, Returns, Refunds) while the store is
+            connected and one per other connected check tool, from the turn's allowed `PreToolUse` reads of those sources in call order (`tool_calls` names them
             `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
             reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
             figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
@@ -360,14 +364,15 @@ Today: scenes with no finding cards (Today and New Task redesign)
             couldn't read is left out), each with its tool's logo, over a line that says the Sales figure's own change ("Sales
             are up 12% on last week, worked out from your Shopify orders."), and "Worth a look" (the day's leads, never a
             starter question or a topic, and not the sales change while Sales shows it), each with its line ("I flag it at 7
-            days.") and a small gauge when its fact has the number to measure, each putting its question in the composer, never sending it. All handled: "Today: To do and Handled
+            days.") and a small gauge when its fact has the number to measure, each putting its question in the composer, never sending it;
+            a lead's fact and question read plainly as New Task's (the sales change rounds its percent and says rise or drop). All handled: "Today: To do and Handled
             today"; never an Approvals draft or a status card. Day one: "GET
             READY" with `setupSteps` (Connect Shopify for whoever may connect tools, Invite people for an admin) and Hide
             setup (hidden: "Finish setup" and the chips), the example morning with the next check's time and the check's 8 kinds by name, then "Try asking" chips (the
             no-tools questions, cut at a word to the board's length) that fill the composer. Check stopped: "CHECK
             STOPPED" (or "NOT CHECKED", "PARTLY CHECKED"), the status card's own words, when it stopped and how far in
             ("2:03 PM, 3 minutes in"), what failed, what was read before it and what wasn't, with their logos
-            (`stoppedMeta`; without it, when it stopped, was due or which tool wasn't read, and the last full check), "Run the check now" (a spinner and "Checking now" once taken)
+            (`stoppedMeta`; a multi-area tool names just the tool when its exact area isn't known; without it, when it stopped, was due or which tool wasn't read, and the last full check), "Run the check now" (a spinner and "Checking now" once taken)
             with "View routine" (the Store check's own panel), or "View routine" alone for someone who can't run it ("Run the check now" refreshes the
             list once taken, and while a check runs the product reads it again every 4 seconds while the tab is shown,
             so the sources move); beside it "STILL OPEN FROM 11:30 AM" (or the day), the cards still open
@@ -388,9 +393,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-day.test.ts (the tools of a running, a stopped and a clear check, the sales line, a lead's gauge),
             src/state/today-scene.test.ts (every kind and cause, the handled list, Worth a look, what still works, the meter and a day with no recent run),
             src/state/vendor-tools.test.ts (what still works in the product's tool shape)
-  Gaps:     the server serves `stoppedMeta` (canonical read-unit keys for what failed and what was read before) and multi-tool
-            `progress` (store sources plus connected check tools); the tools still working read "Stripe, Klaviyo and Slack" (no
-            Oxford comma rule), not the board's "Stripe, Klaviyo, Slack"; the board's own glyphs are the app's Material
+  Gaps:     the tools still working read "Stripe, Klaviyo and Slack" (no Oxford comma rule), not the board's "Stripe, Klaviyo, Slack";
+            the board's own glyphs are the app's Material
             ones (check, progress_activity, arrow_forward, dark_mode) and a drawn `cloud_off` and `priority_high`; day
             one keeps Hide setup beside its steps left (the board has none); the phone keeps its layout (decision 0031).
             Only a product's days of stock has a gauge: the other leads' facts carry no one number and line. A lead's
@@ -431,8 +435,6 @@ Today: the day's picks (morning check v2)
             once per run, overtaken and failed runs store none, served all day, none after the store is gone), server/today/normalise.test.ts
             (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
-  Gaps:     the check reads Shopify only, so leads are Shopify's and the other tools get starter cards with no
-            figure (decision 6); the board's four leads across tools wait for the check to read those tools
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
