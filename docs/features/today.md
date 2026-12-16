@@ -13,8 +13,8 @@ Today: the page frame and header (Today and New Task redesign)
             `[data-today-date]`, `[data-today-status]`, `[data-check-line]`, `[data-approvals-line]`, `[data-today-side]`,
             `[data-today-stake]`, the progress ring (`role="img"`, "N of M handled today"), the band dots (group "Cards by
             band"), `[data-check-dots]`, `[data-tool-notice]`
-  Expected: the header (max-width 1120, padding 40 44 0 at the window's top; the top bar floats over it and shows no
-            title on Today) holds the long date ("Monday, December 14"), the greeting h1 with the headline under it in
+  Expected: the header (full width, 44px inset from the page's edges, padding 40 44 0 at the window's top on 1440 x 900;
+            the top bar floats over it and shows no title on Today) holds the long date ("Monday, December 14"), the greeting h1 with the headline under it in
             muted text ("6 things need you today."), and a status row: a 7px dot per check of the day (`role="img"`, "Checks
             today: 7:30 AM done, ... and 6:00 PM still to come", a tooltip too: filled once it ran, outlined while it's to
             come, amber for one that stopped; a weekend's one check is one dot) with "Checked 2:00 PM. Next at 6:00 PM."
@@ -32,7 +32,12 @@ Today: the page frame and header (Today and New Task redesign)
             live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
-            window and scrolls on its own; the composer is docked at the foot in every state (cards, scenes, loading,
+            window. The frame is a size container: the header's top air, the status row's top margin and the composer dock's
+            bottom air ease down with the frame's own height from their board values at 1440 x 900 to short-window floors,
+            and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
+            header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
+            while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
+            combined scale at or above 0.76; lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -46,9 +51,11 @@ Today: the page frame and header (Today and New Task redesign)
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
-            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/real/list-states.spec.ts,
+            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
+            and scroll below its floor, the open composer composes its lift with the fit scale, the header's 44px insets on
+            a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
-            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/shell/asks-count.test.ts
+            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
@@ -71,13 +78,13 @@ Today: To do and Handled today (Wave 4)
             0.12 darker; a stamp takes the band's place (DONE, BACK TOMORROW, NOT A PROBLEM, ASKED INHOUSE), and the dock
             holds "Done at 2:16 PM", Open task (an asked card) and Bring back to To do, which stays on the next card until
             none is left. Once nothing is to do, the day's handled cards are a list ("You handled all 8 cards today", "Next
-            check at 6:00 PM. Anything new lands here."): state, tools, title, time and Undo. Undoing keeps the list: the row
+            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state, tools, title, time and Undo. Undoing keeps the list: the row
             reads "Back on Today" with Redo, and a banner says how many are back with "Show it" or "Show them", which brings
             the ring. A card a new check finds brings the ring by itself
   Covered:  src/screens/today/today-page.test.ts (the page over the demo's agent: the switch, Undo by button and keys, the
             list, an asked card, what a member gets), src/state/today-visit.test.ts (the history, refusals, an asked card's
             task), src/state/today-day.test.ts (every card in exactly one list), e2e/today-ring.spec.ts,
-            e2e/today-scenes.spec.ts
+            e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch)
   Gaps:     the server has no "asked" reason, so an asked card is saved as done: Activity and everyone else read "Done",
             and only the browser that asked knows its task (`inhouse.ui.todayAsked.v1`, three days)
 
