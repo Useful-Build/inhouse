@@ -18,6 +18,7 @@ import type { ApprovalRow } from './trace-export.ts'
 import { buildTurnSpans } from '../../trace/turn-spans.ts'
 import { callsMicro } from './turn-calls.ts'
 import { safeError } from '../../safe-error.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
@@ -225,7 +226,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       this.emit(t.run_id, null, { type: 'part', turnId, messageId: `${turnId}.q`, part, model: t.picker_id, at: { iso: new Date(now).toISOString(), ms: now } })
     }
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
-    this.changed(['approvals', 'notifications'], null)
+    this.changed(['approvals', 'notifications'], null, chatId)
   }
 
   /**
@@ -258,12 +259,23 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   /** A question of this chat was settled: answered, expired or withdrawn. */
   questionUpdated(chatId: string, questionId: string, state: QuestionState): void {
     this.chatEvent(chatId, { type: 'question.updated', questionId, state })
-    this.changed(['approvals', 'notifications'], null)
+    this.changed(['approvals', 'notifications'], null, chatId)
   }
 
   /** Lists this object's own work changed (a run's end, a routine's slot, the outbox, a sync): the sockets' notice. */
-  changed(lists: readonly LiveList[], ownerId: string | null): void {
-    this.d.live?.changed(lists, ownerId)
+  changed(lists: readonly LiveList[], ownerId: string | null, chatId?: string): void {
+    if (chatId === undefined) this.d.live?.changed(lists, ownerId)
+    else this.d.live?.changed(lists, ownerId, this.aboutChat(chatId))
+  }
+
+  /**
+   * The chat a notice concerns, with its owner when that is a person: a chat is its owner's alone, so only their sockets are
+   * told its id. A chat with no state row or a system owner (a routine's run, any admin may open) names no one: the notice
+   * then carries no chat, and every chat a tab holds may be stale.
+   */
+  private aboutChat(chatId: string): { chatId: string; ownerId: string | null } {
+    const owner = this.chatState(chatId)?.owner_id
+    return { chatId, ownerId: owner === undefined || owner === SYSTEM_MEMBER_ID ? null : owner }
   }
 
   /**

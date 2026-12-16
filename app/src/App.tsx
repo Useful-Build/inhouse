@@ -3,8 +3,9 @@ import type { ReactNode } from 'react'
 import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
-import type { AgentErrorCode, RefreshList } from './agent/types'
+import type { AgentErrorCode } from './agent/types'
 import type { Page } from './state/store'
+import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
 import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
@@ -208,8 +209,6 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
-/** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
-const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', usage: 'usage' }
 const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
@@ -415,8 +414,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const page = useUi(s => s.page)
   // The demo's "View as": the screen starts again under the other view, so every list it read is read as that person.
   const viewAs = useUi(s => s.viewAs)
-  // A list page reads its list again when it opens, and the bell its notices: what the agent made since the first read
-  // (a file a chat saved, the cards a Run now found) isn't in it. Not the page the app starts on: the first reads cover it.
+  // A list page reads its list again when it opens (state/page-reads.ts). Not the page the app starts on: the first reads cover it.
   // Compared with the start page, not "has this effect run": StrictMode runs it twice on mount in development.
   const startPage = useRef(page)
   const moved = useRef(false)
@@ -425,9 +423,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
     if (frame) { startPage.current = page; return }
     if (!moved.current && page === startPage.current) return
     moved.current = true
-    const list = PAGE_LIST[page]
-    if (list) void agent.refresh(list)
-    void agent.refresh('notifications')
+    readOnOpen(page, agent.refresh)
   }, [page, frame])
   // The top of Recent tasks is read ahead once the chat list is in and the page is idle, so a tap, a shortcut or the search
   // opens those chats from memory as a resting pointer would.

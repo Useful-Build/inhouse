@@ -131,8 +131,11 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             write that succeeds (a route, an `inhouse` MCP tool, or work inside BrandAgent: a run's start and end, a
             routine slot's end, each new revision of an action (its send's result included), a question asked, answered
             or expired, a connection sync that wrote, a job's bell notice) the server sends `{type:'changed', lists}`,
-            list names only, and the page reads each named list again (twice in a row reads once more, never in
-            parallel). On Approvals' notice every open card and the list share one read of the open questions and one of
+            list names only (an Approvals notice for one chat's card or question also names that chat, to that chat's
+            owner's sockets only; everyone else is told it names none of theirs), and the page reads each named list again
+            (twice in a row reads once more, never in parallel). Changing page reads only that page's own list: the bell, the
+            open questions and the waiting actions (the sidebar's count) are held by the store, read on their notice
+            (the bell also on any card's change) and after a reconnect or the window coming back, never on a page change. On Approvals' notice every open card and the list share one read of the open questions and one of
             the open actions (a notice during a read reads once more after it), and a card reads itself only when its
             revision moved. A chat deleted in another tab leaves the list. A run that starts for this person elsewhere
             (another tab, an answer on Approvals) sends `run.started` to that person's sockets only, and an open chat
@@ -160,7 +163,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             its wait fired more than 2 minutes late, a closed lid): then even that silent socket is replaced. A question's or an action's card
             that reaches its turn after the turn ended shows in the open chat: a question's card joins the run's stream
             before the run ends, and as a fallback (a hook whose first try failed), when a question or an action changes, the open chat reads its stored thread again, or at the
-            end of its run if one is being written in the tab. A read behind a list already shown that fails (a laptop
+            end of its run if one is being written in the tab; only the chats the notice names are read, and every chat held
+            is read when it names none (an older server, a reconnect). A read behind a list already shown that fails (a laptop
             awake before its network) leaves the list as it is and says so in the console: Always allowed, the action
             limits, a tool's switches, Activity's action rows, memories waiting for review and where notices go; only a
             page with nothing to show says it couldn't load.
@@ -169,7 +173,10 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             refusal or read notifies nothing), server/do/brand-agent/sockets.test.ts (the two audiences, run start and
             end, questions, unknown names, the lease), server/routines/end.test.ts (a slot's end notifies only after it
             commits), src/agent/http/stream/socket.test.ts and src/agent/http/socket-client.test.ts (kept open, notices
-            read the named lists, run.started, the 30 s catch-up, a reopen catches up),
+            read the named lists, run.started, the 30 s catch-up, a reopen catches up, the chats an Approvals notice names,
+            the bell and a chat's job read on their notice and a reopen and not on a timer),
+            src/state/store-live.late-cards.test.ts (only the named chats are read again), src/state/page-reads.test.ts
+            (a page change reads its own list, never the bell),
             src/screens/chat/ChatQuestion.test.ts and ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
             src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
