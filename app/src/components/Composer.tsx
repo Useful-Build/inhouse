@@ -267,8 +267,15 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     toldOpen.current = open
     onOpenChange?.(open)
   }, [open, onOpenChange])
-  // A card attached from the page: the caret goes after the question the page put in the field.
-  useEffect(() => { if (about && inputRef.current) focusAtEnd(inputRef.current) }, [about])
+  // A card attached while this composer is mounted: the caret goes after the question the page put in the field.
+  // A card already attached at mount (one that came back with the visit) opens the box without taking focus.
+  const seenAbout = useRef(about)
+  useEffect(() => {
+    if (about === seenAbout.current) return
+    seenAbout.current = about
+    if (!about || !inputRef.current) return
+    focusAtEnd(inputRef.current)
+  }, [about])
   /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus to the field, not to the page: the box
    *  that opens would otherwise stay open with focus nowhere to leave from. */
   const keepFocus = () => { if (flexOn) inputRef.current?.focus() }
@@ -320,12 +327,14 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (variant === 'chat' && el && !window.matchMedia(PHONE_QUERY).matches) focusAtEnd(el, { preventScroll: true })
   }, [variant, chatKey])
 
-  // setComposerText({ focus: true }): focus the field with the caret after the text.
+  // setComposerText({ focus: true }): focus the field with the caret after the text. Only a request made while this
+  // composer is mounted counts: a count left from another page doesn't replay on mount (a store reset to 0 isn't one).
+  const seenFocus = useRef(composerFocus)
   useEffect(() => {
-    if (!composerFocus) return
-    const el = inputRef.current
-    if (!el) return
-    focusAtEnd(el)
+    if (composerFocus === seenFocus.current) return
+    seenFocus.current = composerFocus
+    if (!composerFocus || !inputRef.current) return
+    focusAtEnd(inputRef.current)
   }, [composerFocus])
 
   // No field-sizing: measure the field (its CSS max-height caps it at 8 lines), again when the window resizes or rotates.

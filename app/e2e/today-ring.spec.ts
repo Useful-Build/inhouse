@@ -239,6 +239,39 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   await expect(log).toContainText(DISPUTE)
 })
 
+test('An unsent Ask Inhouse card returns after Approvals with its chip and question, and sending it handles the card', async ({ fx, page }) => {
+  await open(page, fx)
+  const chip = composer(page).locator('[data-composer-about]')
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+  await expect(chip).toContainText(`About: ${DISPUTE}`)
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+  await expect(field(page)).toBeFocused()
+
+  // Leave Today and come back: the card, its question and its facts are still here, without focus.
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('button', { name: /^Approvals/ }).click()
+  await expect(page).toHaveURL(/#\/approvals$/)
+  await nav.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(composer(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(chip).toContainText(`About: ${DISPUTE}`)
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+  await expect(field(page)).not.toBeFocused()
+  await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toBeVisible()
+
+  // Sending it starts the task with the card's facts as the quote, and marks the card handled.
+  await composer(page).getByRole('button', { name: 'Send' }).click()
+  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log.locator('[data-chat-msg]:not([data-answer])').filter({ hasText: DISPUTE_ASK })).toHaveCount(1)
+  await expect(log).toContainText(DISPUTE)
+  await nav.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(ringCards(page)).toHaveCount(5)
+  await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
+  await page.getByRole('tab', { name: /^Handled today/ }).click()
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: partly checked: the amber notice names the tool it couldn't read, and its cards are gone`, async ({ fx, page }) => {
     await open(page, fx, theme, 'Partly checked')

@@ -7,6 +7,7 @@
 //  - Ask Inhouse on a card sent at once instead of attaching the card and putting its one short question in the field;
 //  - a send from Today's box stayed on Today instead of opening the task it started;
 //  - a press on the open box's own ground (a gap, beside the tools, a disabled Send) blurred the field, so it flickered;
+//  - a focus request left by another page opened Today on arrival, or an unsent Ask Inhouse came back without its card;
 //  - a blank New Task's box ever closed or was wider than Today's, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
 import type { Locator, Page } from '@playwright/test'
@@ -27,6 +28,48 @@ async function open(page: Page, fx: Fx, theme: 'dark' | 'light', hash = '#/today
 const box = (page: Page) => page.locator('[data-composer]')
 const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 const tools = (page: Page) => box(page).getByRole('button', { name: /^Tools read in this task/ })
+const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
+const ringStage = (page: Page) => page.locator('[data-ring-stage]')
+
+/** Records every `data-composer-flex` value Today's composer takes on a navigation, so a brief open can't slip through. */
+async function watchArrival(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { seenArrivalFlex: string[]; arrivalWatching?: boolean; watchArrival?: boolean }
+    w.seenArrivalFlex = []
+    w.watchArrival = true
+    if (w.arrivalWatching) return
+    w.arrivalWatching = true
+    new MutationObserver(() => {
+      if (!w.watchArrival) return
+      const el = document.querySelector('[data-today-frame] [data-composer]')
+      if (el) w.seenArrivalFlex.push(el.getAttribute('data-composer-flex') ?? '')
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-composer-flex'], subtree: true, childList: true })
+  })
+}
+const seenArrivalFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenArrivalFlex: string[] }).seenArrivalFlex)
+
+/** Picks a New Task card (a focus request on its composer), then clears the field. */
+async function leaveFocusRequest(page: Page) {
+  await side(page).getByRole('button', { name: 'New Task' }).click()
+  await expect(page).toHaveURL(/#\/chats\/new$/)
+  const card = page.locator('main [data-pick-fan] [data-pick-card]').first()
+  await expect(card).toBeVisible()
+  await card.click()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  await expect(field).toBeFocused()
+  await field.fill('')
+}
+
+/** Today arrived at rest: no open state on the way, the field not focused, the h1 focused and the ring not lifted. */
+async function expectTodayAtRest(page: Page) {
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  expect(await seenArrivalFlex(page), 'never open on arrival').not.toContain('open')
+  await expect(todayField(page)).not.toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  expect(await ringStage(page).evaluate(el => getComputedStyle(el.parentElement!).scale)).not.toBe('0.94')
+}
 /** A card's Ask Inhouse: the dock's, with the card turned to the front of Today's ring. */
 async function askAbout(page: Page, title: string) {
   await turnTo(page, title)
@@ -150,6 +193,29 @@ test('A press anywhere inside the open box keeps it open: the gap over the bar, 
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
 })
 
+test('Today arrives at rest after a focus request from another page, by the sidebar, Approvals and browser Back', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await watchArrival(page)
+  await leaveFocusRequest(page)
+  await nav(page).getByRole('button', { name: 'Today', exact: true }).click()
+  await expectTodayAtRest(page)
+
+  // Through Approvals, then back to Today by the sidebar.
+  await leaveFocusRequest(page)
+  await nav(page).getByRole('button', { name: /^Approvals/ }).click()
+  await expect(page).toHaveURL(/#\/approvals$/)
+  await watchArrival(page)
+  await nav(page).getByRole('button', { name: 'Today', exact: true }).click()
+  await expectTodayAtRest(page)
+
+  // Back from Approvals: Today again, still at rest.
+  await nav(page).getByRole('button', { name: /^Approvals/ }).click()
+  await expect(page).toHaveURL(/#\/approvals$/)
+  await watchArrival(page)
+  await page.goBack()
+  await expectTodayAtRest(page)
+})
+
 test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
   await open(page, fx, 'light')
   const today = (await box(page).boundingBox())!.width
@@ -213,6 +279,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true }).click()
     await expect(todayField(page)).toHaveValue('')
     await expect(chip).toHaveCount(0)
+    await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
   })
 }
 

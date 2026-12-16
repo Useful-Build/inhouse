@@ -37,7 +37,7 @@ afterEach(() => { close(); vi.restoreAllMocks() })
 beforeEach(() => {
   store.clear()
   demo!.reset()
-  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {} })
+  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {}, about: null })
 })
 
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve)) })

@@ -18,7 +18,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve))
 
 beforeEach(() => {
   setAside.mockReset().mockResolvedValue(undefined)
-  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {} })
+  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {}, about: null })
 })
 
 describe("this visit's Undo", () => {

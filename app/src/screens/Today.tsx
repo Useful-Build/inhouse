@@ -21,7 +21,7 @@ import {
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
-import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import { bringCardBack, leaveList, setAbout, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -159,10 +159,18 @@ function DeskToday() {
   const [flash, setFlash] = useState<string | null>(null)
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
-  // The card attached to the composer by its Ask Inhouse: its short question fills the field for the person to edit and
-  // send, and its facts go with it as the question's quote. `task`: the task open in the app when it was attached.
-  const [about, setAbout] = useState<{ id: string; title: string; quote: string; task: string | null } | null>(null)
+  // The card attached to the composer by its Ask Inhouse lives in this visit (state/today-visit.ts), so leaving Today
+  // and coming back keeps its chip, question and facts.
+  const about = useTodayVisit(s => s.about)
   const { setComposerText } = useUi.getState()
+  // A card that is no longer to do (handled elsewhere, or gone) leaves the composer: its auto-filled question goes
+  // with it while unedited, while words the person changed stay as an ordinary draft.
+  const aboutLive = about === null || live.some(p => p.id === about.id)
+  useEffect(() => {
+    if (!about || aboutLive || kind === 'loading' || kind === 'error') return
+    setAbout(null)
+    if (useUi.getState().todayDraft === about.question) setComposerText('')
+  }, [about, aboutLive, kind, setComposerText])
   // Hide setup and Finish setup: focus goes to the way back (Finish setup), or to Hide setup again.
   // The page redraws at once (flushSync), so the button to focus is already there.
   const toggleSetup = (hide: boolean) => {
@@ -191,8 +199,9 @@ function DeskToday() {
       setComposerText('')
       return
     }
-    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId })
-    setComposerText(findingQuestion(p), { focus: true })
+    const question = findingQuestion(p)
+    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId, question })
+    setComposerText(question, { focus: true })
   }
   // The card left the composer: taken off, or sent. A send has already opened its new task, and that handles the card.
   const leftComposer = () => {
