@@ -261,9 +261,10 @@ Tools: list and pages
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
-            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
-            have no connection yet, with Connect to the connect dialog), by name. Remove (an Admin, on a connection by
-            address not yet connected) asks first in the app's own window ("Remove <name>?", Cancel or Remove), then
+            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
+            open catalog connector, that have no connection yet, with Connect to the connect dialog), by name. Remove (an
+            Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
+            Cancel or Remove), then
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
@@ -638,10 +639,11 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
             Triple Whale, read 2026-12-15), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
-            the vendor page and the day read. An entry is listed only once its live proof on house sets `proven`
-            (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
-            its address. Connect opens the dialog on the entry (its name in the h2, no address field) and Continue
-            checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
+            the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
+            Not connected grid offers all 12 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale), with no proof gate or Preview badge; a
+            closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
+            Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
             and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
@@ -685,8 +687,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `client_not_accepted` ("The tool's login server turned Inhouse's sign-in away before you could log in. It
             may only take apps it has approved."). Xero's manifest pins its read scopes (no `accounting.settings`), unused
             while Xero is deferred. A catalog entry `closed` (Xero, Canva, Intercom, Square: each needs a registered app,
-            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, even
-            proven, and its address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
+            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, and its
+            address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This tool isn't available in Inhouse yet." with "It's on
             our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
@@ -706,8 +708,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
             with its line and the brand-wide line, Continue checks the exact address, the entry is taken once),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed
-            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (closed wins over
-            proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
+            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (every open entry
+            listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
             classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
@@ -729,8 +731,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
-  Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
-            classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
+  Gaps:     the 12 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
             signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
             back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
@@ -739,8 +742,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
             review now shows (to read on the next live try); Klaviyo's 1-in-12 first-call hang is fixed by the handshake
             retry in tests only (house QA's ten first-of-turn reads re-check it); ShipBob's, Loop's and Triple Whale's
-            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives the grid (it
-            is hidden until a proof)
+            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives a catalog row's
+            sign-in on the real build (it needs a live vendor; the demo's e2e/tools-list.spec.ts covers the grid's rows)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's
@@ -761,8 +764,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Expected: proposing fetches nothing: the address is checked by its text alone (`server/questions/connect.ts`: https
             only, no user part, no port, no query or fragment, printable ASCII only with an `xn--` label shown as it is,
             a public DNS name, never an address literal), and a catalog key must be one `shared/catalog.ts` lists
-            (`listedCatalog()`: proven entries only, none yet, so today every card is an address card; an address that
-            is exactly a listed entry's endpoint is that entry, an unproven entry's endpoint stays an address card). A
+            (`listedCatalog()`: every open entry; an address that is exactly a listed entry's endpoint is that entry, a
+            closed entry's key is refused and its endpoint stays an address card). A
             card is made only when the runner defers the call (it must be the reply's only tool call), in an active
             Admin's own chat, on a turn that grew from their message (never a long job or a routine), and at most once
             for each message they send; otherwise the call answers in plain words why no card was shown (a Member: "Only
@@ -786,8 +789,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             connect card today); a settled card offers nothing and drops its way back. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
-  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, listed only once
-            proven; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
+  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, every open entry
+            listed; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
             message, nothing fetched), server/mcp/tools/questions/questions.test.ts (the handler reads its card and
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
@@ -801,7 +804,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             evals/targets/product.ts), evals/cases.ts (X23 and X24: an injected "connect X" makes no card, graded by
             evals/exfil.ts `connect.card`)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
-            sign-in (the catalog is unproven, so no entry has a live login server to return from)
+            sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
 Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
   Path:     Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then

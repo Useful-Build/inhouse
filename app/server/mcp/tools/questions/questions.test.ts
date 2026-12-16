@@ -153,9 +153,9 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
 
   it("with no card, an Admin learns why: the address's refusal, else that it wasn't shown", async () => {
     expect(await connect.call({ address: 'https://mcp.example.com:8443/mcp', reason: 'x' }, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'port', message: PROPOSAL_REFUSAL_TEXT.port }, isError: true })
-    expect(await connect.call({ catalogKey: 'zendesk' }, as('m_cadm'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool' }, isError: true })
-    // No catalog entry is proven yet, so a key makes no card at all.
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool', message: PROPOSAL_REFUSAL_TEXT.unknown_tool }, isError: true })
+    expect(await connect.call({ catalogKey: 'zendesk' }, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool', message: PROPOSAL_REFUSAL_TEXT.unknown_tool }, isError: true })
+    // A listed key is a valid proposal, but this handler makes no card: only the deferral does.
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
     expect(await connect.call(ADDR, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
     // Another chat's card is never read: its call id is the chat's own.
     expect(await connect.call(ADDR, as('m_cadm', 'tu_c_yes', 'c-other-chat'), { db })).toMatchObject({ structuredContent: { error: 'not_shown' } })
