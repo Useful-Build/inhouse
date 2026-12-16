@@ -112,9 +112,10 @@ beforeAll(async () => {
   member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
 })
 
-const call = (hub: ConnectionsGateway, p: Principal, init: { method: string; path: string; body?: unknown; params?: Record<string, string> }) => {
+const noBrandAgent = { getByName: () => ({ actionChanged: async () => {} }) }
+const call = (hub: ConnectionsGateway, p: Principal, init: { method: string; path: string; body?: unknown; params?: Record<string, string> }, env: Record<string, unknown> = {}) => {
   const { c } = ctx(stores, p, { ...init, nowMs: T })
-  return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof prepareConnection>[0]
+  return { ...c, env: { HUB_CONNECT: hub, BRAND_AGENT: noBrandAgent, ...env } } as unknown as Parameters<typeof removeConnection>[0]
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>
 const linesFor = async (since: number, id: string) => (await linesSince(db, since)).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
@@ -499,6 +500,20 @@ describe('a name used again inherits nothing of the removed connection', () => {
     expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
     expect(await lifecycleRow(id)).toBeNull()
     expect((await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE account_id = ? AND state IN ('waiting', 'approved')").bind(id).first<{ n: number }>())?.n).toBe(0)
+  })
+
+  it('171 nudges BrandAgent for each withdrawn card so its waiting notice settles without the sweep', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const [waiting, approved, sending, elsewhere] = [await card(id, 'waiting'), await card(id, 'approved'), await card(id, 'sending'), await card(`mcp:${slug()}`, 'waiting')]
+    const changed: string[] = []
+    const brandAgent = { getByName: () => ({ actionChanged: async (actionId: string) => { changed.push(actionId) } }) }
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }, { BRAND_AGENT: brandAgent }))).status).toBe(200)
+    expect(changed.sort()).toEqual([waiting, approved].sort())
+    expect(await cardNow(sending)).toEqual({ state: 'sending', lapsed_reason: null })
+    expect(await cardNow(elsewhere)).toEqual({ state: 'waiting', lapsed_reason: null })
   })
 
   it('171 of a Slack connection revokes its channel grants, with their lines, as a disconnect does', async () => {
