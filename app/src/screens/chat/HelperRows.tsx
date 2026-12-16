@@ -90,9 +90,9 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
           )
           : <div className="flex min-w-0 flex-1 flex-col">{text}</div>}
         {h.state === 'failed' && (
-          <button type="button" onClick={() => tryAgain(h.name)}
+          <button type="button" aria-label={`Try again: ${h.name}`} onClick={() => tryAgain(h.name)}
             className={cn('relative flex h-6.5 flex-none items-center gap-1 rounded-full bg-warning-tint px-2.75 text-sm font-semibold text-warning-text hover:text-warning-on-tint', phone && TAP_Y)}>
-            <Icon name="refresh" size={14} /><span>Try again<span className="sr-only">: {h.name}</span></span>
+            <Icon name="refresh" size={14} />Try again
           </button>
         )}
         {line.secs !== null && <span className="flex-none text-sm text-muted-foreground tabular-nums">{line.secs}</span>}

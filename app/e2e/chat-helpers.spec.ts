@@ -128,12 +128,14 @@ test('a stop turns every helper still working to Stopped, and the steps row says
 })
 
 // The rows with a working helper and one that didn't finish (its amber words and Try again) pass axe (WCAG 2.1 A and AA, as
-// a11y.spec.ts scans the pages), in light and dark, on the paused clock so nothing moves mid-scan.
+// a11y.spec.ts scans the pages), in light and dark, on the clock paused until then.
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: the helper rows pass axe while one works and one didn't finish`, async ({ page }) => {
     await send(page, theme)
     const rows = line(page).locator('[data-helper]')
     await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 'the second helper ends')
+    // axe waits on timers of its own, which the paused clock would hold forever.
+    await page.clock.resume()
     const { violations } = await new AxeBuilder({ page }).include('[role=log]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
   })

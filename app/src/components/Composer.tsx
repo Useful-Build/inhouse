@@ -592,7 +592,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         className={flexOn ? cn(FLEX_FIELD, FLEX_FIELD_AT[at])
           : cn(FIELD, 'max-h-composer-input resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)')} />
       {restNote && (
-        <div data-composer-rest-note className="absolute bottom-4 left-14 flex h-5.5 min-w-0 items-center px-1 text-sm" style={{ right: room.fieldRest }}>
+        <div data-composer-rest-note className="pointer-events-none absolute bottom-4 left-14 flex h-5.5 min-w-0 items-center px-1 text-sm [&_button]:pointer-events-auto" style={{ right: room.fieldRest }}>
           {dictation.phase !== 'idle' || dictation.error !== null ? dictation.phase !== 'idle' ? (
             <span className="ellipsis min-w-0 text-foreground-3">
               {dictation.phase === 'recording'
