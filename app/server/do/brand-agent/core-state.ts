@@ -25,7 +25,7 @@ import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, tu
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
-import { PrestartNotes } from './prestart.ts'
+import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
 import { takeReserved } from './prestart-hold.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
@@ -149,6 +149,20 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected draining_(): boolean {
     const until = this.d.ports.pool.drainState().drainingUntilMs
     return until !== null && until > this.d.now()
+  }
+  /** What a spare asked for ahead of a turn reads (prestart.ts): the switch, whether anything may start, the pool and the token. */
+  protected rolloverDeps(): RolloverDeps {
+    return {
+      sql: this.sql, on: this.prestartOn, brandSkills: this.d.brandSkills, pool: this.d.ports.pool,
+      mintPrestart: (memberId, chatId, sessionId, transcript) => this.d.tokens.mintPrestart({ memberId, chatId, sessionId }, this.d.now(), transcript),
+      shut: member => this.paused() || this.draining_() || this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0,
+    }
+  }
+  /** The last rollover asked for (`rollover`), for tests to await. */
+  rolling: Promise<unknown> = Promise.resolve()
+  /** A turn was released: the chat's next turn may get a resumed spare (prestart.ts `rolloverChat`). Never throws, never awaited. */
+  protected rollover(t: TurnRow): void {
+    this.rolling = rolloverChat(this.rolloverDeps(), { chatId: t.chat_id, ownerId: t.owner_id, source: t.source ?? '', startJson: t.start_json })
   }
   protected count(where: string, ...args: SqlStorageValue[]): number {
     return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM turns WHERE ${where}`, ...args).one().n

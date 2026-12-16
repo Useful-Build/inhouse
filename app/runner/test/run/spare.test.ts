@@ -14,6 +14,9 @@
 // - a spare's prestart token reaches anything but its tool servers' calls (another route, the `actions` server of a
 //   launch without it), isn't what the root reads their lists under, or outlives the take; its first turn doesn't get
 //   the lists read now (or gets them marked unchanged when one differs), or a list unread now doesn't start it fresh;
+// - a resumed spare (a started chat's) speaks while idle (its start-up's load), gets no store under its prestart token
+//   or the store for a new chat's spare, is taken by a run on another checkpoint, or its turn doesn't say its query
+//   started, find its tool servers connected, or continue the chat's transcript;
 // - a first run that took no spare doesn't say why (none held, a failed setup, another launch and which fields), or one that
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
@@ -61,6 +64,8 @@ function answeredBy(events: RunEvent[]): number {
   return Number(m[1])
 }
 const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; spare_why?: string; launch_differs?: string; boot?: Record<string, number | null>; tools_removed?: string; marks: Record<string, number> } }).timing
+/** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
+const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
 const spareEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'spare_session_ended').map((l) => l.why)
 
 describe('a spare session process', () => {
@@ -293,8 +298,6 @@ describe("a spare with its prestart token (its tool servers connect at its start
     roots.push(root)
     return root
   }
-  /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
-  const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
 
   it("the proxy gives it to its tool servers' calls only, the root reads their lists under it, and the first turn gets the lists read now: none differs", async () => {
     const root = await toolsRoot()
@@ -350,5 +353,75 @@ describe("a spare with its prestart token (its tool servers connect at its start
     expect(events.at(-1)).toMatchObject({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'list_unread' }) })
     expect(spawned).toBe(before + 1)
     expect(root.logs).toContainEqual(expect.objectContaining({ type: 'kept_session_ended', runId: start.runId, why: 'tools_removed', detail: 'apps: list_unread' }))
+  })
+
+})
+
+describe("a resumed spare (a started chat's, its session resumed from the chat's checkpoint)", () => {
+  const PRESTART = 'tok_prestart_resumed_0123456789'
+  const CLI = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search'] })
+  async function toolsRoot(): Promise<TestRoot> {
+    const base = spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ })
+    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: CLI }), { sessionPrestart: true })
+    roots.push(root)
+    return root
+  }
+  /** A chat with one answered turn whose process wasn't kept: its released checkpoint. */
+  async function answered(root: TestRoot) {
+    const start = runStart({ prompt: 'one' })
+    expect((await postRun(root, start)).at(-1)).toMatchObject({ type: 'finished' })
+    const cp = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    return { start, cp: { mainEntries: cp.mainEntries, lastUuid: cp.lastUuid, lastUuidIndex: cp.lastUuidIndex } }
+  }
+  async function resumedSpare(root: TestRoot, start: RunStart, cp: RunStart['expect']) {
+    const before = root.logs.filter((l) => l.type === 'spare_started').length
+    expect(await postSpare(root, { ...launchOf(start), expect: cp }, PROTOCOL_VERSION, PRESTART)).toEqual({ status: 202, body: { started: true } })
+    await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length > before, 'the spare to be up')
+  }
+
+  it("resumes at its start-up and waits quietly; the chat's next message on that checkpoint takes it with its tools connected, and continues the transcript", async () => {
+    const root = await toolsRoot()
+    const { start, cp } = await answered(root)
+    await resumedSpare(root, start, cp)
+    const uid = root.users.uids.get(start.chatId)!
+    // Its prestart token reaches its tool servers and the store (to read the transcript), nothing else.
+    expect(root.tokenForUid(uid, 'mcp', 'mcp')).toBe(PRESTART)
+    expect(root.tokenForUid(uid, 'store', 'store')).toBe(PRESTART)
+    for (const route of ['model', 'files', 'events', 'audit']) expect(root.tokenForUid(uid, route, route)).toBeNull()
+    await waitFor(() => root.egress.listReads.filter((r) => r.token === PRESTART).length === 2, 'the lists read under the prestart token')
+    const before = spawned
+    const next = { ...start, runId: runStart().runId, runToken: 'tok_resumed_turn_0123456789', resume: true, expect: cp, prompt: 'two' }
+    const events = await postRun(root, next)
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before)
+    // Its start-up's load said nothing while it waited: it was never ended for speaking.
+    expect(root.logs.filter((l) => l.type === 'spare_session_spoke' || l.type === 'spare_session_ended')).toEqual([])
+    const timing = timingOf(events)
+    expect(timing?.spare).toBe(true)
+    expect(timing?.marks.mcp_ready).toEqual(expect.any(Number))
+    // Its tool servers stayed as they connected: nothing to connect again.
+    expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
+    // The turn continued the chat's transcript (2 entries a turn), and said its query ran.
+    const released = root.egress.events.get(next.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
+    expect(released).toMatchObject({ queryRan: true, checkpoint: { mainEntries: cp.mainEntries + 2 } })
+    expect(root.tokenForUid(uid, 'store', 'store')).toBeNull()
+  })
+
+  it("a new chat's spare never gets the store under its prestart token", async () => {
+    const root = await toolsRoot()
+    const start = await spare(root, {}, PRESTART)
+    expect(root.tokenForUid(root.users.uids.get(start.chatId)!, 'store', 'store')).toBeNull()
+  })
+
+  it('a resume on another checkpoint never takes it: the spare is ended and the run starts fresh', async () => {
+    const root = await toolsRoot()
+    const { start, cp } = await answered(root)
+    await resumedSpare(root, start, cp)
+    const before = spawned
+    const other = { ...cp, mainEntries: cp.mainEntries + 2, lastUuid: `u${cp.mainEntries + 2}`, lastUuidIndex: cp.mainEntries + 1 }
+    const events = await postRun(root, { ...start, runId: runStart().runId, resume: true, expect: other, prompt: 'two' })
+    expect(timingOf(events)?.spare).toBeUndefined()
+    expect(spawned).toBe(before + 1)
+    expect(spareEnded(root)).toEqual(['another checkpoint'])
   })
 })

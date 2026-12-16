@@ -4,6 +4,7 @@
 // turns (src/session/core.ts). Decision record: docs/decisions (the kept session's lifetime).
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
+import type { ResumeExpect } from '../../../shared/protocol/index.ts'
 import type { KeptLists } from '../server/kept-tools.ts'
 
 /**
@@ -135,16 +136,24 @@ export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number
   return null
 }
 
-/** A spare process (`SESSION_PRESTART`): its launch, what its first run's `keep` must say, and when it was spawned. */
-export type SpareState = { launch: string; keep: boolean; bornAt: number }
+/**
+ * A spare process (`SESSION_PRESTART`): its launch, what its first run's `keep` must say, and when it was spawned.
+ * `expect`: a resumed spare's, the checkpoint its process resumed the chat's session from.
+ */
+export type SpareState = { launch: string; keep: boolean; bornAt: number; expect?: ResumeExpect }
 
 /**
- * Why a start can't take the chat's spare, or null when it may: only the chat's first run (no resume, a message), on the
- * identical launch and protocol, whose `keep` (the root's word for this start: its switch and `keepable`) is the one the
- * spare's query was started for. A spare holds no transcript, so there is no checkpoint to compare.
+ * Why a start can't take the chat's spare, or null when it may: a new chat's spare only the chat's first run (no resume,
+ * a message), a resumed spare only a resume with a message whose `expect` is the checkpoint it resumed from (its
+ * transcript is that one); either on the identical launch and protocol, whose `keep` (the root's word for this start: its
+ * switch and `keepable`) is the one the spare's query was started for.
  */
 export function spareRefusal(spare: SpareState, config: RunConfig, protocol: number, keep: boolean): string | null {
-  if (config.resume || config.expect !== null || config.prompt === '') return 'not a first run'
+  if (spare.expect === undefined && (config.resume || config.expect !== null || config.prompt === '')) return 'not a first run'
+  if (spare.expect !== undefined) {
+    if (!config.resume || config.expect === null || config.prompt === '') return 'not a resume'
+    if (canonical(config.expect) !== canonical(spare.expect)) return 'another checkpoint'
+  }
   if (launchKey(config, protocol) !== spare.launch) return 'another launch'
   if (keep !== spare.keep) return 'another keep'
   return null

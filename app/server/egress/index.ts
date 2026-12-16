@@ -177,6 +177,9 @@ function rpcId(text: string): string | number | null {
 /** What a prestart token may send (tokens.ts `listOnly`): a tool server's connect and its list, nothing else. */
 export const LIST_ONLY_METHODS: readonly string[] = ['initialize', 'notifications/initialized', 'tools/list']
 
+/** What a resumed spare's prestart token may do on the store route: read its chat's session, never write it. */
+export const LIST_ONLY_STORE_OPS: readonly string[] = ['/store/load', '/store/list-subkeys']
+
 /**
  * The answer refusing a call on a prestart token, or null when it is one of `LIST_ONLY_METHODS` (one message, no batch).
  * Never a 401: the CLI reads a 401 on a connect as a server asking for a sign-in and walks the OAuth discovery. A GET is
@@ -240,9 +243,11 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     return refusal(route, route === 'events' && checked.refused === 'closed' ? 410 : 401)
   }
   const grant = checked
-  // A prestart token: the connect and the list, nothing else.
+  // A prestart token: the connect and the list, nothing else (a resumed spare's on the store: its reads only).
   if (grant.listOnly === true) {
-    const refused = await listOnlyRefusal(request.clone() as unknown as Request)
+    const refused = route === 'store'
+      ? LIST_ONLY_STORE_OPS.includes(url.pathname) ? null : jsonAnswer({ error: 'refused' }, 403)
+      : await listOnlyRefusal(request.clone() as unknown as Request)
     if (refused !== null) {
       d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: 'list_only', runner: d.runner })
       return refused

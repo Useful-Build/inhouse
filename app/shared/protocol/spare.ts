@@ -3,11 +3,20 @@
 // comes. The body is the start the chat's first turn would carry, less its token and its turn's own fields: nothing a
 // person wrote. Until a turn takes it, the spare holds only its prestart token (`PRESTART_TOKEN_HEADER`), which lets its
 // tool servers connect and list; the proxy refuses whatever else it calls.
+//
+// A resumed spare (`expect` set) is a started chat's: its process resumes the chat's session from the store at start-up,
+// as the SDK loads a resumed transcript before it starts the CLI, so its prestart token also reads that one chat's
+// transcript (load and list, never append). Only the chat's next resume on that very checkpoint takes it.
 import { z } from 'zod'
-import { RunStartFields } from './index.ts'
+import { ResumeExpect, RunStartFields } from './index.ts'
 
-/** `POST /spares` body: a first turn's start without the token or the turn's own fields (no message, no attachment). */
+/**
+ * `POST /spares` body: a turn's start without the token or the turn's own fields (no message, no attachment). `expect`:
+ * a resumed spare, the chat's checkpoint its process resumes from; absent, a new chat's spare. A root that predates
+ * `expect` refuses such a body (400), and the Worker only logs it.
+ */
 export const SpareStart = RunStartFields.omit({ runToken: true, runId: true, prompt: true, attachments: true, resume: true, expect: true, titleFrom: true, live: true, toolStamp: true, noFiles: true })
+  .extend({ expect: ResumeExpect.optional() })
 export type SpareStart = z.infer<typeof SpareStart>
 
 /**
@@ -17,7 +26,7 @@ export type SpareStart = z.infer<typeof SpareStart>
  */
 export const PRESTART_TOKEN_HEADER = 'x-inhouse-prestart-token'
 
-/** How long an unused spare waits for its chat's first turn before it is ended. */
+/** How long an unused new chat's spare waits for its chat's first turn before it is ended (a resumed spare: a kept process's idle wait). */
 export const SPARE_LIFE_MS = 60_000
 /** The most spares one container holds at once; past it a new one is refused (it never ends a kept process). */
 export const SPARE_MAX = 2

@@ -293,15 +293,15 @@ export function createRoot(deps: RootDeps): Root {
   })
   const notes = createRunNotes({ boot: deps.boot, sessionPrestart: deps.sessionPrestart, setupFailed: (chatId) => spares.failed(chatId) })
 
-  // A spare's uid has no run's token: its tool servers' calls get its prestart token if any (the egress lets that connect
-  // and list, nothing else), anything else is refused, and no call ends it.
+  // A spare's uid has no run's token: its tool servers' calls (and a resumed spare's store reads) get its prestart token if
+  // any (the egress lets that list and read, nothing else), anything else is refused, and no call ends it.
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
     const token = pickToken(runs.values(), uid)
     // A kept process between turns is in no run: what it calls is refused, and the call ends it. So for one that said
     // `idle` while its run is still flushing its audit entries: it is never kept.
     if (token === null && kept.hasUid(uid)) kept.dropUid(uid, 'called while idle')
     const spare = token === null ? kept.prestartOf(uid) : undefined
-    if (token === null) return spare !== undefined && route === 'mcp' && (asked !== 'actions' || spare.actions) ? spare.token : null
+    if (token === null) return spare !== undefined && ((route === 'mcp' && (asked !== 'actions' || spare.actions)) || (route === 'store' && spare.store)) ? spare.token : null
     const idler = token === null ? undefined : [...runs.values()].find((r) => r.uid === uid && r.idle)
     if (idler !== undefined) {
       deps.log({ type: 'kept_session_ended', runId: idler.runId, why: 'called while idle' })

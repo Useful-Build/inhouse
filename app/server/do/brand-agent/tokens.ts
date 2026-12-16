@@ -6,7 +6,9 @@
 //
 // A prestart token (`mintPrestart`) is the one other kind: minted when a person's page prepares a new chat, so its spare
 // session's tool servers connect before the turn. It opens `mcp` only, for the list methods only (the egress refuses
-// the rest, `listOnly`), as that one person in that one chat, for a spare's life; the turn's own token replaces it.
+// the rest, `listOnly`), as that one person in that one chat, for a spare's life; the turn's own token replaces it. A
+// resumed spare's (`transcript`) also opens `store`, where the egress lets it read that chat's session (load and list its
+// keys) and never append: the SDK loads a resumed transcript before it starts the CLI.
 import { SPARE_LIFE_MS } from '../../../shared/protocol/spare.ts'
 
 export type EgressRoute = 'model' | 'mcp' | 'store' | 'files' | 'events' | 'audit'
@@ -45,7 +47,8 @@ export interface RunGrant {
   personAsking?: true
   /**
    * A prestart token's grant: its tool servers may connect and list their tools and do nothing else (no tool call, and
-   * no route but `mcp`). Its `turnId` and `runId` are its own (no turn has them), its models empty.
+   * no route but `mcp`, or for a resumed spare's also `store`, read only). Its `turnId` and `runId` are its own (no turn
+   * has them), its models empty.
    */
   listOnly?: true
 }
@@ -56,8 +59,11 @@ export type TokenRefusal = 'unknown' | 'revoked' | 'expired' | 'closed'
 export interface RunTokens {
   /** 32 random bytes; stores the SHA-256 only. Returns the token, which goes to the runner and nowhere else. */
   mint(grant: Omit<RunGrant, 'expiresAtMs'>, nowMs: number): Promise<string>
-  /** A prestart token for one person's spare in one chat (`listOnly`, `PRESTART_TOKEN_TTL_MS`). Returns the token. */
-  mintPrestart(grant: Pick<RunGrant, 'chatId' | 'memberId' | 'sessionId'>, nowMs: number): Promise<string>
+  /**
+   * A prestart token for one person's spare in one chat (`listOnly`, `PRESTART_TOKEN_TTL_MS`). `transcript`: a resumed
+   * spare's, which may also read that chat's session `sessionId` from the store. Returns the token.
+   */
+  mintPrestart(grant: Pick<RunGrant, 'chatId' | 'memberId' | 'sessionId'>, nowMs: number, transcript?: boolean): Promise<string>
   check(tokenHash: string, route: EgressRoute, nowMs: number): RunGrant | { refused: TokenRefusal }
   closeRoutes(turnId: string, routes: EgressRoute[], why: string): void
   revokeTurn(turnId: string, why: string): void
@@ -125,10 +131,10 @@ export function createRunTokens(sql: SqlStorage, now: () => number): RunTokens {
   }
   return {
     mint: (grant, nowMs) => insert(grant, EGRESS_ROUTES, false, nowMs, RUN_TOKEN_TTL_MS),
-    mintPrestart(grant, nowMs) {
+    mintPrestart(grant, nowMs, transcript = false) {
       // Ids of its own, which no turn's revoke or route close can name, and no model.
       const id = `prestart-${crypto.randomUUID()}`
-      return insert({ ...grant, turnId: id, runId: id, model: '', sideModel: '' }, ['mcp'], true, nowMs, PRESTART_TOKEN_TTL_MS)
+      return insert({ ...grant, turnId: id, runId: id, model: '', sideModel: '' }, transcript ? ['mcp', 'store'] : ['mcp'], true, nowMs, PRESTART_TOKEN_TTL_MS)
     },
     check(tokenHash, route, nowMs) {
       const row = sql.exec<Row>(

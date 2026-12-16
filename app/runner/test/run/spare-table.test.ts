@@ -3,10 +3,11 @@
 // added, or a spare ends or displaces a kept process to get in; a start on another launch, keep or a resume takes a
 // spare; a spare is taken with its switch off; a chat holds a kept process and a spare at once; a spare's uid reads as a
 // kept one (so the proxy's refusal would end it); a full table or the session pool ends a kept process while a spare
-// could go instead.
+// could go instead; a resumed spare is taken by a first start, a resume with no message or one on another checkpoint, or
+// it ends at a new chat's spare's 60 s rather than a kept process's idle wait.
 import { describe, expect, it } from 'vitest'
 import { createKeptTable } from '../../src/server/kept.ts'
-import { KEEP_MAX } from '../../src/session/keep.ts'
+import { KEEP_IDLE_MS, KEEP_MAX } from '../../src/session/keep.ts'
 import { SPARE_LIFE_MS, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
 import { runStart } from './support/root-client.ts'
@@ -182,5 +183,55 @@ describe('spares in the kept table', () => {
     expect(t.size()).toBe(0)
     expect(released).toEqual(['a'])
     expect(t.take(firstStart('a'), 11, false, BOTH)).toBeNull()
+  })
+
+  describe('a resumed spare (a started chat\'s, its session resumed from a checkpoint)', () => {
+    const CP = { mainEntries: 4, lastUuid: 'u4', lastUuidIndex: 3 }
+    const resumedSpare = (chatId: string, uid: number) => {
+      const s = fakeSpare(chatId, uid)
+      return { ...s, spare: { ...s.spare, expect: CP } }
+    }
+    const resume = (chatId: string, expect: typeof CP, prompt = 'next') => runStart({ chatId, resume: true, expect, prompt }) as RunConfig
+
+    it.each<[string, (chatId: string) => RunConfig]>([
+      ["the chat's first start", (c) => firstStart(c)],
+      ['a resume on another checkpoint', (c) => resume(c, { ...CP, mainEntries: 6, lastUuid: 'u6', lastUuidIndex: 5 })],
+      ["a deferred call's resume (no message)", (c) => resume(c, CP, '')],
+    ])('is never taken by %s: it is ended and the run starts fresh', async (_what, start) => {
+      const { t } = table()
+      const s = resumedSpare('a', 30500)
+      t.addSpare(s)
+      expect(t.take(start('a'), 11, false, BOTH)).toBeNull()
+      await t.settled('a')
+      expect(s.killed()).toBe(true)
+    })
+
+    it('a resume with a message on its very checkpoint takes it', () => {
+      const { t } = table()
+      const s = resumedSpare('a', 30510)
+      t.addSpare(s)
+      expect(t.take(resume('a', { ...CP }), 11, false, BOTH)?.handle).toBe(s.handle)
+    })
+
+    it("waits as long as a kept process would (KEEP_IDLE_MS), not a new chat's 60 s", async () => {
+      const { t, clock, settle } = table()
+      const s = resumedSpare('a', 30520)
+      t.addSpare(s)
+      clock.advance(KEEP_IDLE_MS - 1)
+      await settle()
+      expect(s.killed()).toBe(false)
+      clock.advance(1)
+      await t.settled('a')
+      expect(s.killed()).toBe(true)
+    })
+
+    it('asked for again only on its own checkpoint does it live on', () => {
+      const { t } = table()
+      const s = resumedSpare('a', 30530)
+      t.addSpare(s)
+      expect(t.refreshSpare('a', { ...s.spare, expect: { ...CP, mainEntries: 6, lastUuid: 'u6', lastUuidIndex: 5 } })).toBeNull()
+      expect(t.refreshSpare('a', { launch: s.spare.launch, keep: false })).toBeNull()
+      expect(t.refreshSpare('a', { ...s.spare })).toBe('s_a')
+    })
   })
 })

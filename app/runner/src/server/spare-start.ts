@@ -1,5 +1,6 @@
-// `POST /spares` (the `SESSION_PRESTART` switch, `SPEED_VERSION` only): the Worker asks for a new chat's session process
-// ahead of its first message. The root answers at once, then sets the spare up in the background: a session user of its
+// `POST /spares` (the `SESSION_PRESTART` switch, `SPEED_VERSION` only): the Worker asks for a chat's session process ahead
+// of its next message: a new chat's, or a started chat's resumed from its checkpoint (`expect`), which a chat whose kept
+// process is still here never gets (`chat_busy`). The root answers at once, then sets the spare up in the background: a session user of its
 // own (the pool is asked once, and never ends a kept process for it), the brand's skills, the process, and on its `ready`
 // the launch instead of a run (src/server/session-host.ts `spare`). The Worker's prestart token (`PRESTART_TOKEN_HEADER`,
 // absent from an older Worker) goes with the spare into the table, so its CLI's tool servers connect at start-up under
@@ -109,7 +110,7 @@ export function createSpares(deps: {
       await deps.release(chatId, user, id)
       return false
     }
-    const { keepSession: _keep, ...sent } = launch
+    const { keepSession: _keep, expect, ...sent } = launch
     const handle = hostSession({
       stream: RunStream.closed(id),
       config: { ...sent, runId: id, prompt: '', attachments: [], resume: false, expect: null },
@@ -123,6 +124,7 @@ export function createSpares(deps: {
       log: deps.log,
       keep,
       spare: sent,
+      ...(expect === undefined ? {} : { spareExpect: expect }),
     })
     // The session says `ready` as soon as it runs (its CLI starts after): one that doesn't soon is no spare, and a first
     // start waiting on this setup waits no longer than this.
@@ -133,8 +135,9 @@ export function createSpares(deps: {
     // takes it or ends it through the table, and allocates only once its user is released (the pool gives a chat the
     // same user, so this setup must never release one a run holds).
     // The lists are read as its CLI connects them: the first turn's baseline, so it connects again only what differs.
-    const prestart = (t: string): SparePrestart => ({ token: t, actions: launch.actions === true, lists: deps.readLists(t, launch.actions === true) })
-    if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, runId: id, user, handle, spare: { launch: launchKey(launch, protocol), keep, bornAt }, ...(token === null ? {} : { prestart: prestart(token) }) })) {
+    const prestart = (t: string): SparePrestart => ({ token: t, actions: launch.actions === true, store: launch.expect !== undefined, lists: deps.readLists(t, launch.actions === true) })
+    const spare = { launch: launchKey(launch, protocol), keep, bornAt, ...(launch.expect === undefined ? {} : { expect: launch.expect }) }
+    if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, runId: id, user, handle, spare, ...(token === null ? {} : { prestart: prestart(token) }) })) {
       deps.log({ type: 'spare_started', runId: id })
       return true
     }
@@ -162,7 +165,7 @@ export function createSpares(deps: {
       const { chatId } = launch
       if (deps.chatBusy(chatId) || pending.has(chatId)) return json(res, 409, { refused: 'chat_busy' })
       // The page said its id again: the chat's unused spare on this very launch lives on, as if just started.
-      const refreshed = deps.kept.refreshSpare(chatId, { launch: launchKey(launch, protocol), keep: keepOf(launch) })
+      const refreshed = deps.kept.refreshSpare(chatId, { launch: launchKey(launch, protocol), keep: keepOf(launch), ...(launch.expect === undefined ? {} : { expect: launch.expect }) })
       if (refreshed !== null) {
         deps.log({ type: 'spare_refreshed', runId: refreshed })
         return json(res, 202, { started: true })

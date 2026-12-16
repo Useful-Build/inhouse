@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -171,6 +171,8 @@ export function hostSession(opts: SessionRun & {
    * whose timing says `spare`. The `SessionRun` given with it is a placeholder: its stream must have ended already.
    */
   spare?: Launch
+  /** A resumed spare's checkpoint, sent with its launch (src/protocol/local.ts `spare`). */
+  spareExpect?: ResumeExpect
   /** The container's memory, read when a session ends without a terminal event (`SessionExit`). Absent: not read. */
   memory?: () => { availableBytes: number | null; totalBytes: number | null }
   maxLineBytes?: number
@@ -196,6 +198,8 @@ export function hostSession(opts: SessionRun & {
   let sentRun = false
   /** The run on this process took it as a spare: its timing says so. */
   let spareTaken = false
+  /** A resumed spare's start-up said `query_started` (its load) while it waited. */
+  let loadedIdle = false
   let spawnMark: number | undefined
   /** This run's first `sdk` event was seen (`onFirstSdk`). */
   let sawSdk = false
@@ -281,6 +285,9 @@ export function hostSession(opts: SessionRun & {
   const onLine = (line: LineResult) => {
     // A kept process between runs has nothing to say: whatever it sends ends it.
     if (idle) {
+      // A resumed spare's start-up loads the chat's transcript while it waits: that load's `query_started` is the taking
+      // run's, as a fresh resume's load is its run's.
+      if (opts.spareExpect !== undefined && !spareTaken && line.ok && (line.value as { type?: unknown } | null)?.type === 'query_started') return void (loadedIdle = true)
       log({ type: opts.spare !== undefined && !spareTaken ? 'spare_session_spoke' : 'kept_session_spoke', runId })
       return killGroup()
     }
@@ -327,7 +334,7 @@ export function hostSession(opts: SessionRun & {
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
       if (opts.spare !== undefined) {
-        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}) })
+        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}), ...(opts.spareExpect === undefined ? {} : { expect: opts.spareExpect }) })
         idle = true
         return endRun('idle')
       }
@@ -584,6 +591,7 @@ export function hostSession(opts: SessionRun & {
       backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
       done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
       spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
+      if (spareTaken && loadedIdle) run.onQueryStarted()
       send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(run.toolLists === undefined ? {} : { toolLists: run.toolLists }) })
       fromSession?.resume()
     },

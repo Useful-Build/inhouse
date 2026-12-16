@@ -35,7 +35,7 @@ import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
 import { checkTools, cliTools, connectSpare } from './tool-lists.ts'
-import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
+import { spareRunRefusal, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
 export { TurnToolUses }
 
@@ -327,8 +327,8 @@ export async function runSession(deps: {
   let resolveRun!: (config: RunConfig) => void
   let runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
   let gotRun = false
-  /** The launch a spare got before its first run (its query is started on it, and waits for that run). */
-  let spared: Launch | null = null
+  /** The launch a spare got before its first run (its query is started on it, and waits for that run), and a resumed one's checkpoint. */
+  let spared: { launch: Launch; expect: RunConfig['expect'] } | null = null
   let resolveSpare!: (launch: Launch) => void
   const spareLaunch = new Promise<Launch>((r) => (resolveSpare = r))
   /** Ends the query's input, so the SDK ends the query once its turn is over. */
@@ -407,7 +407,7 @@ export async function runSession(deps: {
         abort.abort()
         return
       }
-      spared = m.launch
+      spared = { launch: m.launch, expect: m.expect ?? null }
       keep = m.keep === true
       idle = true
       resolveSpare(m.launch)
@@ -445,7 +445,7 @@ export async function runSession(deps: {
   const aborted = new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true }))
   const opening = await Promise.race([runConfig.then((config) => ({ config })), spareLaunch.then((launch) => ({ launch })), aborted])
   if (opening === null || ended) return
-  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch)
+  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch, spared!.expect)
 
   // 1. The guarded options, before anything touches the work folder: a guard that refuses this run ends it here, typed,
   // with the folder as the host left it.
@@ -495,7 +495,8 @@ export async function runSession(deps: {
     warm.catch((e: unknown) => (idle ? (log({ type: 'spare_startup_failed', when: 'idle', error: safeError(e) }), endIdle('its start-up failed')) : undefined))
     const run = await Promise.race([runConfig, aborted])
     if (run === null || ended) return
-    if (!sameLaunch(opening.launch, run)) return emit({ type: 'failed', reason: 'protocol', message: "a first run on another launch than the spare's" })
+    const refused = spareRunRefusal(opening.launch, spared!.expect, run)
+    if (refused !== null) return emit({ type: 'failed', reason: 'protocol', message: refused })
     first = run
   } else first = opening.config
   // A stop that came with the run (or while it was being read): end it without calling query().

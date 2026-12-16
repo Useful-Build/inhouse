@@ -10,7 +10,8 @@
 // its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
 // at start-up under its prestart token (`prestart`: the proxy gives it to the spare's `mcp` calls, and the egress lets it
 // connect and list, nothing else), or, a spare with none, are refused and connect again under the turn's token. At
-// most `SPARE_MAX` per container, each ended `SPARE_LIFE_MS` after it was added unless a start takes it. A chat holds at
+// most `SPARE_MAX` per container, each ended `SPARE_LIFE_MS` after it was added unless a start takes it (a resumed spare,
+// which stands in for the chat's kept process, after a kept process's idle wait). A chat holds at
 // most one process here, kept or spare; a spare is never added in a kept one's place, and a full table or a session pool
 // that needs a user ends spares before kept processes.
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
@@ -34,9 +35,10 @@ export type KeptProcess = {
 
 /**
  * A spare's prestart token (the Worker's, with `POST /spares`): its tool servers' connects at start-up use it, `actions`
- * only for a launch with that server; `lists` is the root's read of their lists under it, the first turn's baseline.
+ * only for a launch with that server, and `store` only for a resumed spare (its session's load at start-up; the egress
+ * lets the token read, never write); `lists` is the root's read of their lists under it, the first turn's baseline.
  */
-export type SparePrestart = { token: string; actions: boolean; lists: Promise<KeptLists> }
+export type SparePrestart = { token: string; actions: boolean; store: boolean; lists: Promise<KeptLists> }
 
 /** A spare process: `runId` is its own id (`s_...`) in the logs until a run takes it. */
 export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState; prestart?: SparePrestart }
@@ -52,10 +54,10 @@ export type KeptTable = {
    */
   spareRoom(chatId: string, pending?: number): null | 'chat_busy' | 'full'
   /**
-   * The chat's unused spare, when it is alive and started on this launch and keep, given a fresh `SPARE_LIFE_MS` (the
+   * The chat's unused spare, when it is alive and started on this launch, keep and checkpoint, given a fresh life (the
    * page said its id again): its id for the logs, or null when there's no such spare, and nothing changes.
    */
-  refreshSpare(chatId: string, spare: Pick<SpareState, 'launch' | 'keep'>): string | null
+  refreshSpare(chatId: string, spare: Pick<SpareState, 'launch' | 'keep' | 'expect'>): string | null
   /**
    * The chat's kept process or spare for this start, taken out of the table; null when there's none or it can't serve the
    * start (then it is ended). `keep`: the root's word on keeping this start's process (a spare must have been started so).
@@ -99,6 +101,8 @@ export async function wipeForKeep(users: Pick<SessionUsers, 'wipeShared'>, chatI
 
 /** A spare's refusals as the timing record names them. */
 const SPARE_REFUSALS: Record<string, SpareWhy> = { dead: 'dead', off: 'off', 'not a first run': 'not_first_run', 'another launch': 'another_launch', 'another keep': 'another_keep' }
+/** A resumed spare's checkpoint as its life and refresh compare it. */
+const expectKey = (s: Pick<SpareState, 'expect'>) => (s.expect === undefined ? '' : JSON.stringify([s.expect.mainEntries, s.expect.lastUuid, s.expect.lastUuidIndex]))
 
 export function createKeptTable(deps: {
   timers: Timers
@@ -138,6 +142,8 @@ export function createKeptTable(deps: {
       if (table.get(chatId)?.handle === handle) void drop(chatId, 'exited')
     })
   }
+  /** A new chat's spare waits `SPARE_LIFE_MS`; a resumed one, standing in for the chat's kept process, as long as that would. */
+  const spareLife = (s: Pick<SpareState, 'expect'>) => (s.expect === undefined ? SPARE_LIFE_MS : idleMs)
   const spareRoom = (chatId: string, pending = 0): null | 'chat_busy' | 'full' =>
     table.has(chatId) || ending.has(chatId) ? 'chat_busy' : spareCount() + pending >= SPARE_MAX || table.size + pending >= max ? 'full' : null
 
@@ -160,7 +166,7 @@ export function createKeptTable(deps: {
     },
     addSpare(s) {
       if (spareRoom(s.chatId) !== null) return false
-      const timer = deps.timers.setTimeout(() => void drop(s.chatId, 'unused'), SPARE_LIFE_MS)
+      const timer = deps.timers.setTimeout(() => void drop(s.chatId, 'unused'), spareLife(s.spare))
       table.set(s.chatId, { kind: 'spare', ...s, timer })
       watchExit(s.chatId, s.handle)
       return true
@@ -168,9 +174,9 @@ export function createKeptTable(deps: {
     spareRoom,
     refreshSpare(chatId, spare) {
       const k = table.get(chatId)
-      if (k?.kind !== 'spare' || !k.handle.alive || k.spare.launch !== spare.launch || k.spare.keep !== spare.keep) return null
+      if (k?.kind !== 'spare' || !k.handle.alive || k.spare.launch !== spare.launch || k.spare.keep !== spare.keep || expectKey(k.spare) !== expectKey(spare)) return null
       deps.timers.clearTimeout(k.timer)
-      k.timer = deps.timers.setTimeout(() => void drop(chatId, 'unused'), SPARE_LIFE_MS)
+      k.timer = deps.timers.setTimeout(() => void drop(chatId, 'unused'), spareLife(k.spare))
       return k.runId
     },
     take(config, protocol, keep, accept, refused) {

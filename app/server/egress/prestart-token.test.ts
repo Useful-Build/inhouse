@@ -6,17 +6,20 @@
 //     reaches the route's handler or the hub;
 //  3. it opens any other route: the model, the chat's files or store, its events or audit;
 //  4. a refused tool-route call is a 401, which the CLI reads as a sign-in to walk (its connect would slow down);
-//  5. it outlives a spare, or a person's removal leaves it working.
+//  5. it outlives a spare, or a person's removal leaves it working;
+//  6. a resumed spare's (it also reads its chat's transcript) writes to the store, reads another chat's or session's
+//     transcript, calls a tool, opens any other route, or outlives a spare.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
-import { createRunTokens, PRESTART_TOKEN_TTL_MS, type RunTokens } from '../do/brand-agent/tokens.ts'
+import { createRunTokens, hashRunToken, PRESTART_TOKEN_TTL_MS, type RunTokens } from '../do/brand-agent/tokens.ts'
 import { SPARE_LIFE_MS } from '../../shared/protocol/spare.ts'
+import { sessionKey } from '../db/r2-keys.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import type { EgressDeps } from './deps.ts'
 import type { HubRouteDeps, ReadGatewayLike } from './hub.ts'
-import { handleEgress, LIST_ONLY_METHODS } from './index.ts'
+import { handleEgress, LIST_ONLY_METHODS, LIST_ONLY_STORE_OPS } from './index.ts'
 import { egressRequest, FakeEgressRpc, harness, NO_CAPTURE } from './testing/harness.ts'
 
 const NOW = 1_800_000_000_000
@@ -113,4 +116,60 @@ describe('a prestart token', () => {
     expect((await ask(deps, '/hub/', token, { body: rpc('tools/list') })).status).toBe(401)
     expect((await ask(deps, '/hub/', other, { body: rpc('tools/list') })).status).toBe(200)
   }))
+
+  describe("a resumed spare's, which also reads its chat's transcript", () => {
+    const SESSION = '00000000-0000-4000-8000-00000000000a'
+    const OTHER_SESSION = '00000000-0000-4000-8000-00000000000c'
+    const KEY = { projectKey: '/work/project', sessionId: SESSION }
+    const sha = async (v: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))].map(b => b.toString(16).padStart(2, '0')).join('')
+    const PART = '000000000000001-000001'
+    /** One stored part of a session's main transcript, written straight to R2 (as a run's append left it). */
+    const seed = async (chatId: string, sessionId: string, entries: unknown[]) =>
+      env.FILES.put(sessionKey(chatId, sessionId, await sha(KEY.projectKey), 'm', PART), JSON.stringify(entries))
+    const withBucket = (deps: EgressDeps): EgressDeps => ({ ...deps, bucket: env.FILES })
+
+    it('reads its own session, never another chat\'s or session\'s, and writes nothing', () => onTokens(async ({ tokens, deps, logs }) => {
+      expect(LIST_ONLY_STORE_OPS).toEqual(['/store/load', '/store/list-subkeys'])
+      const chat = `resumed-${crypto.randomUUID()}`
+      await seed(chat, SESSION, [{ type: 'user', uuid: 'mine' }])
+      await seed(chat, OTHER_SESSION, [{ type: 'user', uuid: 'another session' }])
+      await seed(`${chat}-other`, SESSION, [{ type: 'user', uuid: 'another chat' }])
+      const d = withBucket(deps)
+      const token = await tokens.mintPrestart({ chatId: chat, memberId: 'm_alice', sessionId: SESSION }, NOW, true)
+      const load = await ask(d, '/store/load', token, { body: { key: KEY } })
+      expect(load.status).toBe(200)
+      expect(await load.json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }] })
+      expect((await ask(d, '/store/list-subkeys', token, { body: { key: KEY } })).status).toBe(200)
+      // Another session of its chat: refused by the store's own scope. Another chat's can't even be named: the key's chat
+      // is always the grant's.
+      expect((await ask(d, '/store/load', token, { body: { key: { ...KEY, sessionId: OTHER_SESSION } } })).status).toBe(403)
+      // An append is refused before its body is read, and the transcript is as it was.
+      const append = await ask(d, '/store/append', token, { body: { key: KEY, entries: [{ type: 'user', uuid: 'written' }], part: '000000000000002-000001' } })
+      expect(append.status).toBe(403)
+      expect(await (await ask(d, '/store/load', token, { body: { key: KEY } })).json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }] })
+      expect(logs.filter(l => l.event === 'egress_refused' && l.why === 'list_only').map(l => l.route)).toEqual(['store'])
+      // Its grant is its own person, chat and session, list-only.
+      expect(tokens.check(await hashRunToken(token), 'store', NOW)).toMatchObject({ chatId: chat, memberId: 'm_alice', sessionId: SESSION, listOnly: true })
+    }))
+
+    it('calls no tool, opens no other route, and lives a spare\'s life', () => onTokens(async ({ tokens, deps, scopes, mcpCalls, clock }) => {
+      const chat = `resumed-${crypto.randomUUID()}`
+      await seed(chat, SESSION, [{ type: 'user', uuid: 'mine' }])
+      const upstream: unknown[] = []
+      const d: EgressDeps = { ...withBucket(deps), upstream: (path, init) => (upstream.push(path), Promise.resolve(Response.json({ init: !!init }))) }
+      const token = await tokens.mintPrestart({ chatId: chat, memberId: 'm_alice', sessionId: SESSION }, NOW, true)
+      for (const path of ROUTES) {
+        expect((await ask(d, path, token, { body: rpc('tools/list') })).status, path).toBe(200)
+        expect(await (await ask(d, path, token, { body: call })).json(), path).toMatchObject({ error: { code: -32601 } })
+      }
+      expect(mcpCalls.filter(c => (c as { method?: string }).method === 'tools/call')).toEqual([])
+      expect(scopes.every(s => s.kind === 'run')).toBe(true)
+      for (const path of ['/model/v1/messages', '/files/inputs/a.txt', '/events/push', '/audit/entry']) {
+        expect((await ask(d, path, token, { body: { model: 'claude-sonnet-5-5' } })).status, path).toBe(path.startsWith('/events/') ? 410 : 401)
+      }
+      expect(upstream).toEqual([])
+      clock.now = NOW + PRESTART_TOKEN_TTL_MS
+      expect((await ask(d, '/store/load', token, { body: { key: KEY } })).status).toBe(401)
+    }))
+  })
 })

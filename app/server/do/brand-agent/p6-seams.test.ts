@@ -531,9 +531,10 @@ describe('personData (P8 C1; failure 7)', () => {
   it('count equals delete\'s counts; other members\' rows untouched; a second delete is zeros', () => inAgent(async h => {
     await twoMembers(h, 'a')
     // From the script: one run (run.started, turn.queued, turn.started, step, part, turn.finished, run.finished = 7
-    // events), one turn, one chat, one token, one trace record (the Read step), the settle on the ledger queue, the
+    // events), one turn, one chat, two tokens (the turn's, and the prestart token its release asked the chat's next
+    // process with: prestart.ts `rolloverChat`), one trace record (the Read step), the settle on the ledger queue, the
     // turn's fixed D1 rows (one `turn_rows` row).
-    const expected = { ...ZERO, runs: 1, turns: 1, events: 7, chat_state: 1, run_tokens: 1, ledger_queue: 1, turn_trace: 1, turn_rows: 1 }
+    const expected = { ...ZERO, runs: 1, turns: 1, events: 7, chat_state: 1, run_tokens: 2, ledger_queue: 1, turn_trace: 1, turn_rows: 1 }
     expect(h.core.personData(MEMBER, 'count')).toEqual({ counts: expected })
     const theirsBefore = h.core.personData(OTHER, 'count')
     expect(theirsBefore).toEqual({ counts: expected })

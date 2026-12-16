@@ -4,7 +4,7 @@
 // With PRESTART=1 the first turn checks its servers against unchanged lists (`checkTools`) instead of connecting them all.
 // Prints `{"warm":true}` once `startup()` has resolved, then waits for a line on stdin (the turn's token is set), then
 // runs PROMPT on the warm query as the spare's first turn does and prints the servers still down, the result and the
-// checkpoint. Env: GATE_URL, PROMPT, SESSION_ID, WORK_DIR, ACTIONS, PRESTART, and the CLI's own (PATH, HOME, CLAUDE_CONFIG_DIR,
+// checkpoint. Env: GATE_URL, PROMPT, SESSION_ID, WORK_DIR, ACTIONS, PRESTART, RESUME, and the CLI's own (PATH, HOME, CLAUDE_CONFIG_DIR,
 // ANTHROPIC_API_KEY).
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
@@ -45,7 +45,8 @@ const warm = await startup({
     mcpServers: servers,
     sessionStore: adapter.store,
     sessionStoreFlush: 'eager',
-    sessionId: env.SESSION_ID!,
+    // RESUME=1: a resumed spare's, whose start-up loads the chat's transcript from the store.
+    ...(env.RESUME === '1' ? { resume: env.SESSION_ID! } : { sessionId: env.SESSION_ID! }),
     maxTurns: 1,
   },
 })

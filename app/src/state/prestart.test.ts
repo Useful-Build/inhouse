@@ -16,11 +16,11 @@ async function load(answer: () => boolean = () => true) {
   const sent: Sent[] = []
   const prepared = vi.fn((chatId: string, model: string) => { sent.push({ chatId, model }); return answer() })
   Object.assign(agent, { prepareChat: prepared })
-  const { prepareNewChat, prepareOnOpen, PREPARE_EVERY_MS } = await import('./prestart')
+  const { prepareNewChat, prepareOnOpen, prepareChatAhead, PREPARE_EVERY_MS } = await import('./prestart')
   const { startedChat } = await import('./store-helpers')
   const { activeMode } = await import('./derive')
   const defaultModel = activeMode(agent.read(), agent.getSnapshot().settings, null)!.id
-  return { agent, sent, prepareNewChat, prepareOnOpen, startedChat, PREPARE_EVERY_MS, defaultModel }
+  return { agent, sent, prepareNewChat, prepareOnOpen, prepareChatAhead, startedChat, PREPARE_EVERY_MS, defaultModel }
 }
 
 beforeEach(() => { vi.restoreAllMocks() })
@@ -105,5 +105,16 @@ describe("a new chat's prepare", () => {
     vi.spyOn(t.agent, 'subscribe').mockImplementation(l => { listeners.add(l); return () => { listeners.delete(l) } })
     t.prepareOnOpen(() => null)()
     expect(listeners.size).toBe(0)
+  })
+
+  it("a started chat's page says its own id, on the same 30 s budget as a new chat's", async () => {
+    const t = await load()
+    t.prepareOnOpen(() => null, 'chat-started-1')()
+    expect(t.sent).toEqual([{ chatId: 'chat-started-1', model: t.defaultModel }])
+    t.prepareChatAhead('chat-started-1', null, Date.now() + 1)
+    t.prepareNewChat(null, Date.now() + 2)
+    expect(t.sent).toHaveLength(1)
+    t.prepareChatAhead('chat-started-1', null, Date.now() + t.PREPARE_EVERY_MS + 1)
+    expect(t.sent.map(s => s.chatId)).toEqual(['chat-started-1', 'chat-started-1'])
   })
 })
