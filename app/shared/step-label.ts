@@ -2,7 +2,7 @@
 // the tool's name, never model text. One function for the product Worker (server/do/brand-agent/map-events.ts) and the
 // demo (src/agent/mock-chat.ts), so the demo can only show a status the product can send (U-18).
 //
-// U-13: a call to a built-in connector's tool names that connector ("Looking at your Shopify") and carries its key, so the
+// A call to a built-in connector's tool names that connector ("Looking at your Shopify") and carries its key, so the
 // live row gets its logo. A hub tool is `<connector>_<resource>_<action>` (hub/codemode/tools-binding.ts) on the `apps`
 // server (a read) or the `actions` server (a proposed change). The connector's name is its write operations' own label
 // (shared/packs/installed.ts), so a connector no operation names keeps the plain words. A connection by address
