@@ -181,6 +181,8 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
           label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms + ms), depth: 1, detail: rec.tool ?? '',
           ...(outcome !== undefined ? { outcome } : {}),
           ...(errorText !== undefined ? { errorText } : {}),
+          // Only a helper this trace names: a call from any other parent stays the turn's own.
+          ...(rec.parent !== undefined && helpers.has(rec.parent) ? { by: rec.parent } : {}),
         }
         const helper = rec.id === undefined ? null : helperOf(rec.id, rec.helperName, rec.helperWork)
         if (helper !== null) {

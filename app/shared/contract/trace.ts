@@ -50,14 +50,15 @@ export type TraceHelper = z.infer<typeof TraceHelperSchema>
  * at its admitted worst case until it closes (so the cost is an upper bound while one is set). `io`: a `tool` step's
  * kept input (eval build, owner only). `outcome` and `errorText`: paired from the SDK `tool_result` (`errorText` capped
  * to 2 KiB and present only when `outcome` is `'error'`). Optional so rows written before outcomes existed still parse.
- * `helper`: on the step that started a helper, the helper (absent on a trace saved before helpers were kept).
+ * `helper`: on the step that started a helper, the helper (absent on a trace saved before helpers were kept). `by`: on a
+ * step a helper made, that helper's id; absent on the main agent's own, and on every step from a server that didn't send it.
  *
  * Not strict, as `TraceUsageSchema`: a client built before a step gains a field must still read the trace.
  */
 export const TraceStepSchema = z.object({
   label: z.string(), kind: TraceStepKindSchema, startMs: DurationMsSchema, endMs: DurationMsSchema, depth: z.number(), detail: z.string(),
   costUpTo: z.boolean().optional(), io: StepIoSchema.optional(),
-  outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(), helper: TraceHelperSchema.optional(),
+  outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(), helper: TraceHelperSchema.optional(), by: HelperIdSchema.optional(),
 }).refine(s => s.errorText === undefined || s.outcome === 'error', { message: 'errorText requires outcome: "error"' })
 export type TraceStep = z.infer<typeof TraceStepSchema>
 
@@ -102,7 +103,11 @@ export type Trace = z.infer<typeof TraceSchema>
  */
 export const StepsSummarySchema = z.object({
   count: z.number().int().nonnegative(), durationMs: DurationMsSchema,
-  helpers: z.object({ count: z.number().int().min(1), failed: z.number().int().nonnegative() }).optional(),
+  /** `crew`: each helper in start order, the first tool it used and how it ended, so its character shows before the trace is read. */
+  helpers: z.object({
+    count: z.number().int().min(1), failed: z.number().int().nonnegative(),
+    crew: z.array(z.object({ tool: z.string().optional(), end: z.enum(['done', 'failed', 'stopped']) })).optional(),
+  }).optional(),
   /** How the turn ended, so a reopened stopped or failed turn says so in its first frame. */
   outcome: TraceOutcomeSchema.optional(),
 })

@@ -6,15 +6,15 @@
 // place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
 // and the stored part is announced once, whole.
-// While a helper works the line names the turn's helpers and opens to a row per helper (HelpersLine.tsx, loaded the first
-// time a helper works: the usual line shows until it's in).
+// Once the turn has a helper the line says how they're getting on, over a row per helper (HelpersLine.tsx, loaded the first
+// time a helper starts: the usual line shows until it's in), until the answer's words come.
 import { Suspense, useEffect, useState } from 'react'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
 import { useKeptOpen } from '../../ui/agent/view-memory'
 import { HelpersLine } from './helpers-part'
-import type { StatusLook } from './status'
+import { helpersTurn, type StatusLook } from './status'
 import { elapsedText } from '../../lib/format'
 import { KIND_ICON, mapLiveStepsToTraceRows, moveOf } from './step-data'
 import type { HelperFrame, LiveStep } from './view'
@@ -23,17 +23,18 @@ import { useChanges, WorkDots } from './WorkDots'
 /**
  * The line in a state (status.ts): never `words`, which the turn's live notes show in its place. `start`: when the task
  * started (task-clock.ts), null when none runs. `frames`: the live turn's helper frames (`turnId`): once it has a helper
- * and the line says the run's own state (not a notice, a wait or Starting), the line is the helpers' while one works.
+ * and the line says the run's own state (not a notice, a wait or Starting), the line is the helpers' (status.ts `helpersTurn`).
  * `onToggle` runs before it opens or closes (the thread keeps the reader's place).
  */
 export function StatusLine({ line, start, steps, frames, turnId, onToggle, className }: {
   line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]
   frames?: readonly HelperFrame[]; turnId?: string; onToggle?: () => void; className?: string
 }) {
-  const kept = useKeptOpen(`helpers:${turnId}`)
+  // The rows start open, so what's remembered is that the person closed them.
+  const closed = useKeptOpen(`helpers-closed:${turnId}`)
   const state = <StateLine line={line} start={start} steps={steps} className={className} />
-  return frames?.some(f => f.ev.type === 'helper.started') && (line.kind === 'thinking' || line.kind === 'step' || line.kind === 'writing')
-    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} clock={start !== null && <Elapsed start={start} />} kept={kept} onToggle={onToggle} className={className} /></Suspense>
+  return frames?.some(f => f.ev.type === 'helper.started') && helpersTurn(line)
+    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} writing={line.kind === 'writing'} clock={start !== null && <Elapsed start={start} />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
     : state
 }
 

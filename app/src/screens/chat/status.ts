@@ -82,5 +82,8 @@ function cardLook(card: Exclude<CardWait, 'answer'>): StatusLook {
   return card === 'sending' ? { kind: 'thinking', text: SENDING } : { kind: 'thinking', text: THINKING }
 }
 
+/** Whether a turn with helpers shows their rows in this line's place: the run's own state, not a wait, a notice or the answer's words. */
+export const helpersTurn = (l: StatusLook | null): boolean => l !== null && (l.kind === 'thinking' || l.kind === 'step' || l.kind === 'writing')
+
 /** The line's words ('' when it shows none, or shows the answer's own words). */
 export const statusWords = (l: StatusLook | null): string => (l === null || l.kind === 'words' ? '' : l.text)

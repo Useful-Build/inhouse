@@ -6,7 +6,7 @@ import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
-import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, liveKind, statusLine as lineOf } from './status'
+import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
 
@@ -20,6 +20,13 @@ const frames = (t: LiveTurn | undefined, ...f: LiveFrame[]) => withFrames(t, f)
 /** The line from the chat's live turn, by way of the kind the screen follows. */
 const statusLine = (answering: boolean, v: ChatView, live: LiveTurn | undefined, acked: boolean) => lineOf(answering, v, liveKind(v, live), acked)
 const state = (s: 'thinking' | 'writing'): LiveFrame => ({ kind: 'state', turnId: T, state: s })
+
+test("a turn's helpers take the line only while it says the run's own state", () => {
+  const shown = (['starting', 'thinking', 'step', 'writing', 'held', 'waiting'] as const).filter(kind => helpersTurn({ kind, text: 'x' }))
+  expect(shown).toEqual(['thinking', 'step', 'writing'])
+  expect(helpersTurn({ kind: 'words' })).toBe(false)
+  expect(helpersTurn(null)).toBe(false)
+})
 
 describe('statusLine', () => {
   test('nothing before the server takes the send, then Starting until the run says more; nothing once not answering', () => {

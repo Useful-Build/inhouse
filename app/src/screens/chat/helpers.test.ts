@@ -1,20 +1,20 @@
 // The helpers' words (helpers.ts), as Wasim picked them on 2026-12-13. Ways it can fail:
-//  1. the closed line loses the start order or a name, or counts "1 helpers";
-//  2. the open line says all are working when one finished, or "1 of 1";
-//  3. the steps row leaves out the helpers, counts a failed one as fine, or says "Worked" on a stopped turn;
-//  4. a helper row's second line shows seconds for a helper that didn't finish or was stopped, or none for a done one;
+//  1. the line counts "1 helpers";
+//  2. the line says none is back when one ended, or still counts once all are;
+//  3. the steps row leaves out the helpers, counts a failed one as fine, or says they looked into it on a stopped turn;
+//  4. a helper row's second line shows seconds for a helper that ended, or loses a done one's finding;
 //  5. a reopened turn (its saved trace, no frames) loses its helpers, reads one that didn't finish as done, or words its
 //     steps row otherwise than a turn this tab saw end;
 //  6. a working helper's seconds follow the browser's clock against the server's (a clock ahead shows a new helper at
 //     "30s"; one behind shows none until it catches up).
 import { describe, expect, it } from 'vitest'
-import { HELPER_THINKING, helperLine, helpersCounted, helpersNamed, helpersOf, helpersOfTrace, helpersSettled, helpersWorking, type HelperInfo } from './helpers'
+import { HELPER_THINKING, helperLine, helpersAsked, helpersCounted, helpersOf, helpersOfTrace, helpersSettled, type HelperInfo } from './helpers'
 import type { HelperFrame } from './view'
 import { THINKING } from './status'
 import { frameClock } from '../../state/frame-clock'
 
 const T0 = Date.UTC(2026, 11, 13, 10)
-const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, step: step === null ? null : { label: step } })
+const working = (name: string, startS = 0, step: string | null = null): HelperInfo => ({ id: name.replace(/\W/g, ''), name, work: 'reading', state: 'working', startMs: T0 + startS * 1000, endMs: null, steps: step === null ? [] : [{ id: 's0', label: step }] })
 /** The frames' clock with the browser's clock `aheadMs` ahead of the server's (a frame stamped T0 arriving live). */
 const clockAhead = (aheadMs: number) => {
   const c = frameClock()
@@ -30,23 +30,24 @@ const C = working('Compare last 4 weeks', 1)
 
 describe('the status line while helpers work', () => {
   it('closed, names every helper in the order they started', () => {
-    expect(helpersNamed([A, B, C])).toBe('3 helpers: Read refund reasons, Pull Klaviyo flows, Compare last 4 weeks')
-    expect(helpersNamed([A])).toBe('1 helper: Read refund reasons')
+    // The rows name them; the sentence over them counts how many were asked.
+    expect(helpersAsked([A, B, C])).toBe('Inhouse asked 3 helpers to look into this')
+    expect(helpersAsked([A])).toBe('Inhouse asked 1 helper to look into this')
   })
   it('open, counts the ones still working', () => {
-    expect(helpersWorking([A, B, C])).toBe('3 helpers working')
-    expect(helpersWorking([ended(A, 'done', 15), B, C])).toBe('2 of 3 helpers working')
-    expect(helpersWorking([ended(A, 'done', 15), ended(B, 'failed', 11), C])).toBe('1 of 3 helpers working')
-    expect(helpersWorking([A])).toBe('1 helper working')
+    // Said as how many are back, whether or not they finished, then that all are.
+    expect(helpersAsked([ended(A, 'done', 15), B, C])).toBe('1 of 3 helpers have reported back')
+    expect(helpersAsked([ended(A, 'done', 15), ended(B, 'failed', 11), C])).toBe('2 of 3 helpers have reported back')
+    expect(helpersAsked([ended(A, 'done', 15), ended(B, 'failed', 11), ended(C, 'done', 21)])).toBe('Everyone reported back. Putting it together')
   })
 })
 
 describe('the steps row once the turn ended', () => {
   it('adds the helpers to how long it worked, and how many didn\'t finish', () => {
     const all = [ended(A, 'done', 15), ended(B, 'failed', 11), ended(C, 'done', 21)]
-    expect(helpersSettled('Worked for 46s', all, false)).toBe("Worked for 46s · 3 helpers, 1 didn't finish")
-    expect(helpersSettled('Worked for 46s', [ended(A, 'done', 15), ended(C, 'done', 21)], false)).toBe('Worked for 46s · 2 helpers')
-    expect(helpersSettled('Worked', [ended(A, 'done', 15)], false)).toBe('Worked · 1 helper')
+    expect(helpersSettled('Worked for 46s', all, false)).toBe("3 helpers looked into it · 1 couldn't finish")
+    expect(helpersSettled('Worked for 46s', [ended(A, 'done', 15), ended(C, 'done', 21)], false)).toBe('2 helpers looked into it')
+    expect(helpersSettled('Worked', [ended(A, 'done', 15)], false)).toBe('1 helper looked into it')
   })
   it('says a stopped turn stopped, with its helpers', () => {
     expect(helpersSettled('Worked for 46s', [ended(A, 'done', 15), ended(B, 'stopped', 9), ended(C, 'stopped', 9)], true)).toBe('Stopped · 3 helpers')
@@ -68,10 +69,10 @@ describe("a helper row's second line", () => {
     expect(HELPER_THINKING).toBe(THINKING)
   })
   it('an ended helper: done with its length (at least a second), or how it ended with none', () => {
-    expect(helperLine(ended(A, 'done', 15), T0 + 99_000, SAME)).toEqual({ text: 'Done', secs: '15s' })
-    expect(helperLine(ended(A, 'done', 0), T0, SAME)).toEqual({ text: 'Done', secs: '1s' })
+    expect(helperLine(ended(A, 'done', 15), T0 + 99_000, SAME)).toEqual({ text: 'Done', secs: null })
+    expect(helperLine(ended(A, 'done', 0), T0, SAME)).toEqual({ text: 'Done', secs: null })
     expect(helperLine({ ...ended(A, 'done', 15), summary: 'Refunds are mostly sizing.' }, T0 + 99_000, SAME))
-      .toEqual({ text: 'Refunds are mostly sizing.', secs: '15s' })
+      .toEqual({ text: 'Refunds are mostly sizing.', secs: null })
     expect(helperLine(ended(B, 'failed', 11), T0 + 99_000, SAME)).toEqual({ text: "Didn't finish", secs: null })
     expect(helperLine(ended(C, 'stopped', 9), T0 + 99_000, SAME)).toEqual({ text: 'Stopped', secs: null })
   })
@@ -106,12 +107,12 @@ describe('a reopened turn, from its saved trace', () => {
   it('has its helpers in start order, done, failed, or stopped when the turn ended first', () => {
     const hs = helpersOfTrace(trace)
     expect(hs.map(h => [h.name, h.state])).toEqual([['Read refund reasons', 'done'], ['Pull Klaviyo flows', 'failed'], ['Compare last 4 weeks', 'stopped']])
-    expect(hs.map(h => helperLine(h, T0, SAME))).toEqual([{ text: 'Done', secs: '15s' }, { text: "Didn't finish", secs: null }, { text: 'Stopped', secs: null }])
+    expect(hs.map(h => helperLine(h, T0, SAME))).toEqual([{ text: 'Done', secs: null }, { text: "Didn't finish", secs: null }, { text: 'Stopped', secs: null }])
   })
   it("words its steps row from its summary's counts as a turn seen here", () => {
     const hs = helpersOfTrace(trace)
     expect(helpersCounted('Worked for 46s', { count: 3, failed: 1 })).toBe(helpersSettled('Worked for 46s', hs, false))
-    expect(helpersCounted('Worked for 46s', { count: 1, failed: 0 })).toBe('Worked for 46s · 1 helper')
+    expect(helpersCounted('Worked for 46s', { count: 1, failed: 0 })).toBe('1 helper looked into it')
     expect(helpersCounted('Worked for 46s', undefined)).toBe('Worked for 46s')
   })
   it("keeps a done helper's finding and marks its unfinished helpers by how the turn ended", () => {
@@ -128,10 +129,18 @@ describe('a reopened turn, from its saved trace', () => {
       ['Read refund reasons', 'done', 'Refunds are mostly sizing.'],
       ['Compare last 4 weeks', 'failed', null],
     ])
-    expect(helperLine(failed[0]!, T0, SAME)).toEqual({ text: 'Refunds are mostly sizing.', secs: '15s' })
+    expect(helperLine(failed[0]!, T0, SAME)).toEqual({ text: 'Refunds are mostly sizing.', secs: null })
     expect(helpersOfTrace({ ...withSummary, outcome: 'stopped' })[1]!.state).toBe('stopped')
-    expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 })).toBe("Worked for 46s · 2 helpers, 1 didn't finish")
+    expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 })).toBe("2 helpers looked into it · 1 couldn't finish")
     expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 }, true)).toBe('Stopped · 2 helpers')
+  })
+  it("has each helper's own steps when the trace links them, none when it doesn't", () => {
+    const own = (label: string, detail: string, by?: string) => ({ label, kind: 'tool' as const, startMs: 4000, endMs: 4000, depth: 1, detail, ...(by ? { by } : {}) })
+    const linked = { ...trace, steps: [...trace.steps, own('Looking at your Shopify', 'mcp__apps__shopify_orders_search', 'toolu_A'), own('Reading a file', 'Read'), own('Working it out', 'Bash', 'toolu_A')] }
+    expect(helpersOfTrace(linked).map(h => h.steps.map(s => [s.label, s.tool]))).toEqual([
+      [['Looking at your Shopify', 'mcp__apps__shopify_orders_search'], ['Working it out', 'Bash']], [], [],
+    ])
+    expect(helpersOfTrace(trace).every(h => h.steps.length === 0)).toBe(true)
   })
   it("takes a done helper's finding from its end frame, and says Done when it has none", () => {
     const frames: HelperFrame[] = [

@@ -169,6 +169,14 @@ const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatVie
   return t ? { ...v.turns, [turnId]: { ...t, ...patch } } : v.turns
 }
 
+/** Whether these frames started a helper and every one they started has ended. */
+export function helpersBack(frames: readonly HelperFrame[] | undefined): boolean {
+  const ids = (type: 'helper.started' | 'helper.ended') => new Set(frames?.flatMap(({ ev }) => (ev.type === type ? [ev.helperId] : [])))
+  const ended = ids('helper.ended')
+  const started = ids('helper.started')
+  return started.size > 0 && [...started].every(id => ended.has(id))
+}
+
 /** The turn's helper frames with `ev` (at `ms`) added. */
 const framed = (v: ChatView, turnId: string, ev: HelperFrame['ev'], ms: number): ChatView['helperFrames'] =>
   ({ ...v.helperFrames, [turnId]: [...(v.helperFrames[turnId] ?? []), { ev, ms }] })

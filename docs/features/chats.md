@@ -75,7 +75,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             old ones leave above (.5s). With reduced motion the dots sit still in a row and the words change in place.
             Once the turn ends the steps row starts with the same dots: they fold into a small grey check, once, when the
             turn ends in front of the reader, and the check is already there for a turn from history or a row drawn
-            again; a turn this tab saw stopped, cut off or failed shows them low with the middle one amber.
+            again; a turn that was stopped, cut off or failed shows them low with the middle one amber, seen live or
+            opened later (its stored outcome). Opened, each finished step reads in the past ("Looked at your Shopify",
+            `past-words.ts`) after its tool's logo or a check.
             The clock ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
@@ -117,7 +119,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
             a web or memory search) shows none, and a connection's name ("Web", "Memory") never claims one by its words;
             the steps list and the sources row use the same mapping, the steps list also once the turn is over (a stored
-            step keeps its call), and a row with no logo keeps its status mark; what the steps line and the sources pill
+            step keeps its call), and a finished row with no logo has a check; what the steps line and the sources pill
             open to loads on demand (`StepsLists.tsx`, outside Today's first load): at idle once the shell has painted and
             on the header's hover or focus, and a header opens only once it's loaded, so its list never shows empty and
             the header never changes size (a failed load says "Couldn't load this list. Try again." in a toast and
@@ -129,7 +131,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/LiveSteps.test.ts (each state's move, a step's from its tool; the seam on a change of move and
             never on the first; the old words only drawn by CSS), src/screens/chat/step-data.test.ts (`moveOf`),
-            src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut),
+            src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
@@ -232,29 +234,43 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
 
-Chat: helpers in the thread (#1797, version A with the spark)
+Chat: helpers in the thread (#1797, the helper crew #1985)
   Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
             parallel", e.g. "Use helpers to find why refunds are up")
-  Selector: `[data-thinking][data-status="helpers"]` (the status line while a helper works: an `aria-expanded` button),
-            `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the value: `working`, `done`, `failed`,
-            `stopped`), `[data-helper-name]`, `[data-helper-step]`, `[data-steps-label]` (the steps row once the turn ends)
-  Expected: while any helper works, the status line keeps the agent's mark and the task clock and adds a chevron; it is
-            a toggle, closed by default, and opening it keeps the reader's place (and stays open across the line's
-            remounts in the turn). Closed: "3 helpers: Read refund reasons, Pull Klaviyo flows, Compare last 4 weeks"
-            (start order, cut with an ellipsis). Open: "3 helpers working", then "2 of 3 helpers working" as they
-            finish ("1 helper working" alone), and a row per helper under the status text (34px in, 9px apart; a helper
-            that starts while it is open fades up): a 22px glyph box (a twinkling spark while it works, a check when
-            done, a warning when it didn't finish, a stop when stopped), the helper's name (the main agent's own short
-            description of it, shown only as text, cleaned and cut to 80 characters by the server) with its kind word,
-            "reading" or "working on files" (never its internal name), and a second line: its newest step's words (with
-            the running shimmer) and "· 7s", or, done, its one-line finding when the server sent one (plain text only,
-            the first sentence of its result, markdown stripped, known secrets scrubbed, cut to 140 characters at a word
-            boundary) and "· 15s", else "Done · 15s", or "Didn't finish", or "Stopped". When every helper has
-            ended the line goes back to the run's own words. At the turn's end the steps row says "Worked for 46s · 3
-            helpers", plus ", 1 didn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper
-            still working then reads Stopped, or Didn't finish on a failed turn); opening it shows the same rows in
-            their final states above the usual steps. Reduced motion: the spark rests at full size, no shimmer, rows
-            don't fade up. Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
+  Selector: `[data-thinking][data-status="helpers"]` (the status line of a turn with helpers), `[data-helpers-head]` (its
+            sentence, an `aria-expanded` button), `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the
+            value: `working`, `done`, `failed`, `stopped`), `[data-helper-name]`, `[data-helper-step]` (its line),
+            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `svg[data-face][data-state]` (a
+            character: its job, and `thinking`, `working`, `done` or `stopped`), `[data-crew]` (the steps row's
+            characters), `[data-steps-label]`
+  Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
+            one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
+            finds it closed for the rest of the turn, and either keeps the reader's place. The sentence: "Inhouse asked 3
+            helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
+            "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
+            and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
+            A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
+            text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
+            with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
+            server sent one (plain text only, the first sentence of its result, markdown stripped, known secrets
+            scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
+            which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
+            when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
+            a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
+            off.
+            The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
+            first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
+            Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
+            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. It thinks
+            before its first step, then works; done and stopped play once when they happen in view, then hold, and only
+            hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
+            still pose and nothing rolls or fades up.
+            As the answer's words start, the rows fold into the steps row, the same row the turn ends with: the
+            characters overlapped and still (28px) in place of the dots, then "3 helpers looked into it" plus " · 1
+            couldn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
+            reads Stopped, or Didn't finish on a failed turn). It opens to the same rows in their final states above the
+            usual steps. So the characters show in one place at a time.
+            Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
             gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
@@ -269,9 +285,11 @@ Chat: helpers in the thread (#1797, version A with the spark)
             `Agent` step's trace record and its end (with its finding) as a record of its own, so the trace's step
             carries `helper` (name, kind, how and when it ended, its finding), the trace and the stored answer's steps
             summary carry the turn's end outcome (a stopped turn says "Stopped · 3 helpers" and a failed turn's
-            unfinished helpers read Didn't finish) and the summary its helper counts ("Worked for 46s · 3 helpers, 1
-            didn't finish" in the first frame); opening the row lists the rows in their final states (the demo keeps
-            its turns' helpers with their run, so a reload's trace has them and its finding too).
+            unfinished helpers read Didn't finish) and the summary its helper counts ("3 helpers looked into it · 1
+            couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
+            its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
+            made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
+            keeps its characters, folded and open, and its rows open to their steps.
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
@@ -282,7 +300,12 @@ Chat: helpers in the thread (#1797, version A with the spark)
             and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
             src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
-            e2e/chat-helpers.spec.ts (the demo: closed and open line, rows, the finding, their end states, the steps row, a stop)
+            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
+            character and its state through a helper's life, Try again and a draft, the opened steps, the folded
+            characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
+            e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
+            row's steps, the fold, a stop, the stopped turn after a reload, reduced motion)
+  Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
