@@ -53,8 +53,8 @@ async function firstPage(blob: Blob): Promise<{ src: string; pages: number }> {
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
     await page.render({ canvas, viewport }).promise
-    const png = await new Promise<Blob>((done, fail) => canvas.toBlob(b => (b ? done(b) : fail(new Error('The page could not be drawn.'))), 'image/png'))
-    return { src: URL.createObjectURL(png), pages: doc.numPages }
+    // A data: picture is allowed by the app's img-src 'self' data: CSP; a blob: URL is blocked and leaves the card blank.
+    return { src: canvas.toDataURL('image/png'), pages: doc.numPages }
   } finally {
     void task.destroy()
   }
