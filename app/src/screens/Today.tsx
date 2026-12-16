@@ -179,7 +179,10 @@ function DeskToday() {
     if (about && restored) setAbout({ ...attached(restored, d), task: about.task, question: about.question })
   }, [about, restored, d])
   useEffect(() => {
-    if (!about || aboutLive || kind === 'loading' || kind === 'error') return
+    if (!about || kind === 'loading') return
+    // Today couldn't load: a card restored without its words can't get them back, so its question stays as a plain draft.
+    if (kind === 'error') { if (about.title === '') setAbout(null); return }
+    if (aboutLive) return
     setAbout(null)
     if (useUi.getState().todayDraft === about.question) setComposerText('')
   }, [about, aboutLive, kind, setComposerText])
