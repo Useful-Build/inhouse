@@ -246,8 +246,12 @@ const stripModelAndTokens = (detail: string): string => {
   return cap1(rest || 'It worked this out itself, without reading a tool')
 }
 
-/** A model call's row says what the agent did, never the model's id, which is what its stored label is. */
+/**
+ * A model call's row says what the agent did, never the model's id: an older stored trace labels a model call with its id
+ * ("claude-sonnet-5-5"), which reads as "Thinking"; a model call already labelled in words ("Wrote the answer") keeps them.
+ */
 const MODEL_STEP_WORDS = 'Thinking'
+const MODEL_ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$/i
 
 /** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
 export const PLAIN_STEP_FAILED = 'This step ran into a problem'
@@ -369,7 +373,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: s.kind === 'model' ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
+      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
       status,
       tool,
       logo,

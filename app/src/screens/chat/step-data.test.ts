@@ -354,6 +354,10 @@ describe('a stored trace reads in plain steps', () => {
     expect(rows.filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Thinking', 'Thinking'])
     expect(rows.map(r => r.title).join(' ')).not.toMatch(/claude/)
   })
+  test('a model call already labelled in words keeps its words', () => {
+    const worded: Trace = { ...trace(), steps: [step('Inhouse agent', 0, 900, 'root', 0), step('Wrote the answer', 0, 400, 'model')] }
+    expect(flatten(mapTraceToTraceRows(data, worded)).filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Wrote the answer'])
+  })
   test('a run of the same plain words is one row with its count and added time; a row with a tool\'s logo or its own words is not folded', () => {
     const folded = foldRepeats(stepsShown(data, stored, undefined).tree)
     expect(folded.map(r => r.title)).toEqual(['Thinking', 'Using one of your tools, 3 times', 'Thinking', 'Orders'])
