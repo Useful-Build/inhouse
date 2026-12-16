@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -171,6 +171,8 @@ export function hostSession(opts: SessionRun & {
    * whose timing says `spare`. The `SessionRun` given with it is a placeholder: its stream must have ended already.
    */
   spare?: Launch
+  /** A resumed spare's checkpoint, sent with its launch (src/protocol/local.ts `spare`). */
+  spareExpect?: ResumeExpect
   /** The container's memory, read when a session ends without a terminal event (`SessionExit`). Absent: not read. */
   memory?: () => { availableBytes: number | null; totalBytes: number | null }
   maxLineBytes?: number
@@ -327,7 +329,7 @@ export function hostSession(opts: SessionRun & {
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
       if (opts.spare !== undefined) {
-        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}) })
+        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}), ...(opts.spareExpect === undefined ? {} : { expect: opts.spareExpect }) })
         idle = true
         return endRun('idle')
       }

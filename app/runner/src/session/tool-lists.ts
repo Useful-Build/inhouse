@@ -5,8 +5,11 @@
 // again only when it gained a tool, the CLI doesn't hold it connected, or the CLI lacks a tool the root read now. The
 // CLI holding a tool the root didn't read can't be mended here, as a reconnect leaves the model its entry; the root
 // catches it first (the CLI's names come with `idle`, `cliTools`), and here it fails the turn before its message, as
-// one whose server is down. So does a reconnect that throws: the CLI's list is then unknown. A spare's servers were refused at its
-// start-up: every one is connected again, together (`connectSpare`).
+// one whose server is down. So does a reconnect that throws: the CLI's list is then unknown. A spare's first turn: its
+// servers connected at its start-up under its prestart token when the root sends their lists (it read them then too), and
+// a server the CLI holds a tool of that the root didn't read is connected again rather than down, as nothing went to the
+// model yet (`spareFirst`). A spare with no prestart token had its servers refused: every one connects again, together
+// (`connectSpare`).
 import type { McpServerStatus, Options } from '@anthropic-ai/claude-agent-sdk'
 import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
@@ -16,14 +19,18 @@ import type { QueryFn } from './core.ts'
 type Controls = Pick<ReturnType<QueryFn>, 'mcpServerStatus' | 'reconnectMcpServer' | 'setMcpServers'>
 type Log = (entry: Record<string, unknown>) => void
 
-/** What a kept turn does with a server: `ok`, connect it again (and why), or `down` (why the turn can't start). */
-export function serverCheck(status: McpServerStatus | undefined, now: { names: readonly string[]; gained: boolean }): { ok: true } | { reconnect: string } | { down: string } {
+/**
+ * What a kept turn does with a server: `ok`, connect it again (and why), or `down` (why the turn can't start). On a
+ * spare's first turn (`spareFirst`) no tool was listed to the model yet, so a tool the CLI holds and the root didn't read
+ * is mended by connecting again.
+ */
+export function serverCheck(status: McpServerStatus | undefined, now: { names: readonly string[]; gained: boolean }, spareFirst = false): { ok: true } | { reconnect: string } | { down: string } {
   if (status?.status !== 'connected') return { reconnect: status?.status ?? 'missing' }
   // The CLI's own list: `tools` absent says nothing of it, so it is read again.
   const held = status.tools?.map((t) => t.name)
   if (held === undefined) return { reconnect: 'names' }
   const read = new Set(now.names)
-  if (held.some((n) => !read.has(n))) return { down: 'a tool removed' }
+  if (held.some((n) => !read.has(n))) return spareFirst ? { reconnect: 'removed' } : { down: 'a tool removed' }
   if (now.gained) return { reconnect: 'gained' }
   if (held.length !== read.size) return { reconnect: 'names' }
   return { ok: true }
@@ -31,10 +38,11 @@ export function serverCheck(status: McpServerStatus | undefined, now: { names: r
 
 /**
  * Connects again each server that needs it under the turn's token (`lists`: the root's word on a kept turn, which it
- * always sends), then names each the turn can't start with, and why. `reconnected` hears how many were connected again
- * (the reconnects that held; one that threw or left its server down fails the turn).
+ * always sends, or on a spare's first turn, `spareFirst`), then names each the turn can't start with, and why.
+ * `reconnected` hears how many were connected again (the reconnects that held; one that threw or left its server down
+ * fails the turn).
  */
-export async function checkTools(q: Controls, names: readonly string[], lists: ToolListsNow | null, log: Log, reconnected?: (n: number) => void): Promise<ServerDown[]> {
+export async function checkTools(q: Controls, names: readonly string[], lists: ToolListsNow | null, log: Log, reconnected?: (n: number) => void, spareFirst = false): Promise<ServerDown[]> {
   if (lists === null) throw new Error('a kept run came without its tool lists')
   const why = new Map<string, string>()
   const down: ServerDown[] = []
@@ -42,7 +50,7 @@ export async function checkTools(q: Controls, names: readonly string[], lists: T
   for (const n of names) {
     const now = lists[n as keyof ToolListsNow]
     if (now === undefined) throw new Error(`the root sent no tool list for ${n}`)
-    const c = serverCheck(status.get(n), now)
+    const c = serverCheck(status.get(n), now, spareFirst)
     if ('reconnect' in c) why.set(n, c.reconnect)
     else if ('down' in c) down.push({ name: n, status: c.down })
   }

@@ -11,6 +11,13 @@
 // - the chat's first turn doesn't say what became of its signal (none reached the object, one dropped by the limit, one
 //   refused because the send came first, one the runner took), or a dropped signal hides an earlier one's outcome.
 // - a turn that isn't the chat's first start (a start after a reset) says it, or any turn does with the switch off.
+// - the spare goes without its prestart token, or with one that isn't list-only, this person's, this chat's and short;
+//   or one is minted for a signal that is refused (another person's chat, a deleted one, one with a turn).
+// - a started chat's page or released turn gets no resumed spare, or one on another session or checkpoint than the chat's
+//   next turn resumes, so the runner would never take it; or one goes for another person's chat, a deleted one, one with
+//   a turn in flight or one with no checkpoint; or its token reads anything but that chat's own session, or opens more
+//   than the list methods and the store; or a turn that isn't a person's own message, or ran with the session not kept,
+//   starts one.
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { RunStart, type RunEventBody } from '../../../shared/protocol/index.ts'
@@ -20,6 +27,7 @@ import { MEMBER, MIN, OTHER, T0, d1Chat, ev, inAgent, settle, type Harness } fro
 import type { SocketPrincipal } from './sockets.ts'
 import type { Refusal } from './ports.ts'
 import { PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
+import { hashRunToken, PRESTART_TOKEN_TTL_MS } from './tokens.ts'
 
 const HOUR = 60 * MIN
 const person = (memberId: string): SocketPrincipal => ({ kind: 'person', memberId, role: 'member', expMs: T0 + 2 * HOUR })
@@ -39,6 +47,10 @@ async function prepare(h: Harness, chatId: unknown, o: { p?: SocketPrincipal; v?
   return h.prepared.at(-1)!
 }
 const spares = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[0] as SpareStart)
+/** The prestart token each `prestart` was sent with. */
+const prestartTokens = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[1] as string)
+const listOnlyRows = (h: Harness) => h.sql.exec<{ token_hash: string; chat_id: string; member_id: string; session_id: string; routes_open: string; issued_at_ms: number; expires_at_ms: number }>(
+  'SELECT token_hash, chat_id, member_id, session_id, routes_open, issued_at_ms, expires_at_ms FROM run_tokens WHERE list_only = 1').toArray().map(r => ({ ...r }))
 const held = (h: Harness) => h.sql.exec<{ chat_id: string; owner_id: string }>('SELECT chat_id, owner_id FROM prestart_chats').toArray().map(r => ({ ...r }))
 
 describe("a new chat's page asks for its session ahead", () => {
@@ -54,6 +66,25 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(launch).toEqual(spare)
     // The hold is used up by the start.
     expect(held(h)).toEqual([])
+  }))
+
+  it("sends the spare a prestart token: list-only, this person's, this chat's, under the spare's session id, for a spare's life", () => inAgent(async h => {
+    const t0 = h.clock.now
+    expect(await prepare(h, 'c-token')).toBe('started')
+    const [spare] = spares(h)
+    const [token] = prestartTokens(h)
+    expect(listOnlyRows(h)).toEqual([{
+      token_hash: await hashRunToken(token!), chat_id: 'c-token', member_id: MEMBER, session_id: spare!.sessionId, routes_open: ',mcp,',
+      issued_at_ms: t0, expires_at_ms: t0 + PRESTART_TOKEN_TTL_MS,
+    }])
+    expect(h.core.checkRunToken(await hashRunToken(token!), 'mcp')).toMatchObject({ chatId: 'c-token', memberId: MEMBER, listOnly: true })
+    expect(h.core.checkRunToken(await hashRunToken(token!), 'model')).toEqual({ refused: 'closed' })
+    // The chat's first turn runs on its own token, a run's.
+    const a = ok(await h.submit('c-token', 'key-token1'))
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!
+    expect(start.runToken).not.toBe(token)
+    expect(h.core.checkRunToken(await hashRunToken(start.runToken), 'mcp')).not.toHaveProperty('listOnly')
   }))
 
   it('a v1 socket and the smoke member pass nothing on; a bad id is dropped as a bad message', () => inAgent(async h => {
@@ -88,6 +119,7 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(await prepare(h, id)).toBe('refused')
     expect(spares(h)).toHaveLength(before)
     expect(held(h).filter(r => r.owner_id === MEMBER)).toEqual([])
+    expect(listOnlyRows(h).filter(r => r.member_id === MEMBER)).toEqual([])
   }))
 
   it("takes its own chat with no turn yet (route 23's row made, no message sent)", () => inAgent(async h => {
@@ -232,6 +264,112 @@ describe("a chat's first turn says what became of its prepare", () => {
     await settle()
     expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
     expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')
+  }))
+})
+
+
+describe("a started chat's session, resumed ahead", () => {
+  const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
+  const checkpointOf = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
+  const answer = (h: Harness, turnId: string, n: number) =>
+    h.push(turnId, ev.started(), ev.checkpoint(n, `u${n}`, n - 1), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released(checkpointOf(n)))
+  /** A chat of `member` with one answered turn: its session resumable from checkpoint 1. */
+  const answered = async (h: Harness, chatId: string, member = MEMBER) => {
+    const a = ok(await h.submit(chatId, `key-${chatId}-1`, { member }))
+    await settle()
+    answer(h, a.turnId, 1)
+    await settle()
+    await h.core.rolling
+    return a
+  }
+  const transcriptRows = (h: Harness) => listOnlyRows(h).filter(r => r.routes_open === ',mcp,store,')
+
+  it("a released turn asks for the chat's next turn's process, resumed from the checkpoint it left, and that turn's start is the same launch", () => inAgent(async h => {
+    const t0 = h.clock.now
+    const a = await answered(h, 'c-roll')
+    const spare = spares(h).at(-1)!
+    expect(spare).toMatchObject({ chatId: 'c-roll', sessionId: h.turn(a.turnId).session_id, expect: checkpointOf(1) })
+    expect(SpareStart.strict().safeParse(spare).success).toBe(true)
+    // Its token: this person, this chat, this session; the list methods and the store's reads, for a spare's life.
+    const token = prestartTokens(h).at(-1)!
+    expect(transcriptRows(h)).toEqual([{ token_hash: await hashRunToken(token), chat_id: 'c-roll', member_id: MEMBER, session_id: spare.sessionId, routes_open: ',mcp,store,', issued_at_ms: t0, expires_at_ms: t0 + PRESTART_TOKEN_TTL_MS }])
+    for (const route of ['model', 'files', 'events', 'audit'] as const) expect(h.core.checkRunToken(await hashRunToken(token), route)).toEqual({ refused: 'closed' })
+    // The chat's next turn resumes on that checkpoint, on the spare's launch.
+    const b = ok(await h.submit('c-roll', 'key-c-roll-2'))
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(r => r.runId === b.turnId)!
+    expect(start).toMatchObject({ resume: true, expect: checkpointOf(1), sessionId: spare.sessionId })
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, live: _l, toolStamp: _s, noFiles: _n, ...launch } = start
+    const { expect: _se, ...spareLaunch } = spare
+    expect(launch).toEqual(spareLaunch)
+  }))
+
+  it("a started chat's page asks for it too, as a resume on the chat's checkpoint", () => inAgent(async h => {
+    await answered(h, 'c-open')
+    h.clock.now += PREPARE_EVERY_MS
+    const before = spares(h).length
+    expect(await prepare(h, 'c-open')).toBe('started')
+    expect(spares(h)).toHaveLength(before + 1)
+    expect(spares(h).at(-1)).toMatchObject({ chatId: 'c-open', expect: checkpointOf(1) })
+    expect(held(h)).toEqual([])
+  }))
+
+  it.each([
+    ["another person's started chat", async (h: Harness) => { await answered(h, 'c-x', OTHER) }],
+    ['a deleted one', async (h: Harness) => { await answered(h, 'c-x'); await d1Chat('c-x', MEMBER, 1) }],
+    ['one with a turn in flight', async (h: Harness) => { await answered(h, 'c-x'); ok(await h.submit('c-x', 'key-c-x-2')); await settle() }],
+    ['one whose session has no checkpoint', async (h: Harness) => {
+      const a = ok(await h.submit('c-x', 'key-c-x-1'))
+      await settle()
+      h.push(a.turnId, ev.started(), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released(null, false))
+      await settle()
+      await h.core.rolling
+    }],
+  ])("refuses %s on the page's ask: nothing sent, no token minted", (_what, given) => inAgent(async h => {
+    await given(h)
+    h.clock.now += PREPARE_EVERY_MS
+    const [sent, minted] = [spares(h).length, transcriptRows(h).length]
+    expect(await prepare(h, 'c-x')).toBe('refused')
+    expect(spares(h)).toHaveLength(sent)
+    expect(transcriptRows(h)).toHaveLength(minted)
+  }))
+
+  it("only a person's own message, with the session kept, asks at its release", () => inAgent(async h => {
+    const a = ok(await h.submit('c-kinds', 'key-c-kinds-1'))
+    await settle()
+    // As a turn whose start said the session isn't kept.
+    const start = JSON.parse(h.turn(a.turnId).start_json!) as Record<string, unknown>
+    h.sql.exec('UPDATE turns SET start_json = ? WHERE turn_id = ?', JSON.stringify({ ...start, keepSession: false }), a.turnId)
+    answer(h, a.turnId, 1)
+    await settle()
+    await h.core.rolling
+    expect(spares(h)).toEqual([])
+    const b = ok(await h.submit('c-kinds', 'key-c-kinds-2'))
+    await settle()
+    h.sql.exec("UPDATE turns SET source = 'job' WHERE turn_id = ?", b.turnId)
+    answer(h, b.turnId, 2)
+    await settle()
+    await h.core.rolling
+    expect(spares(h)).toEqual([])
+  }))
+
+  it("a turn's own typed links never go with the next turn's process: its launch is the next turn's", () => inAgent(async h => {
+    const a = ok(await h.submit('c-typed', 'key-c-typed-1'))
+    await settle()
+    const start = JSON.parse(h.turn(a.turnId).start_json!) as Record<string, unknown>
+    h.sql.exec('UPDATE turns SET start_json = ? WHERE turn_id = ?', JSON.stringify({ ...start, webFetchTyped: ['https://example.com/a'] }), a.turnId)
+    answer(h, a.turnId, 1)
+    await settle()
+    await h.core.rolling
+    expect(spares(h).at(-1)).toMatchObject({ chatId: 'c-typed', expect: checkpointOf(1) })
+    expect(spares(h).at(-1)).not.toHaveProperty('webFetchTyped')
+  }))
+
+  it('with the switch off a released turn asks nothing', () => inAgent(async h => {
+    h.core.prestartOn = false
+    await answered(h, 'c-off')
+    expect(spares(h)).toEqual([])
+    expect(listOnlyRows(h)).toEqual([])
   }))
 })
 

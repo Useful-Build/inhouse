@@ -143,6 +143,16 @@ describe('takeRefusal', () => {
       expect(refusal).toBe(spentUsd + ceiling <= ceiling * KEEP_BUDGET_TURNS ? null : 'budget')
     },
   )
+
+  test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(
+    'a turn that leaves no full ceiling under the budget is never parked: the next start would only be refused for it',
+    (spentUsd, costUsd, ceiling) => {
+      const c = config({ maxBudgetUsd: ceiling })
+      const after = keptAfterTurn(keptFor(c, { spentUsd }), c, PROTOCOL, { checkpoint: { ...CHECKPOINT }, costUsd, spawnedAt: NOW, now: NOW, lists: {} })
+      const refused = takeRefusal(keptFor(c, { spentUsd: spentUsd + costUsd }), config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL, NOW) === 'budget'
+      expect(after === null).toBe(refused)
+    },
+  )
 })
 
 describe('launchDiff', () => {
