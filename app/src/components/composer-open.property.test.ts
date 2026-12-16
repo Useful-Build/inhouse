@@ -2,6 +2,8 @@
 //  - it stays open after focus leaves with the field empty (or only spaces) and no card attached, so the page never
 //    gets its room back after a click away, Escape or a send;
 //  - it closes while words are in the field, a card is attached, a menu is open or files sit over the field;
+//  - a quiet hold (a trigger or menu in focus, a menu, dictation or a row over the field) opens a resting pill, or closes
+//    a box that was already open;
 //  - a blank New Task's box (held open) closes at all;
 //  - the box isn't the board's 56px pill, 110px open or 146px with a card chip, or the rows over the field don't add
 //    their height on top of the open box;
@@ -12,29 +14,65 @@ import { runs } from '../../shared/testing/prop-runs'
 import { composerHeight, composerOpen, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
 
 const params = { numRuns: runs('default') }
-const holds = fc.record({ held: fc.boolean(), focused: fc.boolean(), draft: fc.string({ unit: fc.constantFrom(' ', '\n', '\t', 'a', 'é') }), about: fc.boolean(), busy: fc.boolean() })
+const holds = fc.record({
+  held: fc.boolean(),
+  fieldFocused: fc.boolean(),
+  draft: fc.string({ unit: fc.constantFrom(' ', '\n', '\t', 'a', 'é') }),
+  about: fc.boolean(),
+  dragging: fc.boolean(),
+  wasOpen: fc.boolean(),
+  focused: fc.boolean(),
+  busy: fc.boolean(),
+})
 const words = (draft: string) => /\S/.test(draft)
+const openers = (h: OpenHolds) => h.held || h.fieldFocused || words(h.draft) || h.about || h.dragging
 
 describe('composerOpen', () => {
   test.prop([holds], params)('is open exactly when something holds it: the page, focus, words, a card or something going on', h => {
-    expect(composerOpen(h)).toBe(h.held || h.focused || words(h.draft) || h.about || h.busy)
+    expect(composerOpen(h)).toBe(openers(h) || (h.wasOpen && (h.focused || h.busy)))
   })
 
   test.prop([holds], params)('focus leaving closes it only when nothing else holds it', h => {
-    const left: OpenHolds = { ...h, focused: false }
-    expect(composerOpen(left)).toBe(h.held || words(h.draft) || h.about || h.busy)
+    const left: OpenHolds = { ...h, fieldFocused: false, focused: false, wasOpen: true }
+    expect(composerOpen(left)).toBe(h.held || words(h.draft) || h.about || h.dragging || h.busy)
   })
 
-  const idle: OpenHolds = { held: false, focused: false, draft: '', about: false, busy: false }
+  test.prop([holds], params)('quiet holds never open a box at rest', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: h.draft.replace(/\S/g, ' '), about: false, dragging: false, wasOpen: false }
+    expect(composerOpen(resting)).toBe(false)
+  })
+
+  test.prop([holds], params)('field focus, words, an attached card, a dragged file and the page hold still open it', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
+    expect(composerOpen({ ...resting, fieldFocused: true })).toBe(true)
+    expect(composerOpen({ ...resting, draft: 'a' })).toBe(true)
+    expect(composerOpen({ ...resting, about: true })).toBe(true)
+    expect(composerOpen({ ...resting, dragging: true })).toBe(true)
+    expect(composerOpen({ ...resting, held: true })).toBe(true)
+  })
+
+  test.prop([holds], params)('with the box open, quiet holds never close it', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: ' ', about: false, dragging: false, wasOpen: true }
+    expect(composerOpen({ ...resting, focused: h.focused, busy: h.busy })).toBe(h.focused || h.busy)
+    if (composerOpen({ ...h, wasOpen: true })) expect(composerOpen({ ...h, wasOpen: true, focused: true, busy: true })).toBe(true)
+  })
+
+  const idle: OpenHolds = { held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
   test.each([
     ['at rest', idle, false],
-    ['focused (a click, a Tab or a menu)', { ...idle, focused: true }, true],
+    ['focused (a click, a Tab or a menu)', { ...idle, fieldFocused: true }, true],
     ['focus left with only spaces typed', { ...idle, draft: '  \n ' }, false],
     ['focus left with a question typed', { ...idle, draft: 'Where is order 4821?' }, true],
     ['a card attached, focus gone', { ...idle, about: true }, true],
     ['after a send: the field emptied, the card dropped, focus taken out', { ...idle, draft: '' }, false],
-    ['a file dragged over it or a file waiting over the field', { ...idle, busy: true }, true],
+    ['a file dragged over it or a file waiting over the field', { ...idle, dragging: true }, true],
     ['a blank New Task, focus elsewhere', { ...idle, held: true }, true],
+    ['a trigger or menu item in focus at rest', { ...idle, focused: true }, false],
+    ['a menu, dictation or a row over the field at rest', { ...idle, busy: true }, false],
+    ['files waiting in the pill at rest', { ...idle, busy: true, wasOpen: false }, false],
+    ['focus on a button in the open box', { ...idle, wasOpen: true, focused: true }, true],
+    ['a menu or dictation in the open box', { ...idle, wasOpen: true, busy: true }, true],
+    ['focus leaving the open box with nothing else going on', { ...idle, wasOpen: true }, false],
   ] as const)('%s', (_, h, open) => {
     expect(composerOpen(h)).toBe(open)
   })

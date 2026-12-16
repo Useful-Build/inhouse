@@ -83,6 +83,33 @@ describe('opening on arrival', () => {
   })
 })
 
+describe('quiet controls at rest', () => {
+  test('focus on a trigger stays at rest; field focus opens the box', async () => {
+    await mount()
+    const attach = host.querySelector<HTMLButtonElement>('button[aria-label="Attach"]')!
+    act(() => attach.focus())
+    expect(box().getAttribute('data-composer-flex')).toBe('rest')
+    act(() => field().focus())
+    expect(box().getAttribute('data-composer-flex')).toBe('open')
+  })
+
+  test('files at rest show as one compact chip; its remove clears them and stays at rest', async () => {
+    act(() => useUi.setState({ atts: [
+      { name: 'orders.csv', meta: '1 KB', icon: 'table_view' },
+      { name: 'stock.csv', meta: '1 KB', icon: 'table_view' },
+    ] }))
+    await mount()
+    expect(box().getAttribute('data-composer-flex')).toBe('rest')
+    const note = host.querySelector('[data-composer-rest-note]')!
+    expect(note.textContent).toContain('2 files')
+    const remove = note.querySelector<HTMLButtonElement>('button[aria-label="Remove all files"]')!
+    await act(async () => { remove.click() })
+    expect(useUi.getState().atts).toEqual([])
+    expect(host.querySelector('[data-composer-rest-note]')).toBeNull()
+    expect(box().getAttribute('data-composer-flex')).toBe('rest')
+  })
+})
+
 describe('focus requests while mounted', () => {
   test('a request focuses the field at its end, and so does a second one', async () => {
     await mount()

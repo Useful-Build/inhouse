@@ -8,12 +8,15 @@
 //  - a send from Today's box stayed on Today instead of opening the task it started;
 //  - a press on the open box's own ground (a gap, beside the tools, a disabled Send) blurred the field, so it flickered;
 //  - a focus request left by another page opened Today on arrival, or an unsent Ask Inhouse came back without its card;
+//  - Attach, the model picker or Dictate opened a resting pill, flickered through open, or the rest chip or timer were
+//    missing or the field click didn't open it;
 //  - a blank New Task's box ever closed or was wider than Today's, or reduced motion still animated the morph.
 // The numbers are the board's (ComposerFlex); the shots go to the run's artifacts for a side-by-side with it.
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
 import { dock, turnTo } from './support/today-ring.js'
+import { DEMO_DICTATION } from '../src/agent/demo-dictation.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 /** The card's one short question (the sample data's), which Ask Inhouse puts in the box; its facts go as the quote. */
@@ -31,6 +34,34 @@ const tools = (page: Page) => box(page).getByRole('button', { name: /^Tools read
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const ringStage = (page: Page) => page.locator('[data-ring-stage]')
+const ringHint = (page: Page) => page.locator('[data-ring-hint]')
+const restNote = (page: Page) => box(page).locator('[data-composer-rest-note]')
+const modelPicker = (page: Page) => box(page).getByRole('button', { name: /^Model/ })
+
+/** Records every `data-composer-flex` change on Today's composer during one control flow. */
+async function watchQuiet(page: Page) {
+  await box(page).evaluate(el => {
+    const seen: string[] = []
+    ;(window as unknown as { seenQuietFlex: string[] }).seenQuietFlex = seen
+    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
+  })
+}
+const seenQuietFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenQuietFlex: string[] }).seenQuietFlex)
+
+/** The pill at rest during a quiet control flow: 56px high, the hint line live and never a frame open. */
+async function expectQuietRest(page: Page) {
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  expect(await height(page)).toBe(56)
+  await expect(ringHint(page)).toHaveJSProperty('inert', false)
+  expect(await seenQuietFlex(page), 'never flickered open').toEqual([])
+}
+
+async function uploadFiles(page: Page, names: string[]) {
+  await box(page).getByRole('button', { name: 'Attach' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: /Upload files/ }).click()
+  await box(page).locator('input[type=file]').setInputFiles(names.map(name => ({ name, mimeType: 'text/csv', buffer: Buffer.from('sku,qty\nmug,12\n') })))
+}
 
 /** Records every `data-composer-flex` value Today's composer takes on a navigation, so a brief open can't slip through. */
 async function watchArrival(page: Page) {
@@ -214,6 +245,115 @@ test('Today arrives at rest after a focus request from another page, by the side
   await watchArrival(page)
   await page.goBack()
   await expectTodayAtRest(page)
+})
+
+test('At rest, Attach and its files stay in the pill as one compact chip; the field click opens the full row', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await atRest(page)
+  await watchQuiet(page)
+  // The menu and picking files keep the pill at rest, with one chip in the field's slot: the count, or the name for one.
+  await uploadFiles(page, ['orders.csv', 'stock.csv'])
+  await expect(restNote(page)).toContainText('2 files')
+  await expect(restNote(page).getByRole('button', { name: 'Remove all files' })).toBeVisible()
+  await expect(todayField(page)).not.toHaveAttribute('placeholder')
+  await expect(box(page).locator('[data-slot=attachment]')).toHaveCount(0)
+  await expectQuietRest(page)
+
+  // Removing all from the rest chip leaves the pill at rest with the placeholder back.
+  await restNote(page).getByRole('button', { name: 'Remove all files' }).click()
+  await expect(restNote(page)).toHaveCount(0)
+  await expect(todayField(page)).toHaveAttribute('placeholder', 'Ask about orders, stock, refunds or sales')
+  await expectQuietRest(page)
+
+  // One file shows its name; the field click then opens the box with the full chip row.
+  await uploadFiles(page, ['orders.csv'])
+  await expect(restNote(page)).toContainText('orders.csv')
+  await expectQuietRest(page)
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(restNote(page)).toHaveCount(0)
+  await expect(box(page).getByRole('button', { name: 'Remove orders.csv' })).toBeVisible()
+})
+
+test('At rest, the model picker by pointer and by keyboard keeps the pill collapsed and updates the label', async ({ fx, page }) => {
+  await open(page, fx, 'dark')
+  await atRest(page)
+  await watchQuiet(page)
+  // Pointer: opening the menu and picking another model closes it back onto the trigger, still at rest.
+  await expect(modelPicker(page)).toHaveAccessibleName('Model: Smart')
+  await modelPicker(page).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  await page.getByRole('menuitemradio', { name: /Fast/ }).click()
+  await expect(modelPicker(page)).toHaveAccessibleName('Model: Fast')
+  await expectQuietRest(page)
+
+  // Keyboard: focus on the trigger, Enter, an arrow, Enter picks another model and leaves the pill at rest.
+  await modelPicker(page).focus()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(modelPicker(page)).not.toHaveAccessibleName('Model: Fast')
+  await expect(modelPicker(page)).toHaveAccessibleName(/^Model: /)
+  await expectQuietRest(page)
+
+  await todayField(page).click()
+  await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+})
+
+test.describe('dictation at rest', () => {
+  test.use({
+    permissions: ['microphone'],
+    launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+  })
+
+  test('Dictate records and transcribes in the pill, and the transcript opens the box with its words and caret', async ({ fx, page }) => {
+    await open(page, fx, 'dark')
+    await todayField(page).click()
+    await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+    await page.locator('h1').click()
+    await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
+    await atRest(page)
+    await watchQuiet(page)
+
+    await box(page).getByRole('button', { name: 'Dictate' }).click()
+    await expect(restNote(page)).toHaveText(/^Recording \d:\d\d$/)
+    await expect(restNote(page).getByRole('timer')).toHaveText('0:01')
+    await expectQuietRest(page)
+
+    await box(page).getByRole('button', { name: 'Stop dictating' }).click()
+    await expect(restNote(page)).toHaveText('Transcribing…')
+    await expectQuietRest(page)
+
+    // The transcript lands: the box opens with the words and the caret at their end.
+    await expect(todayField(page)).toHaveValue(DEMO_DICTATION)
+    await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
+    await expect(todayField(page)).toBeFocused()
+    expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
+    expect(await seenQuietFlex(page)).toEqual(['open'])
+  })
+
+  test('A dictation error at rest shows in the pill with Dismiss, and dismissing leaves it at rest and unfocused', async ({ fx, page }) => {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))
+    })
+    await open(page, fx, 'dark')
+    await atRest(page)
+    await watchQuiet(page)
+
+    await box(page).getByRole('button', { name: 'Dictate' }).click()
+    await expect(restNote(page).getByRole('alert')).toContainText('The microphone is blocked')
+    await expectQuietRest(page)
+    await expect(todayField(page)).not.toBeFocused()
+
+    await restNote(page).getByRole('button', { name: 'Dismiss' }).click()
+    await expect(restNote(page)).toHaveCount(0)
+    await expect(todayField(page)).not.toBeFocused()
+    await expectQuietRest(page)
+  })
 })
 
 test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {

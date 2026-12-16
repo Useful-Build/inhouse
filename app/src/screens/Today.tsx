@@ -215,7 +215,10 @@ function DeskToday() {
     pressed.current = true
     setFlash(null)
     setCardAside(p.id, how)
-    if (about?.id === p.id) { setAbout(null); setComposerText('') }
+    if (about?.id === p.id) {
+      setAbout(null)
+      if (useUi.getState().todayDraft === about.question) setComposerText('')
+    }
   }
   const undos = undoable(acts, handled)
   const undo = () => {
