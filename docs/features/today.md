@@ -457,27 +457,50 @@ Today: snooze and dismiss
 Today: the composer that opens
   Path:     Today -> click into the composer, type, or the dock's Ask Inhouse (a blank New Task uses the same box, held open:
             "Chat: New Task's composer" in chats.md)
-  Selector: `[data-composer][data-composer-flex="rest"|"open"]`, the field "Ask Inhouse", the card chip
-            `[data-composer-about]` with "Remove the card from this question"
+  Selector: `[data-composer][data-composer-flex="rest"|"open"]`, `[data-composer-rest-note]`, the field "Ask Inhouse",
+            the card chip `[data-composer-about]` with "Remove the card from this question"
   Expected: on a computer, at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one line
             ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model, Dictate
             and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and the
-            hidden stack is out of the tab order and the accessibility tree. It
-            opens on focus anywhere in it (its menus too), words in the field, an attached card, files or a note over the
-            field, a file dragged over it or dictation: 110px (146px with a card chip), radius 24, the field 44px tall
-            52px above the foot (it scrolls past two lines), + 34px outlined with the tools stack (24px round logo tiles,
-            +N) fading in beside it, its label (some tools off or not read) truncating 4px short of the model. One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
+            hidden stack is out of the tab order and the accessibility tree. Only the field opens the box (focus in the
+            textarea, or words in it), plus an attached card, a file dragged over it or the page's hold (a blank New Task):
+            it opens to 110px (146px with a card chip), radius 24, the field 44px tall 52px above the foot (it scrolls past
+            two lines), + 34px outlined with the tools stack (24px round logo tiles, +N) fading in beside it, its label
+            (some tools off or not read) truncating 4px short of the model. Attach + and its menu, the model picker,
+            Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
+            quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
+            box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
+            item). At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
+            when one; error tone for rejected) whose × removes all and stays at rest; a rejected chip's × (Dismiss)
+            clears only the rejected files, so accepted files show again with their own ×. Dictate shows `Recording 0:12` then
+            `Transcribing…` there, and when the transcript lands the box opens with the words and the caret at the end. A
+            dictation error at rest shows in the slot with Dismiss, without focusing the field. Arrival is at rest: a
+            focus request or attached card from before the composer mounted doesn't replay, so Today comes back as the
+            collapsed pill (open, not focused, with draft words or an unsent Ask Inhouse card and its question and facts,
+            and the page's h1 takes focus). One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
             the page reflows smoothly; none under reduced motion. A press on its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
             never a flicker; a press on one of its buttons keeps it open with focus on that button. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
-            send. Removing a file, a rejected file or a dictation error hands focus to the field. Enter sends, Shift+Enter is a new line. Ask Inhouse attaches
-            the card ("About: <title>") over its question, opens the box and puts the caret at the end; nothing is sent
-            until the person sends it; removing the card takes its question out too. The page hears `onOpen` to make room
-            (src/components/Composer.tsx `ComposerFlex`); a send opens the task it starts. The phone keeps its box (decision 0031)
+            send. Removing a file, a rejected file or a dictation error in the open box hands focus to the field. Enter
+            sends, Shift+Enter is a new line. Ask Inhouse attaches the card ("About: <title>") over its question, opens
+            the box and puts the caret at the end; nothing is sent until the person sends it; removing the card takes its
+            question out too without handling the card, while sending marks it asked. The unsent card and its question
+            survive leaving Today and coming back, and a reload restores both (a malformed saved card is dropped). The page hears
+            `onOpen` to make room (src/components/Composer.tsx `ComposerFlex`); a send opens the task it starts. The phone
+            keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
-            dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it; a 900px window's placeholder and tools
-            label clear of the model; the chip and its send; reduced motion), e2e/real/composer-tools-ui.spec.ts,
-            src/components/composer-open.property.test.ts (the open rule and the box's height), e2e/problem-panel.spec.ts
+            dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it;
+            closing a menu from an open empty box keeping it open; a rejected rest chip dismissing alone; arrival at rest
+            after a focus request by the sidebar, Approvals and Back; Attach files and the model picker by pointer and
+            keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
+            model; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
+            transcribing, transcript and error all staying at rest under a MutationObserver),
+            e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
+            visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts
+            (focus requests don't replay on mount, requests while mounted focus, a store reset doesn't, draft words and a
+            restored card open without focus), src/components/composer-open.property.test.ts (the open rule with quiet
+            holds and the box's height), src/state/session.property.test.ts (the attached Today card saved and restored,
+            malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
             mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
             open: "Today: the ring of cards"

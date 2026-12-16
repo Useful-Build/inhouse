@@ -33,7 +33,7 @@ import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
 import { shortTitleOf } from './chat-title'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
-export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
+export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
 export { useLibraryFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
@@ -497,7 +497,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         // Only the composer the question came from is cleared: asking in a chat leaves Today's draft alone.
         ...(fromComposer ? {
           replyTo: null, atts: [], chatDraft: '',
-          ...(before.page === 'today' ? { todayDraft: '' } : {}),
+          ...(before.page === 'today' ? { todayDraft: '', todayAbout: null } : {}),
           drafts: dropDraft(s.drafts, composerKey(before)),
         } : {}),
       }))

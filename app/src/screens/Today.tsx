@@ -22,6 +22,7 @@ import {
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
 import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -139,6 +140,9 @@ const busyKey = (e: globalThis.KeyboardEvent) => e.defaultPrevented
 /** "done", "back tomorrow", "asked Inhouse": a card's state inside a sentence. */
 const stateInLine = (h: HandledCard) => STATE_WORD[h.state].charAt(0).toLowerCase() + STATE_WORD[h.state].slice(1)
 
+/** Attaches a card to Today's composer, or takes it off; kept in the store beside the draft so a reload restores both. */
+const setAbout = (about: AttachedCard | null) => useUi.getState().patch({ todayAbout: about })
+
 function DeskToday() {
   const v = useTodayView()
   const { ctx, d, now, kind, cards } = v
@@ -160,10 +164,18 @@ function DeskToday() {
   const [flash, setFlash] = useState<string | null>(null)
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
-  // The card attached to the composer by its Ask Inhouse: its short question fills the field for the person to edit and
-  // send, and its facts go with it as the question's quote. `task`: the task open in the app when it was attached.
-  const [about, setAbout] = useState<{ id: string; title: string; quote: string; task: string | null } | null>(null)
+  // The card attached to the composer by its Ask Inhouse lives beside Today's draft, so leaving Today, coming back or
+  // reloading keeps its chip, question and facts.
+  const about = useUi(s => s.todayAbout)
   const { setComposerText } = useUi.getState()
+  // A card that is no longer to do (handled elsewhere, or gone) leaves the composer: its auto-filled question goes
+  // with it while unedited, while words the person changed stay as an ordinary draft.
+  const aboutLive = about === null || live.some(p => p.id === about.id)
+  useEffect(() => {
+    if (!about || aboutLive || kind === 'loading' || kind === 'error') return
+    setAbout(null)
+    if (useUi.getState().todayDraft === about.question) setComposerText('')
+  }, [about, aboutLive, kind, setComposerText])
   // Hide setup and Finish setup: focus goes to the way back (Finish setup), or to Hide setup again.
   // The page redraws at once (flushSync), so the button to focus is already there.
   const toggleSetup = (hide: boolean) => {
@@ -192,12 +204,15 @@ function DeskToday() {
       setComposerText('')
       return
     }
-    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId })
-    setComposerText(findingQuestion(p), { focus: true })
+    const question = findingQuestion(p)
+    setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId, question })
+    setComposerText(question, { focus: true })
   }
-  // The card left the composer: taken off, or sent. A send has already opened its new task, and that handles the card.
-  const leftComposer = () => {
+  // The card left the composer: sent, or taken off. Only a send marks it asked (with the task it just opened); taking
+  // the chip off only drops it, even if another task was visited since attaching it.
+  const leftComposer = (sent: boolean) => {
     setAbout(null)
+    if (!sent) return
     const { chatId } = useUi.getState()
     if (about && chatId !== null && chatId !== about.task && live.some(p => p.id === about.id)) setCardAside(about.id, 'asked', { asked: { chatId, by: v.me } })
   }
@@ -207,7 +222,10 @@ function DeskToday() {
     pressed.current = true
     setFlash(null)
     setCardAside(p.id, how)
-    if (about?.id === p.id) { setAbout(null); setComposerText('') }
+    if (about?.id === p.id) {
+      setAbout(null)
+      if (useUi.getState().todayDraft === about.question) setComposerText('')
+    }
   }
   const undos = undoable(acts, handled)
   const undo = () => {
