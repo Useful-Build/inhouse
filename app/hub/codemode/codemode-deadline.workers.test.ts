@@ -13,6 +13,7 @@ import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset
 import { createCodeMode } from './run'
 import { codeModeConnector, codeRun } from './route'
 import { DEADLINE_MS } from './caps'
+import { movedName } from '../signin/move'
 
 vi.setConfig({ testTimeout: 10_000 })
 
@@ -35,7 +36,7 @@ it('a never-settling promise ends at the deadline (injected timer)', async () =>
   const codemode = createCodeMode({
     loader: LOADER,
     bumpCounter: async (k, l, t) =>
-      (await env.SIGNIN.get(env.SIGNIN.idFromName(codeModeConnector.accountId)).bumpCounter(k, l, t)) as HubResult<{ ok: boolean; count: number }>,
+      (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName(codeModeConnector.accountId))).bumpCounter(k, l, t)) as HubResult<{ ok: boolean; count: number }>,
     setTimer: (ms, fn) => {
       expect(ms).toBe(DEADLINE_MS)
       void fired.then(fn)

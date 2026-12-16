@@ -13,6 +13,7 @@ import { REST_KEY } from '../../test/upstreams/rest/server'
 import type { CallerScope, ConnectGateway, ConnectionTools, ConnectionView, HubResult } from '../../hub/index/contract'
 import { connectorWorkerCode } from '../../hub/connections/connector-gate'
 import { EXAMPLE_CONNECTOR } from '../example/entry'
+import { movedName } from '../../hub/signin/move'
 
 const server: CallerScope = { kind: 'server', job: 'kit', requestId: 'req-p2' }
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
@@ -31,7 +32,7 @@ const fakes = async <T = Record<string, unknown>>(op: unknown): Promise<T> => {
 }
 const rest = async () => (await fakes<RestState>({ op: 'state' })).fixtures.rest
 type ObjectStub = { connectionCall(accountId: string, req: unknown): Promise<{ ok: boolean; value?: any; error?: { code: string; message: string }; sent?: string }> }
-const stub = () => env.SIGNIN.get(env.SIGNIN.idFromName(ID)) as unknown as ObjectStub
+const stub = () => env.SIGNIN.get(env.SIGNIN.idFromName(movedName(ID))) as unknown as ObjectStub
 const must = <T>(r: HubResult<T>): T => {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`)
   return r.value
