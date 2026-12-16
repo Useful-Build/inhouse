@@ -63,6 +63,9 @@
 // undo state, 4-dot header, role-aware skipped-tool rows, multi-logo cards and updated scenes measure 331.8 KB in CI
 // (+3.3 KB net, no new library); 335 gives room for Wave 4B/4C shared entry-chunk pieces and tightens to measured + 1 KB
 // on the final fleet PR into main.
+// Raised to 338 on 2026-12-16 (Wasim's pre-approved OK of up to +3 KB, UI polish 3): the working line's dots
+// (WorkDots and its CSS moves) took Today's first load to 335.5 KB in CI, and the composer's rest chip and Today's fit
+// hook land with Today in the same fleet. Tightens to measured + 1 KB on the fleet PR into main.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -71,7 +74,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 335)
+const budgetKb = Number(process.env.BUDGET_KB ?? 338)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

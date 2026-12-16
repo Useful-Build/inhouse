@@ -1,5 +1,5 @@
-// A connected tool's description in a list row: one line, cut with an ellipsis, as plain text (tool-text.ts). Only a
-// line that is cut gets "Show more", which opens the whole text in place, paragraphs kept, with "Show less" under it.
+// A tool's description in a Permissions row: one line, cut with an ellipsis, as plain text (tool-text.ts). Only a line
+// that is cut gets "Show more", which opens the whole text in place, paragraphs kept, with "Show less" under it.
 // The text and the button keep their places in the tree as it opens and closes, so focus stays on the button. While
 // Permissions is searched, the words searched for are marked in it.
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'

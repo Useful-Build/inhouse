@@ -22,7 +22,7 @@ export interface NotConnectedRow {
   kind: 'tool' | 'mcp' | 'catalog' | 'listed'
   key: string
   name: string
-  /** The one status. Null on a tool only offered to connect: its line says what it's for. */
+  /** The one status. Null on a tool only offered to connect. */
   status: string | null
   /** Why it didn't connect, in one plain line. Null when there's nothing to say. */
   reason: string | null
@@ -64,7 +64,7 @@ export interface ListInput {
   locked: (need: number) => boolean
 }
 
-/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. Searched as shown. */
+/** The channel row's own words: the same app as a tool (Slack workspace), used for something else. Still searched. */
 export const CHANNEL_LINE = 'Talk to your agent and get notices'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
