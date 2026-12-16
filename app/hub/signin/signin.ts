@@ -287,7 +287,9 @@ export class SignIn extends DurableObject<Env> {
     const startMs = Date.now()
     const storage = this.ctx.storage
     try {
-      const out = (await homeObject(this.env.SIGNIN, from).freezeForMove()) as MoveOut
+      const frozen = (await homeObject(this.env.SIGNIN, from).freezeForMove()) as HubResult<MoveOut>
+      if (!frozen.ok) throw new Error(`the old object refused its move: ${frozen.error.code}`)
+      const out = frozen.value
       // The alarm first: one that fires before the entries are in wakes this object into the move again.
       if (out.alarmAtMs !== null) await storage.setAlarm(out.alarmAtMs)
       storage.transactionSync(() => {
@@ -311,8 +313,9 @@ export class SignIn extends DurableObject<Env> {
    * running ones finish (so a renewal in flight lands here before the copy, and no refresh token is used from two
    * places), then turns the alarm off and answers every entry. Kept frozen as the rollback, never emptied.
    */
-  async freezeForMove(): Promise<MoveOut> {
-    if (movedFrom(this.ctx.id.name) !== null) throw new Error('a moved object is never moved again')
+  async freezeForMove(): Promise<HubResult<MoveOut>> {
+    // A moved object is never moved again.
+    if (movedFrom(this.ctx.id.name) !== null) return err('invalid_args', 'moved')
     const storage = this.ctx.storage
     if (!this.#frozen()) storage.kv.put<Frozen>(FROZEN_KEY, { atMs: Date.now(), alarmAtMs: null })
     await this.#running.idle()
@@ -322,7 +325,7 @@ export class SignIn extends DurableObject<Env> {
       await storage.deleteAlarm()
     }
     const frozen = storage.kv.get<Frozen>(FROZEN_KEY)!
-    return { entries: [...storage.kv.list()].filter(([key]) => key !== FROZEN_KEY), alarmAtMs: frozen.alarmAtMs }
+    return { ok: true, value: { entries: [...storage.kv.list()].filter(([key]) => key !== FROZEN_KEY), alarmAtMs: frozen.alarmAtMs } }
   }
 
   /** Only the `__connections__` object (by its moved name, or its old one until frozen) answers the index methods. */

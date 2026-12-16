@@ -169,10 +169,10 @@ describe('a client credentials account, moved (failures 2 and 4)', () => {
     await evictAllDurableObjects()
     expect(await objectAt(MOVED).status(FIXTURE_ACCOUNT)).toMatchObject({ ok: true, value: { paused: true } })
     expect((await recordOf(OLD))?.paused ?? false).toBe(false)
-    const first = (await objectAt(OLD).freezeForMove()) as unknown as MoveOut
+    const first = (await objectAt(OLD).freezeForMove()) as unknown as HubResult<MoveOut>
     expect(await objectAt(OLD).freezeForMove()).toEqual(first)
-    expect(first.entries.map(([k]) => k)).toEqual(['record'])
-    await expect(objectAt(MOVED).freezeForMove()).rejects.toThrow(/never moved again/)
+    expect(must(first).entries.map(([k]) => k)).toEqual(['record'])
+    expect(await objectAt(MOVED).freezeForMove()).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 })
 
