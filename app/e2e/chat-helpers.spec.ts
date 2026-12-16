@@ -6,6 +6,7 @@
 // reopened stopped turn said it finished; or a character moved with reduced motion.
 // Driven on the page clock, paused: the demo starts the turn 400 ms after it is queued and each helper beat comes 800 ms
 // after the last (mock-chat.ts START_MS, THINKING_STEP_MS).
+import AxeBuilder from '@axe-core/playwright'
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -27,10 +28,11 @@ async function advanceUntil(page: Page, done: () => Promise<boolean>, message: s
   }, { intervals: [25], timeout: 20_000, message }).toBe(true)
 }
 
-async function send(page: Page) {
+async function send(page: Page, theme?: 'light' | 'dark') {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install()
-  await fxFor(page, undefined).seed({ scenario: 'Normal' })
+  if (theme) await page.emulateMedia({ colorScheme: theme })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', ...(theme ? { theme } : {}) })
   await page.goto('/?demo#/chats/new')
   const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
@@ -124,3 +126,15 @@ test('a stop turns every helper still working to Stopped, and the steps row says
   await steps.locator('[data-helper]').first().getByRole('button').click()
   await expect(steps.locator('[data-helper]').first().locator('[data-helper-step-state]')).toContainText(['Looking at your Shopify'])
 })
+
+// The rows with a working helper and one that didn't finish (its amber words and Try again) pass axe (WCAG 2.1 A and AA, as
+// a11y.spec.ts scans the pages), in light and dark, on the paused clock so nothing moves mid-scan.
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: the helper rows pass axe while one works and one didn't finish`, async ({ page }) => {
+    await send(page, theme)
+    const rows = line(page).locator('[data-helper]')
+    await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 'the second helper ends')
+    const { violations } = await new AxeBuilder({ page }).include('[role=log]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+  })
+}

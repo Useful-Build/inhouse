@@ -304,7 +304,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             character and its state through a helper's life, Try again and a draft, the opened steps, the folded
             characters), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
-            row's steps, the fold, a stop, the stopped turn after a reload, reduced motion)
+            row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
+            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
   Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
