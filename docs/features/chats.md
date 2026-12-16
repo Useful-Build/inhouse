@@ -1113,10 +1113,11 @@ Chat: answer actions
             assistant chat text and a run's structured output are checked: a link inside a text file the agent makes
             through `/files/` is not (it needs a decision: refuse the save or keep it, and what an export of order links
             should do); the SDK's own transcript in the session store keeps the answer as written (only the SDK reads
-            it, to resume); the drawn reading makes each of the renderer's choices for the whole text, so an answer
-            whose hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
-            link the chat opens, then more text); the chat draws a definition's address after each reference to it, so
-            many references to one long definition (about 100 to a 300-character address) are past the scan budget and
+            it, to resume); the drawn reading makes the shown-address choice for the whole text, so an answer whose
+            link hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
+            link the chat opens, then more text); each image is drawn its way on its own, and more than 3 images in one
+            stretch with no space are removed as one place; the chat draws a definition's address after each reference
+            to it, so many references to one long definition (about 100 to a 300-character address) are past the scan budget and
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
             more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
