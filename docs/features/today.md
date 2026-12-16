@@ -13,8 +13,8 @@ Today: the page frame and header (Today and New Task redesign)
             `[data-today-date]`, `[data-today-status]`, `[data-check-line]`, `[data-approvals-line]`, `[data-today-side]`,
             `[data-today-stake]`, the progress ring (`role="img"`, "N of M handled today"), the band dots (group "Cards by
             band"), `[data-check-dots]`, `[data-tool-notice]`
-  Expected: the header (max-width 1120, padding 40 44 0 at the window's top; the top bar floats over it and shows no
-            title on Today) holds the long date ("Monday, December 14"), the greeting h1 with the headline under it in
+  Expected: the header (full width, 44px inset from the page's edges, padding 40 44 0 at the window's top on 1440 x 900;
+            the top bar floats over it and shows no title on Today) holds the long date ("Monday, December 14"), the greeting h1 with the headline under it in
             muted text ("6 things need you today."), and a status row: a 7px dot per check of the day (`role="img"`, "Checks
             today: 7:30 AM done, ... and 6:00 PM still to come", a tooltip too: filled once it ran, outlined while it's to
             come, amber for one that stopped; a weekend's one check is one dot) with "Checked 2:00 PM. Next at 6:00 PM."

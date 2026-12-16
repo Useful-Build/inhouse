@@ -61,7 +61,7 @@ export function TodayHeader({ date, greeting, headline, status, approvals, right
   const go = useUi(s => s.go)
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
-    <header data-today-header className="relative mx-auto box-border w-full max-w-today-header flex-none px-11">
+    <header data-today-header className="relative box-border w-full flex-none px-11">
       <div className="flex items-end justify-between gap-8">
         <div className="min-w-0">
           <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>

@@ -616,7 +616,6 @@
  * page lifting while the composer is open. Numbers from the approved board (Final). The page sets type on the font's own
  * line height, as the board does; the few lines that differ set their own. */
 :root {
-  --app-today-header: 1120px;       /* the header's width: date, greeting and status on the left, the money and progress on the right */
   --app-text-today-display: 30px;   /* the greeting, and a card's amount */
   --app-text-today-heading: 22px;   /* a card's title, and the money at stake */
   --app-text-today-lead: 14.5px;    /* a card's detail */
@@ -648,7 +647,6 @@
   --app-ring-well: rgba(255, 255, 255, .035);
 }
 @theme inline {
-  --container-today-header: var(--app-today-header);
   --text-today-display: var(--app-text-today-display);
   --text-today-heading: var(--app-text-today-heading);
   --text-today-lead: var(--app-text-today-lead);
