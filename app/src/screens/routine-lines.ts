@@ -51,14 +51,16 @@ export const statusWord = (on: boolean, paused: boolean): 'On' | 'Off' | 'Paused
 
 /**
  * What a routine does: what its last finished run changed or that it drafts for approval; a built-in check never does.
- * A Slack post reads "Posts to Slack" rather than "Read only".
+ * A Slack post reads "Posts to Slack" rather than "Read only". A private run hides whether it wrote from a teammate
+ * who may not read it, so it shows no label unless the routine drafts for approval.
  */
 export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn' | 'last'>): string =>
   r.builtIn ? 'Read only'
-    : r.last?.write === 'slack' ? 'Posts to Slack'
-      : r.drafts ? 'Drafts for your approval'
-        : r.last?.write === 'tools' ? 'Makes changes'
-          : 'Read only'
+    : r.last?.privateTo && !r.drafts ? ''
+      : r.last?.write === 'slack' ? 'Posts to Slack'
+        : r.drafts ? 'Drafts for your approval'
+          : r.last?.write === 'tools' ? 'Makes changes'
+            : 'Read only'
 
 /** Whether `name` is the signed-in person's own (`me`, their name as set). */
 const isMe = (name: string, me: string) => name === me
