@@ -204,7 +204,9 @@ Chat: the agent's question and the routine it made (product build)
             hidden characters and runs of joiners, at most 1000 characters, the field capped there and longer words
             refused with "Your answer is too long: 1000 characters at most.", the server takes only clean words and
             stores them as typed; words that are exactly an option are
-            that option); the agent reads own words marked as the person's own, quoted exactly. Skip leaves the
+            that option); the agent reads own words marked as the person's own, quoted exactly. Own words go only into
+            the answerer's own chat (or the run chat of a routine they made): a routine's question asked of every Admin
+            takes an option only (route 141 answers 400 to own words), as its run chat isn't theirs. Skip leaves the
             question waiting on Approvals and the composer back to normal for this tab; answered here, on Approvals, in
             another tab or by someone else, the composer goes back to normal live (a refused answer says how it ended
             and keeps the words typed). The thread shows nothing of an open question; a connect card stays a card in the
@@ -248,7 +250,8 @@ Chat: the agent's question and the routine it made (product build)
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),
             server/questions/questions.property.test.ts and server/mcp/tools/questions/questions.test.ts (own words
-            stored once and read back marked as the person's own), src/agent/mock.questions-ceiling.test.ts (the demo's
+            stored once and read back marked as the person's own; server/questions/questions.test.ts "own words go only
+            into the answerer's own chat"), src/agent/mock.questions-ceiling.test.ts (the demo's
             own words),
             src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,
             src/screens/approvals/question-words.test.ts, src/agent/http/actions.test.ts,

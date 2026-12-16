@@ -23,10 +23,10 @@ import { WorkDots } from './WorkDots'
  * seconds would be read out every second.
  */
 export function HelpersLine({ frames, state, writing, clock, closed, onToggle, className }: {
-  frames: readonly HelperFrame[]; state: ReactNode; writing: boolean; clock: ReactNode; closed: { was: boolean; keep: (closed: boolean) => void }
+  frames: readonly HelperFrame[]; state: ReactNode; writing: boolean; clock: ReactNode; closed: { now: () => boolean; keep: (closed: boolean) => void }
   onToggle?: () => void; className?: string
 }) {
-  const [open, setOpen] = useState(!closed.was)
+  const [open, setOpen] = useState(() => !closed.now())
   const rows = useId()
   const helpers = helpersOf(frames)
   if (helpers.length === 0) return state

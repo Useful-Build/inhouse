@@ -327,8 +327,11 @@ function namedAddress(raw: unknown, required: boolean): string | null {
 /** A resource-metadata document and the address it was read at. */
 type ResourceDoc = { body: Obj; address: string }
 
-/** The first resource-metadata document found: at the address a challenge names, else at the two well-known addresses. */
-async function resourceDoc(run: Run, target: URL, named: string | null): Promise<ResourceDoc | null> {
+/**
+ * The first resource-metadata document found: at the address a challenge names, else at the two well-known addresses.
+ * A `bad` body is refused on a sign-in run, and treated as absent when an open server is asked whether it advertises one.
+ */
+async function resourceDoc(run: Run, target: URL, named: string | null, onBad: 'refuse' | 'absent' = 'refuse'): Promise<ResourceDoc | null> {
   const addresses = named !== null
     ? [named]
     : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
@@ -336,7 +339,10 @@ async function resourceDoc(run: Run, target: URL, named: string | null): Promise
     if (!run.canGet()) break
     const address = namedAddress(raw, true)!
     const d = await run.doc(address)
-    if (d.v === 'bad') throw new Stop('metadata_unreadable')
+    if (d.v === 'bad') {
+      if (onBad === 'refuse') throw new Stop('metadata_unreadable')
+      continue
+    }
     if (d.v === 'doc') return { body: d.body, address }
   }
   return null
@@ -349,7 +355,7 @@ async function resourceDoc(run: Run, target: URL, named: string | null): Promise
  * before an account signs in. A document that names no login server, or none at all, leaves the server open.
  */
 async function advertisedSignIn(run: Run, target: URL, era: ConnectionEra, manifest: McpManifest | null, policies: readonly string[]): Promise<HubResult<DetectResult> | null> {
-  const found = await resourceDoc(run, target, null)
+  const found = await resourceDoc(run, target, null, 'absent')
   if (found === null) return null
   const servers = found.body.authorization_servers
   if (!Array.isArray(servers) || servers.length === 0) return null

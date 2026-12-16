@@ -85,5 +85,15 @@ export function refusal(error: string, text: string): ToolResult {
   return { content: [{ type: 'text', text }], structuredContent: { error, message: text }, isError: true }
 }
 
+/** The connection whose own answer a tool's result carries (never on the wire): the egress captures its tokens as that connection's. */
+const resultSources = new WeakMap<ToolResult, string>()
+/** `result`, marked as carrying `accountId`'s own answer. */
+export function fromConnection(result: ToolResult, accountId: string): ToolResult {
+  resultSources.set(result, accountId)
+  return result
+}
+/** The connection whose own answer `result` carries, if any. */
+export const resultSource = (result: ToolResult): string | undefined => resultSources.get(result)
+
 /** Types a handler's call from its own schema, then widens it for the area's map. */
 export const tool = <S extends z.ZodType>(t: ToolHandler<S>): ToolHandler => t as unknown as ToolHandler

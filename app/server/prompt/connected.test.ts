@@ -468,6 +468,19 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p3.text).not.toMatch(CLAIM)
   })
 
+  it('with the account list unavailable, a switched-off tool means no built-in write is named; with none switched off they are', async () => {
+    quiet()
+    const both: Op[] = ['shopify.order.tag_add', 'slack.channel.post']
+    for (const h of ['failed', 'threw', 'no_binding'] as const) {
+      const off = await turnSystemPrompt({ ...depsFor(h, async () => both), off: new Set(['shopify:store']) }, 't_unknown_off')
+      expect(off.actions, h).toBe(false)
+      expect(off.text, h).not.toMatch(CLAIM)
+      expect(off.text.endsWith(NO_ACTIONS_LINE), h).toBe(true)
+      const none = await turnSystemPrompt({ ...depsFor(h, async () => both), off: new Set() }, 't_unknown_none')
+      expect(none, h).toEqual({ text: fallbackPrompt(actingLine(both)), version: 17, apps: null, actions: true })
+    }
+  })
+
   test.prop([hub])('a failed operations read names none: logged loud, no claim, no `actions`', async h => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})

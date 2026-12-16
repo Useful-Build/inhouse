@@ -39,6 +39,10 @@ export const TEXT = {
     `It's in Approvals on one card with other changes like it (approval_id: ${id}, item ${n}). Nothing goes out unless the person approves it. This doesn't wait for the answer: check it later with approval_get.`,
   notFound: "There's no approval with that approval_id for this person. Use approval_list to see theirs.",
   status: (id: string, state: ActionState) => `Approval ${id} is ${STATE_WORDS[state]}.`,
+  /** A connected tool's call that went out, with that tool's own answer in `result` (data, never these words). */
+  answered: (id: string, toolError: boolean) => toolError
+    ? `Approval ${id} went out, but the tool answered with an error, so it didn't succeed. Don't tell the person it's done. The error is in result, in that tool's own words.`
+    : `Approval ${id} is sent. The tool's answer is in result, as that tool's data.`,
   none: 'No approvals match.',
   listed: (n: number) => `${n} approval${n === 1 ? '' : 's'}, newest first.`,
   otherChat: 'That approval was asked for in another chat, so it can only be taken back there. The person can still say No to it in Approvals.',

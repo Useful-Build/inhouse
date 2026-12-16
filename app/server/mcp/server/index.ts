@@ -12,7 +12,7 @@ import { StoreUnavailableError } from '../../db/sql.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
-import { refusal } from './tool.ts'
+import { refusal, resultSource } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
@@ -53,6 +53,10 @@ export interface McpDeps {
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
 }
+
+const responseSources = new WeakMap<Response, string>()
+/** The connection whose own answer a response carries, if any (tool.ts `fromConnection`): the egress captures its tokens as that connection's. */
+export const mcpCaptureSource = (res: Response): string | undefined => responseSources.get(res)
 
 /** The largest body a call may send. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -177,7 +181,10 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
           console.error({ event: 'live_notice_failed', tool: name, error: safeError(err) })
         }
       }
-      return rpcResult(id, result)
+      const res = rpcResult(id, result)
+      const source = resultSource(result)
+      if (source !== undefined) responseSources.set(res, source)
+      return res
     }
     default:
       return rpcError(id, METHOD_NOT_FOUND, `Method not found: ${message.method}`)

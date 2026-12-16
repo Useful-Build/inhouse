@@ -10,7 +10,7 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { KIND_ICON, mapLiveStepsToTraceRows, splitStep, type Source, type TraceRow } from './step-data'
+import { KIND_ICON, foldRepeats, mapLiveStepsToTraceRows, splitStep, type Source, type TraceRow } from './step-data'
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
 import { pastWords } from './past-words'
@@ -25,7 +25,7 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
     // Full-width rows, so durations line up down the column: Trace sizes a row that holds a line to its content (`w-fit`,
     // through a child selector a plain `w-full` on the row can't beat), and `cn` swaps that one class for this.
     <Trace className="gap-1.5 *:has-[>[data-slot=trace-line]]:w-full">
-      {rows.map(r => {
+      {foldRepeats(rows).map(r => {
         const ms = r.endMs !== undefined && r.startMs !== undefined ? Math.max(0, r.endMs - r.startMs) : 0
         return (
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5">

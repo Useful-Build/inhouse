@@ -2,6 +2,7 @@
 //  - the schedule chip drops the later times' own days ("7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays");
 //  - a status word says "Always on", or "On" while the agent is paused;
 //  - a built-in check reads "Drafts for your approval", or a routine that drafted reads "Read only";
+//  - a teammate's private run reads "Read only" when its write is hidden;
 //  - a run line shows an open question's words, names no one, or says "Waiting for your answer" to a teammate;
 //  - a private run folds into the quiet runs (which tells that it was quiet), or a single quiet run folds alone;
 //  - a former member's name is cut to "A";
@@ -45,6 +46,9 @@ describe('the row', () => {
     expect(doesWord({ last: last('tools') })).toBe('Makes changes')
     expect(doesWord({ drafts: true, last: last('tools') })).toBe('Drafts for your approval')
     expect(doesWord({ builtIn: true, last: last('slack') })).toBe('Read only')
+    const privateRun = { at: at('2026-12-15T07:00:00Z'), result: 'It finished', privateTo: 'Sam' }
+    expect(doesWord({ last: privateRun })).toBe('')
+    expect(doesWord({ drafts: true, last: privateRun })).toBe('Drafts for your approval')
   })
 
   test('the row\'s last run line says who it waits on before a private note or summary', () => {

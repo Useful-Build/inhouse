@@ -76,7 +76,7 @@ const TextSchema = z.object({ text: z.string().refine(cleanOwnWords, { message: 
 
 /**
  * `answerQuestion(id, answer)`: `choice` is one of the question's options, exactly; `text` is the person's own words
- * (not on a connect card), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
+ * (not on a connect card, nor on a routine's question asked of every Admin), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
  * A card of several questions takes `answers`, one of those for each of its questions, in order.
  */
 export const AnswerQuestionInputSchema = z.union([
