@@ -12,7 +12,7 @@ import { runs as propRuns } from '../../shared/testing/prop-runs'
 import type { RoutineHistoryRun } from '../agent/types'
 import { setBrandZone } from '../state/display'
 import {
-  doesWord, fromRoutineWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
 } from './routine-lines'
 
 beforeAll(() => setBrandZone(() => 'UTC'))
@@ -36,10 +36,24 @@ describe('the row', () => {
   })
 
   test('what it does: drafts only when a run drafted, and never for a built-in check', () => {
+    const last = (write?: 'slack' | 'tools') => ({ at: at('2026-12-15T07:00:00Z'), result: 'It finished', ...(write ? { write } : {}) })
     expect(doesWord({ drafts: true })).toBe('Drafts for your approval')
     expect(doesWord({ drafts: false })).toBe('Read only')
     expect(doesWord({})).toBe('Read only')
     expect(doesWord({ drafts: true, builtIn: true })).toBe('Read only')
+    expect(doesWord({ last: last('slack') })).toBe('Posts to Slack')
+    expect(doesWord({ last: last('tools') })).toBe('Makes changes')
+    expect(doesWord({ drafts: true, last: last('tools') })).toBe('Drafts for your approval')
+    expect(doesWord({ builtIn: true, last: last('slack') })).toBe('Read only')
+  })
+
+  test('the row\'s last run line says who it waits on before a private note or summary', () => {
+    const privateAndWaiting = { at: at('2026-12-15T07:15:00Z'), result: 'It finished', privateTo: 'Dana Kim', openQuestion: { isSelf: false, waitingOn: 'Dana Kim' } }
+    expect(lastRowWords(privateAndWaiting, NOW)).toMatch(/^Last run today at .* · Waiting on Dana to answer a question$/)
+    expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'It finished', openQuestion: { isSelf: true } }, NOW))
+      .toMatch(/^Last run today at .* · Waiting for your answer$/)
+    expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'It finished', privateTo: 'Dana Kim' }, NOW)).toMatch(/· Private to Dana$/)
+    expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'found 2 things', summary: 'Sent 1 notice' }, NOW)).toMatch(/· Sent 1 notice$/)
   })
 
   test("the personal sign-in note names the maker's first name, or says your own", () => {

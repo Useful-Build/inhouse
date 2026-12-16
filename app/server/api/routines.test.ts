@@ -649,6 +649,62 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     await ask('q_OpenToAdminsAAAAAAAAAA', 'admins').run()
     expect((await lineOf(person(ADMIN, 'admin'), r.id)).openQuestion).toEqual({ isSelf: true, admins: true })
     expect((await lineOf(person(SAM), r.id)).openQuestion).toEqual({ isSelf: false, admins: true })
+    // Route 52's row line says the same on its last run, to every viewer, never its words.
+    await db.prepare('UPDATE routines SET last_slot_key = (SELECT slot_key FROM routine_slots WHERE chat_id = ?) WHERE id = ?').bind(run, r.id).run()
+    expect((await list(person(ADMIN, 'admin'))).routines.find(x => x.id === r.id)!.last).toMatchObject({ openQuestion: { isSelf: true, admins: true } })
+    const seen = (await list(person(SAM))).routines.find(x => x.id === r.id)!
+    expect(seen.last).toMatchObject({ openQuestion: { isSelf: false, admins: true } })
+    expect(JSON.stringify(seen)).not.toMatch(/supplier|Northfield|Alder/)
+  })
+
+  it("a team routine's row carries its last finished run's tools and write, only for a viewer who may read it", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`
+    const slot = await started(r, run, { turn_id: 't_LastRunToolsAAAAAAAAAA' })
+    await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(slot.slot_key, r.id).run()
+    const call = (n: number, tool: string, decision = 'allow', hook = 'PreToolUse') => db.prepare(
+      `INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, tool_use_id, decision, input_bytes, input_sha256, at_ms)
+       VALUES ('t_LastRunToolsAAAAAAAAAA', ?, ?, ?, ?, ?, NULL, ?, 1, 'x', ?)`,
+    ).bind(n, run, ALEX, hook, tool, decision, NOW)
+    await db.batch([
+      call(0, 'mcp__apps__shopify_orders_search'),
+      call(1, 'mcp__apps__rtxdesk_tickets_search'),
+      call(2, 'mcp__inhouse__notification_send'),
+      call(3, 'mcp__apps__shopify_orders_search'),
+      call(4, 'mcp__apps__shopify_order_get', 'deny'),
+      call(5, 'mcp__apps__shopify_order_get', 'allow', 'PostToolUse'),
+      call(6, 'mcp__actions__shopify_order_tag_add'),
+    ])
+    await db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES ('ac_LastRunSlackAAAAAAAAAA', 1, 'sent', 'ask', 'routine', 'tool', ?, ?, ?, 'slack:workspace', 1, 'slack.channel.post', 1, '{}', 'channelId=C1', '{}', 'h_s', 1, 1,
+         '{"title":"Post to #ops-alerts in Slack","lines":[],"label":"Slack"}', ?, ?, ?)`,
+    ).bind(ALEX, ALEX, run, NOW + 600 * MIN, NOW, NOW).run()
+    await connect('rtxdesk', 'Desk', SAM).run()
+    const lastFor = async (who: Principal) => (await list(who)).routines.find(x => x.id === r.id)!.last
+    try {
+      expect(await lastFor(person(SAM))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk', 'slack'], write: 'slack' })
+      expect(await lastFor(person(ALEX))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk', 'slack'], write: 'slack' })
+      // A write's answer carries the same facts.
+      expect((await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body.routine.last).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk', 'slack'], write: 'slack' })
+      // Another tool write without Slack reads "tools", and only the tools its steps called remain.
+      await db.prepare("UPDATE outbox_actions SET operation = 'shopify.order.tag_add' WHERE id = 'ac_LastRunSlackAAAAAAAAAA'").run()
+      expect(await lastFor(person(SAM))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk'], write: 'tools' })
+      // A run its maker alone reads keeps its tools and write to the maker.
+      await connect('rtxprivate', 'Gorgias', ALEX).run()
+      expect(await lastFor(person(ALEX))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk'], write: 'tools' })
+      const asSam = await lastFor(person(SAM))
+      expect(asSam).toMatchObject({ privateTo: 'Test person' })
+      expect(asSam).not.toHaveProperty('tools')
+      expect(asSam).not.toHaveProperty('write')
+    } finally {
+      await db.batch([
+        db.prepare("DELETE FROM outbox_actions WHERE id = 'ac_LastRunSlackAAAAAAAAAA'"),
+        db.prepare("DELETE FROM tool_calls WHERE turn_id = 't_LastRunToolsAAAAAAAAAA'"),
+        db.prepare("DELETE FROM tool_connections WHERE slug IN ('rtxdesk', 'rtxprivate')"),
+      ])
+    }
   })
 
   it("an Activity line opens its run's report only for a viewer who may read it", async () => {

@@ -362,20 +362,37 @@ export interface ListedRoutine extends RoutineRow {
   last_turn_id: string | null
   last_creator_id: string | null
   last_creator_personal: 0 | 1 | null
+  /** The last ended run's open question's target and name, if one is open. */
+  last_ask_of: string | null
+  last_ask_name: string | null
+  /** The last ended run's allowed `PreToolUse` tool calls, distinct in call order, as a JSON array. */
+  last_tools_json: string | null
+  /** Whether the last ended run's chat holds a Slack post action from the routine. */
+  last_slack_post: 0 | 1
   /** The creator's name, null for a former member (`EXTRA_COLUMNS`). */
   creator_name: string | null
   /** Whether the creator holds a personal connection now (`CREATOR_PERSONAL`, for the routine). */
   creator_personal_now: 0 | 1
   /** The names of the creator's own live connections, a JSON array. */
   personal_tools_json: string
+  /** The live connections' slugs, a JSON array, for naming the tools a run called. */
+  connection_slugs_json: string
   /** Whether a run of it ever drafted an action for approval. */
   drafted: 0 | 1
 }
 
+/** The last ended run's called tools, distinct in call order, by its chat (`s.chat_id`). */
+const LAST_TOOLS = `(SELECT COALESCE(json_group_array(tool), '[]') FROM (
+    SELECT tc.tool FROM tool_calls tc WHERE s.chat_id IS NOT NULL AND tc.chat_id = s.chat_id
+      AND tc.hook = 'PreToolUse' AND tc.decision = 'allow' GROUP BY tc.tool ORDER BY MIN(tc.n), tc.tool))`
+
 /** The last ended slot's columns (`s`) as `ListedRoutine` names them. */
 const LAST_COLUMNS = `s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text, s.failure AS last_failure,
     s.outcome AS last_outcome, s.reason AS last_reason, s.summary_text AS last_summary_text, s.turn_id AS last_turn_id,
-    s.creator_id AS last_creator_id, CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${CREATOR_PERSONAL} END AS last_creator_personal`
+    s.creator_id AS last_creator_id, CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${CREATOR_PERSONAL} END AS last_creator_personal,
+    CASE WHEN s.turn_id IS NULL THEN NULL ELSE ${OPEN_ASK} END AS last_ask_of, ${memberName(OPEN_ASK)} AS last_ask_name,
+    CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${LAST_TOOLS} END AS last_tools_json,
+    CASE WHEN s.chat_id IS NOT NULL AND EXISTS (SELECT 1 FROM outbox_actions o WHERE o.chat_id = s.chat_id AND o.origin = 'routine' AND o.operation = 'slack.channel.post') THEN 1 ELSE 0 END AS last_slack_post`
 
 /**
  * A routine `r`'s own facts as the page shows them: its creator's name, whether the creator holds a personal connection
@@ -385,6 +402,7 @@ const LAST_COLUMNS = `s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, 
 const EXTRA_COLUMNS = `${memberName('r.creator_id')} AS creator_name,
     CASE WHEN r.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = r.creator_id OR t.owner_known = 0) THEN 1 ELSE 0 END AS creator_personal_now,
     (SELECT json_group_array(name) FROM (SELECT t.name FROM tool_connections t WHERE t.owner = r.creator_id AND t.removed IS NULL ORDER BY t.name)) AS personal_tools_json,
+    COALESCE((SELECT json_group_array(slug) FROM tool_connections WHERE removed IS NULL), '[]') AS connection_slugs_json,
     CASE WHEN EXISTS (SELECT 1 FROM routine_slots d JOIN outbox_actions o ON o.chat_id = d.chat_id AND o.origin = 'routine' WHERE d.routine_id = r.id) THEN 1 ELSE 0 END AS drafted`
 
 /** Routines not deleted, newest first, `limit` a page after `after` (`created_at_ms`, `id`). */
@@ -428,11 +446,12 @@ export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: strin
   creatorId === SYSTEM_MEMBER_ID ? reader.admin : creatorId === reader.memberId
 
 type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'
-  | 'last_summary_text' | 'last_turn_id' | 'last_creator_id' | 'last_creator_personal'>
-type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'drafted'>
+  | 'last_summary_text' | 'last_turn_id' | 'last_creator_id' | 'last_creator_personal' | 'last_ask_of' | 'last_ask_name' | 'last_tools_json' | 'last_slack_post'>
+type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'connection_slugs_json' | 'drafted'>
 const NO_LAST: LastFields = {
   last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null,
   last_summary_text: null, last_turn_id: null, last_creator_id: null, last_creator_personal: null,
+  last_ask_of: null, last_ask_name: null, last_tools_json: null, last_slack_post: 0,
 }
 
 /** A routine's last ended slot's fields, read before a write so its answer carries `last` with no read after the commit. */
@@ -445,7 +464,7 @@ async function lastOf(db: D1Database, id: string): Promise<LastFields> {
 /** A routine's `EXTRA_COLUMNS`, read before a write as `lastOf` is (a missing routine reads as a former member's, with nothing drafted). */
 async function extrasOf(db: D1Database, id: string): Promise<ExtraFields> {
   return (await db.prepare(`SELECT ${EXTRA_COLUMNS} FROM routines r WHERE r.id = ?`).bind(id).first<ExtraFields>())
-    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', drafted: 0 }
+    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', connection_slugs_json: '[]', drafted: 0 }
 }
 
 export type ListedOutcome = { ok: ListedRoutine } | { conflict: ListedRoutine } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }

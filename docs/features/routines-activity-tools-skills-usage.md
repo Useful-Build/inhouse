@@ -6,26 +6,32 @@ Routines: the list (Wave 4)
   Path:     Routines
   Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
             "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
-            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the built-in check's tool logos with
-            "<n> tools · Read only", "Read only" or "Drafts for your approval", "Made by <name>", the personal note
-            (`data-personal`), the last run line, the status (`data-routine-status`: "On", "Off" or "Paused") with
-            "Next <date>", and "Actions for <name>" (Run now, Pause or Resume, Edit in a task, Delete)
+            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
+            "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
+            "Made by <name>", the personal note (`data-personal`), the last run line, the status
+            (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
+            (Run now, Pause or Resume, Edit in a task, Delete)
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
-            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a
-            routine whose maker holds a personal connection reads "Uses your own Gorgias sign-in" to the maker and
-            "Uses Sam's own sign-in" to a teammate (`personal`: the maker's name, and their own live tools' names only
-            for the maker; a maker who left reads "a former member"); the last run line is its summary
-            for a viewer who may read the run ("Sent 1 notice to #support") and "Private to Sam" for anyone else
-            (`last.privateTo`); the next run shows only while it's on; the client reads routes 52, 53 and 86 with
-            unknown keys dropped, so a tab open across a deploy keeps the page
-  Covered:  src/screens/routine-lines.test.ts, server/api/routines.test.ts ("routes 52 and 86: ..."),
-            e2e/page-details.spec.ts
-  Gaps:     a team routine's row shows no tool logos (no route names the tools a team routine uses); "Posts to
-            Slack" isn't told apart from "Read only"; the row's last run doesn't say it waits on a question (the sheet
-            does)
+            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
+            routine's row shows the tool logos, count and write label its last finished run's kept steps give
+            (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
+            for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
+            and neither tools nor write for a viewer who may not read that run; a routine whose maker holds a personal
+            connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
+            (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
+            "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
+            question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
+            question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
+            "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
+            reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page
+  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
+            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
+            ("routes 52 and 86: ..."), e2e/page-details.spec.ts
+  Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
+            than retention shows neither
 
 Routines: details and actions
   Path:     Routines -> a routine
@@ -127,11 +133,14 @@ Routines: links to a routine and a run (Wave 4)
   Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
             (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
             list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
-            Activity line names its run (route 59's `run`) only for a viewer who may read it; App leaves a
-            #/routines/... hash alone (shell/route-sync.ts), as it does the Library's
+            Activity line names its run (route 59's `run`) only for a viewer who may read it; in the demo, the bell's
+            "<routine> is ready" notice opens its run's report and Activity's routine-run lines name their runs too,
+            as the product's do; App leaves a #/routines/... hash alone (shell/route-sync.ts), as it does the
+            Library's
   Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
-            server/api/routines.test.ts (the Activity line's run)
-  Gaps:     no browser spec walks Back through a deep link yet
+            server/api/routines.test.ts (the Activity line's run), src/agent/mock.routine-runs.test.ts,
+            e2e/page-details.spec.ts (a deep link survives a reload, Back walks run, routine, list, and Activity's run
+            line opens its report), e2e/mock-behaviour.spec.ts (the demo's ready notice opens its run)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
