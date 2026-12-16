@@ -37,7 +37,7 @@ function renderTools(): string {
     ...Object.entries(HUB_ERROR_HINTS).map(([code, hint]): [string, string] => [`hub error hint: ${code}`, hint!]),
     ['job: carry on', JOB_TEXTS.carryOn(1)],
     ['job: after a cut-off', JOB_TEXTS.afterCutOff(1)],
-    ...(['sent', 'denied', 'failed', 'needs_check', 'expired'] as ActionState[]).map((state): [string, string] => [`action result: ${state}`, ACTION_TEXTS.result({ title: 'Tag 3 orders', lines: [], state, result: null })]),
+    ...(['sent', 'denied', 'failed', 'needs_check', 'expired'] as ActionState[]).map((state): [string, string] => [`action result: ${state}`, ACTION_TEXTS.result({ title: 'Tag 3 orders', lines: [], state, result: null, toolError: false, answerId: null })]),
     ['routine preamble (system)', ROUTINE_PREAMBLE],
     ['routine preamble (team)', TEAM_ROUTINE_PREAMBLE],
   ]
