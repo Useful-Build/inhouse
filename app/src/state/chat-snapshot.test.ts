@@ -1,5 +1,5 @@
 // The saved chat list (chat-snapshot.ts) that the sidebar paints on a reload. Ways it could go wrong, written first:
-//  - it shows to a member it wasn't saved for, or outlives Sign out, a 401 or another member signing in;
+//  - it shows to a member it wasn't saved for (or before the app knows who is signed in: there is no way to ask for it then), or outlives Sign out, a 401 or another member signing in;
 //  - it saves what only the live list should hold (a message, a title past the first page), or what it saved doesn't come
 //    back as it was (an id, a title, a time, a pin);
 //  - a shape from another build, or one cut off by storage, is taken as if it were this one's, or breaks the page;
@@ -35,11 +35,10 @@ describe('a round trip', () => {
     expect(view(paintedChats(AVA, s))).toEqual(view(chats.slice(0, SNAPSHOT_MAX)))
   })
 
-  test.prop([chatsArb, fc.string({ minLength: 1 })], { numRuns: runs('default') })('the last member\'s list shows while nobody is known yet, never to another member', (chats, other) => {
+  test.prop([chatsArb, fc.string({ minLength: 1 })], { numRuns: runs('default') })('another member is shown nothing, however the list was saved', (chats, other) => {
     fc.pre(other !== AVA)
     const s = memory()
     saveChatSnapshot(AVA, chats, s)
-    expect(view(paintedChats(null, s))).toEqual(view(chats.slice(0, SNAPSHOT_MAX)))
     expect(paintedChats(other, s)).toEqual([])
   })
 
@@ -64,7 +63,6 @@ describe('what removes it', () => {
     saveChatSnapshot(AVA, [chat('a', 'Ava task', 1)], s)
     forgetChatSnapshot(s)
     expect(paintedChats(AVA, s)).toEqual([])
-    expect(paintedChats(null, s)).toEqual([])
     expect(s.m.size).toBe(0)
   })
 
@@ -75,7 +73,6 @@ describe('what removes it', () => {
     expect(paintedChats(AVA, s)).toHaveLength(1)
     dropOtherMembersSnapshot(BEN, s)
     expect(s.m.size).toBe(0)
-    expect(paintedChats(null, s)).toEqual([])
   })
 })
 
@@ -102,7 +99,6 @@ describe('what it refuses to read', () => {
     ['an empty string', ''],
   ])('drops %s whole, so nothing half-read shows', (_name, value) => {
     expect(paintedChats(AVA, stored(value))).toEqual([])
-    expect(paintedChats(null, stored(value))).toEqual([])
   })
 
   it('reads no more than the first page, however long the stored list is', () => {

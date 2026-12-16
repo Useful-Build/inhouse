@@ -36,13 +36,12 @@ function touch<T>(what: string, fallback: T, op: () => T): T {
 }
 
 /**
- * The saved rows to paint while the chat list is read. `member` is who the app knows is signed in, or null while it
- * doesn't yet (the shell's frame on a reload): then the last member's list shows, and the live answer replaces it, or
- * clears it when it says someone else signed in. Once the member is known only their own list ever shows.
+ * The saved rows to paint while the chat list is read, for the member the app knows is signed in (`/api/me` has
+ * answered). Only that member's own list ever shows: never another's, and nothing before the member is known.
  */
-export function paintedChats(member: string | null, storage: SnapshotStorage = localStorage): ChatEntry[] {
+export function paintedChats(member: string, storage: SnapshotStorage = localStorage): ChatEntry[] {
   const saved = touch('read', null, () => parse(storage.getItem(CHAT_SNAPSHOT_KEY)))
-  if (!saved || (member !== null && saved.member !== member)) return []
+  if (!saved || saved.member !== member) return []
   return saved.chats.map(c => ({ id: c.id, title: c.title, at: instantOf(c.at), pinned: c.pinned }))
 }
 

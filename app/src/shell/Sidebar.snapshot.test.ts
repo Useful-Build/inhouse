@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The sidebar's Recent tasks painted from the saved chat list (state/chat-snapshot.ts), over the app's real store and the
 // demo's agent standing in as the product's (`demo` is null here, the one switch the snapshot waits on). Written first:
-//  - the saved rows don't show to another member, or a started chat of the saved session shows among them;
+//  - a saved row shows before the app knows who is signed in, or to another member, or a started chat of the saved session shows among them;
 //  - the quiet skeleton rows show under saved rows, or in their place when nothing is saved;
 //  - the live list lands and a saved row that isn't in it stays, or the rows that are in both are drawn again;
 //  - the list the app read isn't saved for the next load, or is saved for the wrong member.
@@ -56,15 +56,16 @@ const loading = (who: 'unknown' | 'known'): AgentData => {
 }
 
 describe('while the list is read', () => {
-  test("the frame (member unknown) paints the last member's saved rows, with no skeleton and no started chat", async () => {
-    saved('m_last', ['First saved task', 'Second saved task'])
+  test("the frame (member unknown) paints no saved row, whoever's it was: the quiet rows hold the place, and no started chat shows", async () => {
+    saved(me(), ['Saved task'])
     vi.spyOn(agent, 'read').mockReturnValue(loading('unknown'))
     act(() => useUi.setState({ started: [{ id: 'chat-new-mine-0123456789ab', title: 'Words another member typed', at: { iso: new Date(5000).toISOString(), ms: 5000 } }] }))
     await mount()
-    expect(rows()).toEqual(['First saved task', 'Second saved task'])
-    expect(skeletons()).toBe(0)
+    expect(rows()).toEqual([])
+    expect(skeletons()).toBe(6)
+    expect(host.textContent).not.toContain('Saved task')
     expect(host.textContent).not.toContain('Words another member typed')
-    expect([...host.querySelectorAll('button')].some(b => b.textContent === 'See all'), 'See all waits for the live list').toBe(false)
+    expect(store.has(CHAT_SNAPSHOT_KEY), 'nothing is removed or judged before the member is known').toBe(true)
   })
 
   test('once the member is known only their own saved list shows; with another\'s, the quiet rows hold the place', async () => {

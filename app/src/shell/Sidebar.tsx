@@ -122,18 +122,18 @@ export function Sidebar() {
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
-  // The chat list is still being read (a reload, a first visit): Recent tasks shows the list as the last load saw it (a
-  // snapshot of ids and titles kept for this member, state/chat-snapshot.ts) or, with none, holds quiet rows where the tasks
-  // will be, and no row at all until the list is in, so the rows paint once, in their final order. The live list replaces
-  // the snapshot when it lands. The chats started in this browser wait too: mixed in early, they showed other titles and moved
-  // as the server's rows sorted in around them. So does every started chat while the app doesn't know who is signed in (the
-  // shell's frame on a reload, App.tsx): they are the saved session's, which may be another member's until then
-  // (state/store-session.ts). The demo keeps no snapshot: its list is local.
+  // The chat list is still being read (a reload, a first visit): once `/api/me` has named the member, Recent tasks shows the
+  // list the last load read for them (a snapshot of ids and titles, state/chat-snapshot.ts) or, with none, holds quiet rows
+  // where the tasks will be, and no row at all until the list is in, so the rows paint once, in their final order. The
+  // live list replaces the snapshot when it lands. Before the member is known (the shell's frame on a reload, App.tsx)
+  // only the quiet rows show: a saved list or a started chat may be another member's until then (state/store-session.ts).
+  // The chats started in this browser wait for the list too: mixed in early, they showed other titles and moved as the
+  // server's rows sorted in around them. The demo keeps no snapshot: its list is local.
   const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
   // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
-  const saved = useMemo(() => (listLoading && demo === null ? paintedChats(member || null) : []), [listLoading, member])
+  const saved = useMemo(() => (listLoading && demo === null && member ? paintedChats(member) : []), [listLoading, member])
   const chats = listLoading ? saved : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
   const recent = chats.filter(c => !c.pinned)
