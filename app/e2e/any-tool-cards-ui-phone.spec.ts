@@ -98,7 +98,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(line).toContainText('Worked for 9s')
     await line.click()
     await expect(line).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
+    await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Working through your data')
     await checked(page, `demo-script-step-phone-${theme}`)
   })
 }

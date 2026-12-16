@@ -173,7 +173,7 @@ Library: the agent reads a Library file (S-38)
             v9 says when to use the two tools (and, in a routine, to say a file is missing). Demo: "use the price list I
             uploaded" (an upload or Library word with a price list, file or sheet) answers from the sample
             `kestrel-price-list-nov.pdf` with a trace naming the Library steps (its live steps are the product's labels
-            for the two tools: "Searching the Library", "Bringing a file into the chat", then "Reading a file"), and
+            for the two tools: "Searching your Library", "Opening a file from your Library", then "Reading a file"), and
             says it found nothing once that file is deleted from the demo's Library
   Covered:  server/mcp/tools/library/tools.test.ts (visibility per member, admin and routine; refusals; the copy; caps
             and races at both limits; deletes during a paused copy; the leak-check capture and refusal; a search

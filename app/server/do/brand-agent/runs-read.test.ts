@@ -231,8 +231,8 @@ describe('route 33: the trace', () => {
     const toolSteps = h2.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')
     expect(toolSteps).toEqual([
       { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read', outcome: 'ok' },
-      { label: 'Running a command', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Bash', outcome: 'error', errorText: 'X'.repeat(2048) },
-      { label: 'Asking a helper', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Agent', outcome: 'ok' },
+      { label: 'Working it out', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Bash', outcome: 'error', errorText: 'X'.repeat(2048) },
+      { label: 'Bringing in helpers', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Agent', outcome: 'ok' },
       { label: 'Reading a web page', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'WebFetch', outcome: 'error', errorText: '404 Not Found' },
     ])
     // Neither StructuredOutput nor unknown tool_use_ids leaked into turn_trace.

@@ -82,15 +82,15 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
-            approval" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending" from the
+            OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
             to the card's heading on that frame; a read already out at the press, answering at the same revision, never
             brings the buttons back over it; a refusal puts the card back, with the keyboard still on the card), then
             "Thinking" until the turn moves on. A question that ended the turn leaves "Waiting for your
-            answer" under it; the click on an answer shows the pick on its own frame, and the line says Starting until
+            answer" under it; the click on an answer shows the pick on its own frame, and the line says Getting started until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
-            timer) the line says Starting; then the run's own states: Thinking while a model call has no words yet, a
-            step's words (below), Writing as the answer's first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
+            timer) the line says Getting started; then the run's own states: Thinking while a model call has no words yet, a
+            step's words (below), Writing your answer as the answer's first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
             stored answer), set as an answer but inert (no link of any kind, `#/` included, no picture loaded, and the
             block is `inert`: a code fence's scroll box and Copy take no focus and are no tab stop; a ` ```mermaid `
             fence is the diagram's box, "Drawing diagram…", never its source as code) until their stored part, checked by
@@ -104,9 +104,14 @@ Chat: status line while it works (U-01, U-13, U-18)
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
-            (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
-            tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
-            screen reader hears, from the call the step keeps); a step that uses any connected tool shows
+            (a built-in connector's read says "Looking at your Shopify" with its logo; the server's "Using one of your
+            tools" for a call to a tool connected by address names it, "Using Notion", in the line, the steps list, the
+            trace window and what a screen reader hears, from the call the step keeps); every step label uses the plain
+            words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
+            a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
+            and so on); old labels kept in past traces read the same way through the one alias map in that pack-free
+            file, with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
+            ready in {Tool}"; a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
@@ -152,15 +157,18 @@ Chat: status line while it works (U-01, U-13, U-18)
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
             e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
-            e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
-            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
-            to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
+            shared/step-words.test.ts (every old label reads as its new plain words, the two templated labels, the
+            labels that stay), e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started`
+            and `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a
+            call to a tool connected by address names the tool", old stored labels read new before the script and generic
+            checks, a script step keeps its icon, also the trace window's "Tools used", one per tool),
+            src/overlays/TraceWindow.test.ts (a stored trace step reads in the new words),
             build-support/no-invented-status.test.ts, e2e/visual.spec.ts (`chat-status-line`: the line on a step with its
             tool's logo in its own colours, light and dark, 1440)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
             the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
             is sent: no line shows between
-            Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
+            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a
             reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
             first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and

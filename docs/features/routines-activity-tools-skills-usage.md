@@ -1163,13 +1163,14 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)
-  Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Running a script"; the demo's "Close Maya
+  Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Working through your data"; the demo's "Close Maya
             Lin's refund ticket" chat; Activity's "How your Inhouse agent worked it out"
-  Selector: a steps row with the `code` icon titled "Running a script" (a trace's tool step; the trace window's row
+  Selector: a steps row with the `code` icon titled "Working through your data" (a trace's tool step; the trace window's row
             carries the step's detail)
-  Expected: a script is its own step ("Running a script", the product's `stepLabel` for `mcp__apps__code_run`; a call
+  Expected: a script is its own step ("Working through your data", the product's `stepLabel` for `mcp__apps__code_run`; a call
             to a tool connected by address says "Using <its name>", "Using Notion", where the reader has that tool, and
-            any other stays "Using a tool"), drawn with its own icon, and Activity's plain view says "Ran a script."; a
+            any other stays "Using one of your tools"), drawn with its own icon, and Activity's plain view says "Worked
+            through your data."; a
             step that names a tool connected by address shows the plain step icon, never a logo that doesn't exist; the
             trace window's detail says what it asked for, what it got back and that one change waits for an admin
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/visual.spec.ts

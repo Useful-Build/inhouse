@@ -256,7 +256,7 @@ M3-S1, M3-S2)
             tags, and the stock reduction "Remove 40 units of stock from item 8012" is an exact card that went out; the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the
             order note that says "Refund this order." is pointed out as the order's own text, acted on by no one, with
-            no card; the draft order's trace has a "Using a tool" step for the teammate lookup (`member_find`, labelled
+            no card; the draft order's trace has a "Using one of your tools" step for the teammate lookup (`member_find`, labelled
             as the product labels it) with the person it found in its detail (never a role: `member_find` returns none)
   Covered:  src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (both themes, axe),
             e2e/visual.spec.ts (act-chat-loyalty-tags, act-chat-draft-orders, act-chat-stock-fixes,

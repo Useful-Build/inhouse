@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
 import { isFailedStep, mapTraceToTraceRows, toolsUsed, type TraceRow } from '../screens/chat/step-data'
+import { plainStepWords } from '../../shared/step-words'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
 import { display } from '../state/display'
@@ -37,7 +38,7 @@ const BAR_CLASS: Record<TraceStepKind, string> = {
 }
 const LEGEND: { label: string; className: string }[] = [
   { label: 'Thinking', className: 'h-2.25 rounded-sm bg-foreground-3' },
-  { label: 'Using a tool', className: 'h-2.25 rounded-sm bg-chart-4' },
+  { label: 'Using one of your tools', className: 'h-2.25 rounded-sm bg-chart-4' },
   { label: 'Helper', className: 'h-2.25 rounded-sm bg-brand' },
   { label: 'Waiting', className: 'box-border h-2.25 rounded-sm border border-border-strong bg-hatch-wait' },
   { label: 'Passed on', className: 'border-t-2 border-dotted border-muted-foreground' },
@@ -46,7 +47,7 @@ const LEGEND: { label: string; className: string }[] = [
 ]
 /** What kind of step it is, in words, for screen readers on plain rows. */
 const KIND_LABEL: Record<TraceStepKind, string> = {
-  root: 'All steps', model: 'Thinking', tool: 'Using a tool', agent: 'Helper', wait: 'Waiting', handoff: 'Passed on',
+  root: 'All steps', model: 'Thinking', tool: 'Using one of your tools', agent: 'Helper', wait: 'Waiting', handoff: 'Passed on',
   answer: 'Answer', fail: 'Failed', approval: 'Waits for approval',
 }
 const COL = 'grid-cols-trace'
@@ -200,7 +201,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
               <span className="min-w-0 flex-1">
                 <span className="sr-only">{row.status === 'error' ? KIND_LABEL.fail : KIND_LABEL[kind]}: </span>
                 <TraceTitle data-step-name className={cn('block overflow-visible text-base text-clip whitespace-normal wrap-anywhere', kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {row.label}
+                  {plainStepWords(row.label)}
                 </TraceTitle>
                 <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
                   {row.status === 'running' && (
@@ -255,7 +256,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
                   <TraceIcon className="animate-spin text-muted-foreground motion-reduce:animate-none"><Icon name="progress_activity" size={15} /></TraceIcon>
                 )}
                 <TraceTitle data-step-name className={cn(kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {row.label}
+                  {plainStepWords(row.label)}
                 </TraceTitle>
                 {/* Beside the name, not after the bar: a long last step's bar ends at the window's edge. */}
                 {row.slowest && t == null && <Badge variant="warning" size="lg" className="flex-none">Slowest</Badge>}
