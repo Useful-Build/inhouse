@@ -112,8 +112,8 @@ export type ComposerFlex = {
   about?: string | null
   /** What goes with the question as its quote while a card is attached (the card's own facts), so the field holds only the question. */
   quote?: string | null
-  /** The chip's remove button was pressed, or the question was sent: the page drops the card. */
-  onClearAbout?: () => void
+  /** The chip's remove button was pressed (`false`), or the question was sent (`true`): the page drops the card. */
+  onClearAbout?: (sent: boolean) => void
   /** The box opened or closed, so the page can make room. */
   onOpen?: (open: boolean) => void
   /** Which tools' logos show when open: the ones the agent reads (`all`, the default when it reads any), Shopify's only, or none. */
@@ -145,7 +145,6 @@ function useTouchOnly() {
 }
 /** Browsers without field-sizing get the field's height measured instead. */
 const AUTO_SIZE = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
-
 
 /** `docked`: Today's composer at the foot of the page (cards above it), so its menus open upward as a chat's do. */
 export function Composer({ variant, showToolsLabel, docked = false, flex }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean; flex?: ComposerFlex }) {
@@ -188,6 +187,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // The field's top edge fades once it scrolls (over 8 lines), so a cut line reads as more above (M12).
   const [scrolled, setScrolled] = useState(false)
   const [pop, setPop] = useState<Pop>(null)
+  // Radix focuses a menu's trigger after it unmounts: keep an empty open box busy until focus lands.
+  const [closingPop, setClosingPop] = useState(false)
+  useEffect(() => { if (closingPop) { const id = window.setTimeout(() => setClosingPop(false), 0); return () => window.clearTimeout(id) } }, [closingPop])
   // A failed answer asked for the model menu (on a phone it lives in "+"). Only the chat's composer answers.
   const seenAsk = useRef(modelMenuAsk)
   useEffect(() => {
@@ -242,7 +244,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
   const wasOpen = useRef(false)
-  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || dictation.phase !== 'idle' || above > 0 })
+  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' || above > 0 })
   useLayoutEffect(() => { wasOpen.current = open }, [open])
   // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
@@ -390,7 +392,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     else {
       void ask(draft, { fromComposer: true, quote: (about && fx?.quote) || undefined })
       if (fx === undefined) return
-      fx.onClearAbout?.()
+      fx.onClearAbout?.(true)
       // Sent: the box closes, unless the page keeps it open (New Task, whose box becomes the chat's).
       if (fx.open !== true) { inputRef.current?.blur(); setFocused(false) }
     }
@@ -453,7 +455,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
 
   const side = below ? 'bottom' : 'top'
   const menuProps = { side, sideOffset: 8, collisionPadding: 16 } as const
-  const onOpen = (name: Exclude<Pop, null>) => (shown: boolean) => setPop(shown ? name : p => (p === name ? null : p))
+  const onOpen = (name: Exclude<Pop, null>) => (shown: boolean) => { if (!shown && pop === name) setClosingPop(true); setPop(shown ? name : p => (p === name ? null : p)) }
   // The box that opens: where each part sits, at rest or open, and the box's height (the rows over the field included).
   const at = open ? 'open' : 'rest'
   const boxHeight = composerHeight(open, above)
@@ -467,7 +469,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const rowsShown = !flexOn || open
   const restNote = flexOn && !open && (dictation.phase !== 'idle' || dictation.error !== null || atts.length > 0 || rejected.length > 0)
   const restLabel = rejected.length > 0 ? (rejected.length === 1 ? rejected[0]!.name : `${rejected.length} files`) : (atts.length === 1 ? atts[0]!.name : `${atts.length} files`)
-  const restIcon = rejected.length > 0 ? 'error' : atts.length === 1 ? atts[0]!.icon : 'description'
   const restRemoveLabel = rejected.length > 0 ? (rejected.length === 1 ? `Dismiss ${rejected[0]!.name}` : 'Dismiss rejected files') : (atts.length === 1 ? `Remove ${atts[0]!.name}` : 'Remove all files')
 
   return (
@@ -565,7 +566,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
             <Icon name="link" size={12} />
             <span className="ellipsis min-w-0">About: {about}</span>
             <button type="button" aria-label="Remove the card from this question" className="flex size-5.5 flex-none items-center justify-center rounded-sm hover:bg-brand/12"
-              onClick={() => { setDraft(''); fx.onClearAbout?.(); inputRef.current?.focus() }}>
+              onClick={() => { setDraft(''); fx.onClearAbout?.(false); inputRef.current?.focus() }}>
               <Icon name="close" size={11} />
             </button>
           </span>
@@ -605,8 +606,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
             </span>
           ) : (
             <span role={rejected.length > 0 ? 'alert' : undefined} className={cn('inline-flex h-5.5 max-w-full min-w-0 items-center gap-1 rounded-full pr-0.5 pl-2', rejected.length > 0 ? 'bg-destructive-tint text-destructive-text' : 'bg-accent text-foreground-2')}>
-              <Icon name={restIcon} size={13} className="flex-none" /><span className="ellipsis min-w-0">{restLabel}</span>
-              <button type="button" aria-label={restRemoveLabel} onClick={removeAllFiles} className="flex size-4.5 flex-none items-center justify-center rounded-full hover:bg-fill-hover"><Icon name="close" size={11} /></button>
+              <Icon name={rejected.length > 0 ? 'error' : atts.length === 1 ? atts[0]!.icon : 'description'} size={13} className="flex-none" /><span className="ellipsis min-w-0">{restLabel}</span>
+              <button type="button" aria-label={restRemoveLabel} onClick={() => { if (rejected.length > 0) setRejected([]); else removeAllFiles(); keepFocus() }} className="flex size-4.5 flex-none items-center justify-center rounded-full hover:bg-fill-hover"><Icon name="close" size={11} /></button>
             </span>
           )}
         </div>

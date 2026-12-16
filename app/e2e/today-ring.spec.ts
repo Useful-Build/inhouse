@@ -272,6 +272,32 @@ test('An unsent Ask Inhouse card returns after Approvals with its chip and quest
   await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
 })
 
+test('Removing an Ask Inhouse card after visiting a task leaves the card to do', async ({ fx, page }) => {
+  await open(page, fx)
+  const chip = composer(page).locator('[data-composer-about]')
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+  await expect(chip).toContainText(`About: ${DISPUTE}`)
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+
+  // Visit a task and come back: the attached card is still in the composer.
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-row]').first().click()
+  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+  await nav.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(chip).toContainText(`About: ${DISPUTE}`)
+  await expect(field(page)).toHaveValue(DISPUTE_ASK)
+
+  // Removing the chip only drops the card: it is still to do, never marked asked in that task.
+  await chip.getByRole('button', { name: 'Remove the card from this question' }).click()
+  await expect(chip).toHaveCount(0)
+  await expect(field(page)).toHaveValue('')
+  await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
+  await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
+  await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
+  await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toBeVisible()
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: partly checked: the amber notice names the tool it couldn't read, and its cards are gone`, async ({ fx, page }) => {
     await open(page, fx, theme, 'Partly checked')

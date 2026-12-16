@@ -34,7 +34,7 @@ afterEach(() => { close(); vi.restoreAllMocks() })
 beforeEach(() => {
   store.clear()
   demo!.reset()
-  useUi.setState({ page: 'today', phone: false, todayDraft: '', atts: [], composerFocus: 0, chatId: null, modelSel: null })
+  useUi.setState({ page: 'today', phone: false, todayDraft: '', todayAbout: null, atts: [], composerFocus: 0, chatId: null, modelSel: null })
 })
 
 async function mount(flex: { about?: string | null; quote?: string | null } = {}) {

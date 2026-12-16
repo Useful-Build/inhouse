@@ -34,16 +34,6 @@ function save(asked: AskedCards): void {
   catch (e) { console.warn('Inhouse: could not save which card was asked about.', e) }
 }
 
-/** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
-export interface AttachedCard {
-  id: string
-  title: string
-  quote: string
-  task: string | null
-  /** The question Ask Inhouse put in the field, so its unedited text can be told from words the person typed. */
-  question: string
-}
-
 interface TodayVisit {
   /** The cards handled on this visit, oldest first. One brought back leaves it. */
   acts: readonly string[]
@@ -52,15 +42,8 @@ interface TodayVisit {
   /** A card was brought back from the list of the day's handled cards: the list stays until "Show it". */
   stay: boolean
   asked: AskedCards
-  /** The card attached to the composer, kept here so leaving Today and coming back returns it with its question and facts. */
-  about: AttachedCard | null
 }
-export const useTodayVisit = create<TodayVisit>(() => ({ acts: [], back: {}, stay: false, asked: load(), about: null }))
-
-/** Attaches a card to Today's composer, or takes it off. */
-export function setAbout(about: AttachedCard | null): void {
-  useTodayVisit.setState({ about })
-}
+export const useTodayVisit = create<TodayVisit>(() => ({ acts: [], back: {}, stay: false, asked: load() }))
 
 const without = <T>(all: Readonly<Record<string, T>>, id: string): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id))
 const putIn = <T>(all: Readonly<Record<string, T>>, id: string, v: T | undefined): Record<string, T> => (v === undefined ? without(all, id) : { ...all, [id]: v })

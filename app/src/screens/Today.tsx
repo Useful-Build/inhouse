@@ -21,7 +21,8 @@ import {
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
-import { bringCardBack, leaveList, setAbout, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -138,6 +139,9 @@ const busyKey = (e: globalThis.KeyboardEvent) => e.defaultPrevented
 /** "done", "back tomorrow", "asked Inhouse": a card's state inside a sentence. */
 const stateInLine = (h: HandledCard) => STATE_WORD[h.state].charAt(0).toLowerCase() + STATE_WORD[h.state].slice(1)
 
+/** Attaches a card to Today's composer, or takes it off; kept in the store beside the draft so a reload restores both. */
+const setAbout = (about: AttachedCard | null) => useUi.getState().patch({ todayAbout: about })
+
 function DeskToday() {
   const v = useTodayView()
   const { ctx, d, now, kind, cards } = v
@@ -159,9 +163,9 @@ function DeskToday() {
   const [flash, setFlash] = useState<string | null>(null)
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
-  // The card attached to the composer by its Ask Inhouse lives in this visit (state/today-visit.ts), so leaving Today
-  // and coming back keeps its chip, question and facts.
-  const about = useTodayVisit(s => s.about)
+  // The card attached to the composer by its Ask Inhouse lives beside Today's draft, so leaving Today, coming back or
+  // reloading keeps its chip, question and facts.
+  const about = useUi(s => s.todayAbout)
   const { setComposerText } = useUi.getState()
   // A card that is no longer to do (handled elsewhere, or gone) leaves the composer: its auto-filled question goes
   // with it while unedited, while words the person changed stay as an ordinary draft.
@@ -203,9 +207,11 @@ function DeskToday() {
     setAbout({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null), task: useUi.getState().chatId, question })
     setComposerText(question, { focus: true })
   }
-  // The card left the composer: taken off, or sent. A send has already opened its new task, and that handles the card.
-  const leftComposer = () => {
+  // The card left the composer: sent, or taken off. Only a send marks it asked (with the task it just opened); taking
+  // the chip off only drops it, even if another task was visited since attaching it.
+  const leftComposer = (sent: boolean) => {
     setAbout(null)
+    if (!sent) return
     const { chatId } = useUi.getState()
     if (about && chatId !== null && chatId !== about.task && live.some(p => p.id === about.id)) setCardAside(about.id, 'asked', { asked: { chatId, by: v.me } })
   }
