@@ -20,6 +20,7 @@ describe('toolLinkKey: what qualifies is kept exactly as given (failure 5)', () 
     ['percent-encoded text in the path', 'https://linear.app/acme/view/My%20issues'],
     ['a query value with a colon or a path of its own', 'https://linear.app/acme/issues?q=status:open&from=/acme/inbox'],
     ['a word that only holds a sign-in name', 'https://linear.app/acme/issue/ENG-12/fix-login-page'],
+    ['a query value with controls and spaces around a path', 'https://linear.app/acme/issues?q=%01is:open+label:bug%20&from=%20/acme%0A/inbox'],
   ])('%s', (_name, raw) => {
     expect(key(raw)).toBe(raw)
   })
@@ -64,6 +65,12 @@ describe('toolLinkKey: what never qualifies', () => {
     ['a tab before the slashes (failure 4)', 'https://linear.app/r?next=%09//evil.com'],
     ['a tab between the slashes (failure 4)', 'https://linear.app/r?next=/%09/evil.com'],
     ['a space before the slashes (failure 4)', 'https://linear.app/r?next=%20//evil.com'],
+    ['a control character before the slashes (failure 4)', 'https://linear.app/r?next=%01//evil.example/x'],
+    ['a control character before a scheme (failure 4)', 'https://linear.app/r?next=%01https:evil.example'],
+    ['a null before the slashes (failure 4)', 'https://linear.app/r?next=%00//evil.example'],
+    ['a control character before the slashes, encoded twice (failure 4)', 'https://linear.app/r?next=%251F//evil.example'],
+    ['controls and spaces before a scheme, tabs inside it (failure 4)', 'https://linear.app/r?next=%1F%20%0Bh%09ttps:evil.example'],
+    ['a plus before the slashes, encoded once, a form decoder reads as a space (failure 4)', 'https://linear.app/r?next=%252B//evil.example'],
     ['an address in the path (failure 4)', 'https://linear.app/go/https://evil.com'],
     ['an address in the fragment (failure 4)', 'https://linear.app/go#https://evil.com'],
     ['a consent page (failure 4)', 'https://linear.app/oauth/authorize?scope=read'],

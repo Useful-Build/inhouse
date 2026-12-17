@@ -396,12 +396,14 @@ Chat: a connected tool's pictures and videos are kept
             server error, a timeout, an address that ran out), not reached yet, or past the 32 files taken from one
             answer (the same read never saves those); a poll that names the same files again under new signatures, or a
             job read again under the same unsigned address, fetches nothing (one file has one name in a chat), and two
-            reads at once save and show a file once; one read saves at most 8 new files within 40 seconds, 15 seconds a
-            file at most, and the next read saves the rest; a file that fails takes no other file's turn (the next read
-            tries it after the files not tried yet); a save that finishes after Stop shows nothing and is dropped; a
-            failed save never fails the tool's answer, and the agent is told to say so; a file's signed address is never
-            a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for Higgsfield); a run
-            restores videos last, so they are what its restore budget leaves out
+            reads at once save and show a file once; a file deleted in the Library (in its trash) is neither named as in
+            the Library nor fetched again, and the agent is told it has since been deleted from the Library and not to
+            offer it (restored, it counts as held again); one read saves at most 8 new files within 40 seconds, 15
+            seconds a file at most, and the next read saves the rest; a file that fails takes no other file's turn (the
+            next read tries it after the files not tried yet); a save that finishes after Stop shows nothing and is
+            dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
+            address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
+            Higgsfield); a run restores videos last, so they are what its restore budget leaves out
   Covered:  server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
             repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
             ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
@@ -1049,7 +1051,9 @@ Chat: answer actions
             Tool links: an address a connected tool (one connected by address) returned in this chat as a whole value
             of its answer (a `resource_link`, or a string that is nothing but the address in its JSON), on a host the
             tool's manifest lists (`linkHosts`), https only, spelled as the URL parser writes it, with no user name,
-            port, onward address or sign-in or consent path (shared/protocol/tool-links.ts), is recorded for the chat as a
+            port, onward address (a query value read as a browser's URL parser reads it: C0 controls and spaces around
+            it, tabs and line breaks anywhere, `\` as `/`, as written and decoded twice) or sign-in or consent path
+            (shared/protocol/tool-links.ts), is recorded for the chat as a
             keyed digest (`chat_tool_links`, never the address; 7 days from its last sighting, at most 500 a chat, at
             most 64 an answer, gone with the connection). The answer check keeps that address, though it carries the
             tool's own ids, only where the agent's chat text spells it exactly, and stamps it on the text part
@@ -1058,7 +1062,8 @@ Chat: answer actions
             link (`[data-tool-link]`: a new tab, `rel="noopener noreferrer nofollow"`, no referrer) with its host in
             grey parentheses after the label (`[data-tool-link-host]`, drawn by CSS, so a copy holds only the agent's
             words), not shown when the label already starts with the host; a label that reads as another site's address
-            leaves the link as text with its real address after it; written where a picture goes it is its words as
+            (a picture's words count: its alt, or its address with no alt) leaves the link as text with its real address
+            after it; written where a picture goes it is its words as
             the link (nothing loads). A stamp counts only in a checked chat answer: not in words still arriving, a
             page, a file, a run's structured output or an older answer. A link an approved write returned is recorded
             for the chat that asked for the write.
@@ -1580,7 +1585,8 @@ Chat: a job a connected tool started comes back on its own (check-back)
             instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
             message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
             agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
-            and one can't be set while their next message already waits behind the turn. A check-back
+            and one can't be set while their next message already waits behind the turn. A Stop or a new message that
+            lands while the check-back is already being opened still wins: no turn opens and it isn't put back. A check-back
             that can't open yet (the brand paused, a release draining, a full queue, the chat waiting on a question) is
             tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
             passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a

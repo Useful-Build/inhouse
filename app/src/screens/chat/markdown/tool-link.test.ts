@@ -87,6 +87,24 @@ describe('a stamped link', () => {
     expect(d.hosts).toEqual([])
     expect(d.text).toBe(`${label} (${ISSUE})`)
   })
+
+  test.each([
+    // An unlisted picture with no alt draws nothing (the sanitizer drops it), so only the real address shows.
+    ['its alt', `[![https://bank.example.com/login](${ISSUE})](${ISSUE})`, `https://bank.example.com/login (${ISSUE})`],
+    ['its address, with no alt', `[![](https://bank.example.com/login)](${ISSUE})`, ` (${ISSUE})`],
+  ])('under a picture whose words read as another site\'s address (%s) is text, its real address after it (failure 2)', (_name, text, shown) => {
+    const d = drawn(text)
+    expect(d.body.querySelector('[data-tool-link]')).toBeNull()
+    expect(d.hosts).toEqual([])
+    expect(d.text).toBe(shown)
+  })
+
+  test('under a picture whose alt is plain words it is still the link, its host after it', () => {
+    const d = drawn(`[![The late orders board](${ISSUE})](${ISSUE})`)
+    expect(d.links.map(a => a.getAttribute('href'))).toEqual([ISSUE])
+    expect(d.links[0]!.textContent).toBe('The late orders board')
+    expect(d.hosts).toEqual([HOST])
+  })
 })
 
 describe('an address that isn\'t exactly a stamped one stays text (failure 1)', () => {

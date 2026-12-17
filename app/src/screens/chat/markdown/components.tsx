@@ -10,16 +10,15 @@ import { copyText } from '../copy'
 import { Diagram } from './diagram'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { numberLike } from './table-cells'
-import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType, toolLinkTarget } from './policy'
+import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType, textOf as drawnText, toolLinkTarget } from './policy'
 import { ToolLink } from './tool-link'
 import type { Look } from './policy'
 
 type HastNode = NonNullable<ExtraProps['node']>
 type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraProps
 
-/** The text of a node and everything inside it. */
-const textOf = (node: { type: string; value?: string; children?: unknown[] } | undefined): string =>
-  !node ? '' : node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(c => textOf(c as never)).join('')
+/** The text the renderer draws of a node and everything inside it (a picture as its words: policy.ts `textOf`). */
+const textOf = (node: HastNode | undefined): string => (node ? drawnText(node as never) : '')
 
 const ANCHOR = 'font-medium underline underline-offset-2 hover:text-foreground-2'
 const HEADING_LOOK = ['text-xl font-semibold tracking-section', 'text-lg font-semibold', 'text-md font-semibold']

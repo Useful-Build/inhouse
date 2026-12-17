@@ -34,7 +34,7 @@ export class AgentCoreStart extends AgentCoreState {
    * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
    * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
    */
-  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source'] }): Promise<SendTurnResult | Refusal> {
+  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
     if (who) return who
     // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
@@ -73,6 +73,7 @@ export class AgentCoreStart extends AgentCoreState {
   protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra): SendTurnResult | Refusal {
     const prior = this.byKey(t.chatId, t.input.clientTurnKey)
     if (prior) return this.replay(prior, hash, t.by.memberId)
+    if (extra?.admitIf !== undefined && !extra.admitIf()) return refuse('conflict')
     // A job's continuation: only while its job runs, at its gen and step, before its cap. A stale one is `conflict`.
     if (extra?.job !== undefined) {
       const stale = this.jobs.admitRefusal(extra.job, t.chatId)

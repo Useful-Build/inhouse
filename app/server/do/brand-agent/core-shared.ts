@@ -236,6 +236,11 @@ export interface Extra {
   job?: JobSubmit
   /** An action's result told to the agent (asks.ts, key `act_<id>`), or a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`). */
   source?: 'action' | 'check_back'
+  /**
+   * Asked in the admission's one synchronous step, after a retried key has answered: false refuses `conflict`. For a
+   * caller whose reason to open the turn can go away during the submit's own awaits (a cancelled check-back).
+   */
+  admitIf?: () => boolean
 }
 
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
