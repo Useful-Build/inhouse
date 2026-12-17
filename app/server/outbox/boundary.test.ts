@@ -8,6 +8,7 @@
 //     check's tools works in unit tests and throws on a deployment.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import { egressDeps } from '../egress/index.ts'
 import { addPerson, insertRoutine, routine } from '../routines/test-kit.ts'
 import { checkToolsOffNow } from '../today/check.ts'
@@ -69,12 +70,16 @@ describe("the egress's tools reach the store check's tools setting (failure 3)",
     const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'routine_update', arguments: { routine_id: check.id, tools_off: ['stripe'] } } })
     const scope = { memberId: admin, chatId: 'c_boundary', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAC', personAsking: true as const }
-    const res = await egressDeps(env as unknown as Env, ctx, { runner: 'runner-test' } as never).mcp(
+    // The tabs' notice goes to a fake: the real object's cold start has nothing to do with the wire under test.
+    const agent = new FakeBrandAgentRpc()
+    const wired = { ...(env as unknown as Record<string, unknown>), BRAND_AGENT: { getByName: () => agent } } as unknown as Env
+    const res = await egressDeps(wired, ctx, { runner: 'runner-test' } as never).mcp(
       new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } }), scope,
     )
     const answer = await res.json<{ result?: { isError?: boolean }; error?: unknown }>()
     expect(answer.error).toBeUndefined()
     expect(answer.result?.isError).toBeUndefined()
     expect(await checkToolsOffNow(db)).toEqual(['stripe'])
+    expect(agent.calls.filter(c => c.method === 'listsChanged').map(c => c.args)).toEqual([[['routines', 'meta'], admin]])
   })
 })

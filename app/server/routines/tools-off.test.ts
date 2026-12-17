@@ -155,6 +155,20 @@ describe('the store check with Stripe switched off', () => {
     expect([s.state, s.reason, connect.asked, h.runs.calls]).toEqual(['skipped', 'disabled', 1, 0])
   })
 
+  it("a routine switched off while the hub was answering closes the slot as skipped: the row is checked again before the run", async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    connect.answer = async () => {
+      await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(CHECK).run()
+      return { ok: true, value: BRAND }
+    }
+    await storeCheck()
+    await setSetting(CHECK_OFF_SETTING, 'stripe')
+    await tick(h, connect, SIX)
+    const [s] = await slotsOf(CHECK)
+    expect([s.state, s.reason, connect.asked, h.runs.calls]).toEqual(['skipped', 'disabled', 1, 0])
+  })
+
   it('a switched-off tool the brand never connected leaves nothing to switch off, asked once', async () => {
     const h = harness()
     const connect = new FakeConnect()
