@@ -18,7 +18,7 @@ import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sen
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
-import { LISTED_WRITES } from './listed-writes.ts'
+import { LISTED_WRITES, listedWrites } from './listed-writes.ts'
 import { HubTurnCache, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
@@ -559,27 +559,60 @@ describe("a connected tool's own answer, for the waiter that saw the call go out
   })
 })
 
-describe('the connected write tools the route lists', () => {
-  type Listed = { name: string; mode?: 'write' | 'ask'; inputSchema?: Record<string, unknown>; description?: string }
+describe('the connected write tools one listing names', () => {
+  type Listed = { name: string; mode?: 'write' | 'ask'; inputSchema?: Record<string, unknown> }
   const conn = (slug: string, tools: Listed[]): ConnectionWriteTools => ({
     accountId: `mcp:${slug}`, label: slug, generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
-    writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: t.description ?? 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
+    writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
   })
   const many = (n: number, inputSchema?: Record<string, unknown>, mode?: 'write'): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}), ...(mode ? { mode } : {}) }))
   const isShort = (t: { description: string }) => t.description.includes('Listed short, for room')
-  /** A schema of about `bytes` bytes, with a field a call must give. */
-  const schemaOf = (bytes: number) => ({ type: 'object', properties: { prompt: { type: 'string', description: 'x'.repeat(bytes) } }, required: ['prompt'] })
+  /** The entries listed whole. Every tool below is large enough to be listed short past the whole room. */
+  const whole = (c: ConnectionWriteTools[]) => listedWrites(c).tools.filter(t => !isShort(t))
+  /** A schema of about 1.5 KiB, with a field a call must give: a tool this size is listed short past the whole room. */
+  const schema = { type: 'object', properties: { prompt: { type: 'string', description: 'x'.repeat(1_500) } }, required: ['prompt'] }
 
-  it('the route lists every tool of a 500-tool connection, the ones past the whole room short, and logs the count', async () => {
+  it('at most 200: one tool a connection a round, its On tools first and by name, so a 500-tool connection never crowds out another', () => {
+    const big = conn('big', [...many(500, schema), { name: 'zz_on', mode: 'write', inputSchema: schema }])
+    const small = conn('small', many(3, schema))
+    const listed = listedWrites([big, small])
+    // Whole entries, in the hub's order: the big connection's first 196 by name and its On tool (last by name), then all of the small one's.
+    expect(whole([big, small]).map(t => t.name)).toEqual([...many(196).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
+    // Every other tool is still listed, short, and none is left out.
+    expect(listed.tools).toHaveLength(504)
+    expect(listed).toMatchObject({ short: 504 - LISTED_WRITES.tools, leftOut: 0 })
+    expect(listedWrites([conn('big', many(LISTED_WRITES.tools - 3, schema)), small])).toMatchObject({ short: 0, leftOut: 0 })
+    expect(listedWrites([])).toEqual({ tools: [], short: 0, leftOut: 0 })
+  })
+
+  it('a connection whose On tools alone pass the bound still leaves room for another connection\'s tools that need approval', () => {
+    const connections = [conn('big', many(250, schema, 'write')), conn('small', many(3, schema))]
+    expect(whole(connections).map(t => t.name)).toEqual([...many(LISTED_WRITES.tools - 3).map(t => `big_${t.name}`), 'small_t000', 'small_t001', 'small_t002'])
+    expect(listedWrites(connections)).toMatchObject({ short: 253 - LISTED_WRITES.tools, leftOut: 0 })
+  })
+
+  it('at most 512 KiB of entries: a tool that does not fit is passed over, and a smaller one after it is still listed', () => {
+    const fat = many(12, { type: 'object', $comment: 'x'.repeat(60_000) })
+    const one = conn('fat', [...fat, { name: 'zz_small' }])
+    const listed = listedWrites([one])
+    // The bound is on the whole entries: a tool passed over for one is listed short, never left out.
+    expect(whole([one]).reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).byteLength, 0)).toBeLessThanOrEqual(LISTED_WRITES.bytes)
+    expect(whole([one]).map(t => t.name)).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
+    expect(listed.tools.filter(isShort).map(t => t.name)).toEqual(fat.slice(8).map(t => `fat_${t.name}`))
+    expect(listed).toMatchObject({ short: 4, leftOut: 0 })
+  })
+
+  it('the route lists a 500-tool connection within the bound and logs what it left out', async () => {
     const w = setup()
     const logs: Record<string, unknown>[] = []
-    w.rpc.writeToolsAnswer = [conn('big', many(500, schemaOf(1_500)))]
+    w.rpc.writeToolsAnswer = [conn('big', many(500, schema))]
     await copiedConnection(db, 'mcp:big')
     try {
       const res = await handleActions(new Request('http://egress.internal/actions/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
       const listed = ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
+      // Every tool is named: the ones past the whole room short, and the log says none was left out.
       expect(listed.map(t => t.name)).toEqual(['shopify_order_tag_add', ...many(500).map(t => `big_${t.name}`)])
       expect(listed.filter(isShort).map(t => t.name)).toEqual(many(500).slice(LISTED_WRITES.tools).map(t => `big_${t.name}`))
       expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: 500, short: 500 - LISTED_WRITES.tools, leftOut: 0 })

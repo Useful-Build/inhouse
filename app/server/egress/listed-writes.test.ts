@@ -1,8 +1,8 @@
-// The connected write tools one `tools/list` shows (listed-writes.ts). Ways it can fail, written down first:
-//  1. a tool past the whole room is left out, so the agent can never find it;
-//  2. one connection's long list takes another connection's whole entries;
-//  3. the listing grows with the tools' schemas, past its two rooms;
-//  4. a short entry promises more than there is to read, or reads as the server's own words.
+// The short room of the connected write tools' listing (listed-writes.ts); the whole room's order and bound are in
+// actions.test.ts, with the route. Ways it can fail, written down first:
+//  1. a small tool past the whole room is listed short, so reading it costs a call for nothing;
+//  2. a short entry promises more than there is to read, or reads as the server's own words;
+//  3. the listing grows with the tools' schemas, past its two rooms, or one connection takes the short room.
 import { describe, expect, it } from 'vitest'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
@@ -15,41 +15,17 @@ describe('the connected write tools one listing names', () => {
     writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: t.description ?? 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
   })
   const many = (n: number, inputSchema?: Record<string, unknown>, mode?: 'write'): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}), ...(mode ? { mode } : {}) }))
-  const names = (c: ConnectionWriteTools[]) => listedWrites(c).tools.map(t => t.name)
   const bytesOf = (tools: unknown[]) => tools.reduce<number>((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).byteLength, 0)
   const isShort = (t: { description: string }) => t.description.includes('Listed short, for room')
   /** A schema of about `bytes` bytes, with a field a call must give. */
   const schemaOf = (bytes: number) => ({ type: 'object', properties: { prompt: { type: 'string', description: 'x'.repeat(bytes) } }, required: ['prompt'] })
 
-  it('at most 200 whole entries: one tool a connection a round, its On tools first and by name; small tools past that are still listed whole', () => {
+  it('a small tool past the 200 whole entries is still listed whole: it has nothing worth leaving out', () => {
     const big = conn('big', [...many(500), { name: 'zz_on', mode: 'write' }])
-    const small = conn('small', many(3))
-    const listed = listedWrites([big, small])
-    // Every tool is listed, in the hub's order, and none short: an entry this small has nothing worth leaving out.
+    const listed = listedWrites([big, conn('small', many(3))])
     expect(listed.tools.map(t => t.name)).toEqual([...many(500).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
+    expect(listed.tools.some(isShort)).toBe(false)
     expect(listed).toMatchObject({ short: 0, leftOut: 0 })
-    expect(listedWrites([])).toEqual({ tools: [], short: 0, leftOut: 0 })
-  })
-
-  it('past 200 whole entries a large tool is listed short; the whole ones are each connection\'s On tools first, then by name', () => {
-    const schema = schemaOf(1_500)
-    const listed = listedWrites([conn('big', [...many(250, schema), { name: 'zz_on', mode: 'write', inputSchema: schema }]), conn('small', many(3, schema))])
-    expect(listed.tools).toHaveLength(254)
-    expect(listed.tools.filter(t => !isShort(t)).map(t => t.name)).toEqual([...many(196).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
-    expect(listed).toMatchObject({ short: 254 - LISTED_WRITES.tools, leftOut: 0 })
-    // A connection whose On tools alone pass the bound still leaves another connection's tools their whole entries.
-    const on = listedWrites([conn('big', many(250, schema, 'write')), conn('small', many(3, schema))])
-    expect(on.tools.filter(t => !isShort(t)).map(t => t.name)).toEqual([...many(LISTED_WRITES.tools - 3).map(t => `big_${t.name}`), 'small_t000', 'small_t001', 'small_t002'])
-  })
-
-  it('at most 512 KiB of whole entries: a tool that does not fit is listed short, and a smaller one after it is still whole', () => {
-    const fat = many(12, { type: 'object', $comment: 'x'.repeat(60_000) })
-    const one = conn('fat', [...fat, { name: 'zz_small' }])
-    const listed = listedWrites([one])
-    expect(names([one])).toEqual([...fat.map(t => `fat_${t.name}`), 'fat_zz_small'])
-    expect(listed.tools.filter(t => !isShort(t)).map(t => t.name)).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
-    expect(bytesOf(listed.tools.filter(t => !isShort(t)))).toBeLessThanOrEqual(LISTED_WRITES.bytes)
-    expect(listed).toMatchObject({ short: 4, leftOut: 0 })
   })
 
   it('a short entry names the tool, its connection, how its calls go out and how to read the rest, with an open schema', () => {
