@@ -12,12 +12,19 @@
 // A leaf counts when the whole of it, trimmed, is one `https://` address with no space in it. Never an object's key, an
 // embedded resource's text, or anything in an answer the tool marked as an error.
 //
-// This says only where an address may come from. Which ones qualify (hosts, shape, how many) is each caller's own rule.
+// Each address comes with the fields it sat under: a server gives one picture several ways (a thumbnail, a preview, the
+// full file) and only the field's name tells them apart, so the media save (connections/media.ts) needs it.
+//
+// This says only where an address may come from. Which ones qualify (hosts, fields, shape, how many) is each caller's own
+// rule.
 
 /** How deep a JSON string inside a JSON string is unwrapped: the leak check's own depth (shared/taint/tokens.ts). */
 const MAX_NESTED_JSON = 4
 /** The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. */
 export const RESULT_URLS_MAX = 256
+
+/** One address and every field that held it whole (a list's items take the list's field; a resource link's is `uri`). */
+export type ResultUrl = { url: string; fields: string[] }
 
 const ADDRESS = /^https:\/\/\S+$/
 
@@ -34,27 +41,32 @@ function jsonContainer(text: string): object | undefined {
 }
 
 /** The whole-value addresses of one `tools/call` result, distinct, in the order the answer gives them. */
-export function resultUrls(raw: unknown): string[] {
+export function resultUrls(raw: unknown): ResultUrl[] {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return []
   const result = raw as { content?: unknown; structuredContent?: unknown; isError?: unknown }
   if (result.isError === true) return []
-  const found = new Set<string>()
+  const found = new Map<string, Set<string>>()
+  const add = (url: string, field: string | null) => {
+    const fields = found.get(url) ?? new Set<string>()
+    if (field !== null) fields.add(field)
+    found.set(url, fields)
+  }
   // A stack of our own, not recursion: an answer nested thousands deep must not overflow the call stack.
   const walk = (root: unknown, depth: number): void => {
-    const stack: { value: unknown; depth: number }[] = [{ value: root, depth }]
+    const stack: { value: unknown; depth: number; field: string | null }[] = [{ value: root, depth, field: null }]
     while (stack.length > 0 && found.size < RESULT_URLS_MAX) {
-      const { value, depth: d } = stack.pop()!
+      const { value, depth: d, field } = stack.pop()!
       if (typeof value === 'string') {
         const t = value.trim()
-        if (ADDRESS.test(t)) found.add(t)
+        if (ADDRESS.test(t)) add(t, field)
         else if (d < MAX_NESTED_JSON) {
           const inner = jsonContainer(t)
-          if (inner !== undefined) stack.push({ value: inner, depth: d + 1 })
+          if (inner !== undefined) stack.push({ value: inner, depth: d + 1, field })
         }
       } else if (typeof value === 'object' && value !== null) {
         // Pushed in reverse, so the leaves come off in the answer's own order.
-        const children = Array.isArray(value) ? value : Object.values(value)
-        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i], depth: d })
+        const children = Array.isArray(value) ? value.map((v: unknown) => [field, v] as const) : Object.entries(value)
+        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i]![1], depth: d, field: children[i]![0] })
       }
     }
   }
@@ -62,7 +74,7 @@ export function resultUrls(raw: unknown): string[] {
     for (const part of result.content as unknown[]) {
       if (typeof part !== 'object' || part === null) continue
       const p = part as { type?: unknown; text?: unknown; uri?: unknown }
-      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) found.add(p.uri.trim())
+      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) add(p.uri.trim(), 'uri')
       // A text part is read only as the JSON it wholly is: prose with an address in it gives nothing.
       else if (p.type === 'text' && typeof p.text === 'string') {
         const whole = jsonContainer(p.text)
@@ -72,5 +84,5 @@ export function resultUrls(raw: unknown): string[] {
   }
   const sc = result.structuredContent
   if (typeof sc === 'object' && sc !== null) walk(sc, 0)
-  return [...found].slice(0, RESULT_URLS_MAX)
+  return [...found].slice(0, RESULT_URLS_MAX).map(([url, fields]) => ({ url, fields: [...fields] }))
 }

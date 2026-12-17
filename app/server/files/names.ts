@@ -4,7 +4,7 @@
 // Out: `Content-Disposition: attachment` with an ASCII `filename=` fallback (no `"`, `\`, CR, LF or control
 // character; `%` becomes `_`) and the full name as `filename*=UTF-8''...` (RFC 6266 and RFC 5987), always under an extension of the
 // stored type (`downloadName`), so a text body named `page.html` never lands on a disk as `page.html`.
-import { downloadName, typeAllowed } from '../files-io/caps.ts'
+import { downloadName, typeKept } from '../files-io/caps.ts'
 
 /** NUL, C0, DEL and C1 controls; the bidi marks, embeddings, overrides and isolates; and both slashes. */
 // oxlint-disable-next-line no-control-regex -- control characters are what it drops
@@ -25,9 +25,9 @@ export function uploadName(header: string | null): string | null {
   return length >= 1 && length <= NAME_MAX ? name : null
 }
 
-/** The name a file downloads under: the rule for an allowed type; anything else ends in `.bin`. */
+/** The name a file downloads under: the rule for a kept type; anything else ends in `.bin`. */
 export function libraryDownloadName(name: string, contentType: string): string {
-  if (typeAllowed(contentType)) return downloadName(name, contentType)
+  if (typeKept(contentType)) return downloadName(name, contentType)
   return /\.bin$/i.test(name) ? name : `${name}.bin`
 }
 

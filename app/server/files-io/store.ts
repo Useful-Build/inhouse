@@ -75,6 +75,13 @@ export const turnFileOf = (r: TurnFileRow): TurnFile =>
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
 
+/**
+ * A row that already holds `path` for this turn: the chat's current saved file, or a pending output of the turn begun
+ * after `since` (an older one died before its confirm was queued, or was confirmed long ago). Its parameters: `heldParams`.
+ */
+const HELD = `FROM chat_files WHERE chat_id = ? AND path = ? AND ((state = 'saved' AND replaced_at_ms IS NULL) OR (state = 'pending' AND turn_id = ? AND created_at_ms > ?))`
+const heldParams = (s: { chatId: string; turnId: string; path: string }, since: number) => [s.chatId, s.path, s.turnId, since]
+
 export interface OutputSlot {
   id: string
   chatId: string
@@ -85,6 +92,8 @@ export interface OutputSlot {
   nowMs: number
   /** The bytes the PUT declared (its Content-Length): held on the pending row from the reservation, so what is written is counted before it is written. */
   bytes?: number
+  /** Only while nothing holds `path` yet (`outputAt` with this `since`), so two calls saving one file at once can't both. */
+  onceSince?: number
 }
 
 export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'> }) {
@@ -128,13 +137,24 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     async reserveOutput(s: OutputSlot, maxPerTurn: number, answer?: { max: number }): Promise<boolean> {
       const bytes = s.bytes ?? 0
       const room = answer === undefined ? '' : ` AND ${ANSWER_BYTES} + ? <= ?`
+      const once = s.onceSince === undefined ? '' : ` AND NOT EXISTS (SELECT 1 ${HELD})`
       const [r] = await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
          SELECT ?, ?, 'output', ?, ?, '', ?, '', ?, 'pending', ?, NULL, ?
-         WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') < ?${room}`,
+         WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') < ?${room}${once}`,
         s.id, s.chatId, s.path, s.name, bytes, s.r2Key, s.turnId, s.nowMs, s.turnId, maxPerTurn, ...(answer === undefined ? [] : [s.turnId, bytes, answer.max]),
+        ...(s.onceSince === undefined ? [] : heldParams(s, s.onceSince)),
       )])
       return (r?.meta.changes ?? 0) === 1
+    },
+
+    /**
+     * Whether `path` is already held for this turn: `kept` (saved, or its bytes are in and its confirm is
+     * on its way), `saving` (another call is writing it), or null when it's free.
+     */
+    async outputAt(at: { chatId: string; turnId: string; path: string }, since: number): Promise<'kept' | 'saving' | null> {
+      const r = await first<{ kept: number }>(db, stmt(`SELECT (state = 'saved' OR sha256 <> '') AS kept ${HELD} ORDER BY kept DESC LIMIT 1`, ...heldParams(at, since)))
+      return r === null ? null : r.kept === 1 ? 'kept' : 'saving'
     },
 
     /** How many output rows the turn holds and their bytes (pending ones at their declared size): says why a reservation was refused. */

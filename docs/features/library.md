@@ -75,7 +75,9 @@ Library: viewer
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
             live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
             can't seek (and not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent
-            made"); the product keeps no video or audio type yet, so its Library shows these only in the demo
+            made"); the product keeps a video only as a connected tool's saved file (chats.md, "a connected tool's pictures
+            and videos are kept") and no audio type, so its Library shows a recording only in the demo; the agent's
+            Library search names a video's type as FILE
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it

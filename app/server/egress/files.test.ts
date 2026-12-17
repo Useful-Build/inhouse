@@ -257,6 +257,19 @@ describe('pending until confirm (failure 2)', () => {
     expect(await got.text()).toBe('q,9\n')
     expect(got.headers.get('content-type')).toBe('text/csv')
   })
+
+  it('the listing a run restores from names videos last, whatever their age: the restore budget is spent on them last', async () => {
+    const { grant, h } = await setup()
+    const row = (kind: 'input' | 'output', name: string, type: string, at: number) =>
+      db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, 9, ?, ?, 'saved', ?, ?)`)
+        .bind(`v-${uniq()}`, grant.chatId, kind, `${kind}s/${name}`, name, type, name, `files/${grant.chatId}/${name}`, kind === 'output' ? grant.turnId : null, at)
+    await db.batch([
+      row('output', 'old.csv', 'text/csv', 1), row('output', 'clip.mp4', 'video/mp4', 2), row('output', 'shot.png', 'image/png', 3),
+      row('output', 'loop.webm', 'video/webm', 4), row('input', 'brief.pdf', 'application/pdf', 5),
+    ])
+    const listed = await (await handleEgress(egressRequest('/files/', { method: 'GET' }), h.deps, NO_CAPTURE)).json<{ files: { path: string }[] }>()
+    expect(listed.files.map(f => f.path)).toEqual(['inputs/brief.pdf', 'outputs/shot.png', 'outputs/old.csv', 'outputs/loop.webm', 'outputs/clip.mp4'])
+  })
 })
 
 /** Saved output rows for a turn, written straight to D1 (as many as `sizes` has; each of that many bytes). */

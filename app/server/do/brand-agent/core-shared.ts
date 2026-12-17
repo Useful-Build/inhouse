@@ -44,6 +44,8 @@ export const QUEUE_MAX_CHAT = 10
 export const QUEUE_MAX_MEMBER = 20
 export const QUEUE_MAX_BRAND = 200
 export const EFFECT_RETRY_MS = 30_000
+/** Where the server's own file effects of a turn start counting (`emitTurnFile`): below every runner event's seq, which start at 0. */
+export const SERVER_EFFECT_SEQ_FROM = -1_000_000_000
 /** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted. */
 export const RESUME_RETRY_MS = 60_000
 

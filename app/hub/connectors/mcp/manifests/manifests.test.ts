@@ -49,8 +49,41 @@ describe('loadManifests', () => {
   it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint), 'https://mcp.higgsfield.ai/mcp'])
     for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
+  })
+})
+
+// Ways it could go wrong, written first: a review names a file key with no host to fetch it from (or a host with no
+// key), so nothing is saved and nothing says why; a host is a pattern, an address or one of the server's own, so a
+// result could point the product's fetch somewhere the review never read.
+describe('where a server\'s pictures and videos are', () => {
+  it('a review that names file keys names their hosts too: bare lower-case DNS names, never a pattern, an address or the endpoint\'s own host', () => {
+    for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
+      expect(m.mediaHosts === undefined, m.endpoint).toBe(m.mediaFields === undefined)
+      if (m.mediaHosts === undefined || m.mediaFields === undefined) continue
+      expect(m.mediaHosts.length, m.endpoint).toBeGreaterThan(0)
+      expect(m.mediaHosts.length, m.endpoint).toBeLessThanOrEqual(16)
+      for (const h of m.mediaHosts) {
+        expect(h, m.endpoint).toMatch(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/)
+        expect(h, m.endpoint).not.toBe(new URL(m.endpoint).hostname)
+      }
+      expect(Object.keys(m.mediaFields).length, m.endpoint).toBeGreaterThan(0)
+      for (const keys of Object.values(m.mediaFields)) {
+        expect(keys.length, m.endpoint).toBeGreaterThan(0)
+        for (const k of keys) expect(k, m.endpoint).toMatch(/^[A-Za-z0-9_]{1,64}$/)
+      }
+    }
+  })
+
+  it("only Higgsfield's review names any: its one storage host, and the full file's key on the two reads that poll a run", () => {
+    expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
+    // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
+    expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
+      endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
+      mediaHosts: ['prod-ai-cmo.s3.amazonaws.com'],
+      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'] },
+    })
   })
 })
 
@@ -129,6 +162,7 @@ describe('the catalog\'s manifests', () => {
     expect(MANIFESTS.filter(m => m.linkHosts !== undefined).map(m => [new URL(m.endpoint).hostname, m.linkHosts])).toEqual([
       ['mcp.klaviyo.com', ['www.klaviyo.com']], ['mcp.notion.com', ['app.notion.com']], ['mcp.linear.app', ['linear.app']], ['mcp.airtable.com', ['airtable.com']],
       ['mcp.canva.com', ['www.canva.com']], ['mcp.mailchimp.com', ['*.admin.mailchimp.com']], ['mcp.gorgias.com', ['*.gorgias.com']], ['mcp.stripe.com', ['dashboard.stripe.com']],
+      ['mcp.higgsfield.ai', ['higgsfield.ai']],
     ])
   })
 
@@ -146,6 +180,18 @@ describe('the catalog\'s manifests', () => {
     expect(toolLinksOf(null, [issue])).toEqual([])
     expect(toolLinksOf({ endpoint: 'https://mcp.example.com/mcp', settings: {}, tools: {} }, [issue])).toEqual([])
     expect(toolLinksOf(linear, [])).toEqual([])
+  })
+
+  it('a media address is never a tool link: no reviewed link host covers any media host, and one listed by a slip is still refused', () => {
+    const media = MANIFESTS.flatMap(m => m.mediaHosts ?? [])
+    expect(media.length).toBeGreaterThan(0)
+    for (const m of MANIFESTS) for (const h of media) expect(isLinkHost(h, m.linkHosts ?? []), `${m.endpoint} ${h}`).toBe(false)
+    const signed = 'https://files.studio.example.com/runs/7/1.png?X-Amz-Expires=7200&X-Amz-Signature=ab12'
+    const page = 'https://app.studio.example.com/runs/7'
+    // The wildcard covers both, so only the media rule stands between the signed address and a link.
+    const slip: McpManifest = { endpoint: 'https://mcp.example.com/mcp', settings: {}, tools: {}, linkHosts: ['*.studio.example.com'], mediaHosts: ['files.studio.example.com'] }
+    expect(toolLinksOf({ ...slip, mediaHosts: undefined }, [signed, page])).toEqual([signed, page])
+    expect(toolLinksOf(slip, [signed, page])).toEqual([page])
   })
 
   it('every manifest that pins workspace or OAuth scopes is listed as sign-in-only for the connect screen', () => {
