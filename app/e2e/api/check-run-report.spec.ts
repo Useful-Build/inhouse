@@ -35,22 +35,30 @@ test('a run of the built-in check opens with its report as one message', { tag: 
     expect(r.status, r.text).toBe(200)
     return RoutineRunHistorySchema.parse(r.json).runs
   }
-  // The runs already there, so this run is told apart by its own chat and never by a clock.
-  const before = new Set((await history()).flatMap(r => (r.chatId === undefined ? [] : [r.chatId])))
+  // The runs already there, so this run is told apart as the one that wasn't, never by a clock. A run that hasn't
+  // started has no chat yet, so it goes by its time.
+  const idOf = (r: RoutineHistoryRun): string => r.chatId ?? `at ${r.at.ms}`
+  const before = new Set((await history()).map(idOf))
 
   const run = await call(request, leo, 'POST', `/api/routines/${ROUTINE_ID}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })
   expect(run.status, run.text).toBe(200)
   const poke = await alarmControl(request, { action: 'alarm', pokeTick: true })
   expect(poke.status, poke.text).toBe(200)
 
+  // Waits only while the run is still to come or under way: any end stops the wait, so a run that was refused, missed
+  // or failed says so at once below instead of timing out. A timeout names the last history read.
   let mine: RoutineHistoryRun | undefined
-  await expect.poll(async () => {
+  let last: RoutineHistoryRun[] = []
+  await expect(async () => {
     const alarm = await alarmControl(request, { action: 'alarm' })
     expect(alarm.status, alarm.text).toBe(200)
-    mine = (await history()).find(r => r.manual && r.chatId !== undefined && !before.has(r.chatId))
-    return mine !== undefined && mine.outcome !== 'running'
-  }, { timeout: RUN_MS, intervals: [3_000], message: 'the Run now to end' }).toBe(true)
-  expect(mine!.outcome, mine!.result).toBe('done')
+    last = await history()
+    mine = last.find(r => r.manual && !before.has(idOf(r)))
+    expect(mine?.outcome ?? 'no new run', `the Run now to end; the history: ${JSON.stringify(last)}`).not.toMatch(/^(no new run|running)$/)
+  }).toPass({ timeout: RUN_MS, intervals: [3_000] })
+  const how = `the run ended ${mine!.outcome} (${mine!.result}); the history: ${JSON.stringify(last)}`
+  expect(mine!.outcome, how).toBe('done')
+  expect(mine!.chatId, how).toBeDefined()
 
   const read = await call(request, leo, 'GET', `/api/routines/${ROUTINE_ID}/runs/${mine!.chatId}`)
   expect(read.status, read.text).toBe(200)
