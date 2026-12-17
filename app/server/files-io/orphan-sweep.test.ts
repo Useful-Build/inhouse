@@ -259,8 +259,8 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     const sources = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
     const callers = Object.entries(sources).filter(([f, text]) => !f.endsWith('/db/r2-keys.ts') && /\bchatFileKey\b|CHAT_FILES_PREFIX|['"`]files\//.test(text)).map(([f]) => f.replace(/^\.\.?\//, '').replace(/^(orphan-sweep|store|library-copy)\.ts$/, 'files-io/$1.ts')).sort()
     // egress/media.ts (a connected tool's saved media) builds its key for the store's own `reserveOutput`: the pending
-    // row names the key before a byte is put, its confirm is queued in the object as a runner's is, and a turn that
-    // ended first leaves the pending row and its object to the pending phase.
+    // row names the key before a byte is put, its confirm is queued in the object as a runner's is, and a save
+    // that died part-way leaves the pending row and its object to the pending phase.
     expect(callers).toEqual(['egress/files.ts', 'egress/media.ts', 'files-io/library-copy.ts', 'files-io/orphan-sweep.ts', 'files-io/store.ts'])
   })
 

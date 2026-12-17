@@ -2,14 +2,16 @@
 // a fake ReadGateway and a fake save. Expected texts are literals written here. Ways it can fail, written first:
 //  1. the files are saved but the model isn't told (it pastes the tool's address, which stops working within hours), or it
 //     is told of files that weren't saved;
-//  2. a save that throws, or one that isn't wired, fails the read or changes the answer the model reads;
+//  2. a save that throws fails the read, or leaves the model thinking the files were kept; one that isn't wired changes the
+//     answer the model reads;
 //  3. a tool's own error, the brand's own tool or an answer with no media starts a save;
 //  4. our words about the files count against the answer's cap, so a full answer that named a file is refused whole;
 //  5. the addresses themselves reach the save changed, or go to it under another connection's name.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
-import { framedResult, handleHub, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_SAVED_NOTE, resetKnownToolsForTests, savedWords, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { framedResult, handleHub, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, resetKnownToolsForTests, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
+import { NOT_SAVED_NOTE, OUTSIDE_SAVED_NOTE, savedWords } from './media-words.ts'
 import { GRANT } from './testing/harness.ts'
 
 beforeEach(() => resetKnownToolsForTests())
@@ -48,23 +50,26 @@ describe("a read's media is saved before the model reads the answer", () => {
       saved: { files: ['studio-0a1b2c3d4e.png', 'studio-5f6a7b8c9d.mp4'], note: OUTSIDE_SAVED_NOTE },
     })
     expect(saves).toEqual([{ grant: GRANT.turnId, connection: 'mcp:studio', media: MEDIA }])
-    expect(OUTSIDE_SAVED_NOTE).toBe("Inhouse saved the pictures and videos this answer names as files in this chat. The person sees each one under your reply and in the Library. Refer to them by these names, and never give the tool's own addresses for them: those stop working within hours.")
+    expect(OUTSIDE_SAVED_NOTE).toBe("Inhouse saved these pictures and videos from this answer as files in this chat. The person sees each one in the chat and in the Library. Refer to them by these names, and never give the tool's own addresses for them: those stop working within hours.")
   })
 
   it('a poll names the files the chat already holds first, and says plainly what was not saved and what is left', () => {
     expect(savedWords({ saved: ['c.png'], already: ['a.png', 'b.png'], failed: 1, left: 3 })).toEqual({
       files: ['a.png', 'b.png', 'c.png'], note: OUTSIDE_SAVED_NOTE,
-      notSaved: "1 file couldn't be saved. Say so plainly.", more: '3 more files not saved yet. Read this tool again to save them.',
+      notSaved: "1 file couldn't be saved to this chat. Say so plainly, and don't give the tool's own address for it: those stop working within hours.", more: '3 more files not saved yet. Read this tool again to save them.',
     })
-    expect(savedWords({ saved: [], already: [], failed: 2, left: 0 })).toEqual({ files: [], note: OUTSIDE_SAVED_NOTE, notSaved: "2 files couldn't be saved. Say so plainly." })
+    expect(savedWords({ saved: [], already: [], failed: 2, left: 0 })).toEqual({ notSaved: "2 files couldn't be saved to this chat. Say so plainly, and don't give the tool's own addresses for them: those stop working within hours." })
+    // With none saved, nothing says one was.
     // Nothing came of it: nothing is said.
     expect(savedWords({ saved: [], already: [], failed: 0, left: 0 })).toBeNull()
     expect(framedResult(STUDIO, ANSWER, { saved: [], already: [], failed: 0, left: 0 })).toBe(framedResult(STUDIO, ANSWER))
   })
 
-  it('a save that throws, or none wired, leaves the answer exactly as it always read', async () => {
+  it('a save that throws still answers the read, and says none of its files was saved; with none wired the answer is exactly as it always read', async () => {
     const plain = framedResult(STUDIO, ANSWER)
-    expect((await call(route(ok({ ...ANSWER, media: MEDIA }), async () => { throw new Error('r2 down') }))).text).toBe(plain)
+    const thrown = await call(route(ok({ ...ANSWER, media: MEDIA }), async () => { throw new Error('r2 down') }))
+    expect(thrown.isError).toBe(false)
+    expect(JSON.parse(thrown.text)).toEqual({ ...JSON.parse(plain), saved: { notSaved: NOT_SAVED_NOTE(2) } })
     expect((await call(route(ok({ ...ANSWER, media: MEDIA })))).text).toBe(plain)
     expect(plain).not.toContain('saved')
   })

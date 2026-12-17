@@ -58,6 +58,7 @@ import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
+import { savedWords } from './media-words.ts'
 import { ToolLinksSchema } from './tool-links.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
@@ -397,22 +398,6 @@ export const OUTSIDE_RESULT_NOTE = "Data returned by a tool connected from outsi
 export const OUTSIDE_ERROR_NOTE = "The tool answered with an error. Its content says what went wrong, in that server's words: fix the arguments and try again if that fits the person's request."
 /** The most a framed answer may be: the hub's 128 KiB of content (hub/registry/registry.ts MAX_RESULT_BYTES) plus our envelope's fixed words. */
 export const OUTSIDE_RESULT_MAX_BYTES = 128 * 1024 + 1024
-/** Our words beside the files a read's media was saved as (egress/media.ts). */
-export const OUTSIDE_SAVED_NOTE = "Inhouse saved the pictures and videos this answer names as files in this chat. The person sees each one under your reply and in the Library. Refer to them by these names, and never give the tool's own addresses for them: those stop working within hours."
-const filesWord = (n: number) => (n === 1 ? '1 file' : `${n} files`)
-
-/** What the model reads about a read's saved media: the files' names (new and already held), and plainly what wasn't saved. */
-export function savedWords(m: MediaOutcome): { files: string[]; note: string; notSaved?: string; more?: string } | null {
-  const files = [...m.already, ...m.saved]
-  if (files.length === 0 && m.failed === 0 && m.left === 0) return null
-  return {
-    files,
-    note: OUTSIDE_SAVED_NOTE,
-    ...(m.failed > 0 ? { notSaved: `${filesWord(m.failed)} couldn't be saved. Say so plainly.` } : {}),
-    ...(m.left > 0 ? { more: `${m.left} more ${m.left === 1 ? 'file' : 'files'} not saved yet. Read this tool again to save them.` } : {}),
-  }
-}
-
 /**
  * A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. `saved`
  * is ours, about the files its media was kept as; the answer's own cap is measured without it.
@@ -779,15 +764,18 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }
         // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
-        // save that throws never fails the read: the answer goes back as it is, with nothing said to be saved.
+        // save that throws never fails the read: the answer goes back, saying none of them was saved.
         const media = answerOf.data.media
         const from = connectionOf(entry)
         if (media !== undefined && from !== undefined && deps.media && !toolError) {
+          let outcome: MediaOutcome
           try {
-            text = framedResult(entry, answerOf.data, await timed('media_ms', () => deps.media!(grant, from, media)))
+            outcome = await timed('media_ms', () => deps.media!(grant, from, media))
           } catch (err) {
             console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
+            outcome = { saved: [], already: [], failed: media.urls.length, left: 0 }
           }
+          text = framedResult(entry, answerOf.data, outcome)
         }
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })

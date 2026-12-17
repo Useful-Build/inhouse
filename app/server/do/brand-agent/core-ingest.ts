@@ -514,7 +514,7 @@ export class AgentCoreIngest extends AgentCoreStart {
    * already in R2 and its row complete: queued as the runner's own `file_saved` is, so its confirm, its `file` event and
    * the Library's change go the one way and the run doesn't end before them. The runner counts its events up from 0;
    * these count up from far below it, so the two never share a key and files waiting together are shown in the order
-   * they were saved. False when the turn isn't open any more (its row is then left pending, for the sweep).
+   * they were saved. False when the turn isn't open any more (nothing is queued, and the caller drops the file).
    */
   emitTurnFile(turnId: string, path: string, sha256: string): boolean {
     const t = this.turn(turnId)

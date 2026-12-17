@@ -9,7 +9,9 @@
 //  4. type: markup, a document or text is kept because of its name or the type the server claims, or a refused body
 //     leaves something behind;
 //  5. a poll that names the same files again saves copies, or a read with many files saves without bound;
-//  6. one bad file stops the rest; a turn that is over still gets a file shown.
+//  6. one bad file stops the rest; a turn that is over still gets a file shown;
+//  7. two reads at once, or a poll before the first save is confirmed, save and show one file twice;
+//  8. a resolver or a host that never answers holds the tool's answer past the time one read's saves may take.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -20,7 +22,7 @@ import { newFileId } from '../files-io/bytes.ts'
 import { FILE_CAPS, TOOL_MEDIA_TYPES } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { concat, gif, JPEG, noise, png, webp, bytes as utf8 } from '../files-io/testing/images.ts'
-import { MEDIA_HEADERS, MEDIA_MAX_REDIRECTS, MEDIA_SAVES_PER_READ, mediaFileName, saveToolMedia, type MediaDeps } from './media.ts'
+import { MEDIA_HEADERS, MEDIA_MAX_REDIRECTS, MEDIA_READ_BUDGET_MS, MEDIA_SAVES_PER_READ, MEDIA_SAVING_MS, mediaFileName, saveToolMedia, type MediaDeps } from './media.ts'
 import { DOH_URL } from './webfetch.ts'
 
 const numRuns = runs('default')
@@ -173,9 +175,86 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     const over = await setup({ emit: async () => false })
     expect(await save(over, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
     expect(over.shown).toEqual([])
-    // Its row stays pending, whole, for the sweep: nothing lists or serves a pending file.
-    expect((await over.rows()).map(r => r.state)).toEqual(['pending'])
-    expect(await files.listCurrent(over.grant.chatId)).toEqual([])
+    await over.clean()
+  })
+
+  it('the BrandAgent\'s answer is lost: a file it had confirmed stays, one it never heard of is dropped, and the next read is right about both', async () => {
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    const unheard = await setup({ emit: async () => { throw new Error('object reset') } })
+    expect(await save(unheard, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    await unheard.clean()
+    const heard = await setup()
+    const path = `outputs/${await nameOf(at('a.png'))}`
+    const lost: MediaDeps = { ...heard.deps(w.f), emit: async (turnId, p, sha256) => { await files.confirm(heard.grant.chatId, turnId, p, sha256, 2); throw new Error('object reset') } }
+    expect(await saveToolMedia(heard.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png')] }, lost)).toMatchObject({ saved: [], failed: 1 })
+    expect((await heard.rows()).map(r => [r.path, r.state])).toEqual([[path, 'saved']])
+    expect(await heard.objects()).toBe(1)
+    expect(await save(heard, w.f, [at('a.png', 'b2')])).toMatchObject({ saved: [], already: [await nameOf(at('a.png'))], failed: 0 })
+  })
+
+  it('the files store failing for one file counts it as not saved and the others are still saved', async () => {
+    const s = await setup()
+    const bad = `outputs/${await nameOf(at('a.png'))}`
+    const body = await png()
+    const w = net({ [`https://${HOST}/a.png`]: file(body), [`https://${HOST}/b.png`]: file(body) })
+    const d: MediaDeps = { ...s.deps(w.f), files: { ...files, outputAt: async (slot, since) => { if (slot.path === bad) throw new Error('d1 down'); return files.outputAt(slot, since) } } }
+    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png'), at('b.png')] }, d)).toEqual({ saved: [await nameOf(at('b.png'))], already: [], failed: 1, left: 0 })
+  })
+})
+
+describe('one file, read twice at once (failure 7)', () => {
+  it('two reads that name the same files under different signatures save and show each once', async () => {
+    const s = await setup()
+    const body = await png()
+    const paths = ['a.png', 'b.png', 'c.png']
+    const w = net(Object.fromEntries(paths.map(p => [`https://${HOST}/${p}`, file(body)])))
+    const reads = await Promise.all(['a1', 'b2', 'c3'].map(sig => save(s, w.f, paths.map(p => at(p, sig)))))
+    const names = await Promise.all(paths.map(p => nameOf(at(p))))
+    // Each file is saved by exactly one read; another names it as held or as left, never as failed.
+    expect(reads.flatMap(r => r.saved).sort()).toEqual([...names].sort())
+    for (const r of reads) expect([r.failed, r.saved.length + r.already.length + r.left]).toEqual([0, paths.length])
+    expect([...s.shown].sort()).toEqual(names.map(x => `outputs/${x}`).sort())
+    expect((await s.rows()).map(r => r.state)).toEqual(['saved', 'saved', 'saved'])
+    expect(await s.objects()).toBe(3)
+  })
+
+  it('a file whose bytes are in but whose confirm still waits is held: the next poll doesn\'t fetch it', async () => {
+    const s = await setup({ emit: async () => true })
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    expect((await save(s, w.f, [at('a.png')])).saved).toHaveLength(1)
+    expect((await s.rows()).map(r => r.state)).toEqual(['pending'])
+    expect(await save(s, w.f, [at('a.png', 'b2')])).toEqual({ saved: [], already: [await nameOf(at('a.png'))], failed: 0, left: 0 })
+    expect(w.asked).toHaveLength(1)
+  })
+
+  it('a save another read has under way is left, and one that died part-way frees its path after a while', async () => {
+    const s = await setup()
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    const name = await nameOf(at('a.png'))
+    const id = newFileId()
+    expect(await files.reserveOutput({ id, chatId: s.grant.chatId, turnId: s.grant.turnId, path: `outputs/${name}`, name, r2Key: chatFileKey(s.grant.chatId, id), nowMs: 1_000, bytes: 10 }, FILE_CAPS.maxFilesPerTurn)).toBe(true)
+    expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 0, left: 1 })
+    expect(w.asked).toEqual([])
+    const later: MediaDeps = { ...s.deps(w.f), now: () => 1_001 + MEDIA_SAVING_MS }
+    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png')] }, later)).toMatchObject({ saved: [name], left: 0 })
+  })
+})
+
+describe('time (failure 8)', () => {
+  /** Never answers, and gives up only when its signal says so, as the runtime's fetch does. */
+  const hangs = (init: RequestInit | undefined) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+  /** A clock that has used all but 30 ms of the read's time once the first file is looked at. */
+  const nearlyOver = () => { let reads = 0; return () => (reads++ === 0 ? 1_000 : 1_000 + MEDIA_READ_BUDGET_MS - 30) }
+
+  it('a resolver or a host that never answers fails its file within the read\'s time', async () => {
+    const resolver = await setup({ now: nearlyOver() })
+    expect(await save(resolver, ((_: RequestInfo | URL, init?: RequestInit) => hangs(init)) as typeof fetch, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    await resolver.clean()
+    const host = await setup({ now: nearlyOver() })
+    const w = net({})
+    const f = ((input: RequestInfo | URL, init?: RequestInit) => (String(input).startsWith(DOH_URL) ? w.f(input, init) : hangs(init))) as typeof fetch
+    expect(await save(host, f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    await host.clean()
   })
 })
 

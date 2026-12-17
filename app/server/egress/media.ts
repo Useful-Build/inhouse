@@ -16,7 +16,8 @@
 // that declares no length, the wrong one or a type that isn't media is refused with nothing left in R2.
 //
 // A poll returns the same files again under new signatures. A file's name comes from its address without the query, so
-// a file this chat already holds is found by its path and never fetched twice.
+// a file this chat already holds is found by its path and never fetched twice. Two reads at once can name the same file
+// too: the reservation takes a path only while nothing holds it, and the read that came second counts the file as left.
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
 import { declaredLength, streamFile } from '../files-io/bytes.ts'
@@ -29,6 +30,8 @@ import { checkUrl, type FetchRecord } from './webfetch.ts'
 export const MEDIA_SAVES_PER_READ = 8
 /** How long one read's saves may take in all: past it the rest are left for the next read, so the tool call still answers in time. */
 export const MEDIA_READ_BUDGET_MS = 40_000
+/** A save that began this long ago and never finished died part-way: its path is free again. Longer than one read's saves may take. */
+export const MEDIA_SAVING_MS = 2 * MEDIA_READ_BUDGET_MS
 export const MEDIA_MAX_REDIRECTS = 3
 /** What every media request carries, fixed here. `identity`: the declared length must be the file's own. */
 export const MEDIA_HEADERS: Readonly<Record<string, string>> = { accept: 'image/*,video/*', 'accept-encoding': 'identity', 'user-agent': 'Mozilla/5.0 (compatible; InhouseFetch/1.0)' }
@@ -41,11 +44,11 @@ export type ToolMedia = { hosts: readonly string[]; urls: readonly string[] }
 /** What one read's media came to: the names saved now, the names this chat already held, and how many were refused or left for later. */
 export type MediaOutcome = { saved: string[]; already: string[]; failed: number; left: number }
 
-/** Why one file wasn't kept. Logged; never the address. */
-export type MediaRefusal = 'address' | 'redirect' | 'status' | 'length' | 'too_large' | 'no_room' | 'type' | 'body' | 'store' | 'turn_over'
+/** Why one file wasn't kept. Logged; never the address. `taken`: another read is saving it now, so it's left, not failed. */
+export type MediaRefusal = 'address' | 'redirect' | 'status' | 'length' | 'too_large' | 'no_room' | 'type' | 'body' | 'store' | 'turn_over' | 'taken'
 
 export interface MediaDeps {
-  files: Pick<FileStore, 'currentAt' | 'reserveOutput' | 'completeOutput' | 'dropOutput' | 'putBytes' | 'deleteBytes' | 'outputState'>
+  files: Pick<FileStore, 'outputAt' | 'reserveOutput' | 'completeOutput' | 'dropOutput' | 'putBytes' | 'deleteBytes' | 'outputState'>
   /** The network: the DNS check's lookups and the media requests. */
   fetch: typeof fetch
   /** Inhouse's own host names (webfetch.ts `ownHosts`), never fetched. Throws when they can't be read: nothing is fetched. */
@@ -84,27 +87,26 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
   const hosts = media.hosts.map(h => h.toLowerCase())
   let fetched = 0
   for (const raw of media.urls) {
-    let url: URL
-    try {
-      url = new URL(raw)
-    } catch {
+    if (!URL.canParse(raw)) {
       out.failed++
       continue
     }
+    const url = new URL(raw)
     const name = await mediaFileName(connection, url)
     const path = `outputs/${name}`
-    if ((await d.files.currentAt(grant.chatId, path)) !== null) {
-      out.already.push(name)
-      continue
-    }
-    const leftMs = MEDIA_READ_BUDGET_MS - (d.now() - started)
-    if (fetched >= MEDIA_SAVES_PER_READ || leftMs <= 0) {
-      out.left++
-      continue
-    }
-    fetched++
     let why: MediaRefusal | null
     try {
+      const at = await d.files.outputAt({ ...grant, path }, d.now() - MEDIA_SAVING_MS)
+      if (at === 'kept') {
+        out.already.push(name)
+        continue
+      }
+      const leftMs = MEDIA_READ_BUDGET_MS - (d.now() - started)
+      if (at === 'saving' || fetched >= MEDIA_SAVES_PER_READ || leftMs <= 0) {
+        out.left++
+        continue
+      }
+      fetched++
       why = await saveOne(grant, url, hosts, { name, path }, leftMs, d)
     } catch (e) {
       // The network, the store or a body that broke part-way: this file is not kept, the next one is still tried.
@@ -112,6 +114,7 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
       why = 'body'
     }
     if (why === null) out.saved.push(name)
+    else if (why === 'taken') out.left++
     else {
       out.failed++
       d.log({ event: 'egress_media_refused', why })
@@ -124,11 +127,13 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
 /** The response for `url` after its redirects, each hop checked and recorded before it is sent; or why there is none. */
 async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSignal, d: MediaDeps): Promise<Response | MediaRefusal> {
   const own = d.ownHosts()
+  // The DNS lookups are held to the same time as the request: one that hangs can't hold the tool's answer.
+  const timed = ((input: RequestInfo | URL, init?: RequestInit) => d.fetch(input, { ...init, signal })) as typeof fetch
   let at = url
   for (let hop = 0; ; hop++) {
-    if ((await checkUrl(at, [...hosts], own, d.fetch)) !== null) return hop === 0 ? 'address' : 'redirect'
+    if ((await checkUrl(at, [...hosts], own, timed)) !== null) return hop === 0 ? 'address' : 'redirect'
     await d.record({ host: at.hostname.replace(/\.$/, '').toLowerCase(), verdict: 'allowed', code: null })
-    const res = await d.fetch(at.href, { method: 'GET', redirect: 'manual', headers: MEDIA_HEADERS, signal })
+    const res = await timed(at.href, { method: 'GET', redirect: 'manual', headers: MEDIA_HEADERS })
     if (![301, 302, 303, 307, 308].includes(res.status)) return res
     await res.body?.cancel()
     const location = res.headers.get('location')
@@ -159,8 +164,11 @@ async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hos
   if (declared > FILE_CAPS.maxFileBytes) return refuse('too_large')
   const id = d.newFileId()
   const r2Key = chatFileKey(grant.chatId, id)
-  if (!(await d.files.reserveOutput({ id, chatId: grant.chatId, turnId: grant.turnId, path: file.path, name: file.name, r2Key, nowMs: d.now(), bytes: declared }, FILE_CAPS.maxFilesPerTurn, { max: FILE_CAPS.maxAnswerBytes }))) {
-    return refuse('no_room')
+  const slot = { chatId: grant.chatId, turnId: grant.turnId, path: file.path }
+  const nowMs = d.now()
+  const onceSince = nowMs - MEDIA_SAVING_MS
+  if (!(await d.files.reserveOutput({ ...slot, id, name: file.name, r2Key, nowMs, bytes: declared, onceSince }, FILE_CAPS.maxFilesPerTurn, { max: FILE_CAPS.maxAnswerBytes }))) {
+    return refuse((await d.files.outputAt(slot, onceSince)) === null ? 'no_room' : 'taken')
   }
   let kept = false
   /** R2 accepted the object: from here a failure must not leave it behind. */
@@ -174,9 +182,10 @@ async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hos
     }
     written = true
     if (!(await d.files.completeOutput(id, { contentType: saved.contentType, bytes: saved.bytes, sha256: saved.sha256 }))) return 'store'
-    // From here the row is complete and the BrandAgent's confirm owns it: a turn that is over leaves it pending for the sweep.
-    kept = true
-    return (await d.emit(grant.turnId, file.path, saved.sha256)) ? null : 'turn_over'
+    // The BrandAgent's queued confirm owns the row from here. A turn that is over queued nothing, so the file goes; a call
+    // that threw may have queued it, and the cleanup below then drops only a row the confirm hasn't saved.
+    kept = await d.emit(grant.turnId, file.path, saved.sha256)
+    return kept ? null : 'turn_over'
   } finally {
     if (!kept) {
       try {
