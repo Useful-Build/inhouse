@@ -242,8 +242,10 @@ function checkTools(ctx: Ctx, off: readonly string[]): { read: string[]; lost: s
 }
 /** The tools the shown run was made to leave out, as the run recorded them: the setting may have changed since. */
 const shownOff = (ctx: Ctx): string[] => (ctx.data.todayScene.offTools ?? []).map(t => t.tool)
+/** The tools an Admin has switched off for the check now: what its next run leaves out. */
+export const checkOffNow = (ctx: Ctx): string[] => checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
 /** The tools the check reads, by the setting as it is now (`checkTools`): the routine row's logos. */
-export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])).read
+export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkOffNow(ctx)).read
 /** The store's tool: the check can't run without it, so it can't be switched off for the check. */
 const CHECK_STORE = 'shopify'
 /** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
@@ -255,7 +257,7 @@ export interface CheckRead { tool: string; name: string; always: boolean; on: bo
  * none: the check reads the brand's connections only.
  */
 export function checkReads(ctx: Ctx): CheckRead[] {
-  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  const off = checkOffNow(ctx)
   const { readable, stopped } = vendorTools(ctx, 'brand')
   const connected = [...readable, ...stopped]
   const store = connected.find(t => t.vendor === CHECK_STORE)

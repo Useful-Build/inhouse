@@ -10,7 +10,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { firstName, hasDraft, listState, readingTools, setupDue, userName, vendorTools, visibleProblems } from './derive'
+import { checkOffNow, firstName, hasDraft, listState, readingTools, setupDue, userName, vendorTools, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -108,10 +108,13 @@ export const checkedOnce = (ctx: Ctx): boolean => morningCheck(ctx)?.last !== un
 
 /**
  * Whether any tool the Store check has problem kinds for (Shopify or another connected check tool, excluding Slack) is
- * readable now. The brand's connections only: the check never reads a person's own.
+ * readable now and not switched off for the check (`checkOffNow`). The brand's connections only: the check never reads
+ * a person's own.
  */
-const hasCheckTool = (ctx: Ctx): boolean =>
-  vendorTools(ctx, 'brand').readable.some(t => t.vendor !== 'slack' && (CHECK_TOOLS as readonly string[]).includes(t.vendor))
+const hasCheckTool = (ctx: Ctx): boolean => {
+  const off = checkOffNow(ctx)
+  return vendorTools(ctx, 'brand').readable.some(t => t.vendor !== 'slack' && (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !off.includes(t.vendor))
+}
 
 /**
  * An established brand (checked before) with no readable check tool connected now and no status card saying so.

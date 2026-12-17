@@ -393,6 +393,12 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(storeDisconnected(gone(routeC([MINE, byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])))).toBe(false)
     expect(storeDisconnected(gone(routeC([])))).toBe(true)
   })
+  test('the store gone and the only other check tool switched off: nothing is left for the check to read', () => {
+    const gone = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, tools: { ...c.data.tools, connected: [] }, routines: [check({ last: { at: on('14:03'), result: 'all clear' } })] } })
+    const stripeOnly = gone(routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe' })]))
+    expect(storeDisconnected(withOff(stripeOnly, 'stripe'))).toBe(true)
+    expect(storeDisconnected(withOff(stripeOnly, 'klaviyo'))).toBe(false)
+  })
 
   test("a person's own task still reads their own connection: the still-working questions and the new task's ideas keep it (failure 9)", () => {
     const ctx = routeC([MINE])
