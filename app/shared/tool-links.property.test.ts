@@ -5,7 +5,7 @@
 //  3. a host outside the list passes: a name with a label added on either side, another TLD, a random name.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { toolLinkKey, toolLinkShape } from './tool-links.ts'
+import { toolLinkKey, toolLinkShape } from './protocol/tool-links.ts'
 
 const HOSTS = ['linear.app', '*.gorgias.com', 'www.klaviyo.com']
 const LABEL = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/)

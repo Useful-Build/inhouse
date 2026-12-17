@@ -6,7 +6,7 @@
 //  4. a redirect or a sign-in consent page on the tool's own host passes: the link opens there and lands elsewhere;
 //  5. a deep link or a signed asset link loses its fragment or query, so the link the tool gave no longer works.
 import { describe, expect, it } from 'vitest'
-import { isLinkHost, isLinkHostEntry, TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX, toolLinkKey, toolLinkKeys, toolLinkShape } from './tool-links.ts'
+import { isLinkHost, isLinkHostEntry, TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX, toolLinkKey, toolLinkKeys, toolLinkShape } from './protocol/tool-links.ts'
 
 const HOSTS = ['linear.app', '*.gorgias.com']
 const key = (raw: string) => toolLinkKey(raw, HOSTS)

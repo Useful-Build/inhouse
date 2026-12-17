@@ -1125,7 +1125,7 @@ Chat: answer actions
             and a figure the frame was made to send to cover the page leaves the controls next to and under it
             clickable; the chart's bars, line and pie slices compute the chart tokens, light and dark, with element
             screenshots).
-            Tool links: shared/protocol/tool-links.test.ts and tool-links.property.test.ts (the link shape and the
+            Tool links: shared/tool-links.test.ts and tool-links.property.test.ts (the link shape and the
             host rule), hub/connectors/mcp/result-urls.test.ts (only whole values of an answer are read),
             hub/connectors/mcp/manifests/manifests.test.ts (each vendor's link hosts; a tool's own endpoint is never
             one), hub/connections/read-links.test.ts and write.test.ts (a read and a write carry their links past the
