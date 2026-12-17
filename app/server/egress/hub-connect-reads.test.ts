@@ -77,6 +77,7 @@ describe('the connect reads\' byte bound', () => {
       now: () => 1_800_000_000_000, requestId: () => 'req-1', log: e => void logs.push(e), turnCache: new HubTurnCache(),
     }
     expect((await handleHub(rpc(INIT), GRANT, deps)).status).toBe(200)
+    expect(logs.at(-1)).toEqual({ event: 'egress_hub', method: 'initialize', code: 'ok', ms: 0, turnId: 't_turn1', connect_bytes: weight, connect_kept: true })
     // The CLI's own list after its connect, then the runner's baseline read.
     for (const _ of [0, 1]) {
       const listed = (await (await handleHub(rpc(LIST), GRANT, deps)).json()) as { result: { tools: unknown[] } }
@@ -84,6 +85,23 @@ describe('the connect reads\' byte bound', () => {
       expect(logs.at(-1)).toMatchObject({ method: 'tools/list', connect_hit: true })
     }
     expect(reads, countGuard("for one turn's connect and its two lists, a large brand's", "reads of the hub's whole list", 'server/egress/hub-connect-reads.test.ts')).toBe(1)
+  })
+
+  it("a connect whose list is over the cap says what it weighs and that it wasn't kept, so the lists that then read the hub are explained", async () => {
+    const logs: HubEgressLog[] = []
+    const heavy = [{ ...tool('orders_search'), description: 'd'.repeat(CONNECT_READ_MAX_BYTES) }]
+    const deps: HubRouteDeps = {
+      hub: { listTools: async () => ({ ok: true, value: heavy }) as never, callTool: async () => ({ ok: true, value: { data: null } }) },
+      now: () => 1_800_000_000_000, requestId: () => 'req-1', log: e => void logs.push(e), turnCache: new HubTurnCache(),
+    }
+    expect((await handleHub(rpc(INIT), GRANT, deps)).status).toBe(200)
+    expect(logs.at(-1)).toEqual({ event: 'egress_hub', method: 'initialize', code: 'ok', ms: 0, turnId: 't_turn1', connect_bytes: JSON.stringify(heavy).length, connect_kept: false })
+    expect((await handleHub(rpc(LIST), GRANT, deps)).status).toBe(200)
+    expect(logs.at(-1)).toEqual({ event: 'egress_hub', method: 'tools/list', code: 'ok', ms: 0, turnId: 't_turn1', connect_hit: false })
+    // No turn cache, nothing to keep: the line says nothing of a weight nobody measured.
+    const { turnCache: _, ...bare } = deps
+    await handleHub(rpc(INIT), GRANT, bare)
+    expect(logs.at(-1)).toEqual({ event: 'egress_hub', method: 'initialize', code: 'ok', ms: 0, turnId: 't_turn1' })
   })
 
   it(`keeps at most ${CONNECT_READS_MAX_BYTES} bytes of connect reads in all, dropping the oldest past it`, () => {
