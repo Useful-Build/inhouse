@@ -52,3 +52,24 @@ describe('a gallery card drawn from a PDF', () => {
     act(() => root.unmount())
   })
 })
+
+describe('a gallery card while the Library list is read again', () => {
+  test('a new file object with the same id and revision keeps its one fetch, never aborted and started again', async () => {
+    vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue('/api/library/f-same/download')
+    const signals: AbortSignal[] = []
+    // The fetch stays open, as a preview still on its way when the list's next read lands.
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => { signals.push(init.signal); return new Promise(() => {}) }))
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const fileAt = () => ({ id: 'f-same', rev: 3, name: 'report.pdf', type: 'PDF', size: '2 KB' }) as unknown as LibraryFile
+    act(() => root.render(createElement(RenderedFace, { file: fileAt(), kind: 'pdf' })))
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
+    act(() => root.render(createElement(RenderedFace, { file: fileAt(), kind: 'pdf' })))
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
+    expect(signals).toHaveLength(1)
+    expect(signals[0].aborted).toBe(false)
+    act(() => root.unmount())
+    expect(signals[0].aborted).toBe(true)
+  })
+})
