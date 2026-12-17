@@ -73,7 +73,9 @@ test('the card names the file, nobody else and no other words can answer it, and
     expect(answered.status, answered.text).toBe(200)
     expect(answered.json).toMatchObject({ id: card.id, state: 'answered', answer: 'Delete' })
     const said = await agentSays(request, dana, chatId, LIBRARY_DELETE_REPLY)
-    expect(said).toContain(`Deleted 1 Library file, as the person confirmed: "${LIBRARY_DELETE_FILE_NAME}"`)
+    // The scripted reply repeats the tool's result as JSON, so the name inside its message is escaped: the deleted list names the file plainly.
+    expect(said).toContain('Deleted 1 Library file, as the person confirmed:')
+    expect(said).toContain(`"deleted":[{"file_id":"${file.id}","name":"${LIBRARY_DELETE_FILE_NAME}"`)
     expect(await listed(request, file.id)).toBe(false)
     expect(await listed(request, file.id, true)).toBe(true)
     // The Library's own restore undoes it, at the revision the delete left.
